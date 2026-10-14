@@ -1,7 +1,8 @@
 name: Instalador de Windows
 
 # En cada cambio de main se compila el instalador y queda como artefacto de la ejecución.
-# Al subir una etiqueta (v0.1.0, v0.2.0…) además se publica en «Releases» para descargarlo.
+# La primera vez que main llega con una versión nueva (src-tauri/tauri.conf.json) se publica en
+# «Releases» como v<versión>. Para publicar otra, se sube el número de versión.
 on:
   push:
     branches: [main]
@@ -47,18 +48,35 @@ jobs:
       - name: Pruebas de la base de datos (Rust)
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
+      - name: ¿Ya está publicada esta versión?
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF}" != "refs/heads/main" ] && [[ "${GITHUB_REF}" != refs/tags/* ]]; then
+            echo "publicar=no" >> "$GITHUB_OUTPUT"
+          elif gh release view "v$v" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "publicar=no" >> "$GITHUB_OUTPUT"
+            echo "La versión v$v ya está publicada: solo se guarda el artefacto."
+          else
+            echo "publicar=si" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Compilar el instalador
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        if: ${{ steps.version.outputs.publicar != 'si' }}
         uses: tauri-apps/tauri-action@v0
 
       - name: Compilar y publicar en Releases
-        if: ${{ startsWith(github.ref, 'refs/tags/') }}
+        if: ${{ steps.version.outputs.publicar == 'si' }}
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 'Gestión Ganadera ${{ github.ref_name }} (versión de prueba)'
+          tagName: v__VERSION__
+          releaseName: 'Gestión Ganadera v__VERSION__ (versión de prueba)'
           releaseBody: |
             Versión de prueba para Windows 10/11.
 
