@@ -1,0 +1,757 @@
+// Importador de la base de Excel de la cabaña (INVENTARIO GENERAL + MUERTES-VENTAS)
+// y del registro de terneros de ASOCEBÚ. Es la traducción del importador v0.3 en Python,
+// con todas las decisiones del 13/10/2026. No modifica los libros de entrada.
+import type { Celda, Fecha, Hoja, Libro } from './texto.ts';
+import {
+  diasEntre, eidNorm, esAreteA, esFechaCelda, fechaDe, fechaDeTitulo, fmt, lomoNorm, numNorm, partes, regNorm,
+  s, sumarDias, titulo, toDate, vacia, capitalizar,
+} from './texto.ts';
+import { alertasDe, contextoAlertas } from './alertas.ts';
+
+// ---------------------------------------------------------------- tipos de salida
+
+export interface AnimalImportado {
+  /** Fila en el Excel original (identifica al animal dentro de la importación). */
+  fila: number;
+  identificacion: string;
+  eid: string;
+  eid4: string;
+  lomo: string;
+  ternero: string;
+  raza: string;
+  mocho: boolean;
+  grado: string;
+  sexo: string;
+  categoria: string;
+  funciones: string[];
+  lote: string;
+  estado: string;
+  tipoRegistro: string;
+  numRegistro: string;
+  resultadoAsocebu: string;
+  areteA: string;
+  madre: string;
+  donante: string;
+  padre: string;
+  estadoRepro: string;
+  fechaServicio: Fecha | null;
+  partoProbable: Fecha | null;
+  ultimoTrabajo: Fecha | null;
+  nacimiento: Fecha | null;
+  nota: string;
+  baja: string;
+  alertas: string[];
+  /** Celdas originales de la fila, tal cual (para trabajos futuros sin volver a importar). */
+  origen: Celda[];
+}
+
+export interface RegistroAsocebu {
+  hoja: string;
+  fila: number;
+  ternero: string;
+  registro: string;
+  arete: string;
+  estadoRegistro: string;
+  ubicacion: string;
+  sexo: string;
+  nacimiento: Fecha | null;
+  nacimientoTxt: string;
+  padre: string;
+  receptora: string;
+  madre: string;
+  fiv: string;
+  proporcion: string;
+  adn: string;
+  tatuaje: string;
+  evaluacion: string;
+  estado: string;
+  resultado: string;
+  muerto: boolean;
+  fechaRegistro: Fecha | null;
+  fechaRegistroTxt: string;
+  /** Fila del animal en el INVENTARIO GENERAL, si se encontró. */
+  filaAnimal: number | null;
+  por: string;
+  cambios: string[];
+  nota: string;
+}
+
+export interface ToroCatalogo {
+  clave: string;
+  nombre: string;
+  escritoComo: string[];
+  veces: number;
+}
+
+export interface Aviso {
+  clave: string;
+  titulo: string;
+  explicacion: string;
+  n: number;
+  ejemplos: string[];
+}
+
+export interface Resumen {
+  total: number;
+  porEstado: Record<string, number>;
+  porFuncion: Record<string, number>;
+  porRaza: Record<string, number>;
+  porLote: Record<string, number>;
+  conChip: number;
+  chipPerdido: number;
+  sinChip: number;
+  madres: { viva: number; muerta: number; sin: number };
+  toros: number;
+  asocebu: { filas: number; conAnimal: number; sinAnimal: number; cambios: number; porEstado: Record<string, number> };
+  fechasInvertidas: number;
+  alertas: number;
+}
+
+export interface ResultadoImportacion {
+  hoy: Fecha;
+  animales: AnimalImportado[];
+  asocebu: RegistroAsocebu[];
+  toros: ToroCatalogo[];
+  avisos: Aviso[];
+  resumen: Resumen;
+  encabezados: { grupos: string[]; titulos: string[] };
+}
+
+export class ErrorImportacion extends Error {}
+
+// ---------------------------------------------------------------- reglas fijas
+
+export const RAZAS: Record<string, [string, string]> = {
+  NELORE: ['Nelore', ''], 'NELORE MOCHO': ['Nelore', 'mocho (automático)'],
+  GIROLANDO: ['Girolando', ''], GYR: ['Gyr', ''], HOLSTEIN: ['Holstein', ''],
+  CRIOLLA: ['Criolla', ''], 'CRIOLLA DE GYR': ['Criolla de Gyr', ''],
+  'CRIOLLA DE GIROLANDO': ['Criolla de Girolando', ''],
+  CRILLA: ['Criolla', 'corrección de escritura (automática)'],
+  'CRIOLLA GIROLANDO': ['Criolla de Girolando', 'unificar con «Criolla de Girolando» (automático)'],
+  'CRIOLLA DE HOLSTEIN': ['Criolla de Holstein', ''],
+  PENDIENTE: ['Pendiente', ''], '': ['Pendiente', 'vacía'],
+};
+
+const CAT: Record<string, string> = {
+  PRIMIPARA: 'Primípara', MULTIPARA: 'Multípara', NULIPARA: 'Nulípara', DESTETE: 'Destete', LACTANTE: 'Lactante',
+  TORO: 'Toro', TORILLO: 'Torillo', DONANTE: 'Multípara', DESCONOCIDO: 'Por definir', '': 'Por definir',
+};
+
+const REPRO: Record<string, string> = { VACIA: 'Vacía', 'PREÑADAIATF': 'Preñada (IATF)', 'PREÑADAFIV': 'Preñada (FIV)', '': '' };
+const MAPA_RES: Record<string, string> = { Aprobado: 'Aceptado', Descarte: 'Rechazado', Pendiente: 'Pendiente', 'Sin evaluación': 'Pendiente' };
+
+/** Toros con otro nombre escrito (decisión del 13/10/2026). */
+export const ALIAS_TOROS: Record<string, string> = { MAGNUSMAXIMA: 'MAGNUS', PEAKALTAMAYO: 'MAYO', BASTOLOMEU: 'BARTOLOMEU' };
+const COLS_TORO = [17, 36, 39, 42, 45, 48, 51, 57, 63, 68, 75];
+const SIGLAS = new Set(['EAO', 'ANP', 'FIV', 'TOL', 'TE', 'SEX']);
+/** Terneros de ASOCEBÚ confirmados muertos por el dueño el 13/10/2026. */
+const MUERTOS_CONFIRMADOS = new Set(['GIROLANDO|173', 'GIROLANDO|43']);
+const SIN_TRABAJO = new Set(['NO', 'SIN ASISTENCIAS', 'PENDIENTE', 'NO ASISTIO', 'NO ASISTIÓ']);
+
+// columnas de cada hoja de ASOCEBÚ
+interface ColsAso { reg: number; ev: number; A: number | null; prop: number }
+const HOJAS_ASO: [string, ColsAso][] = [
+  ['GIROLANDO', { reg: 2, ev: 14, A: 17, prop: 15 }],
+  ['NELORE', { reg: 2, ev: 14, A: null, prop: 15 }],
+  ['GYR', { reg: 3, ev: 14, A: null, prop: 15 }],
+];
+
+export function toroKey(parte: string): string {
+  let k = parte.toUpperCase().replaceAll('Ñ', 'N').replace(/[^A-Z0-9]/g, '');
+  k = k.replace(/^(EL|MR)/, '');
+  if (k.length > 6) k = k.replace(/(SEX|FIV|TOL)$/, '');
+  return ALIAS_TOROS[k] ?? k;
+}
+
+const MESES: Record<string, number> = {
+  ENERO: 1, FEBRERO: 2, MARZO: 3, ABRIL: 4, MAYO: 5, JUNIO: 6, JULIO: 7, AGOSTO: 8,
+  SEPTIEMBRE: 9, SETIEMBRE: 9, OCTUBRE: 10, NOVIEMBRE: 11, DICIEMBRE: 12,
+};
+
+/** «Junio 2, 2026» → 2026-06-02; también acepta fechas de Excel y dd/mm/aaaa. */
+export function fechaEscrita(v: Celda): Fecha | null {
+  const d = toDate(v);
+  if (d) return d;
+  const m = /^(\p{L}+)\.?\s+(\d{1,2}),?\s+(\d{4})$/u.exec(s(v));
+  if (!m) return null;
+  const mes = MESES[m[1].toUpperCase()];
+  return mes ? fechaDe(Number(m[3]), mes, Number(m[2])) : null;
+}
+
+/** Busca una hoja por nombre sin importar mayúsculas ni espacios. */
+export function buscarHoja(libro: Libro, nombre: string): Hoja | null {
+  const k = (x: string) => x.toUpperCase().replace(/\s+/g, ' ').trim();
+  const n = Object.keys(libro).find((h) => k(h) === k(nombre));
+  return n === undefined ? null : libro[n];
+}
+
+// ---------------------------------------------------------------- tipos internos
+
+interface Fila {
+  fila: number;
+  r: Celda[];
+  num: string; eid: string; lomo: string; lomoTxt: string; ternero: string; terneroTxt: string;
+  rgn: string; rgd: string; la: string; raza: string; cat: string; lote: string;
+  madreEid: string; madreLomo: string; donante: string; padre: string; estado: string; sexo: string; nota: string; repro: string;
+  eid4: string; razaApp: string;
+  swap: Map<number, Fecha>;
+  ult: Fecha | null;
+  catApp: string; sexoApp: string;
+  fppOk: Fecha | null; servOk: Fecha | null;
+  madreTxt: string; donanteTxt: string;
+  aso: { registro: string; arete: string; estado: string; muerto: boolean; prop: string; hoja: string; ternero: string } | null;
+  estadoApp: string; bajaTxt: string;
+}
+
+interface Baja { fila: number; eid: string; lomo: string; rg: string; ternero: string; raza: string; cat: string; tipo: string; causa: string; fecha: string }
+
+class Grupos<T> {
+  m = new Map<string, T[]>();
+  add(k: string, v: T) {
+    const l = this.m.get(k);
+    if (l) l.push(v);
+    else this.m.set(k, [v]);
+  }
+  get(k: string): T[] {
+    return this.m.get(k) ?? [];
+  }
+  has(k: string): boolean {
+    return this.m.has(k);
+  }
+}
+
+const cel = (r: Celda[], i: number): Celda => (i < r.length ? r[i] : null);
+
+function ident(a: Fila): string {
+  const p: string[] = [];
+  if (a.eid4) p.push('arete del chip …' + a.eid4 + ' (chip perdido)');
+  else if (a.eid) p.push('chip ' + a.eid);
+  if (a.lomo) p.push('lomo ' + a.lomo);
+  if (a.ternero) p.push('ternero ' + a.terneroTxt);
+  return p.join(' · ') || 'sin identificación';
+}
+
+function muertaTxt(d: Baja): string {
+  const p = [d.eid ? 'chip ' + d.eid : '', d.lomo ? 'lomo ' + d.lomo : '', d.rg].filter((x) => x);
+  return p.join(' · ') + ` (${d.tipo.toLowerCase() || 'baja'} ${d.fecha}, MUERTES-VENTAS fila ${d.fila})`;
+}
+
+function contar(obj: Record<string, number>, k: string, n = 1) {
+  obj[k] = (obj[k] ?? 0) + n;
+}
+
+// ---------------------------------------------------------------- importador
+
+export interface OpcionesImportacion {
+  /** Fecha de hoy (aaaa-mm-dd): define partos atrasados y fechas futuras. */
+  hoy: Fecha;
+}
+
+export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesImportacion): ResultadoImportacion {
+  const HOY = op.hoy;
+  const ws = buscarHoja(inventario, 'INVENTARIO GENERAL');
+  if (!ws) {
+    throw new ErrorImportacion(
+      'El archivo no tiene la hoja «INVENTARIO GENERAL». Hojas encontradas: ' + Object.keys(inventario).join(', '),
+    );
+  }
+  const G = ws[0] ?? [];
+  const H = ws[1] ?? [];
+
+  // --- inventario
+  const A: Fila[] = [];
+  for (let k = 2; k < ws.length; k++) {
+    const r = ws[k] ?? [];
+    let alguno = false;
+    for (let j = 0; j < 20; j++) if (!vacia(cel(r, j))) alguno = true;
+    if (!alguno) continue;
+    const eid = eidNorm(cel(r, 1));
+    const raza = s(cel(r, 7)).toUpperCase();
+    A.push({
+      fila: k + 1, r,
+      num: s(cel(r, 0)), eid, lomo: lomoNorm(cel(r, 2)), lomoTxt: s(cel(r, 2)),
+      ternero: numNorm(cel(r, 3)), terneroTxt: s(cel(r, 3)), rgn: s(cel(r, 4)), rgd: s(cel(r, 5)), la: s(cel(r, 6)),
+      raza, cat: s(cel(r, 12)).toUpperCase(), lote: s(cel(r, 13)).toUpperCase(),
+      madreEid: s(cel(r, 14)), madreLomo: s(cel(r, 15)), donante: s(cel(r, 16)), padre: s(cel(r, 17)),
+      estado: s(cel(r, 18)).toUpperCase(), sexo: s(cel(r, 19)).toUpperCase(), nota: s(cel(r, 20)),
+      repro: s(cel(r, 23)).toUpperCase().replaceAll(' ', ''),
+      // Chip perdido: solo queda el arete visual con los últimos 4 números del chip
+      eid4: /^\d{4}$/.test(eid) ? eid : '',
+      razaApp: (RAZAS[raza] ?? [titulo(raza), ''])[0],
+      swap: new Map(), ult: null, catApp: '', sexoApp: '', fppOk: null, servOk: null, madreTxt: '', donanteTxt: '',
+      aso: null, estadoApp: '', bajaTxt: '',
+    });
+  }
+
+  // --- índices
+  const byEid = new Map<string, Fila>();
+  for (const a of A) if (a.eid.length === 15) byEid.set(a.eid, a);
+  const byLast4 = new Grupos<Fila>();
+  for (const a of A) {
+    if (a.eid.length === 15) byLast4.add(a.eid.slice(-4), a);
+    else if (a.eid4) byLast4.add(a.eid4, a);
+  }
+  const byLomo = new Grupos<Fila>();
+  for (const a of A) if (a.lomo) byLomo.add(a.lomo, a);
+  const byTer = new Grupos<Fila>();
+  for (const a of A) if (a.ternero) byTer.add(a.ternero, a);
+  const byReg = new Grupos<Fila>();
+  for (const a of A) {
+    for (const v of [a.rgn, a.rgd, a.la]) {
+      if (v && !esAreteA(v.toUpperCase().replaceAll(' ', ''))) byReg.add(regNorm(v), a);
+    }
+  }
+  const byAreteA = new Grupos<Fila>();
+  for (const a of A) {
+    const x = a.rgn.toUpperCase().replaceAll(' ', '');
+    if (esAreteA(x)) byAreteA.add(x.replace(/-?A$/, ''), a);
+  }
+
+  // --- MUERTES-VENTAS (bajas y madres muertas)
+  const D: Baja[] = [];
+  const mv = buscarHoja(inventario, 'MUERTES-VENTAS');
+  if (mv) {
+    for (let k = 1; k < mv.length; k++) {
+      const r = (mv[k] ?? []).slice(0, 12);
+      let alguno = false;
+      for (let j = 0; j < 11; j++) if (!vacia(cel(r, j))) alguno = true;
+      if (!alguno) continue;
+      const f10 = cel(r, 10);
+      D.push({
+        fila: k + 1, eid: eidNorm(cel(r, 1)), lomo: lomoNorm(cel(r, 2)), rg: s(cel(r, 3)), ternero: numNorm(cel(r, 4)),
+        raza: s(cel(r, 5)), cat: s(cel(r, 6)).toUpperCase(), tipo: s(cel(r, 8)).toUpperCase(), causa: s(cel(r, 9)),
+        fecha: esFechaCelda(f10) ? fmt(f10.f) : s(f10),
+      });
+    }
+  }
+
+  // --- fechas con día y mes invertidos (Excel las guardó al revés)
+  let fechasInvertidas = 0;
+  for (let i = 8; i < H.length; i++) {
+    const vals: [Fila, Celda][] = [];
+    for (const a of A) if (i < a.r.length && !vacia(a.r[i])) vals.push([a, a.r[i]]);
+    const textos: Fecha[] = [];
+    for (const [, v] of vals) {
+      if (typeof v === 'string') {
+        const d = toDate(v);
+        if (d) textos.push(d);
+      }
+    }
+    const fechas: [Fila, Fecha][] = [];
+    for (const [a, v] of vals) if (esFechaCelda(v)) fechas.push([a, v.f]);
+    if (!fechas.length) continue;
+    let ref = [...textos].sort();
+    if (!ref.length) {
+      const t = fechaDeTitulo(H[i]);
+      if (t) ref = [t];
+    }
+    const lo = ref.length ? sumarDias(ref[0], -20) : null;
+    const hi = ref.length ? sumarDias(ref[ref.length - 1], 20) : null;
+    const inv: [Fila, Fecha][] = [];
+    for (const [a, d] of fechas) {
+      const [y, m, dd] = partes(d);
+      const sw = dd <= 12 ? fechaDe(y, dd, m) : null;
+      const fuera = lo !== null && hi !== null && !(lo <= d && d <= hi);
+      if (i === 21) {
+        // Parto probable: una fecha futura es normal. Solo se invierte si la intercambiada cuadra con servicio + 283 días.
+        const sv = toDate(cel(a.r, 22));
+        const esp = sv ? sumarDias(sv, 283) : null;
+        if (sw && sw !== d && esp && Math.abs(diasEntre(esp, sw)) + 5 < Math.abs(diasEntre(esp, d))) inv.push([a, sw]);
+        continue;
+      }
+      if (sw && sw !== d && ((lo !== null && hi !== null && fuera && lo <= sw && sw <= hi) || (d > HOY && sw <= HOY))) {
+        inv.push([a, sw]);
+      }
+    }
+    for (const [a, sw] of inv) a.swap.set(i, sw);
+    fechasInvertidas += inv.length;
+  }
+
+  const fechaCelda = (a: Fila, i: number): Fecha | null => {
+    const sw = a.swap.get(i);
+    if (sw) return sw;
+    return toDate(cel(a.r, i));
+  };
+
+  // --- última vez con un trabajo registrado (para el lote DESCONOCIDO)
+  const fechasCol = new Map<number, Fecha | null>();
+  for (let i = 24; i < H.length; i++) fechasCol.set(i, fechaDeTitulo(H[i]));
+  for (const a of A) {
+    let ult: Fecha | null = null;
+    const fin = Math.min(H.length, a.r.length);
+    for (let i = 24; i < fin; i++) {
+      const v = a.r[i];
+      if (vacia(v) || SIN_TRABAJO.has(s(v).toUpperCase())) continue;
+      const fc = esFechaCelda(v) || typeof v === 'string' ? fechaCelda(a, i) : null;
+      const d = fc ?? fechasCol.get(i) ?? null;
+      if (d && d <= HOY && (!ult || d > ult)) ult = d;
+    }
+    a.ult = ult;
+  }
+
+  // --- categoría y sexo: donantes = Multípara; sexo vacío de una hembra adulta = Hembra
+  for (const a of A) {
+    a.catApp = CAT[a.cat] ?? titulo(a.cat);
+    a.sexoApp = a.sexo === 'HEMBRA' ? 'Hembra' : a.sexo === 'MACHO' ? 'Macho' : '';
+    if (!a.sexoApp && ['PRIMIPARA', 'MULTIPARA', 'NULIPARA', 'DONANTE'].includes(a.cat)) a.sexoApp = 'Hembra';
+  }
+
+  // --- bajas: animales de MUERTES-VENTAS que seguían activos
+  const bajasPor = new Map<Fila, Baja>();
+  for (const d of D) {
+    let hall: Fila[] = [];
+    if (d.eid.length === 15 && byEid.has(d.eid)) hall = [byEid.get(d.eid)!];
+    else if (d.ternero && byTer.has(d.ternero)) hall = byTer.get(d.ternero);
+    else if (d.rg && byReg.has(regNorm(d.rg))) hall = byReg.get(regNorm(d.rg));
+    for (const a of hall) if (a.estado === 'ACTIVO' || a.estado === 'ENPRODUCCIÓN') bajasPor.set(a, d);
+  }
+
+  // --- preñez: se mantiene como está
+  for (const a of A) {
+    a.fppOk = fechaCelda(a, 21);
+    a.servOk = fechaCelda(a, 22);
+  }
+
+  // --- madres: se buscan también entre las muertas; si no aparecen, se ignora
+  const dEid = new Map<string, Baja>();
+  for (const d of D) if (d.eid.length === 15) dEid.set(d.eid, d);
+  const dLomo = new Grupos<Baja>();
+  for (const d of D) if (d.lomo) dLomo.add(d.lomo, d);
+  const dReg = new Grupos<Baja>();
+  for (const d of D) {
+    for (const parte of d.rg.split(/[/,]/)) {
+      const x = parte.trim().toUpperCase().replaceAll(' ', '');
+      if (x) dReg.add(esAreteA(x) ? x.replace(/-?A$/, '') : regNorm(x), d);
+    }
+  }
+  const adulta = (x: Fila) => x.sexo === 'HEMBRA' && x.cat !== 'LACTANTE' && x.cat !== 'DESTETE';
+  const madres = { viva: 0, muerta: 0, sin: 0 };
+  let madresAmbiguas = 0;
+  const donantesMuertas: string[] = [];
+  for (const a of A) {
+    a.madreTxt = '';
+    a.donanteTxt = a.donante;
+    const me = a.madreEid;
+    const ml = a.madreLomo;
+    if (me || ml) {
+      let tipo: '' | 'viva' | 'viva-unica' | 'muerta' = '';
+      let viva: Fila | null = null;
+      let muerta: Baja | null = null;
+      let como = '';
+      const e = eidNorm(me);
+      if (e.length === 15) {
+        como = 'Madre por chip';
+        if (byEid.has(e)) { tipo = 'viva'; viva = byEid.get(e)!; }
+        else if (dEid.has(e)) { tipo = 'muerta'; muerta = dEid.get(e)!; }
+      } else if (e.length === 4) {
+        como = 'Madre por últimos 4 del chip';
+        const todos = byLast4.get(e);
+        const ad = todos.filter(adulta);
+        const c = ad.length ? ad : todos;
+        if (c.length === 1) { tipo = 'viva'; viva = c[0]; }
+      } else if (ml) {
+        como = 'Madre por lomo';
+        const c = byLomo.get(lomoNorm(ml));
+        const c2 = c.filter(adulta);
+        if (c.length === 1) { tipo = 'viva'; viva = c[0]; }
+        else if (c2.length === 1) { tipo = 'viva-unica'; viva = c2[0]; }
+        else if (!c.length && dLomo.get(lomoNorm(ml)).length === 1) { tipo = 'muerta'; muerta = dLomo.get(lomoNorm(ml))[0]; }
+      } else {
+        como = 'Madre por chip';
+      }
+      if (viva) a.madreTxt = ident(viva);
+      else if (muerta) a.madreTxt = 'muerta · ' + muertaTxt(muerta);
+      if (tipo === 'viva' || tipo === 'viva-unica') madres.viva++;
+      else if (tipo === 'muerta') madres.muerta++;
+      else madres.sin++;
+      if (!tipo && como === 'Madre por lomo') {
+        const nL = byLomo.get(lomoNorm(ml)).length;
+        if (nL > 1) {
+          a.madreTxt = 'lomo ' + lomoNorm(ml) + ` (hay ${nL} vacas con ese lomo: sin enlazar)`;
+          madresAmbiguas++;
+        }
+      }
+    }
+    if (a.donante) {
+      const k = regNorm(a.donante);
+      const x = a.donante.toUpperCase().replaceAll(' ', '');
+      const kk = esAreteA(x) ? x.replace(/-?A$/, '') : k;
+      const hallada = byReg.get(k).length ? byReg.get(k) : esAreteA(x) ? byAreteA.get(kk) : [];
+      if (!hallada.length) {
+        const dm = dReg.get(kk);
+        if (dm.length) {
+          a.donanteTxt = a.donante + ' (muerta · MUERTES-VENTAS fila ' + dm[0].fila + ')';
+          donantesMuertas.push(a.donante);
+        }
+      }
+    }
+  }
+
+  // --- catálogo de toros
+  const toros = new Map<string, number>();
+  const ejemplos = new Map<string, Set<string>>();
+  for (const a of A) {
+    for (const i of COLS_TORO) {
+      const v = s(cel(a.r, i));
+      if (v && v !== '✔') {
+        for (const parte of v.split('/')) {
+          const k = toroKey(parte);
+          if (k && k !== 'PENDIENTE' && k !== 'DESCONOCIDO' && k !== 'NN') {
+            toros.set(k, (toros.get(k) ?? 0) + 1);
+            if (!ejemplos.has(k)) ejemplos.set(k, new Set());
+            ejemplos.get(k)!.add(parte.trim());
+          }
+        }
+      }
+    }
+  }
+  const nombreToro = (k: string): string => {
+    const conEsp = [...(ejemplos.get(k) ?? [])]
+      .filter((e) => e.trim().includes(' '))
+      .sort((x, y) => y.length - x.length || (x < y ? -1 : x > y ? 1 : 0));
+    const baseN = conEsp[0] ?? k;
+    return baseN
+      .replaceAll('MR.', '')
+      .trim()
+      .split(/\s+/)
+      .map((w) => {
+        const wu = w.toUpperCase();
+        return SIGLAS.has(wu) ? wu : ['DA', 'DE', 'DO'].includes(wu) ? w.toLowerCase() : capitalizar(w);
+      })
+      .join(' ');
+  };
+
+  // --- bajas confirmadas (el ternero 188)
+  const bajasTxt: string[] = [];
+  for (const a of A) {
+    const d = bajasPor.get(a);
+    if (d) {
+      a.estadoApp = d.tipo.includes('MUERT') ? 'Muerto' : d.tipo.includes('VEND') ? 'Vendido' : 'Baja';
+      a.bajaTxt = `${d.tipo.toLowerCase()} · causa ${d.causa.toLowerCase() || 'sin dato'} · fecha ${d.fecha.toLowerCase() || 'sin dato'}`;
+      bajasTxt.push(`${ident(a)}: ${a.estadoApp.toLowerCase()} (MUERTES-VENTAS fila ${d.fila})`);
+    }
+  }
+
+  // --- ASOCEBÚ manda
+  const registros: RegistroAsocebu[] = [];
+  const asoPorEstado: Record<string, number> = {};
+  const cambiosTxt: string[] = [];
+  if (asocebu) {
+    for (const [hoja, c] of HOJAS_ASO) {
+      const w = buscarHoja(asocebu, hoja);
+      if (!w) continue;
+      const hojaT = titulo(hoja);
+      for (let k = 1; k < w.length; k++) {
+        const r = w[k] ?? [];
+        const idx = k + 1;
+        if (!r.some((v) => !vacia(v))) continue;
+        const ter = numNorm(cel(r, 0));
+        let reg = s(cel(r, c.reg));
+        if (hoja === 'GYR' && !/^[A-Z]/.test(reg.toUpperCase())) reg = s(cel(r, 3));
+        const ev = s(cel(r, c.ev)).toUpperCase();
+        const estado = ev.startsWith('APROBADO') ? 'Aprobado' : ev.includes('DESCARTE') ? 'Descarte' : ev ? 'Pendiente' : 'Sin evaluación';
+        const confirmado = MUERTOS_CONFIRMADOS.has(hoja + '|' + numNorm(cel(r, 0)));
+        const muerto = [1, 4].some((j) => s(cel(r, j)).toUpperCase().includes('MUERT')) || confirmado;
+        contar(asoPorEstado, `${hojaT} · ${muerto ? 'Muerto' : estado}`);
+        const aret = c.A !== null ? s(cel(r, c.A)).toUpperCase().replaceAll(' ', '') : '';
+        let cand = byTer.get(ter);
+        let por = 'N.º de ternero';
+        const otro = cand.filter((x) => x.razaApp !== hojaT && x.razaApp !== 'Pendiente');
+        cand = cand.filter((x) => x.razaApp === hojaT || x.razaApp === 'Pendiente');
+        if (!cand.length && reg) { cand = byReg.get(regNorm(reg)); por = 'registro'; }
+        if (!cand.length && aret) { cand = byAreteA.get(aret.replace(/-?A$/, '')); por = 'arete -A'; }
+        const t0 = s(cel(r, 0));
+        if (!cand.length && /^\d{1,4}$/.test(t0)) {
+          const sx6 = s(cel(r, 6)).toUpperCase();
+          const sx = sx6.includes('HEMBRA') ? 'HEMBRA' : sx6.includes('MACHO') ? 'MACHO' : '';
+          const c4 = byLast4.get(t0.padStart(4, '0')).filter((x) => (x.razaApp === hojaT || x.razaApp === 'Pendiente') && (!sx || x.sexo === sx));
+          if (c4.length === 1) { cand = c4; por = 'últimos 4 del chip'; }
+        }
+        // campos del registro según la hoja
+        const f = (i: number) => s(cel(r, i));
+        let madre = '';
+        let fiv = '';
+        let receptora = '';
+        if (hoja === 'GIROLANDO') { receptora = f(11); madre = f(12); fiv = f(13); }
+        else if (hoja === 'NELORE') { receptora = f(10); madre = f(11) || f(12); fiv = f(13); }
+        else {
+          receptora = f(10); madre = f(11);
+          const x12 = f(12), x13 = f(13);
+          fiv = /FIV/i.test(x12) ? x12 : /FIV/i.test(x13) ? x13 : '';
+        }
+        const regAso: RegistroAsocebu = {
+          hoja: hojaT, fila: idx, ternero: t0, registro: reg, arete: aret, estadoRegistro: f(1), ubicacion: f(4), sexo: titulo(f(6)),
+          nacimiento: toDate(cel(r, 8)), nacimientoTxt: esFechaCelda(cel(r, 8)) ? fmt(toDate(cel(r, 8))) : f(8),
+          padre: f(9), receptora, madre, fiv, proporcion: f(c.prop), adn: f(16), tatuaje: f(7),
+          evaluacion: f(c.ev), estado, resultado: MAPA_RES[estado] ?? '', muerto,
+          fechaRegistro: fechaEscrita(cel(r, hoja === 'GIROLANDO' ? 18 : 17)),
+          fechaRegistroTxt: f(hoja === 'GIROLANDO' ? 18 : 17),
+          filaAnimal: null, por: '', cambios: [], nota: '',
+        };
+        registros.push(regAso);
+        if (!cand.length) {
+          if (otro.length) {
+            const x = otro[0];
+            regAso.nota = `El ternero ${x.terneroTxt} del inventario es otro animal (${x.razaApp}, ${x.sexoApp.toLowerCase() || 'sin sexo'}` +
+              (x.ult ? `, último trabajo ${fmt(x.ult)}` : '') + '): sigue activo';
+          }
+          if (confirmado) regAso.nota = 'Muerto (confirmado el 13/10/2026)';
+          continue;
+        }
+        const a = cand[0];
+        regAso.filaAnimal = a.fila;
+        regAso.por = por;
+        a.aso = { registro: reg, arete: aret, estado, muerto, prop: f(c.prop).toUpperCase(), hoja: hojaT, ternero: t0 };
+        const cambios: string[] = [];
+        if (!a.ternero) {
+          cambios.push(`N.º de ternero: vacío → ${t0}` + (a.eid.endsWith(t0.padStart(4, '0')) ? ` (coincide con los últimos 4 del chip ${a.eid})` : ' (del registro de ASOCEBÚ)'));
+        }
+        const regsInv = new Set([regNorm(a.rgn), regNorm(a.rgd)]);
+        if (reg && !regsInv.has(regNorm(reg))) cambios.push(`Registro: ${a.rgd || a.rgn || 'vacío'} → ${reg}`);
+        const rgnU = a.rgn.toUpperCase().replaceAll(' ', '');
+        const xi = esAreteA(rgnU) ? rgnU.replace(/-?A$/, '') : '';
+        if (aret && aret.replace(/-?A$/, '') !== xi) cambios.push(`Arete ASOCEBÚ: ${a.rgn || 'vacío'} → ${aret}`);
+        if (muerto && (a.estado === 'ACTIVO' || a.estado === 'ENPRODUCCIÓN')) {
+          a.estadoApp = 'Muerto';
+          a.bajaTxt = `muerto según el registro de ASOCEBÚ (${hojaT}, fila ${idx})`;
+          cambios.push('Estado: activo → muerto (figura MUERTO en ASOCEBÚ)');
+        }
+        regAso.cambios = cambios;
+        for (const cm of cambios) cambiosTxt.push(`${ident(a)} · ${cm}`);
+      }
+    }
+  }
+
+  // --- animales como quedan en la app
+  const animales: AnimalImportado[] = [];
+  for (const a of A) {
+    const lote = s(cel(a.r, 13)).toUpperCase() || 'DESCONOCIDO';
+    const estado = a.estadoApp || 'Activo';
+    const aso = a.aso;
+    const rgnU = a.rgn.toUpperCase().replaceAll(' ', '');
+    let areteA = aso?.arete || (esAreteA(rgnU) ? rgnU : '');
+    if (areteA && !areteA.endsWith('-A')) areteA = areteA.replace(/A$/, '-A');
+    let num = aso?.registro || a.rgd || (!esAreteA(rgnU) ? a.rgn : '');
+    let tipo: string;
+    if (a.la) { tipo = 'L.A.'; num = a.la; }
+    else if (num && num.toUpperCase().replaceAll(' ', '').includes('ASOCRALE')) tipo = 'Holstein (ASOCRALE)';
+    else if (num) tipo = 'Tradicional';
+    else tipo = 'Sin registro';
+    let grado = '';
+    if (a.razaApp === 'Girolando' && aso && /^GH\s*\d\/\d/.test(aso.prop)) grado = aso.prop.replaceAll('GH', '').trim();
+    const fun: string[] = [];
+    const adultaH = a.sexoApp === 'Hembra' && ['Nulípara', 'Primípara', 'Multípara'].includes(a.catApp);
+    if (a.cat === 'DONANTE') fun.push('Donante');
+    if (a.estado === 'ENPRODUCCIÓN' || lote === 'LECHERIA') fun.push('Ordeño');
+    if (lote.includes('RECEPTORAS')) fun.push('Receptora');
+    if (a.cat === 'TORO') fun.push('Reproductor');
+    if (a.cat === 'TORILLO' || lote.includes('BRUCELOSIS')) fun.push('Engorde');
+    if (adultaH && !lote.includes('RECEPTORAS') && !lote.includes('BRUCELOSIS') && lote !== 'DESCONOCIDO') fun.push('Vientre');
+    let prin: string;
+    if (a.eid4) prin = 'arete del chip …' + a.eid4;
+    else if (a.eid.length === 15) prin = 'chip ' + a.eid;
+    else if (a.ternero) prin = 'ternero ' + a.terneroTxt;
+    else if (a.lomo) prin = 'lomo ' + a.lomo;
+    else prin = 'sin identificación';
+    const padre = s(cel(a.r, 17));
+    const padreCat = padre && toros.has(toroKey(padre)) ? nombreToro(toroKey(padre)) : padre;
+    animales.push({
+      fila: a.fila,
+      identificacion: prin,
+      eid: a.eid.length === 15 ? a.eid : '',
+      eid4: a.eid4,
+      lomo: a.lomo,
+      ternero: a.terneroTxt || aso?.ternero || '',
+      raza: a.razaApp,
+      mocho: a.raza === 'NELORE MOCHO',
+      grado,
+      sexo: a.sexoApp,
+      categoria: a.catApp,
+      funciones: fun,
+      lote,
+      estado,
+      tipoRegistro: tipo,
+      numRegistro: num,
+      resultadoAsocebu: aso ? MAPA_RES[aso.estado] ?? '' : '',
+      areteA,
+      madre: a.madreTxt,
+      donante: a.donanteTxt,
+      padre: padreCat,
+      estadoRepro: Object.hasOwn(REPRO, a.repro) ? REPRO[a.repro] : s(cel(a.r, 23)),
+      fechaServicio: a.servOk,
+      partoProbable: a.fppOk,
+      ultimoTrabajo: a.ult,
+      nacimiento: fechaCelda(a, 8),
+      nota: a.nota,
+      baja: a.bajaTxt,
+      alertas: [],
+      origen: a.r,
+    });
+  }
+  const ctx = contextoAlertas(animales, HOY);
+  for (const x of animales) x.alertas = alertasDe(x, ctx);
+
+  // --- catálogo de toros (más usados primero)
+  const catalogo: ToroCatalogo[] = [...toros.entries()]
+    .map(([clave, veces], orden) => ({ clave, veces, orden }))
+    .sort((x, y) => y.veces - x.veces || x.orden - y.orden)
+    .map(({ clave, veces }) => ({ clave, nombre: nombreToro(clave), escritoComo: [...(ejemplos.get(clave) ?? [])].sort(), veces }));
+
+  // --- resumen y avisos
+  const resumen: Resumen = {
+    total: animales.length,
+    porEstado: {}, porFuncion: {}, porRaza: {}, porLote: {},
+    conChip: A.filter((a) => a.eid.length === 15).length,
+    chipPerdido: A.filter((a) => a.eid4).length,
+    sinChip: A.filter((a) => !a.eid).length,
+    madres,
+    toros: catalogo.length,
+    asocebu: {
+      filas: registros.length,
+      conAnimal: registros.filter((x) => x.filaAnimal !== null).length,
+      sinAnimal: registros.filter((x) => x.filaAnimal === null).length,
+      cambios: cambiosTxt.length,
+      porEstado: asoPorEstado,
+    },
+    fechasInvertidas,
+    alertas: animales.filter((x) => x.alertas.length).length,
+  };
+  for (const x of animales) {
+    contar(resumen.porEstado, x.estado);
+    for (const f of x.funciones) contar(resumen.porFuncion, f);
+    contar(resumen.porRaza, x.raza);
+    contar(resumen.porLote, x.lote);
+  }
+
+  const ej = (l: string[]) => l.slice(0, 12);
+  const repetidos = animales.filter((x) => x.alertas.some((t) => t.startsWith('N.º de ternero repetido')));
+  const sinIdent = animales.filter((x) => x.identificacion === 'sin identificación');
+  const paradero = animales.filter((x) => x.alertas.some((t) => t.startsWith('Paradero')));
+  const atrasados = animales.filter((x) => x.alertas.includes('Parto atrasado'));
+  const sinAnimal = registros.filter((x) => x.filaAnimal === null);
+  const avisos: Aviso[] = [
+    { clave: 'chip4', titulo: 'Chip perdido: se buscan por los 4 números del arete', explicacion: 'Perdieron el chip y conservan el arete con los últimos 4 números. Se buscan por esos 4 números.', n: resumen.chipPerdido, ejemplos: ej(animales.filter((x) => x.eid4).map((x) => x.identificacion)) },
+    { clave: 'sinchip', titulo: 'Sin chip: se identifican por N.º de ternero o lomo', explicacion: 'La mayoría son destetes y torillos.', n: resumen.sinChip, ejemplos: [] },
+    { clave: 'sinident', titulo: 'Sin ninguna identificación', explicacion: 'No tienen chip, lomo ni N.º de ternero: conviene revisarlos.', n: sinIdent.length, ejemplos: ej(sinIdent.map((x) => `fila ${x.fila}`)) },
+    { clave: 'terrep', titulo: 'N.º de ternero repetido', explicacion: 'Error de registro en campo: se importan tal cual, con una alerta que sigue hasta corregir el número.', n: repetidos.length, ejemplos: ej(repetidos.map((x) => `ternero ${x.ternero} (fila ${x.fila})`)) },
+    { clave: 'raza', titulo: 'Raza pendiente', explicacion: 'Raza vacía en el Excel: queda «Pendiente» hasta definirla.', n: resumen.porRaza['Pendiente'] ?? 0, ejemplos: [] },
+    { clave: 'fechas', titulo: 'Fechas con día y mes al revés (corregidas)', explicacion: 'Excel las guardó invertidas; se intercambian el día y el mes. El parto probable no se toca.', n: fechasInvertidas, ejemplos: [] },
+    { clave: 'paradero', titulo: 'Paradero por confirmar (lote DESCONOCIDO)', explicacion: 'Animales que no vienen hace mucho tiempo.', n: paradero.length, ejemplos: [] },
+    { clave: 'parto', titulo: 'Parto atrasado', explicacion: 'Preñadas con la fecha probable de parto ya pasada.', n: atrasados.length, ejemplos: [] },
+    { clave: 'madres', titulo: 'Crías sin madre enlazada', explicacion: 'Lomo repetido o error de registro: se ignora' + (madresAmbiguas ? ` (en ${madresAmbiguas} queda anotado el lomo)` : '') + '.', n: madres.sin, ejemplos: [] },
+    { clave: 'donmuerta', titulo: 'Madres donantes muertas', explicacion: 'La donante figura en MUERTES-VENTAS.', n: donantesMuertas.length, ejemplos: ej(donantesMuertas) },
+    { clave: 'bajas', titulo: 'Bajas confirmadas', explicacion: 'Figuraban en MUERTES-VENTAS y seguían activos en el inventario.', n: bajasTxt.length, ejemplos: ej(bajasTxt) },
+    { clave: 'asocambios', titulo: 'ASOCEBÚ manda: cambios aplicados', explicacion: 'Donde el inventario y ASOCEBÚ no coinciden, vale lo de ASOCEBÚ.', n: cambiosTxt.length, ejemplos: ej(cambiosTxt) },
+    { clave: 'asosin', titulo: 'Terneros de ASOCEBÚ sin animal en el inventario', explicacion: 'Quedan en el registro de ASOCEBÚ sin animal enlazado.', n: sinAnimal.length, ejemplos: ej(sinAnimal.map((x) => `${x.hoja} ${x.ternero}${x.muerto ? ' (muerto)' : ''}`)) },
+  ];
+
+  return {
+    hoy: HOY,
+    animales,
+    asocebu: registros,
+    toros: catalogo,
+    avisos: avisos.filter((x) => x.n > 0),
+    resumen,
+    encabezados: { grupos: G.map((v) => s(v)), titulos: H.map((v) => s(v)) },
+  };
+}

@@ -1,0 +1,71 @@
+import type { AnimalImportado, Aviso, Resumen } from '../../packages/reglas/src/importador.ts';
+import type { Celda } from '../../packages/reglas/src/texto.ts';
+
+/** Animal tal como lo usa la app (leído de la base). */
+export interface Animal extends Omit<AnimalImportado, 'origen' | 'alertas'> {
+  id: string;
+  importacionId: string;
+  alertasImportacion: string[];
+  origen: Celda[];
+}
+
+export interface RegistroAsocebuBD {
+  id: string;
+  animalId: string | null;
+  hoja: string;
+  fila: number;
+  ternero: string;
+  registro: string;
+  arete: string;
+  estadoRegistro: string;
+  ubicacion: string;
+  evaluacion: string;
+  estado: string;
+  resultado: string;
+  muerto: boolean;
+  proporcion: string;
+  fechaRegistro: string | null;
+  nacimiento: string | null;
+  padre: string;
+  madre: string;
+  receptora: string;
+  fiv: string;
+  cambios: string[];
+  nota: string;
+}
+
+export interface Importacion {
+  id: string;
+  fecha: string;
+  archivoInventario: string;
+  archivoAsocebu: string;
+  resumen: Resumen;
+  avisos: Aviso[];
+  encabezados: { grupos: string[]; titulos: string[] };
+  creadoEn: string;
+}
+
+export interface Respaldo {
+  nombre: string;
+  bytes: number;
+  modificado: number;
+}
+
+export interface Info {
+  version: string;
+  rutaBd: string;
+  rutaRespaldos: string;
+  activos: number;
+  total: number;
+  ultimaImportacion: Importacion | null;
+  respaldos: number;
+  ultimoRespaldo: Respaldo | null;
+  dispositivoId: string;
+  cabanaId: string;
+}
+
+export interface ResultadoGuardar {
+  insertados: Record<string, number>;
+  anulados: number;
+  respaldo: string | null;
+}

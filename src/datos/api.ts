@@ -1,0 +1,56 @@
+// Acceso a la base. Dentro de la app de escritorio usa los comandos de Tauri (SQLite local);
+// en un navegador común usa una base simulada en memoria, solo para probar pantallas.
+import { invoke } from '@tauri-apps/api/core';
+import type { DatosGuardar } from './convertir.ts';
+import { animalDeFila, asocebuDeFila, importacionDeFila } from './convertir.ts';
+import type { Animal, Importacion, Info, RegistroAsocebuBD, Respaldo, ResultadoGuardar } from './tipos.ts';
+import { simulado } from './simulado.ts';
+
+export const enEscritorio = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
+type Fila = Record<string, unknown>;
+
+async function llamar<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  if (enEscritorio) return invoke<T>(cmd, args);
+  return simulado(cmd, args) as Promise<T>;
+}
+
+export async function info(): Promise<Info> {
+  const r = await llamar<Fila>('info');
+  return { ...(r as unknown as Info), ultimaImportacion: importacionDeFila(r.ultimaImportacion as Fila | null) };
+}
+
+export async function animales(): Promise<Animal[]> {
+  return (await llamar<Fila[]>('listar', { tabla: 'animales' })).map(animalDeFila);
+}
+
+export async function registrosAsocebu(): Promise<RegistroAsocebuBD[]> {
+  return (await llamar<Fila[]>('listar', { tabla: 'registros_asocebu' })).map(asocebuDeFila);
+}
+
+export async function importaciones(): Promise<Importacion[]> {
+  return (await llamar<Fila[]>('listar', { tabla: 'importaciones' })).map((f) => importacionDeFila(f)!);
+}
+
+export function guardarImportacion(datos: DatosGuardar): Promise<ResultadoGuardar> {
+  return llamar<ResultadoGuardar>('importar', { datos });
+}
+
+export function crearRespaldo(nombre: string): Promise<string> {
+  return llamar<string>('respaldo_crear', { nombre });
+}
+
+export function respaldoDiario(fecha: string): Promise<string | null> {
+  return llamar<string | null>('respaldo_diario', { fecha });
+}
+
+export function respaldos(): Promise<Respaldo[]> {
+  return llamar<Respaldo[]>('respaldos_listar');
+}
+
+/** Texto del error que devuelve Rust o JavaScript. */
+export function textoError(err: unknown): string {
+  if (typeof err === 'string') return err;
+  if (err instanceof Error) return err.message;
+  return JSON.stringify(err);
+}

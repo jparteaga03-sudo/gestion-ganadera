@@ -1,0 +1,32 @@
+{
+  "name": "gestion-ganadera",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Gestión de la cabaña ganadera El Reino: app de escritorio local (Tauri + React + SQLite).",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "tipos": "tsc --noEmit -p tsconfig.json",
+    "test": "node --experimental-strip-types --test \"packages/reglas/test/*.test.ts\" \"src/**/*.test.ts\"",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.5.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0",
+    "@types/node": "^22.18.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.1.0"
+  },
+  "engines": {
+    "node": ">=22.6"
+  }
+}

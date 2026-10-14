@@ -1,0 +1,19 @@
+# dependencias y compilados
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# NUNCA subir datos del hato: bases, respaldos ni libros reales
+*.db
+*.db-wal
+*.db-shm
+datos-reales/
+paridad-local/
+*.xlsx
+!test/fixtures/*-prueba.xlsx
+
+# sistema
+.DS_Store
+Thumbs.db
+*.log
