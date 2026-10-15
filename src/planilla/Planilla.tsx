@@ -10,7 +10,9 @@ import { num } from '../util.ts';
 const ALTO = 28;
 const ALTO_CAB = 34;
 const ANCHO_NUM = 58;
-const VACIAS = '(vacías)';
+// celdas sin dato en el filtro de una columna: se pueden desmarcar como en Excel
+// («(En blanco)» y no «(vacías)», que en el hato se confunde con las vacas vacías)
+const VACIAS = '(En blanco)';
 
 export interface MarcaFila {
   nuevo: boolean;
@@ -78,7 +80,7 @@ export default function Planilla<F extends { id: string }>(p: PropsPlanilla<F>) 
     let l = p.filas.filter((f) => p.filtroExterno(f));
     for (const [clave, valores] of filtros) {
       const col = columnas.find((c) => c.clave === clave);
-      if (col) l = l.filter((f) => valores.has(col.texto(f) || VACIAS));
+      if (col) l = l.filter((f) => valores.has(col.texto(f).trim() || VACIAS));
     }
     if (orden) {
       const col = columnas.find((c) => c.clave === orden.clave);
@@ -545,7 +547,7 @@ function MenuFiltro<F>({ col, filas, x, y, seleccion, orden, cerrar, ordenar, fi
   const conteo = useMemo(() => {
     const m = new Map<string, number>();
     for (const f of filas) {
-      const t = col.texto(f) || VACIAS;
+      const t = col.texto(f).trim() || VACIAS;
       m.set(t, (m.get(t) ?? 0) + 1);
     }
     return [...m.entries()].sort((a, b) => (a[0] === VACIAS ? -1 : b[0] === VACIAS ? 1 : a[0].localeCompare(b[0], 'es', { numeric: true })));

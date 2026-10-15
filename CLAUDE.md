@@ -79,7 +79,8 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
 - Listas de trabajos y acasalamiento de receptoras: en una **lista desplegable**, no en botones.
 - Resumen de cada trabajo **arriba** de la lista de animales; lo inseminado, transferido o aspirado se destaca y se
   detalla (por toro con su RGD, preñadas, ovocitos).
-- Filtros: como en Excel, se puede desmarcar «(Vacías)» (en la planilla de la app ya estaba).
+- Filtros: como en Excel, se puede desmarcar «(En blanco)» = celdas sin dato (antes decía «(vacías)», que en el hato
+  se confunde con las vacas vacías). Una celda con solo espacios cuenta como en blanco.
 - Próximos módulos: SANIDAD (hay mucho en el Excel para migrar) y las aspiraciones de TRABAJOS_DONANTES.
 
 ## Planilla TRABAJOS_DONANTES (aspiraciones, recibida el 15/10/2026; se pasa desde la v0.3.3)
