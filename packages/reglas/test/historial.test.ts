@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Celda } from '../src/texto.ts';
-import { historialDelExcel, ordenarEventos, type AnimalHistorial } from '../src/historial.ts';
+import { historialDelExcel, ordenarEventos, resumirProgramas, type AnimalHistorial } from '../src/historial.ts';
 
 // columnas: 0 = EID, 1 = REGISTRO, 2 = ESTADO REPRODUCTIVO; los trabajos empiezan en la 3
 const grupos: string[] = [];
@@ -70,6 +70,11 @@ const A = [
   // fechas de trabajo de la ecografía para que la mediana sea de junio
   animal('8', '', 'Vacía', { [ECO]: F('2026-06-22'), [ECO + 1]: 'VACIA' }),
   animal('9', '', 'Vacía', { [ECO]: F('2026-06-23'), [ECO + 1]: 'VACIA' }),
+  // asistencias del protocolo: ASISTENCIA = vino sin aplicar; PENDIENTE y FALTÓ = era del trabajo y no vino
+  animal('10', '', 'Vacía', { [IATF8]: 'ASISTENCIA' }),
+  animal('11', '', 'Vacía', { [IATF8]: 'PENDIENTE', [IATF8 + 1]: 'SE PASÓ' }),
+  animal('12', '', 'Vacía', { [IATF7]: '✔', [IATF7 + 1]: '✔', [IATF7 + 2]: 'FALTÓ' }),
+  animal('13', '', 'Vacía', { [FIV7]: 'ASISTENCIA' }),
 ];
 
 const toros = { MAYO: 'Mayo', MAGNUS: 'Magnus', CRIADOR: 'El Criador', CARCAZA: 'Carcaza', TSUNAMI: 'Tsunami', BARTOLOMEU: 'Bartolomeu', COROMANDEL: 'Coromandel' };
@@ -98,8 +103,9 @@ test('IATF: fechas del título, fechas calculadas y toros del catálogo', () => 
 
 test('pre-servicio: asistencia de cada fecha; vacunas y columnas vacías no son de reproducción', () => {
   const pre = de('1').filter((x) => x.tipo === 'preservicio');
-  assert.deepEqual(pre.map((x) => [x.fecha, x.resultado]), [['2026-09-24', 'Vino'], ['2026-10-06', 'Faltó']]);
+  assert.deepEqual(pre.map((x) => [x.fecha, x.resultado]), [['2026-09-24', 'Trabajada'], ['2026-10-06', 'Faltó']]);
   assert.equal(pre[0].programa, 'IATF N.º 8 · VACAS Y VAQUILLAS L.A.');
+  assert.equal(pre[0].titulo, 'IATF N.º 8 · VACAS Y VAQUILLAS L.A. · Pre-servicio día 1');
   assert.deepEqual(h.sinUsar.map((x) => x.titulo), ['PESO RARO'], 'la vacuna no se marca; la columna desconocida sí');
 });
 
@@ -156,4 +162,39 @@ test('resumen por programa y valores que no se entienden', () => {
   assert.ok(f6.columnas.some((c) => c.includes('MADREDONANTE2')), 'el acasalamiento es parte de la FIV');
   assert.deepEqual(h.valoresRaros, [{ columna: `${String.fromCharCode(65 + FIV7 + 1)} · Conf.Preñez4`, valor: 'True', n: 1 }]);
   assert.equal(de('7').filter((x) => x.tipo === 'diagnostico').length, 0, 'lo que no se entiende no se guarda como resultado');
+});
+
+test('asistencias: ✔ trabajada, ASISTENCIA vino sin aplicar, FALTÓ y PENDIENTE no vino', () => {
+  assert.deepEqual(de('10').map((x) => [x.tipo, x.resultado]), [['preservicio', 'Vino sin aplicar']]);
+  assert.deepEqual(de('11').map((x) => x.resultado), ['Pendiente', 'Se pasó']);
+  // FALTÓ en la columna de la inseminación: no hay servicio ni diagnóstico
+  const e12 = de('12');
+  assert.equal(e12.filter((x) => x.tipo === 'inseminacion').length, 0);
+  assert.deepEqual(e12.map((x) => [x.titulo, x.resultado]).pop(), ['IATF N.º 7 (2026) · Inseminación', 'Faltó']);
+  // ASISTENCIA en la transferencia: no se transfirió
+  assert.deepEqual(de('13').map((x) => [x.tipo, x.titulo, x.resultado]), [['protocolo', 'FIV N.º 7 (2026) · Transferencia', 'Vino sin aplicar']]);
+  assert.equal(h.valoresRaros.length, 1, 'ninguna asistencia queda como valor raro');
+});
+
+test('IATF en curso: asistencia día por día y sin servicios todavía', () => {
+  const p8 = h.programas.find((x) => x.nombre === 'IATF N.º 8 · VACAS Y VAQUILLAS L.A.')!;
+  assert.equal(p8.enCurso, 'Pre-servicio: todavía no llegó al Día 0');
+  assert.equal(p8.animales, 2, 'la que vino sin aplicar no es del programa');
+  assert.equal(p8.sinAplicar, 1);
+  assert.deepEqual(p8.asistencia, [
+    { etiqueta: 'Pre-servicio día 1', fecha: '2026-09-24', trabajadas: 1, sinAplicar: 1, faltaron: 0, pendientes: 1, sePaso: 0 },
+    { etiqueta: 'Pre-servicio día 2', fecha: '2026-10-06', trabajadas: 0, sinAplicar: 0, faltaron: 1, pendientes: 0, sePaso: 1 },
+  ]);
+  const p7 = h.programas.find((x) => x.nombre === 'IATF N.º 7 (2026)')!;
+  assert.equal(p7.enCurso, '', 'terminó: tiene diagnóstico y pasaron más de 60 días');
+  assert.deepEqual(p7.asistencia.map((d) => [d.etiqueta, d.fecha, d.trabajadas, d.faltaron]), [
+    ['Día 0', '2026-05-27', 2, 0], ['Día 8', '2026-06-04', 2, 0], ['Inseminación', '2026-06-06', 1, 1],
+  ]);
+  // con los eventos guardados (sin la información del bloque del Excel) da lo mismo
+  const guardados = h.eventos.map((e, k) => ({ ...e, id: String(k), vieneDe: e.vieneDe === null ? null : String(e.vieneDe) }));
+  const r8 = resumirProgramas(guardados, undefined, '2026-10-15').find((x) => x.nombre === p8.nombre)!;
+  assert.equal(r8.tipo, 'IATF');
+  assert.equal(r8.enCurso, p8.enCurso);
+  assert.deepEqual(r8.asistencia, p8.asistencia);
+  assert.equal(resumirProgramas(guardados, undefined, '2027-03-01').find((x) => x.nombre === p8.nombre)!.enCurso, '', 'más de 60 días sin trabajos: ya no está en curso');
 });

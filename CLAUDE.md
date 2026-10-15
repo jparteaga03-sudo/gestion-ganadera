@@ -56,6 +56,18 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
 - Control reproductivo: una vaca que estaba preñada y aparece vacía cuenta como aborto sin preguntar; vacía → preñada
   vuelve a registrar la preñez sobre el último servicio. Al final, resumen con cantidad y % de abortos y cambios de estado.
 - Nombres de los módulos en MAYÚSCULAS.
+- Asistencias en los días de trabajo de un protocolo (v0.3.1): ✔ = trabajada; ASISTENCIA = vino, pero no aplicaba al
+  trabajo (no cuenta como animal del programa); FALTÓ o PENDIENTE = era del trabajo y no vino; «SE PASÓ» se guarda
+  tal cual (significado por confirmar). Una IATF o FIV sin servicios todavía (las IATF 8 y 9 de octubre de 2026,
+  solo con pre-servicios) está «en curso» y muestra la asistencia día por día.
+
+## Planilla TRABAJOS_DONANTES (aspiraciones, recibida el 15/10/2026; todavía no se importa)
+- Hoja «OPU Y AC»: una fila por donante (EID con espacios o 4 números, GRUPO/LOTE, DONANTE = registro, RAZA, NOMBRE,
+  NOTA, ESTADO REPRODUCTIVO, ESTADO DE REGISTRO, 1ER y 2DA REC. DE AC = toros recomendados para el acasalamiento) y,
+  por cada aspiración, tres columnas: «OPU dd/mm/aa» (✔), «OVOCITOS ASPIRADOS» y «OVOCITOS VIABLES». Una aspiración
+  dice «OPU (FERTILIZA)». La última fila es «TOTAL:» (no es un animal).
+- Hoja «ASOCEBÚ»: estado de registro de las donantes, toma de muestra de ADN y observación.
+- El dueño todavía no registra la producción de embriones, solo aspiraciones y ovocitos.
 
 ## Arquitectura
 - `packages/reglas/src`: TypeScript puro (sin dependencias). `importador.ts` aplica las mismas reglas que
@@ -70,8 +82,9 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
   su fecha salen del título. Fechas que faltan (quedan «aprox.»): Día 0 = IA − 10, Día 8 = IA − 2, diagnóstico =
   servicio + 35, transferencia = FIV + 7, control = día 1 del mes. Ecografía: FECHA DE TRABAJO de cada animal (día y mes
   invertidos se corrigen con la mediana de la columna). Punto de partida: preñada activa sin un servicio en los últimos
-  300 días que no tenga después un vacía o anestro. Con el Excel real del 14/10/2026: 5.208 eventos, 16 programas,
-  144 puntos de partida, 0 columnas sin entender y 1 valor raro.
+  300 días que no tenga después un vacía o anestro. Con el Excel real del 14/10/2026: 5.239 eventos, 16 programas
+  (IATF 8 y 9 en curso), 144 puntos de partida, 0 columnas sin entender y 1 valor raro. `asistenciaPorDia` resume
+  cada día del protocolo; `resumirProgramas(eventos, info, hoy)` marca «en curso» con el último trabajo en 60 días.
 - `pegado.ts` y `tsv.ts`: pegar comparando con Excel y leer/escribir el portapapeles de Excel.
 - `src/planilla`: planilla genérica (`Planilla.tsx`) y cambios pendientes con deshacer (`operaciones.ts`, sin React).
   `resaltarFinal` pone en negrita los últimos N caracteres de una columna (el chip).

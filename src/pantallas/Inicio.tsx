@@ -5,6 +5,7 @@ import type { Datos, Pantalla } from '../App.tsx';
 import * as api from '../datos/api.ts';
 import { ahoraLocal } from '../datos/convertir.ts';
 import { fechaHora, fechaHoraDeSegundos, num, ordenarConteo, tamano } from '../util.ts';
+import { historialViejo } from './Reproduccion.tsx';
 
 interface Props {
   datos: Datos;
@@ -87,6 +88,13 @@ export default function Inicio({ datos, ir, recargar }: Props) {
             No hace falta volver a importar.
           </span>
           <div><button className="boton chico primario" onClick={() => ir('reproduccion')}>Pasar el historial</button></div>
+        </div>
+      )}
+      {historialViejo(datos.eventos) && (
+        <div className="aviso atencion">
+          <strong>Vuelve a pasar el historial reproductivo.</strong>
+          <span>La versión nueva lee bien las asistencias de cada día del protocolo (✔, ASISTENCIA, FALTÓ y PENDIENTE).</span>
+          <div><button className="boton chico primario" onClick={() => ir('reproduccion')}>Ir a REPRODUCCIÓN</button></div>
         </div>
       )}
       <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>

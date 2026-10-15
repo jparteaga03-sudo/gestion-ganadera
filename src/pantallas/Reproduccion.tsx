@@ -2,8 +2,8 @@
 // diagnósticos) y las preñadas que no tienen su servicio en el Excel. En la versión 0.3 los eventos salen de
 // las columnas de tu Excel; desde la 0.4 se agregan con la jornada de trabajo.
 import { useMemo, useState } from 'react';
-import type { ResultadoHistorial, ResumenPrograma } from '../../packages/reglas/src/historial.ts';
-import { ordenarEventos, resumirProgramas } from '../../packages/reglas/src/historial.ts';
+import type { DiaAsistencia, ResultadoHistorial, ResumenPrograma } from '../../packages/reglas/src/historial.ts';
+import { FALTO, PENDIENTE, SE_PASO, SIN_APLICAR, TRABAJADA, ordenarEventos, resumirProgramas } from '../../packages/reglas/src/historial.ts';
 import { fmt } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import * as api from '../datos/api.ts';
@@ -24,6 +24,10 @@ type Pestana = 'hoja' | 'programas' | 'partida';
 const pct = (n: number, d: number) => (d ? num((100 * n) / d) + ' %' : '—');
 const rango = (desde: string | null, hasta: string | null) =>
   !desde ? 'sin fecha' : desde === hasta || !hasta ? fmt(desde) : `${fmt(desde)} al ${fmt(hasta)}`;
+/** Historial pasado con la versión 0.3.0, que tomaba ASISTENCIA como trabajada y no guardaba los PENDIENTE. */
+export const historialViejo = (eventos: EventoRepro[]) =>
+  eventos.some((e) => (e.tipo === 'preservicio' || e.tipo === 'protocolo') && e.resultado === 'Vino');
+
 const descripcionAnimal = (a: Animal) =>
   [a.raza + (a.grado ? ` ${a.grado}` : ''), a.categoria, a.lote && `lote ${a.lote}`].filter(Boolean).join(' · ');
 
@@ -114,6 +118,16 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
         <button className="boton chico" onClick={() => { setAviso(null); setPasar(true); }}>Volver a pasar el historial del Excel…</button>
       </div>
       {avisoCaja}
+      {historialViejo(datos.eventos) && (
+        <div className="aviso atencion">
+          <strong>Vuelve a pasar el historial.</strong>
+          <span>
+            Se pasó con la versión 0.3.0, que tomaba «ASISTENCIA» como trabajada y no guardaba los «PENDIENTE». Ahora ✔ es trabajada,
+            ASISTENCIA es «vino sin aplicar» y FALTÓ o PENDIENTE es «no vino», con la asistencia de cada día del protocolo.
+          </span>
+          <div><button className="boton chico primario" onClick={() => { setAviso(null); setPasar(true); }}>Volver a pasar el historial</button></div>
+        </div>
+      )}
       <div className="pestanas" role="tablist">
         {([
           ['hoja', 'Hoja de vida'],
@@ -124,7 +138,7 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
         ))}
       </div>
       {pestana === 'hoja' && <PestanaHoja animales={datos.animales} porAnimal={porAnimal} />}
-      {pestana === 'programas' && <PestanaProgramas eventos={datos.eventos} porId={porId} />}
+      {pestana === 'programas' && <PestanaProgramas eventos={datos.eventos} porId={porId} hoy={datos.hoy} />}
       {pestana === 'partida' && <PestanaPartida partida={partida} porId={porId} />}
     </div>
   );
@@ -222,10 +236,10 @@ function PestanaHoja({ animales, porAnimal }: { animales: Animal[]; porAnimal: M
 
 const TIPOS = ['IATF', 'FIV', 'Control', 'Diagnóstico', 'Ecografía', 'Pre-servicio'];
 
-function PestanaProgramas({ eventos, porId }: { eventos: EventoRepro[]; porId: Map<string, Animal> }) {
+function PestanaProgramas({ eventos, porId, hoy }: { eventos: EventoRepro[]; porId: Map<string, Animal>; hoy: string }) {
   const [tipo, setTipo] = useState('');
   const [abierto, setAbierto] = useState<string | null>(null);
-  const programas = useMemo(() => resumirProgramas(eventos.map((e) => ({ ...e, animal: e.animalId }))).reverse(), [eventos]);
+  const programas = useMemo(() => resumirProgramas(eventos.map((e) => ({ ...e, animal: e.animalId })), undefined, hoy).reverse(), [eventos, hoy]);
   const lista = programas.filter((p) => !tipo || p.tipo === tipo);
   return (
     <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -270,12 +284,15 @@ function FilaPrograma({ p, abierto, alternar, eventos, porId }: {
   return (
     <>
       <tr className={abierto ? 'sel' : ''} onClick={alternar}>
-        <td><span className="pill">{p.tipo}</span> <strong>{p.nombre}</strong></td>
+        <td>
+          <span className="pill">{p.tipo}</span> <strong>{p.nombre}</strong>
+          {p.enCurso && <span className="pill en-curso" title={p.enCurso}>En curso</span>}
+        </td>
         <td>{rango(p.desde, p.hasta)}</td>
         <td className="num">{num(p.animales)}</td>
         <td className="num">{p.servidas ? num(p.servidas) : '—'}</td>
-        <td className="num">{num(p.prenadas)} <span className="suave">{pct(p.prenadas, base)}</span></td>
-        <td className="num">{num(p.vacias)}</td>
+        <td className="num">{base ? <>{num(p.prenadas)} <span className="suave">{pct(p.prenadas, base)}</span></> : '—'}</td>
+        <td className="num">{base ? num(p.vacias) : '—'}</td>
         <td className="num">{p.servidas ? num(p.sinDiagnostico) : '—'}</td>
       </tr>
       {abierto && (
@@ -298,7 +315,108 @@ interface FilaAnimalPrograma {
   clase: string;
 }
 
+/** Texto corto de la asistencia de un animal en un día. */
+const CORTO: Record<string, string> = {
+  [TRABAJADA]: '✔', [SIN_APLICAR]: 'Asistencia', [FALTO]: 'Faltó', [PENDIENTE]: 'Pendiente', [SE_PASO]: 'Se pasó',
+};
+const claseAsis = (r: string) => (r === TRABAJADA ? 'ok' : r === FALTO || r === PENDIENTE ? 'falta' : r ? 'gris' : '');
+const claveDia = (d: { fecha: string | null; etiqueta: string }) => `${d.fecha ?? ''}|${d.etiqueta}`;
+const tituloDia = (d: DiaAsistencia) => `${d.etiqueta}${d.fecha ? ' · ' + fmt(d.fecha) : ''}`;
+
+function TablaAsistencia({ dias }: { dias: DiaAsistencia[] }) {
+  const hay = (k: keyof DiaAsistencia) => dias.some((d) => Number(d[k]) > 0);
+  const n = (x: number) => (x ? num(x) : '—');
+  return (
+    <div>
+      <h3 className="titulo-seccion">Asistencia día por día</h3>
+      <table className="tabla compacta" style={{ maxWidth: 820 }}>
+        <thead>
+          <tr>
+            <th>Día</th><th>Fecha</th><th className="num">Trabajadas ✔</th>
+            {hay('sinAplicar') && <th className="num" title="ASISTENCIA: vino, pero no aplicaba al trabajo">Vinieron sin aplicar</th>}
+            {hay('faltaron') && <th className="num">Faltaron</th>}
+            {hay('pendientes') && <th className="num">Pendientes</th>}
+            {hay('sePaso') && <th className="num">Se pasó</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {dias.map((d) => (
+            <tr key={claveDia(d)}>
+              <td>{d.etiqueta}</td><td>{d.fecha ? fmt(d.fecha) : 'sin fecha'}</td><td className="num">{n(d.trabajadas)}</td>
+              {hay('sinAplicar') && <td className="num">{n(d.sinAplicar)}</td>}
+              {hay('faltaron') && <td className="num">{n(d.faltaron)}</td>}
+              {hay('pendientes') && <td className="num">{n(d.pendientes)}</td>}
+              {hay('sePaso') && <td className="num">{n(d.sePaso)}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Programa sin servicios todavía (pre-servicios, protocolo): una fila por animal y una columna por día. */
+function AsistenciaPorAnimal({ p, eventos, porId }: { p: ResumenPrograma; eventos: EventoRepro[]; porId: Map<string, Animal> }) {
+  const [q, setQ] = useState('');
+  const [ver, setVer] = useState<'todas' | 'novino' | 'sinaplicar'>('todas');
+  const filas = useMemo(() => {
+    const m = new Map<string, Map<string, string>>();
+    for (const e of eventos) {
+      const k = claveDia({ fecha: e.fecha, etiqueta: e.titulo.split(' · ').pop() || e.titulo });
+      if (!m.has(e.animalId)) m.set(e.animalId, new Map());
+      m.get(e.animalId)!.set(k, e.resultado);
+    }
+    return [...m.entries()].map(([id, dias]) => ({ id, animal: porId.get(id), dias }));
+  }, [eventos, porId]);
+  const vis = filas.filter((f) => {
+    const r = [...f.dias.values()];
+    if (ver === 'novino' && !r.some((x) => x === FALTO || x === PENDIENTE)) return false;
+    if (ver === 'sinaplicar' && !r.every((x) => x === SIN_APLICAR)) return false;
+    return !q.trim() || (!!f.animal && coincideAnimal(f.animal, q));
+  });
+  const nNoVino = filas.filter((f) => [...f.dias.values()].some((x) => x === FALTO || x === PENDIENTE)).length;
+  return (
+    <>
+      <div className="fila" style={{ alignItems: 'center' }}>
+        <h3 className="titulo-seccion" style={{ margin: 0 }}>Animales ({num(p.animales)}{p.sinAplicar ? ` + ${num(p.sinAplicar)} que solo vinieron sin aplicar` : ''})</h3>
+        <div style={{ flex: '1 1 300px', maxWidth: 460 }}><Buscador q={q} setQ={setQ} placeholder={AYUDA_BUSCAR} /></div>
+        <select value={ver} onChange={(e) => setVer(e.currentTarget.value as typeof ver)} aria-label="Mostrar" style={{ maxWidth: 'none' }}>
+          <option value="todas">Todas ({num(filas.length)})</option>
+          <option value="novino">Faltaron o pendientes algún día ({num(nNoVino)})</option>
+          {p.sinAplicar > 0 && <option value="sinaplicar">Solo vinieron sin aplicar ({num(p.sinAplicar)})</option>}
+        </select>
+      </div>
+      <table className="tabla compacta">
+        <thead><tr><th>Animal</th>{p.asistencia.map((d) => <th key={claveDia(d)}>{tituloDia(d)}</th>)}</tr></thead>
+        <tbody>
+          {vis.map((f) => (
+            <tr key={f.id}>
+              <td>{f.animal ? <ChipAnimal a={f.animal} /> : '—'}</td>
+              {p.asistencia.map((d) => {
+                const r = f.dias.get(claveDia(d)) ?? '';
+                return <td key={claveDia(d)} className={'resultado ' + claseAsis(r)}>{CORTO[r] ?? r}</td>;
+              })}
+            </tr>
+          ))}
+          {!vis.length && <tr><td colSpan={p.asistencia.length + 1} className="muted">Ningún animal coincide.</td></tr>}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
 function DetallePrograma({ p, eventos, porId }: { p: ResumenPrograma; eventos: EventoRepro[]; porId: Map<string, Animal> }) {
+  const soloAsistencia = !p.servidas && eventos.length > 0 && eventos.every((e) => e.tipo === 'preservicio' || e.tipo === 'protocolo');
+  return (
+    <div className="detalle-programa" onClick={(e) => e.stopPropagation()}>
+      {p.enCurso && <div className="aviso info"><span><strong>En curso.</strong> {p.enCurso}.</span></div>}
+      {p.asistencia.length > 0 && <TablaAsistencia dias={p.asistencia} />}
+      {soloAsistencia ? <AsistenciaPorAnimal p={p} eventos={eventos} porId={porId} /> : <ResultadosPrograma p={p} eventos={eventos} porId={porId} />}
+    </div>
+  );
+}
+
+function ResultadosPrograma({ p, eventos, porId }: { p: ResumenPrograma; eventos: EventoRepro[]; porId: Map<string, Animal> }) {
   const [q, setQ] = useState('');
   const filas = useMemo((): FilaAnimalPrograma[] => {
     const servs = eventos.filter((e) => e.tipo === 'inseminacion' || e.tipo === 'transferencia');
@@ -315,7 +433,8 @@ function DetallePrograma({ p, eventos, porId }: { p: ResumenPrograma; eventos: E
       });
     }
     return ordenarEventos(eventos).map((e) => ({
-      id: e.id, animal: porId.get(e.animalId), fecha: e.fecha, trabajo: e.titulo, resultado: e.resultado, clase: clase(e.resultado),
+      id: e.id, animal: porId.get(e.animalId), fecha: e.fecha, trabajo: e.titulo, resultado: e.resultado,
+      clase: clase(e.resultado) || claseAsis(e.resultado),
     }));
   }, [eventos, porId]);
   const vis = q.trim() ? filas.filter((f) => f.animal && coincideAnimal(f.animal, q)) : filas;
@@ -334,7 +453,7 @@ function DetallePrograma({ p, eventos, porId }: { p: ResumenPrograma; eventos: E
       </div>
     );
   return (
-    <div className="detalle-programa" onClick={(e) => e.stopPropagation()}>
+    <>
       {(p.porToro.length > 0 || p.porDonante.length > 0 || p.sexos.hembra + p.sexos.macho > 0) && (
         <div className="fila" style={{ alignItems: 'flex-start' }}>
           {tablaPor('Por toro', 'Toro', p.porToro)}
@@ -365,7 +484,7 @@ function DetallePrograma({ p, eventos, porId }: { p: ResumenPrograma; eventos: E
           {!vis.length && <tr><td colSpan={4} className="muted">Ningún animal de este programa coincide con «{q.trim()}».</td></tr>}
         </tbody>
       </table>
-    </div>
+    </>
   );
 }
 
@@ -512,7 +631,11 @@ function PasarHistorial({ datos, imp, hayEventos, volver, listo, fallo }: {
               <tbody>
                 {[...h.programas].reverse().map((p) => (
                   <tr key={p.nombre}>
-                    <td><span className="pill">{p.tipo}</span> {p.nombre}<div className="suave">{p.descripcion}</div></td>
+                    <td>
+                      <span className="pill">{p.tipo}</span> {p.nombre}
+                      {p.enCurso && <span className="pill en-curso">En curso</span>}
+                      <div className="suave">{p.enCurso || p.descripcion}</div>
+                    </td>
                     <td>{rango(p.desde, p.hasta)}</td>
                     <td className="num">{num(p.animales)}</td>
                     <td className="num">{p.servidas ? num(p.servidas) : '—'}</td>

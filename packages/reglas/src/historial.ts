@@ -50,7 +50,39 @@ export interface ResumenPrograma {
   sexos: { hembra: number; macho: number };
   /** Columnas del Excel que se usaron («AU · Inseminacion19/03/26»). */
   columnas: string[];
+  /** Asistencia de cada día del protocolo, en orden (pre-servicios, Día 0, Día 8, inseminación o transferencia). */
+  asistencia: DiaAsistencia[];
+  /** Animales que solo vinieron sin aplicar (ASISTENCIA): no cuentan en «animales». */
+  sinAplicar: number;
+  /** Vacío si terminó; si no, en qué etapa está («Pre-servicio: todavía no llegó al Día 0»). */
+  enCurso: string;
 }
+
+/** Cómo quedó cada animal en un día de trabajo del protocolo. */
+export interface DiaAsistencia {
+  /** «Pre-servicio día 1», «Día 0», «Día 8», «Inseminación», «Transferencia». */
+  etiqueta: string;
+  fecha: Fecha | null;
+  /** ✔ en el Excel (o inseminada / transferida ese día). */
+  trabajadas: number;
+  /** ASISTENCIA: vino, pero no aplicaba al trabajo. */
+  sinAplicar: number;
+  /** FALTÓ: era del trabajo y no vino. */
+  faltaron: number;
+  /** PENDIENTE: era del trabajo y no vino (queda pendiente). */
+  pendientes: number;
+  /** «Se pasó». */
+  sePaso: number;
+}
+
+/** Cómo anota el Excel la asistencia a cada día de trabajo de un protocolo. */
+export const TRABAJADA = 'Trabajada';
+export const SIN_APLICAR = 'Vino sin aplicar';
+export const FALTO = 'Faltó';
+export const PENDIENTE = 'Pendiente';
+export const SE_PASO = 'Se pasó';
+const ASISTENCIAS = new Set([TRABAJADA, SIN_APLICAR, FALTO, PENDIENTE, SE_PASO]);
+const NO_TRABAJADA = new Set([SIN_APLICAR, FALTO, PENDIENTE, SE_PASO]);
 
 export interface ColumnaSinUsar {
   columna: string;
@@ -209,15 +241,26 @@ function mesDeGrupo(g: string): Fecha | null {
   return k >= 0 && y ? fechaDe(Number(y), k + 1, 1) : null;
 }
 
-function asistencia(v: Celda): string {
+/**
+ * Asistencia a un día de trabajo: ✔ = trabajada; ASISTENCIA = vino, pero no aplicaba al trabajo;
+ * FALTÓ o PENDIENTE = era del trabajo y no vino; «SE PASÓ» se guarda tal cual.
+ */
+function asistencia(v: Celda): { r: string; raro: boolean } {
   const raw = s(v);
-  if (!raw) return '';
+  if (!raw) return { r: '', raro: false };
   const c = compacto(v);
-  if (raw === '✔' || raw === '✓' || /^(SI|ASISTENCIA|ASISTIO|TRUE|VERDADERO|X)$/.test(c)) return 'Vino';
-  if (/^(FALTO|NOASISTIO|NO|NOVINO|FALSE|FALSO)$/.test(c)) return 'Faltó';
-  if (c.startsWith('PENDIENTE')) return 'Pendiente';
-  if (c.startsWith('SEPASO')) return 'Se pasó';
-  return raw;
+  if (raw === '✔' || raw === '✓' || /^(SI|TRUE|VERDADERO|X)$/.test(c)) return { r: TRABAJADA, raro: false };
+  if (/^(ASISTENCIA|ASISTIO)$/.test(c)) return { r: SIN_APLICAR, raro: false };
+  if (/^(FALTO|NOASISTIO|NO|NOVINO|FALSE|FALSO)$/.test(c)) return { r: FALTO, raro: false };
+  if (c.startsWith('PENDIENTE')) return { r: PENDIENTE, raro: false };
+  if (c.startsWith('SEPASO')) return { r: SE_PASO, raro: false };
+  return { r: '', raro: true };
+}
+
+/** «PRE-SERVICIO DIA 1 24/9/26» → «Pre-servicio día 1»; sin número de día, «Pre-servicio». */
+function etiquetaPreservicio(t: string): string {
+  const m = /\bDIA (\d{1,2})\b/.exec(normTitulo(t));
+  return m ? `Pre-servicio día ${Number(m[1])}` : 'Pre-servicio';
 }
 
 function diagnostico(v: Celda): { r: string; raro: boolean } {
@@ -303,8 +346,38 @@ export function tipoDePrograma(nombre: string, evs: EventoParaResumen[]): TipoPr
   return 'Diagnóstico';
 }
 
-/** Resultado de cada programa: servidas, preñadas, vacías, por toro, por donante y sexos (ordenados por fecha). */
-export function resumirProgramas(eventos: EventoParaResumen[], info?: Map<string, InfoPrograma>): ResumenPrograma[] {
+const esServicio = (e: { tipo: string }) => e.tipo === 'inseminacion' || e.tipo === 'transferencia';
+const rangoEtiqueta = (t: string) => (t.startsWith('Pre-servicio') ? 1 : t === 'Día 0' || t === 'FIV' ? 2 : t === 'Día 8' ? 3 : 4);
+
+/** Asistencia día por día: cada fecha y etapa del protocolo con trabajadas, sin aplicar, faltaron y pendientes. */
+export function asistenciaPorDia(evs: EventoParaResumen[]): DiaAsistencia[] {
+  const dias = new Map<string, DiaAsistencia>();
+  for (const e of evs) {
+    const sv = esServicio(e);
+    if (!sv && !((e.tipo === 'preservicio' || e.tipo === 'protocolo') && ASISTENCIAS.has(e.resultado))) continue;
+    const etiqueta = e.tipo === 'inseminacion' ? 'Inseminación' : e.tipo === 'transferencia' ? 'Transferencia' : e.titulo.split(' · ').pop() || e.titulo;
+    const k = `${e.fecha ?? ''}|${etiqueta}`;
+    const d = dias.get(k) ?? { etiqueta, fecha: e.fecha, trabajadas: 0, sinAplicar: 0, faltaron: 0, pendientes: 0, sePaso: 0 };
+    const r = sv ? TRABAJADA : e.resultado;
+    if (r === TRABAJADA) d.trabajadas++;
+    else if (r === SIN_APLICAR) d.sinAplicar++;
+    else if (r === FALTO) d.faltaron++;
+    else if (r === PENDIENTE) d.pendientes++;
+    else d.sePaso++;
+    dias.set(k, d);
+  }
+  return [...dias.values()].sort((p, q) => {
+    if (p.fecha !== q.fecha) return !p.fecha ? 1 : !q.fecha ? -1 : p.fecha < q.fecha ? -1 : 1;
+    return rangoEtiqueta(p.etiqueta) - rangoEtiqueta(q.etiqueta);
+  });
+}
+
+/**
+ * Resultado de cada programa: servidas, preñadas, vacías, por toro, por donante, sexos y asistencia por día
+ * (ordenados por fecha). Con `hoy`, una IATF o FIV con su último trabajo en los últimos 60 días y sin terminar
+ * queda «en curso».
+ */
+export function resumirProgramas(eventos: EventoParaResumen[], info?: Map<string, InfoPrograma>, hoy?: Fecha): ResumenPrograma[] {
   const porPrograma = new Map<string, EventoParaResumen[]>();
   for (const ev of eventos) {
     if (!ev.programa) continue;
@@ -330,9 +403,22 @@ export function resumirProgramas(eventos: EventoParaResumen[], info?: Map<string
       }
       return [...m.entries()].map(([n, x]) => ({ nombre: n, ...x })).sort((p, q) => q.servidas - p.servidas);
     };
+    const todos = new Set(evs.map((e) => e.animal));
+    const delPrograma = new Set(evs.filter((e) => e.resultado !== SIN_APLICAR).map((e) => e.animal));
+    const hasta = fechas[fechas.length - 1] ?? null;
+    let enCurso = '';
+    if ((base.tipo === 'IATF' || base.tipo === 'FIV') && (!hoy || !hasta || diasEntre(hasta, hoy) <= 60)) {
+      if (!servs.length && !diags.length) {
+        enCurso = evs.every((e) => e.tipo === 'preservicio')
+          ? 'Pre-servicio: todavía no llegó al Día 0'
+          : base.tipo === 'FIV' ? 'Protocolo: todavía no se transfirió' : 'Protocolo: todavía no se inseminó';
+      } else if (servs.length && servs.every((sv) => !diagDe.has(sv.id))) {
+        enCurso = 'Esperando el diagnóstico de preñez';
+      }
+    }
     programas.push({
-      nombre, tipo: base.tipo, descripcion: base.descripcion, desde: fechas[0] ?? null, hasta: fechas[fechas.length - 1] ?? null,
-      animales: new Set(evs.map((e) => e.animal)).size,
+      nombre, tipo: base.tipo, descripcion: base.descripcion, desde: fechas[0] ?? null, hasta,
+      animales: delPrograma.size,
       servidas: servs.length,
       prenadas: diags.filter((e) => e.resultado.startsWith('Preñada')).length,
       vacias: diags.filter((e) => e.resultado === 'Vacía').length,
@@ -341,6 +427,9 @@ export function resumirProgramas(eventos: EventoParaResumen[], info?: Map<string
       porDonante: base.tipo === 'FIV' ? contarPor((e) => e.donante) : [],
       sexos: { hembra: evs.filter((e) => e.sexoFeto === 'Hembra').length, macho: evs.filter((e) => e.sexoFeto === 'Macho').length },
       columnas: base.columnas,
+      asistencia: asistenciaPorDia(evs),
+      sinAplicar: todos.size - delPrograma.size,
+      enCurso,
     });
   }
   return programas.sort((p, q) => ((p.desde ?? '9') < (q.desde ?? '9') ? -1 : (p.desde ?? '9') > (q.desde ?? '9') ? 1 : 0));
@@ -446,25 +535,30 @@ export function historialDelExcel(
         const ia = rol(b, 'inseminacion');
         const fIA = ia?.fecha ?? null;
         for (const c of roles(b, 'preservicio')) {
-          const r = asistencia(cel(a, c.i));
-          if (!r || r === 'Pendiente') continue;
-          nuevo(a, b, c, {
-            tipo: 'preservicio', fecha: c.fecha, titulo: `Pre-servicio · ${b.nombre}`, resultado: r,
-            detalle: r === 'Se pasó' ? 'Anotado «se pasó» en el Excel' : '',
-          });
+          const v = cel(a, c.i);
+          const x = asistencia(v);
+          if (x.raro) anotarRaro(b, c, v);
+          if (!x.r) continue;
+          nuevo(a, b, c, { tipo: 'preservicio', fecha: c.fecha, titulo: `${b.nombre} · ${etiquetaPreservicio(c.titulo)}`, resultado: x.r });
         }
         for (const [r0, dias, etiqueta] of [['dia0', -10, 'Día 0'], ['dia8', -2, 'Día 8']] as const) {
           const c = rol(b, r0);
           if (!c) continue;
-          const r = asistencia(cel(a, c.i));
-          if (!r || r === 'Pendiente') continue;
+          const v = cel(a, c.i);
+          const x = asistencia(v);
+          if (x.raro) anotarRaro(b, c, v);
+          if (!x.r) continue;
           const calc = !c.fecha && fIA ? sumarDias(fIA, dias) : null;
-          nuevo(a, b, c, { tipo: 'protocolo', fecha: c.fecha ?? calc, fechaAprox: !!calc, titulo: `${b.nombre} · ${etiqueta}`, resultado: r });
+          nuevo(a, b, c, { tipo: 'protocolo', fecha: c.fecha ?? calc, fechaAprox: !!calc, titulo: `${b.nombre} · ${etiqueta}`, resultado: x.r });
         }
         let iServ: number | null = null;
         if (ia) {
           const v = cel(a, ia.i);
-          if (s(v)) {
+          const x = asistencia(v);
+          if (NO_TRABAJADA.has(x.r)) {
+            // en la columna de la inseminación: no se inseminó (faltó, no aplicaba…)
+            nuevo(a, b, ia, { tipo: 'protocolo', fecha: fIA, titulo: `${b.nombre} · Inseminación`, resultado: x.r });
+          } else if (s(v)) {
             const toro = toroNombre(v);
             iServ = nuevo(a, b, ia, { tipo: 'inseminacion', fecha: fIA, titulo: `IATF · ${toro ? 'toro ' + toro : 'toro sin anotar'}`, toro, resultado: 'Inseminada' });
           }
@@ -491,9 +585,21 @@ export function historialDelExcel(
         const calcTr = !tr?.fecha && fFiv ? sumarDias(fFiv, 7) : null;
         const fTr = tr?.fecha ?? calcTr;
         const vTr = tr ? cel(a, tr.i) : null;
-        const enFiv = fv ? s(cel(a, fv.i)) : '';
+        const vFv = fv ? cel(a, fv.i) : null;
         const vDg = dg ? cel(a, dg.i) : null;
-        if (!s(vTr) && !enFiv && !s(vDg)) continue;
+        const xTr = asistencia(vTr);
+        const xFv = asistencia(vFv);
+        // transferida: ✔ o el resultado escrito en la columna de la transferencia; ASISTENCIA, FALTÓ o PENDIENTE no
+        const transferida = !!s(vTr) && !NO_TRABAJADA.has(xTr.r);
+        const enFiv = !!s(vFv) && !NO_TRABAJADA.has(xFv.r);
+        if (!transferida && !enFiv && !s(vDg)) {
+          if (tr && NO_TRABAJADA.has(xTr.r)) {
+            nuevo(a, b, tr, { tipo: 'protocolo', fecha: fTr, fechaAprox: !!calcTr, titulo: `${b.nombre} · Transferencia`, resultado: xTr.r });
+          } else if (fv && NO_TRABAJADA.has(xFv.r)) {
+            nuevo(a, b, fv, { tipo: 'protocolo', fecha: fFiv, titulo: `${b.nombre} · FIV`, resultado: xFv.r });
+          }
+          continue;
+        }
         const acs = bloques.find((x) => x.tipo === 'ACASALAMIENTO' && x.fiv === b) ?? null;
         const cDon = acs ? rol(acs, 'donante') : undefined;
         const cToro = acs ? rol(acs, 'toro') : undefined;
@@ -542,9 +648,11 @@ export function historialDelExcel(
         const obs = rol(b, 'observacion');
         const ov = obs ? s(cel(a, obs.i)) : '';
         for (const c of roles(b, 'preservicio')) {
-          const r = asistencia(cel(a, c.i));
-          if (!r || r === 'Pendiente') continue;
-          nuevo(a, b, c, { tipo: 'preservicio', fecha: c.fecha, titulo: `Pre-servicio · ${c.titulo}`, resultado: r, programa: `Pre-servicio · ${c.titulo}` });
+          const v = cel(a, c.i);
+          const x = asistencia(v);
+          if (x.raro) anotarRaro(b, c, v);
+          if (!x.r) continue;
+          nuevo(a, b, c, { tipo: 'preservicio', fecha: c.fecha, titulo: `Pre-servicio · ${c.titulo}`, resultado: x.r, programa: `Pre-servicio · ${c.titulo}` });
         }
         for (const c of roles(b, 'diagnostico')) {
           const v = cel(a, c.i);
@@ -620,6 +728,7 @@ export function historialDelExcel(
   const programas = resumirProgramas(
     eventos.map((ev, k) => ({ ...ev, id: String(k), vieneDe: ev.vieneDe === null ? null : String(ev.vieneDe) })),
     infoPrograma,
+    hoy,
   );
 
   // ---- 5) lo que no se entendió

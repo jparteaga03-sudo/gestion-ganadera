@@ -280,6 +280,11 @@ table.tabla { width: 100%; border-collapse: separate; border-spacing: 0; font-si
 .ev-protocolo .lt-punto, .ev-preservicio .lt-punto { background: #b9c3be; }
 .ev-falto .lt-punto { background: #fff; box-shadow: 0 0 0 1px var(--ambar); }
 .ev-punto_partida .lt-punto { background: var(--ambar); }
+.ev-falto strong, .ev-falto .lt-tipo { color: var(--ambar); }
+.ev-sinaplicar .lt-punto { background: #fff; box-shadow: 0 0 0 1px #9aa7a1; }
+.ev-sinaplicar strong { color: var(--texto-2); font-weight: 500; }
+.pill.en-curso { background: var(--ambar-suave); color: #6b4705; font-weight: 600; margin-left: 6px; }
+td.resultado.gris { color: var(--texto-3); }
 
 /* ---------- reproducción */
 .pestanas { display: flex; gap: 4px; border-bottom: 1px solid var(--borde-fuerte); flex-wrap: wrap; }

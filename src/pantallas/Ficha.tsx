@@ -42,7 +42,8 @@ export function claseEvento(e: Pick<EventoRepro, 'tipo' | 'resultado'>): string 
     if (e.resultado.startsWith('Preñada')) return 'ev-prenada';
     if (e.resultado === 'Vacía') return 'ev-vacia';
   }
-  if (e.resultado === 'Faltó') return 'ev-falto';
+  if (e.resultado === 'Faltó' || e.resultado === 'Pendiente') return 'ev-falto';
+  if (e.resultado === 'Vino sin aplicar' || e.resultado === 'Se pasó') return 'ev-sinaplicar';
   return 'ev-' + e.tipo;
 }
 
