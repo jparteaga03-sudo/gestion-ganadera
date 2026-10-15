@@ -46,6 +46,18 @@ export function guardarHistorial(datos: DatosHistorial): Promise<ResultadoHistor
   return llamar<ResultadoHistorialGuardado>('guardar_historial', { datos });
 }
 
+/** Guarda un Excel exportado: en la app, en la carpeta Descargas sin pisar otro (devuelve la ruta); en el navegador, lo descarga. */
+export async function guardarExcel(nombre: string, datos: Uint8Array): Promise<string> {
+  if (enEscritorio) return invoke<string>('guardar_archivo', { nombre, datos: Array.from(datos) });
+  const url = URL.createObjectURL(new Blob([new Uint8Array(datos)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombre;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  return 'Descargas · ' + nombre;
+}
+
 export function guardarImportacion(datos: DatosGuardar): Promise<ResultadoGuardar> {
   return llamar<ResultadoGuardar>('importar', { datos });
 }

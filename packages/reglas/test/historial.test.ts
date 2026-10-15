@@ -29,6 +29,8 @@ const CTRL = grupo('CONTROL REPRODUCTIVO\nSEPTIEMBRE 2026', ['ESTADO REPROD.\nPR
 const DIAG = grupo('DIAGNÓSTICOREPRODUCTIVO', ['GYRYLECHERAS(27/5)', 'OBSERVACIÓN']);
 const IATF8 = grupo('IATF N°8 - VACAS Y VAQUILLAS L.A.', ['PRE-SERVICIO\nDIA 1\n24/9/26', 'PRE-SERVICIO\nDIA 2\n6/10/262', 'Column9', 'VACUNA RABIA (MAYO 2026)', 'PESO RARO']);
 const ECO = grupo('TRABAJO DE ECOGRAFIA, VACUNACIÓN Y DESPARASITACIÓN', ['FECHA DE TRABAJO', 'ECOGRAFIA', 'IVERMECTINA']);
+// protocolo de receptoras dentro de la FIV: pre-servicio, Día 0, Día 8 y transferencia
+const FIV9 = grupo('FIVNo.92026', ['PRE-SERVICIO\nDIA 1\n01/08/26', 'DIA 0 (05/08/26)', 'DIA 8 (13/08/26)', 'TRANSF. 22/08/26', 'Conf.Preñez']);
 
 const F = (f: string) => ({ f });
 function animal(clave: string, rgd: string, estadoRepro: string, celdas: Record<number, Celda>, extra: Partial<AnimalHistorial> = {}): AnimalHistorial {
@@ -75,6 +77,11 @@ const A = [
   animal('11', '', 'Vacía', { [IATF8]: 'PENDIENTE', [IATF8 + 1]: 'SE PASÓ' }),
   animal('12', '', 'Vacía', { [IATF7]: '✔', [IATF7 + 1]: '✔', [IATF7 + 2]: 'FALTÓ' }),
   animal('13', '', 'Vacía', { [FIV7]: 'ASISTENCIA' }),
+  // refugo: en el Día 0 de la IATF (ASISTENCIA) y en la FIV de receptoras (REFUGO en el Día 0, ASISTENCIA en la transferencia)
+  animal('17', '', 'Vacía', { [IATF7]: 'ASISTENCIA' }),
+  animal('14', '', 'Preñada (FIV)', { [FIV9]: '✔', [FIV9 + 1]: '✔', [FIV9 + 2]: '✔', [FIV9 + 3]: '✔', [FIV9 + 4]: 'PREÑADA' }),
+  animal('15', '', 'Vacía', { [FIV9]: '✔', [FIV9 + 1]: 'REFUGO' }),
+  animal('16', '', 'Vacía', { [FIV9]: '✔', [FIV9 + 1]: '✔', [FIV9 + 2]: '✔', [FIV9 + 3]: 'ASISTENCIA' }),
 ];
 
 const toros = { MAYO: 'Mayo', MAGNUS: 'Magnus', CRIADOR: 'El Criador', CARCAZA: 'Carcaza', TSUNAMI: 'Tsunami', BARTOLOMEU: 'Bartolomeu', COROMANDEL: 'Coromandel' };
@@ -182,8 +189,8 @@ test('IATF en curso: asistencia día por día y sin servicios todavía', () => {
   assert.equal(p8.animales, 2, 'la que vino sin aplicar no es del programa');
   assert.equal(p8.sinAplicar, 1);
   assert.deepEqual(p8.asistencia, [
-    { etiqueta: 'Pre-servicio día 1', fecha: '2026-09-24', trabajadas: 1, sinAplicar: 1, faltaron: 0, pendientes: 1, sePaso: 0 },
-    { etiqueta: 'Pre-servicio día 2', fecha: '2026-10-06', trabajadas: 0, sinAplicar: 0, faltaron: 1, pendientes: 0, sePaso: 1 },
+    { etiqueta: 'Pre-servicio día 1', fecha: '2026-09-24', trabajadas: 1, sinAplicar: 1, refugadas: 0, faltaron: 0, pendientes: 1, sePaso: 0 },
+    { etiqueta: 'Pre-servicio día 2', fecha: '2026-10-06', trabajadas: 0, sinAplicar: 0, refugadas: 0, faltaron: 1, pendientes: 0, sePaso: 1 },
   ]);
   const p7 = h.programas.find((x) => x.nombre === 'IATF N.º 7 (2026)')!;
   assert.equal(p7.enCurso, '', 'terminó: tiene diagnóstico y pasaron más de 60 días');
@@ -197,4 +204,22 @@ test('IATF en curso: asistencia día por día y sin servicios todavía', () => {
   assert.equal(r8.enCurso, p8.enCurso);
   assert.deepEqual(r8.asistencia, p8.asistencia);
   assert.equal(resumirProgramas(guardados, undefined, '2027-03-01').find((x) => x.nombre === p8.nombre)!.enCurso, '', 'más de 60 días sin trabajos: ya no está en curso');
+});
+
+test('refugo: en el Día 0 de la IATF y en el Día 0 y la transferencia de las receptoras', () => {
+  const p7 = h.programas.find((x) => x.nombre === 'IATF N.º 7 (2026)')!;
+  assert.deepEqual(p7.refugo, { dia0: { fecha: '2026-05-27', refugadas: 1, vinieron: 3 }, transferencia: null });
+  assert.equal(p7.animales, 2, 'la refugada en el Día 0 no es del programa');
+  const f9 = h.programas.find((x) => x.nombre === 'FIV N.º 9 (2026)')!;
+  assert.equal(f9.tipo, 'FIV');
+  assert.deepEqual(f9.refugo, {
+    dia0: { fecha: '2026-08-05', refugadas: 1, vinieron: 3 },
+    transferencia: { fecha: '2026-08-22', refugadas: 1, vinieron: 2 },
+  });
+  assert.deepEqual(f9.asistencia.map((d) => d.etiqueta), ['Pre-servicio día 1', 'Día 0', 'Día 8', 'Transferencia']);
+  assert.equal(f9.servidas, 1);
+  assert.deepEqual(de('15').map((x) => [x.titulo, x.resultado]), [['FIV N.º 9 (2026) · Pre-servicio día 1', 'Trabajada'], ['FIV N.º 9 (2026) · Día 0', 'Refugada']]);
+  assert.equal(de('16').filter((x) => x.tipo === 'transferencia').length, 0, 'refugada en la transferencia: no se transfirió');
+  // una FIV sin Día 0 en el Excel no tiene refugo del Día 0
+  assert.equal(h.programas.find((x) => x.nombre === 'FIV N.º 6 (2026)')!.refugo.dia0, null);
 });

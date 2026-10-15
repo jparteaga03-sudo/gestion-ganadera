@@ -2,16 +2,17 @@
 // diagnósticos) y las preñadas que no tienen su servicio en el Excel. En la versión 0.3 los eventos salen de
 // las columnas de tu Excel; desde la 0.4 se agregan con la jornada de trabajo.
 import { useMemo, useState } from 'react';
-import type { DiaAsistencia, ResultadoHistorial, ResumenPrograma } from '../../packages/reglas/src/historial.ts';
-import { FALTO, PENDIENTE, SE_PASO, SIN_APLICAR, TRABAJADA, ordenarEventos, resumirProgramas } from '../../packages/reglas/src/historial.ts';
+import type { DiaAsistencia, Refugo, ResultadoHistorial, ResumenPrograma } from '../../packages/reglas/src/historial.ts';
+import { FALTO, PENDIENTE, REFUGADA, SE_PASO, SIN_APLICAR, TRABAJADA, ordenarEventos, resumirProgramas } from '../../packages/reglas/src/historial.ts';
 import { fmt } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import * as api from '../datos/api.ts';
 import { datosHistorial, historialDeLaBase } from '../datos/convertir.ts';
+import { excelDelTrabajo, nombreExcel } from '../datos/exportar.ts';
 import type { Animal, EventoRepro, Importacion } from '../datos/tipos.ts';
 import { num } from '../util.ts';
 import { HojaDeVida } from './Ficha.tsx';
-import { ChipAnimal, coincideAnimal, puntajeAnimal } from './Identidad.tsx';
+import { ChipAnimal, coincideAnimal, conBaja, puntajeAnimal } from './Identidad.tsx';
 
 interface Props {
   datos: Datos;
@@ -263,12 +264,13 @@ function PestanaProgramas({ eventos, porId, hoy }: { eventos: EventoRepro[]; por
               <th className="num">Preñadas</th>
               <th className="num">Vacías</th>
               <th className="num">Sin diagnóstico</th>
+              <th title="Las que vinieron ese día y no entraron (ASISTENCIA o REFUGO): en el Día 0 y, en las FIV, en la transferencia">Refugo</th>
             </tr>
           </thead>
           <tbody>
             {lista.map((p) => (
               <FilaPrograma key={p.nombre} p={p} abierto={abierto === p.nombre} alternar={() => setAbierto(abierto === p.nombre ? null : p.nombre)}
-                eventos={eventos} porId={porId} />
+                eventos={eventos} porId={porId} hoy={hoy} />
             ))}
           </tbody>
         </table>
@@ -277,10 +279,19 @@ function PestanaProgramas({ eventos, porId, hoy }: { eventos: EventoRepro[]; por
   );
 }
 
-function FilaPrograma({ p, abierto, alternar, eventos, porId }: {
-  p: ResumenPrograma; abierto: boolean; alternar: () => void; eventos: EventoRepro[]; porId: Map<string, Animal>;
+/** Animales del programa (sin las que solo vinieron sin aplicar o refugadas). */
+const miembros = (eventos: EventoRepro[]) =>
+  new Set(eventos.filter((e) => e.resultado !== SIN_APLICAR && e.resultado !== REFUGADA).map((e) => e.animalId));
+
+const textoRefugo = (r: Refugo | null) => (r ? `${pct(r.refugadas, r.vinieron)} (${num(r.refugadas)} de ${num(r.vinieron)})` : '');
+
+function FilaPrograma({ p, abierto, alternar, eventos, porId, hoy }: {
+  p: ResumenPrograma; abierto: boolean; alternar: () => void; eventos: EventoRepro[]; porId: Map<string, Animal>; hoy: string;
 }) {
   const base = p.servidas || p.prenadas + p.vacias;
+  const suyos = useMemo(() => eventos.filter((e) => e.programa === p.nombre), [eventos, p.nombre]);
+  const nBaja = useMemo(() => [...miembros(suyos)].filter((id) => conBaja(porId.get(id))).length, [suyos, porId]);
+  const ref = [p.refugo.dia0 && 'Día 0: ' + textoRefugo(p.refugo.dia0), p.refugo.transferencia && 'Transf.: ' + textoRefugo(p.refugo.transferencia)].filter(Boolean);
   return (
     <>
       <tr className={abierto ? 'sel' : ''} onClick={alternar}>
@@ -289,16 +300,21 @@ function FilaPrograma({ p, abierto, alternar, eventos, porId }: {
           {p.enCurso && <span className="pill en-curso" title={p.enCurso}>En curso</span>}
         </td>
         <td>{rango(p.desde, p.hasta)}</td>
-        <td className="num">{num(p.animales)}</td>
+        <td className="num">
+          {/* en curso: solo las que siguen en el hato; terminado: todas las que participaron (es historia) */}
+          {num(p.enCurso ? p.animales - nBaja : p.animales)}
+          {nBaja > 0 && <div className="suave" title="Muertos, vendidos o descarte: se ven en la lista, pero no cuentan como animales actuales">{p.enCurso ? `+${num(nBaja)} con baja` : `${num(nBaja)} hoy con baja`}</div>}
+        </td>
         <td className="num">{p.servidas ? num(p.servidas) : '—'}</td>
         <td className="num">{base ? <>{num(p.prenadas)} <span className="suave">{pct(p.prenadas, base)}</span></> : '—'}</td>
         <td className="num">{base ? num(p.vacias) : '—'}</td>
         <td className="num">{p.servidas ? num(p.sinDiagnostico) : '—'}</td>
+        <td className="refugo-celda">{ref.length ? ref.map((t) => <div key={t}>{t}</div>) : '—'}</td>
       </tr>
       {abierto && (
         <tr className="detalle-fila">
-          <td colSpan={7}>
-            <DetallePrograma p={p} eventos={eventos.filter((e) => e.programa === p.nombre)} porId={porId} />
+          <td colSpan={8}>
+            <DetallePrograma p={p} eventos={suyos} porId={porId} hoy={hoy} nBaja={nBaja} />
           </td>
         </tr>
       )}
@@ -317,9 +333,12 @@ interface FilaAnimalPrograma {
 
 /** Texto corto de la asistencia de un animal en un día. */
 const CORTO: Record<string, string> = {
-  [TRABAJADA]: '✔', [SIN_APLICAR]: 'Asistencia', [FALTO]: 'Faltó', [PENDIENTE]: 'Pendiente', [SE_PASO]: 'Se pasó',
+  [TRABAJADA]: '✔', [SIN_APLICAR]: 'Asistencia', [REFUGADA]: 'Refugada', [FALTO]: 'Faltó', [PENDIENTE]: 'Pendiente', [SE_PASO]: 'Se pasó',
 };
-const claseAsis = (r: string) => (r === TRABAJADA ? 'ok' : r === FALTO || r === PENDIENTE ? 'falta' : r ? 'gris' : '');
+/** Era del trabajo y no se trabajó: faltó, quedó pendiente o vino y se escapó de la manga («se pasó»). */
+const noSeTrabajo = (r: string) => r === FALTO || r === PENDIENTE || r === SE_PASO;
+const claseAsis = (r: string) => (r === TRABAJADA ? 'ok' : noSeTrabajo(r) ? 'falta' : r ? 'gris' : '');
+const AYUDA_SE_PASO = 'Era del trabajo y vino, pero se escapó de la manga sin trabajarse';
 const claveDia = (d: { fecha: string | null; etiqueta: string }) => `${d.fecha ?? ''}|${d.etiqueta}`;
 const tituloDia = (d: DiaAsistencia) => `${d.etiqueta}${d.fecha ? ' · ' + fmt(d.fecha) : ''}`;
 
@@ -333,10 +352,11 @@ function TablaAsistencia({ dias }: { dias: DiaAsistencia[] }) {
         <thead>
           <tr>
             <th>Día</th><th>Fecha</th><th className="num">Trabajadas ✔</th>
-            {hay('sinAplicar') && <th className="num" title="ASISTENCIA: vino, pero no aplicaba al trabajo">Vinieron sin aplicar</th>}
+            {hay('sinAplicar') && <th className="num" title="ASISTENCIA: vino, pero no aplicaba al trabajo (en el Día 0 y en la transferencia es refugo)">Vinieron sin aplicar</th>}
+            {hay('refugadas') && <th className="num">Refugadas</th>}
             {hay('faltaron') && <th className="num">Faltaron</th>}
             {hay('pendientes') && <th className="num">Pendientes</th>}
-            {hay('sePaso') && <th className="num">Se pasó</th>}
+            {hay('sePaso') && <th className="num" title={AYUDA_SE_PASO}>Se pasó</th>}
           </tr>
         </thead>
         <tbody>
@@ -344,6 +364,7 @@ function TablaAsistencia({ dias }: { dias: DiaAsistencia[] }) {
             <tr key={claveDia(d)}>
               <td>{d.etiqueta}</td><td>{d.fecha ? fmt(d.fecha) : 'sin fecha'}</td><td className="num">{n(d.trabajadas)}</td>
               {hay('sinAplicar') && <td className="num">{n(d.sinAplicar)}</td>}
+              {hay('refugadas') && <td className="num">{n(d.refugadas)}</td>}
               {hay('faltaron') && <td className="num">{n(d.faltaron)}</td>}
               {hay('pendientes') && <td className="num">{n(d.pendientes)}</td>}
               {hay('sePaso') && <td className="num">{n(d.sePaso)}</td>}
@@ -370,20 +391,20 @@ function AsistenciaPorAnimal({ p, eventos, porId }: { p: ResumenPrograma; evento
   }, [eventos, porId]);
   const vis = filas.filter((f) => {
     const r = [...f.dias.values()];
-    if (ver === 'novino' && !r.some((x) => x === FALTO || x === PENDIENTE)) return false;
-    if (ver === 'sinaplicar' && !r.every((x) => x === SIN_APLICAR)) return false;
+    if (ver === 'novino' && !r.some(noSeTrabajo)) return false;
+    if (ver === 'sinaplicar' && !r.every((x) => x === SIN_APLICAR || x === REFUGADA)) return false;
     return !q.trim() || (!!f.animal && coincideAnimal(f.animal, q));
   });
-  const nNoVino = filas.filter((f) => [...f.dias.values()].some((x) => x === FALTO || x === PENDIENTE)).length;
+  const nNoVino = filas.filter((f) => [...f.dias.values()].some(noSeTrabajo)).length;
   return (
     <>
       <div className="fila" style={{ alignItems: 'center' }}>
-        <h3 className="titulo-seccion" style={{ margin: 0 }}>Animales ({num(p.animales)}{p.sinAplicar ? ` + ${num(p.sinAplicar)} que solo vinieron sin aplicar` : ''})</h3>
+        <h3 className="titulo-seccion" style={{ margin: 0 }}>Animales ({num(p.animales)}{p.sinAplicar ? ` + ${num(p.sinAplicar)} que solo vinieron sin aplicar o refugadas` : ''})</h3>
         <div style={{ flex: '1 1 300px', maxWidth: 460 }}><Buscador q={q} setQ={setQ} placeholder={AYUDA_BUSCAR} /></div>
         <select value={ver} onChange={(e) => setVer(e.currentTarget.value as typeof ver)} aria-label="Mostrar" style={{ maxWidth: 'none' }}>
           <option value="todas">Todas ({num(filas.length)})</option>
-          <option value="novino">Faltaron o pendientes algún día ({num(nNoVino)})</option>
-          {p.sinAplicar > 0 && <option value="sinaplicar">Solo vinieron sin aplicar ({num(p.sinAplicar)})</option>}
+          <option value="novino">No se trabajaron algún día: faltó, pendiente o se pasó ({num(nNoVino)})</option>
+          {p.sinAplicar > 0 && <option value="sinaplicar">Solo vinieron sin aplicar o refugadas ({num(p.sinAplicar)})</option>}
         </select>
       </div>
       <table className="tabla compacta">
@@ -394,7 +415,7 @@ function AsistenciaPorAnimal({ p, eventos, porId }: { p: ResumenPrograma; evento
               <td>{f.animal ? <ChipAnimal a={f.animal} /> : '—'}</td>
               {p.asistencia.map((d) => {
                 const r = f.dias.get(claveDia(d)) ?? '';
-                return <td key={claveDia(d)} className={'resultado ' + claseAsis(r)}>{CORTO[r] ?? r}</td>;
+                return <td key={claveDia(d)} className={'resultado ' + claseAsis(r)} title={r === SE_PASO ? AYUDA_SE_PASO : undefined}>{CORTO[r] ?? r}</td>;
               })}
             </tr>
           ))}
@@ -405,11 +426,56 @@ function AsistenciaPorAnimal({ p, eventos, porId }: { p: ResumenPrograma; evento
   );
 }
 
-function DetallePrograma({ p, eventos, porId }: { p: ResumenPrograma; eventos: EventoRepro[]; porId: Map<string, Animal> }) {
+function TarjetasRefugo({ p }: { p: ResumenPrograma }) {
+  const items = ([['Refugo en el Día 0', p.refugo.dia0], ['Refugo en la transferencia', p.refugo.transferencia]] as [string, Refugo | null][])
+    .filter((x): x is [string, Refugo] => !!x[1]);
+  if (!items.length) return null;
+  return (
+    <div className="fila" style={{ gap: 12 }}>
+      {items.map(([t, r]) => (
+        <div key={t} className="tarjeta dato refugo">
+          <span className="etiqueta">{t}{r.fecha ? ' · ' + fmt(r.fecha) : ''}</span>
+          <span className="valor">{pct(r.refugadas, r.vinieron)}</span>
+          <span className="detalle">{num(r.refugadas)} {r.refugadas === 1 ? 'refugada' : 'refugadas'} de {num(r.vinieron)} que vinieron</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function DetallePrograma({ p, eventos, porId, hoy, nBaja }: { p: ResumenPrograma; eventos: EventoRepro[]; porId: Map<string, Animal>; hoy: string; nBaja: number }) {
   const soloAsistencia = !p.servidas && eventos.length > 0 && eventos.every((e) => e.tipo === 'preservicio' || e.tipo === 'protocolo');
+  const [guardando, setGuardando] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  async function descargar() {
+    setGuardando(true);
+    setMsg(null);
+    try {
+      const ruta = await api.guardarExcel(nombreExcel(p, hoy), excelDelTrabajo(p, eventos, porId, hoy));
+      setMsg({ ok: true, t: 'Excel guardado: ' + ruta });
+    } catch (err) {
+      setMsg({ ok: false, t: 'No se pudo guardar el Excel: ' + api.textoError(err) });
+    } finally {
+      setGuardando(false);
+    }
+  }
   return (
     <div className="detalle-programa" onClick={(e) => e.stopPropagation()}>
+      <div className="fila" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
+        <span className="muted">{p.descripcion !== p.nombre ? p.descripcion : ''}</span>
+        <button className="boton chico" onClick={descargar} disabled={guardando}>{guardando ? 'Armando el Excel…' : 'Descargar Excel del trabajo'}</button>
+      </div>
+      {msg && <div className={'aviso ' + (msg.ok ? 'ok' : 'error')}><span className={msg.ok ? 'ruta' : ''}>{msg.t}</span></div>}
       {p.enCurso && <div className="aviso info"><span><strong>En curso.</strong> {p.enCurso}.</span></div>}
+      {nBaja > 0 && (
+        <div className="aviso atencion">
+          <span>
+            {num(nBaja)} {nBaja === 1 ? 'animal de este trabajo ya tiene' : 'animales de este trabajo ya tienen'} baja (muerte, venta o descarte):
+            siguen en la lista con su marca, como historia, y no cuentan como animales actuales.
+          </span>
+        </div>
+      )}
+      <TarjetasRefugo p={p} />
       {p.asistencia.length > 0 && <TablaAsistencia dias={p.asistencia} />}
       {soloAsistencia ? <AsistenciaPorAnimal p={p} eventos={eventos} porId={porId} /> : <ResultadosPrograma p={p} eventos={eventos} porId={porId} />}
     </div>

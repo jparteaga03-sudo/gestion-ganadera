@@ -7,7 +7,7 @@ import type { Animal, EventoRepro, Importacion, RegistroAsocebuBD, Toro } from '
 type Fila = Record<string, unknown>;
 
 /** Versión de la app que hizo la importación (las de la 0.1 leían columnas fijas). */
-export const VERSION_APP = '0.3.1';
+export const VERSION_APP = '0.3.2';
 
 /** Identificador único (UUID v4) con crypto.getRandomValues. */
 export function nuevoId(): string {

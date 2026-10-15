@@ -52,10 +52,20 @@ export interface ResumenPrograma {
   columnas: string[];
   /** Asistencia de cada día del protocolo, en orden (pre-servicios, Día 0, Día 8, inseminación o transferencia). */
   asistencia: DiaAsistencia[];
-  /** Animales que solo vinieron sin aplicar (ASISTENCIA): no cuentan en «animales». */
+  /** Animales que solo vinieron sin aplicar o refugadas (ASISTENCIA o REFUGO): no cuentan en «animales». */
   sinAplicar: number;
   /** Vacío si terminó; si no, en qué etapa está («Pre-servicio: todavía no llegó al Día 0»). */
   enCurso: string;
+  /** Refugo del Día 0 (IATF y FIV) y de la transferencia (FIV); null si el Excel no tiene ese día. */
+  refugo: { dia0: Refugo | null; transferencia: Refugo | null };
+}
+
+/** Vacas que vinieron ese día y no entraron (ASISTENCIA o REFUGO en la columna de ese día). */
+export interface Refugo {
+  fecha: Fecha | null;
+  refugadas: number;
+  /** Todas las que vinieron ese día (trabajadas + refugadas). */
+  vinieron: number;
 }
 
 /** Cómo quedó cada animal en un día de trabajo del protocolo. */
@@ -67,11 +77,13 @@ export interface DiaAsistencia {
   trabajadas: number;
   /** ASISTENCIA: vino, pero no aplicaba al trabajo. */
   sinAplicar: number;
+  /** REFUGO o REFUGADA escrito en el Excel. */
+  refugadas: number;
   /** FALTÓ: era del trabajo y no vino. */
   faltaron: number;
   /** PENDIENTE: era del trabajo y no vino (queda pendiente). */
   pendientes: number;
-  /** «Se pasó». */
+  /** «SE PASÓ»: era del trabajo y vino, pero se escapó de la manga sin trabajarse. */
   sePaso: number;
 }
 
@@ -81,8 +93,9 @@ export const SIN_APLICAR = 'Vino sin aplicar';
 export const FALTO = 'Faltó';
 export const PENDIENTE = 'Pendiente';
 export const SE_PASO = 'Se pasó';
-const ASISTENCIAS = new Set([TRABAJADA, SIN_APLICAR, FALTO, PENDIENTE, SE_PASO]);
-const NO_TRABAJADA = new Set([SIN_APLICAR, FALTO, PENDIENTE, SE_PASO]);
+export const REFUGADA = 'Refugada';
+const ASISTENCIAS = new Set([TRABAJADA, SIN_APLICAR, REFUGADA, FALTO, PENDIENTE, SE_PASO]);
+const NO_TRABAJADA = new Set([SIN_APLICAR, REFUGADA, FALTO, PENDIENTE, SE_PASO]);
 
 export interface ColumnaSinUsar {
   columna: string;
@@ -172,7 +185,11 @@ function rolColumna(tipo: Bloque, t: string): string {
       if (/TRANSF|TRASNF|TRANF/.test(t)) return 'transferencia';
       if (/CONF|PRENEZ|DIAGN/.test(t)) return 'diagnostico';
       if (t.includes('SEX')) return 'sexo';
+      if (t.includes('PRESERV')) return 'preservicio';
       if (t.startsWith('FIV')) return 'fiv';
+      // protocolo de las receptoras (si el Excel lo trae): Día 0 y Día 8
+      if (/DIA(8|9)|RETIRO/.test(t)) return 'dia8';
+      if (/INICIO|PROT|DIA0|IMPLANT/.test(t)) return 'dia0';
       return '';
     case 'ACASALAMIENTO':
       if (t.includes('DONANTE') || t.includes('MADRE')) return 'donante';
@@ -242,8 +259,9 @@ function mesDeGrupo(g: string): Fecha | null {
 }
 
 /**
- * Asistencia a un día de trabajo: ✔ = trabajada; ASISTENCIA = vino, pero no aplicaba al trabajo;
- * FALTÓ o PENDIENTE = era del trabajo y no vino; «SE PASÓ» se guarda tal cual.
+ * Asistencia a un día de trabajo: ✔ = trabajada; ASISTENCIA = vino, pero no aplicaba al trabajo (en el Día 0 y en
+ * la transferencia es refugo); REFUGO = refugada; FALTÓ o PENDIENTE = era del trabajo y no vino; SE PASÓ = era del
+ * trabajo y vino, pero se escapó de la manga sin trabajarse.
  */
 function asistencia(v: Celda): { r: string; raro: boolean } {
   const raw = s(v);
@@ -251,6 +269,7 @@ function asistencia(v: Celda): { r: string; raro: boolean } {
   const c = compacto(v);
   if (raw === '✔' || raw === '✓' || /^(SI|TRUE|VERDADERO|X)$/.test(c)) return { r: TRABAJADA, raro: false };
   if (/^(ASISTENCIA|ASISTIO)$/.test(c)) return { r: SIN_APLICAR, raro: false };
+  if (c.startsWith('REFUG')) return { r: REFUGADA, raro: false };
   if (/^(FALTO|NOASISTIO|NO|NOVINO|FALSE|FALSO)$/.test(c)) return { r: FALTO, raro: false };
   if (c.startsWith('PENDIENTE')) return { r: PENDIENTE, raro: false };
   if (c.startsWith('SEPASO')) return { r: SE_PASO, raro: false };
@@ -357,10 +376,11 @@ export function asistenciaPorDia(evs: EventoParaResumen[]): DiaAsistencia[] {
     if (!sv && !((e.tipo === 'preservicio' || e.tipo === 'protocolo') && ASISTENCIAS.has(e.resultado))) continue;
     const etiqueta = e.tipo === 'inseminacion' ? 'Inseminación' : e.tipo === 'transferencia' ? 'Transferencia' : e.titulo.split(' · ').pop() || e.titulo;
     const k = `${e.fecha ?? ''}|${etiqueta}`;
-    const d = dias.get(k) ?? { etiqueta, fecha: e.fecha, trabajadas: 0, sinAplicar: 0, faltaron: 0, pendientes: 0, sePaso: 0 };
+    const d = dias.get(k) ?? { etiqueta, fecha: e.fecha, trabajadas: 0, sinAplicar: 0, refugadas: 0, faltaron: 0, pendientes: 0, sePaso: 0 };
     const r = sv ? TRABAJADA : e.resultado;
     if (r === TRABAJADA) d.trabajadas++;
     else if (r === SIN_APLICAR) d.sinAplicar++;
+    else if (r === REFUGADA) d.refugadas++;
     else if (r === FALTO) d.faltaron++;
     else if (r === PENDIENTE) d.pendientes++;
     else d.sePaso++;
@@ -370,6 +390,13 @@ export function asistenciaPorDia(evs: EventoParaResumen[]): DiaAsistencia[] {
     if (p.fecha !== q.fecha) return !p.fecha ? 1 : !q.fecha ? -1 : p.fecha < q.fecha ? -1 : 1;
     return rangoEtiqueta(p.etiqueta) - rangoEtiqueta(q.etiqueta);
   });
+}
+
+/** Refugo de un día: las que vinieron y no entraron (ASISTENCIA o REFUGO) sobre todas las que vinieron. */
+export function refugoDe(d: DiaAsistencia | undefined): Refugo | null {
+  if (!d) return null;
+  const refugadas = d.sinAplicar + d.refugadas;
+  return { fecha: d.fecha, refugadas, vinieron: d.trabajadas + refugadas };
 }
 
 /**
@@ -404,7 +431,10 @@ export function resumirProgramas(eventos: EventoParaResumen[], info?: Map<string
       return [...m.entries()].map(([n, x]) => ({ nombre: n, ...x })).sort((p, q) => q.servidas - p.servidas);
     };
     const todos = new Set(evs.map((e) => e.animal));
-    const delPrograma = new Set(evs.filter((e) => e.resultado !== SIN_APLICAR).map((e) => e.animal));
+    // las que solo vinieron sin aplicar o fueron refugadas no son del programa
+    const delPrograma = new Set(evs.filter((e) => e.resultado !== SIN_APLICAR && e.resultado !== REFUGADA).map((e) => e.animal));
+    const asistencia = asistenciaPorDia(evs);
+    const esProtocolo = base.tipo === 'IATF' || base.tipo === 'FIV';
     const hasta = fechas[fechas.length - 1] ?? null;
     let enCurso = '';
     if ((base.tipo === 'IATF' || base.tipo === 'FIV') && (!hoy || !hasta || diasEntre(hasta, hoy) <= 60)) {
@@ -427,9 +457,13 @@ export function resumirProgramas(eventos: EventoParaResumen[], info?: Map<string
       porDonante: base.tipo === 'FIV' ? contarPor((e) => e.donante) : [],
       sexos: { hembra: evs.filter((e) => e.sexoFeto === 'Hembra').length, macho: evs.filter((e) => e.sexoFeto === 'Macho').length },
       columnas: base.columnas,
-      asistencia: asistenciaPorDia(evs),
+      asistencia,
       sinAplicar: todos.size - delPrograma.size,
       enCurso,
+      refugo: {
+        dia0: esProtocolo ? refugoDe(asistencia.find((d) => d.etiqueta === 'Día 0')) : null,
+        transferencia: base.tipo === 'FIV' ? refugoDe(asistencia.find((d) => d.etiqueta === 'Transferencia')) : null,
+      },
     });
   }
   return programas.sort((p, q) => ((p.desde ?? '9') < (q.desde ?? '9') ? -1 : (p.desde ?? '9') > (q.desde ?? '9') ? 1 : 0));
@@ -581,6 +615,20 @@ export function historialDelExcel(
         const fv = rol(b, 'fiv');
         const dg = rol(b, 'diagnostico');
         const sx = rol(b, 'sexo');
+        for (const c of roles(b, 'preservicio')) {
+          const v = cel(a, c.i);
+          const x = asistencia(v);
+          if (x.raro) anotarRaro(b, c, v);
+          if (x.r) nuevo(a, b, c, { tipo: 'preservicio', fecha: c.fecha, titulo: `${b.nombre} · ${etiquetaPreservicio(c.titulo)}`, resultado: x.r });
+        }
+        for (const [r0, etiqueta] of [['dia0', 'Día 0'], ['dia8', 'Día 8']] as const) {
+          const c = rol(b, r0);
+          if (!c) continue;
+          const v = cel(a, c.i);
+          const x = asistencia(v);
+          if (x.raro) anotarRaro(b, c, v);
+          if (x.r) nuevo(a, b, c, { tipo: 'protocolo', fecha: c.fecha, titulo: `${b.nombre} · ${etiqueta}`, resultado: x.r });
+        }
         const fFiv = fv?.fecha ?? null;
         const calcTr = !tr?.fecha && fFiv ? sumarDias(fFiv, 7) : null;
         const fTr = tr?.fecha ?? calcTr;

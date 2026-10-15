@@ -482,6 +482,51 @@ async fn guardar_historial(estado: State<'_, Estado>, datos: Value) -> Result<Va
     Ok(r)
 }
 
+/// Nombre de archivo que Windows acepta, siempre con extensión .xlsx (solo se guardan Excel exportados).
+fn nombre_seguro(nombre: &str) -> String {
+    let limpio: String = nombre
+        .chars()
+        .map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '-' } else { c })
+        .collect();
+    let mut base = limpio.trim().trim_end_matches('.').trim().to_string();
+    let n = base.len();
+    if n >= 5 && base.is_char_boundary(n - 5) && base[n - 5..].eq_ignore_ascii_case(".xlsx") {
+        base.truncate(n - 5);
+    }
+    let base = base.trim().trim_end_matches('.').to_string();
+    format!("{}.xlsx", if base.is_empty() { "exportado" } else { &base })
+}
+
+/// Ruta en `dir` que no pisa un archivo existente: «nombre.xlsx», «nombre (2).xlsx», …
+fn ruta_libre(dir: &Path, nombre: &str) -> PathBuf {
+    let ruta = dir.join(nombre);
+    if !ruta.exists() {
+        return ruta;
+    }
+    let (base, ext) = match nombre.rfind('.') {
+        Some(i) => (&nombre[..i], &nombre[i..]),
+        None => (nombre, ""),
+    };
+    let mut i = 2;
+    loop {
+        let r = dir.join(format!("{base} ({i}){ext}"));
+        if !r.exists() {
+            return r;
+        }
+        i += 1;
+    }
+}
+
+/// Guarda en la carpeta Descargas un Excel que arma la interfaz (por ejemplo, el de un trabajo) y devuelve la ruta.
+#[tauri::command]
+async fn guardar_archivo(app: tauri::AppHandle, nombre: String, datos: Vec<u8>) -> Result<String, String> {
+    let dir = app.path().download_dir().map_err(e)?;
+    std::fs::create_dir_all(&dir).map_err(e)?;
+    let ruta = ruta_libre(&dir, &nombre_seguro(&nombre));
+    std::fs::write(&ruta, &datos).map_err(e)?;
+    Ok(ruta.to_string_lossy().to_string())
+}
+
 #[tauri::command]
 async fn guardar_cambios(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
     let mut con = estado.bd.lock().map_err(e)?;
@@ -552,6 +597,7 @@ pub fn run() {
             importar,
             guardar_cambios,
             guardar_historial,
+            guardar_archivo,
             respaldo_crear,
             respaldo_diario,
             respaldos_listar
@@ -710,6 +756,20 @@ mod pruebas {
         let malo = json!({ "cuando": "x", "importacion_id": "i1", "eventos": [evento("e4", "no-existe", "Excel")] });
         assert!(aplicar_historial(&mut con, &malo, "eq").is_err(), "un animal que no existe no entra");
         assert_eq!(contar(&con, "SELECT COUNT(*) FROM eventos_repro WHERE anulado = 0").unwrap(), 1, "y no queda nada a medias");
+    }
+
+    #[test]
+    fn nombre_y_ruta_de_los_excel_exportados() {
+        assert_eq!(nombre_seguro("IATF N.º 8 · VACAS/VAQUILLAS: L.A. - 15-10-2026"), "IATF N.º 8 · VACAS-VAQUILLAS- L.A. - 15-10-2026.xlsx");
+        assert_eq!(nombre_seguro("trabajo.xlsx"), "trabajo.xlsx");
+        assert_eq!(nombre_seguro("..\\..\\otro.exe"), "..-..-otro.exe.xlsx", "nunca sale de la carpeta ni cambia de tipo");
+        assert_eq!(nombre_seguro("  "), "exportado.xlsx");
+        let dir = std::env::temp_dir().join(format!("ganadera-excel-{}-{}", std::process::id(), ahora_seg()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(ruta_libre(&dir, "a.xlsx"), dir.join("a.xlsx"));
+        std::fs::write(dir.join("a.xlsx"), b"x").unwrap();
+        assert_eq!(ruta_libre(&dir, "a.xlsx"), dir.join("a (2).xlsx"), "no pisa un archivo que ya está");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

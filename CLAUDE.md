@@ -57,15 +57,22 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
   vuelve a registrar la preñez sobre el último servicio. Al final, resumen con cantidad y % de abortos y cambios de estado.
 - Nombres de los módulos en MAYÚSCULAS.
 - Asistencias en los días de trabajo de un protocolo (v0.3.1): ✔ = trabajada; ASISTENCIA = vino, pero no aplicaba al
-  trabajo (no cuenta como animal del programa); FALTÓ o PENDIENTE = era del trabajo y no vino; «SE PASÓ» se guarda
-  tal cual (significado por confirmar). Una IATF o FIV sin servicios todavía (las IATF 8 y 9 de octubre de 2026,
-  solo con pre-servicios) está «en curso» y muestra la asistencia día por día.
+  trabajo (no cuenta como animal del programa); FALTÓ o PENDIENTE = era del trabajo y no vino; SE PASÓ = era del
+  trabajo y vino, pero se escapó de la manga sin trabajarse (pasa seguido). REFUGO = refugada. Una IATF o FIV sin
+  servicios todavía (las IATF 8 y 9 de octubre de 2026, solo con pre-servicios) está «en curso».
+- Refugo (v0.3.2): las que vinieron ese día y no entraron (ASISTENCIA o REFUGO) sobre todas las que vinieron, con
+  números y %. IATF: solo en el Día 0. FIV de receptoras: en el Día 0 y en la transferencia (también hacen
+  pre-servicios). En el prototipo se refuga desde la manga («Refugar», con motivo).
+- **Bajas (regla general):** un animal muerto, vendido o descartado se sigue viendo en todos los módulos y listas
+  donde participó, con su marca, pero nunca cuenta en ningún contador de animales actuales; queda como historia.
+- Cada trabajo se puede bajar a Excel (hoja Resumen + hoja Animales con cada día y las palabras del Excel del dueño).
+- En JORNADA DE TRABAJO: registrar animales nuevos, dar de baja y un botón «Terminar jornada» en la manga.
 
 ## Planilla TRABAJOS_DONANTES (aspiraciones, recibida el 15/10/2026; todavía no se importa)
 - Hoja «OPU Y AC»: una fila por donante (EID con espacios o 4 números, GRUPO/LOTE, DONANTE = registro, RAZA, NOMBRE,
   NOTA, ESTADO REPRODUCTIVO, ESTADO DE REGISTRO, 1ER y 2DA REC. DE AC = toros recomendados para el acasalamiento) y,
   por cada aspiración, tres columnas: «OPU dd/mm/aa» (✔), «OVOCITOS ASPIRADOS» y «OVOCITOS VIABLES». Una aspiración
-  dice «OPU (FERTILIZA)». La última fila es «TOTAL:» (no es un animal).
+  dice «OPU (FERTILIZA)»: FERTILIZA es la empresa que hizo esa aspiración. La última fila es «TOTAL:» (no es un animal).
 - Hoja «ASOCEBÚ»: estado de registro de las donantes, toma de muestra de ADN y observación.
 - El dueño todavía no registra la producción de embriones, solo aspiraciones y ovocitos.
 
@@ -84,17 +91,21 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
   invertidos se corrigen con la mediana de la columna). Punto de partida: preñada activa sin un servicio en los últimos
   300 días que no tenga después un vacía o anestro. Con el Excel real del 14/10/2026: 5.239 eventos, 16 programas
   (IATF 8 y 9 en curso), 144 puntos de partida, 0 columnas sin entender y 1 valor raro. `asistenciaPorDia` resume
-  cada día del protocolo; `resumirProgramas(eventos, info, hoy)` marca «en curso» con el último trabajo en 60 días.
+  cada día del protocolo; `resumirProgramas(eventos, info, hoy)` marca «en curso» con el último trabajo en 60 días y
+  calcula el refugo (`refugoDe`). En los bloques FIV también se leen pre-servicio, Día 0 y Día 8 si el Excel los trae.
 - `pegado.ts` y `tsv.ts`: pegar comparando con Excel y leer/escribir el portapapeles de Excel.
 - `src/planilla`: planilla genérica (`Planilla.tsx`) y cambios pendientes con deshacer (`operaciones.ts`, sin React).
   `resaltarFinal` pone en negrita los últimos N caracteres de una columna (el chip).
+- `src/datos/identidad.ts` (sin React): chip, registro, búsqueda y `conBaja`; `Identidad.tsx` dibuja `ChipAnimal`
+  (con la marca de baja). `src/datos/exportar.ts`: Excel de un trabajo con SheetJS (fechas como fechas de Excel,
+  chip como texto); se guarda con el comando `guardar_archivo` en Descargas, sin pisar otro archivo.
 - `src/pantallas/Reproduccion.tsx`: pasar el historial (vista previa con lo que no se entendió), hoja de vida con
   buscador, programas (servidas, preñadas, vacías, por toro y donante, sexos, lista de animales) y preñadas sin
   servicio en el Excel.
 - SheetJS está incorporado en `vendor/xlsx` (0.20.3, Apache 2.0) y se usa como `file:vendor/xlsx`.
 - `src`: React 19 + Vite. `src/datos/api.ts` llama a Tauri o, en el navegador, a `simulado.ts`.
 - `src-tauri`: Tauri 2 + rusqlite (bundled). Comandos: `info`, `listar`, `importar`, `guardar_cambios`,
-  `guardar_historial`, `respaldo_crear`, `respaldo_diario`, `respaldos_listar`. `guardar_cambios` solo acepta las
+  `guardar_historial`, `guardar_archivo` (solo .xlsx, en Descargas), `respaldo_crear`, `respaldo_diario`, `respaldos_listar`. `guardar_cambios` solo acepta las
   columnas de `EDITABLES` y guarda en `auditoria` el valor anterior de cada cambio. Al abrir una base de una versión
   anterior se crea un respaldo antes de migrarla.
 - Tabla `eventos_repro` (migración 0003): cada evento con `origen` (de qué columna del Excel salió), `viene_de` (el
