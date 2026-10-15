@@ -11,7 +11,7 @@ Excel comparando fila por fila. Calcula las alertas y crea respaldos; cada cambi
 
 ## Descargar e instalar (Windows 10/11)
 
-1. Entra a **Releases** (columna derecha de esta página) y abre la versión más nueva.
+1. Entra a https://github.com/jparteaga03-sudo/gestion-ganadera/releases/latest (la versión más nueva).
 2. En «Assets», descarga el archivo que termina en `-setup.exe`.
 3. Ábrelo. Si aparece «Windows protegió su PC», toca **Más información** → **Ejecutar de todos modos**
    (la app todavía no tiene firma digital).
