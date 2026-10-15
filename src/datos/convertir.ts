@@ -4,6 +4,9 @@ import type { Animal, Importacion, RegistroAsocebuBD } from './tipos.ts';
 
 type Fila = Record<string, unknown>;
 
+/** Versión de la app que hizo la importación (las de la 0.1 leían columnas fijas). */
+export const VERSION_APP = '0.2.0';
+
 /** Identificador único (UUID v4) con crypto.getRandomValues. */
 export function nuevoId(): string {
   const b = new Uint8Array(16);
@@ -46,8 +49,9 @@ export function filasParaGuardar(
     return {
       ...comun, id, importacion_id: impId, fila_excel: a.fila, identificacion: a.identificacion, eid: a.eid, eid4: a.eid4, lomo: a.lomo,
       ternero: a.ternero, raza: a.raza, mocho: a.mocho ? 1 : 0, grado: a.grado, sexo: a.sexo, categoria: a.categoria, lote: a.lote,
-      estado: a.estado, tipo_registro: a.tipoRegistro, num_registro: a.numRegistro, resultado_asocebu: a.resultadoAsocebu, arete_a: a.areteA,
-      madre: a.madre, donante: a.donante, padre: a.padre, estado_repro: a.estadoRepro, fecha_servicio: a.fechaServicio,
+      estado: a.estado, rgn: a.rgn, rgd: a.rgd, registro_la: a.la,
+      tipo_registro: a.tipoRegistro, num_registro: a.numRegistro, resultado_asocebu: a.resultadoAsocebu, arete_a: a.areteA,
+      madre_eid: a.madreEid, madre_lid: a.madreLid, madre: a.madre, donante: a.donante, padre: a.padre, estado_repro: a.estadoRepro, fecha_servicio: a.fechaServicio,
       parto_probable: a.partoProbable, ultimo_trabajo: a.ultimoTrabajo, nacimiento: a.nacimiento, nota: a.nota, baja: a.baja,
       alertas_importacion: JSON.stringify(a.alertas), origen: JSON.stringify(a.origen),
     };
@@ -69,6 +73,7 @@ export function filasParaGuardar(
   const importaciones: Fila[] = [{
     ...comun, id: impId, fecha: r.hoy, archivo_inventario: archivos.inventario, archivo_asocebu: archivos.asocebu,
     resumen: JSON.stringify(r.resumen), avisos: JSON.stringify(r.avisos), encabezados: JSON.stringify(r.encabezados),
+    version_app: VERSION_APP, columnas: JSON.stringify(r.columnas),
   }];
   return { cuando, usuario: '', importaciones, animales, funciones, registros_asocebu, toros };
 }
@@ -89,7 +94,8 @@ export function animalDeFila(f: Fila): Animal {
     id: txt(f.id), importacionId: txt(f.importacion_id), fila: Number(f.fila_excel ?? 0), identificacion: txt(f.identificacion),
     eid: txt(f.eid), eid4: txt(f.eid4), lomo: txt(f.lomo), ternero: txt(f.ternero), raza: txt(f.raza), mocho: Number(f.mocho) === 1,
     grado: txt(f.grado), sexo: txt(f.sexo), categoria: txt(f.categoria), funciones: json<string[]>(f.funciones, []), lote: txt(f.lote),
-    estado: txt(f.estado), tipoRegistro: txt(f.tipo_registro), numRegistro: txt(f.num_registro), resultadoAsocebu: txt(f.resultado_asocebu),
+    estado: txt(f.estado), rgn: txt(f.rgn), rgd: txt(f.rgd), la: txt(f.registro_la), madreEid: txt(f.madre_eid), madreLid: txt(f.madre_lid),
+    tipoRegistro: txt(f.tipo_registro), numRegistro: txt(f.num_registro), resultadoAsocebu: txt(f.resultado_asocebu),
     areteA: txt(f.arete_a), madre: txt(f.madre), donante: txt(f.donante), padre: txt(f.padre), estadoRepro: txt(f.estado_repro),
     fechaServicio: fecha(f.fecha_servicio), partoProbable: fecha(f.parto_probable), ultimoTrabajo: fecha(f.ultimo_trabajo),
     nacimiento: fecha(f.nacimiento), nota: txt(f.nota), baja: txt(f.baja), alertasImportacion: json<string[]>(f.alertas_importacion, []),
@@ -113,5 +119,79 @@ export function importacionDeFila(f: Fila | null | undefined): Importacion | nul
     id: txt(f.id), fecha: txt(f.fecha), archivoInventario: txt(f.archivo_inventario), archivoAsocebu: txt(f.archivo_asocebu),
     resumen: json(f.resumen, {} as Importacion['resumen']), avisos: json(f.avisos, []),
     encabezados: json(f.encabezados, { grupos: [], titulos: [] }), creadoEn: txt(f.creado_en),
+    versionApp: txt(f.version_app),
   };
+}
+
+// ---------------------------------------------------------------- cambios de la planilla
+
+/** Campo de la app → columna de la base. */
+export const COLUMNA_BD: Record<string, string> = {
+  eid: 'eid', eid4: 'eid4', lomo: 'lomo', ternero: 'ternero', rgn: 'rgn', rgd: 'rgd', la: 'registro_la', areteA: 'arete_a',
+  raza: 'raza', mocho: 'mocho', grado: 'grado', sexo: 'sexo', nacimiento: 'nacimiento', categoria: 'categoria', lote: 'lote',
+  estado: 'estado', madreEid: 'madre_eid', madreLid: 'madre_lid', madre: 'madre', donante: 'donante', padre: 'padre',
+  estadoRepro: 'estado_repro', fechaServicio: 'fecha_servicio', partoProbable: 'parto_probable', nota: 'nota',
+  identificacion: 'identificacion', tipoRegistro: 'tipo_registro', numRegistro: 'num_registro',
+};
+
+const valorBD = (v: unknown) => (typeof v === 'boolean' ? (v ? 1 : 0) : v ?? null);
+
+export interface DatosCambios {
+  cuando: string;
+  usuario: string;
+  hoy: string;
+  nuevos: Fila[];
+  cambios: { id: string; antes: Fila; despues: Fila }[];
+  funcionesNuevas: Fila[];
+  funcionesCerrar: { animal_id: string; funcion: string }[];
+  anular: string[];
+}
+
+/** Arma lo que se manda a la base al tocar «Guardar» en la planilla. */
+export function cambiosParaGuardar(
+  base: Map<string, Animal>,
+  cambios: Map<string, Partial<Animal>>,
+  nuevos: Animal[],
+  anulados: Set<string>,
+  hoy: string,
+  equipo: { cabanaId: string; dispositivoId: string },
+): DatosCambios {
+  const cuando = ahoraLocal();
+  const comun = { cabana_id: equipo.cabanaId, creado_en: cuando, creado_por: '', dispositivo_id: equipo.dispositivoId, anulado: 0 };
+  const funcionesNuevas: Fila[] = [];
+  const funcionesCerrar: { animal_id: string; funcion: string }[] = [];
+  const salida: DatosCambios['cambios'] = [];
+  for (const [id, c] of cambios) {
+    if (anulados.has(id)) continue;
+    const b = base.get(id);
+    if (!b) continue;
+    const antes: Fila = {};
+    const despues: Fila = {};
+    for (const [k, v] of Object.entries(c)) {
+      if (k === 'funciones') continue;
+      const col = COLUMNA_BD[k];
+      if (!col) continue;
+      antes[col] = valorBD((b as unknown as Fila)[k]);
+      despues[col] = valorBD(v);
+    }
+    if (c.funciones) {
+      const viejas = new Set(b.funciones);
+      const nuevas = new Set(c.funciones);
+      for (const f of viejas) if (!nuevas.has(f)) funcionesCerrar.push({ animal_id: id, funcion: f });
+      for (const f of nuevas) if (!viejas.has(f)) funcionesNuevas.push({ ...comun, id: nuevoId(), animal_id: id, funcion: f, desde: hoy, hasta: null, origen: 'planilla' });
+      antes.funciones = b.funciones.join(' · ');
+      despues.funciones = c.funciones.join(' · ');
+    }
+    if (Object.keys(despues).length || c.funciones) {
+      const soloCols = Object.fromEntries(Object.entries(despues).filter(([k]) => k !== 'funciones'));
+      salida.push({ id, antes, despues: soloCols });
+    }
+  }
+  const filasNuevas: Fila[] = nuevos.map((a) => {
+    const f: Fila = { ...comun, id: a.id, fila_excel: a.fila, alertas_importacion: '[]', resultado_asocebu: '', baja: '' };
+    for (const [k, col] of Object.entries(COLUMNA_BD)) f[col] = valorBD((a as unknown as Fila)[k]);
+    for (const fn of a.funciones) funcionesNuevas.push({ ...comun, id: nuevoId(), animal_id: a.id, funcion: fn, desde: hoy, hasta: null, origen: 'planilla' });
+    return f;
+  });
+  return { cuando, usuario: '', hoy, nuevos: filasNuevas, cambios: salida, funcionesNuevas, funcionesCerrar, anular: [...anulados] };
 }

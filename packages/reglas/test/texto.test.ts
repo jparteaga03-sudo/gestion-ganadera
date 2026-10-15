@@ -23,9 +23,9 @@ test('normalizadores de identificación', () => {
   assert.equal(numNorm('T-310'), '310');
   assert.equal(numNorm(26), '26');
   assert.equal(numNorm('REM-A-9'), 'REM-A-9');
-  assert.equal(regNorm('REIL-045'), 'REIL-45');
-  assert.equal(regNorm('reil 0045'), 'REIL-45');
-  assert.equal(regNorm('REIL45'), 'REIL-45');
+  assert.equal(regNorm('PRBL-045'), 'PRBL-45');
+  assert.equal(regNorm('prbl 0045'), 'PRBL-45');
+  assert.equal(regNorm('PRBL45'), 'PRBL-45');
 });
 
 test('fechas: válidas, inválidas, texto y títulos', () => {

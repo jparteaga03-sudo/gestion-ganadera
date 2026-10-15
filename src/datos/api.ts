@@ -1,9 +1,9 @@
 // Acceso a la base. Dentro de la app de escritorio usa los comandos de Tauri (SQLite local);
 // en un navegador común usa una base simulada en memoria, solo para probar pantallas.
 import { invoke } from '@tauri-apps/api/core';
-import type { DatosGuardar } from './convertir.ts';
+import type { DatosCambios, DatosGuardar } from './convertir.ts';
 import { animalDeFila, asocebuDeFila, importacionDeFila } from './convertir.ts';
-import type { Animal, Importacion, Info, RegistroAsocebuBD, Respaldo, ResultadoGuardar } from './tipos.ts';
+import type { Animal, Importacion, Info, RegistroAsocebuBD, Respaldo, ResultadoCambios, ResultadoGuardar } from './tipos.ts';
 import { simulado } from './simulado.ts';
 
 export const enEscritorio = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -34,6 +34,10 @@ export async function importaciones(): Promise<Importacion[]> {
 
 export function guardarImportacion(datos: DatosGuardar): Promise<ResultadoGuardar> {
   return llamar<ResultadoGuardar>('importar', { datos });
+}
+
+export function guardarCambios(datos: DatosCambios): Promise<ResultadoCambios> {
+  return llamar<ResultadoCambios>('guardar_cambios', { datos });
 }
 
 export function crearRespaldo(nombre: string): Promise<string> {

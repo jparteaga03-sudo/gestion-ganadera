@@ -9,7 +9,7 @@ const A = [
   { ...base, n: 3, ternero: '0297' },
   { ...base, n: 4, ternero: '297' },
   { ...base, n: 5, lomo: '206', ternero: '310' },
-  { ...base, n: 6, numRegistro: 'REIL-0125', areteA: '4713-A', ternero: '26' },
+  { ...base, n: 6, numRegistro: 'PRBL-0125', areteA: '9003-A', ternero: '26' },
   { ...base, n: 7, ternero: '575', estado: 'Muerto' },
 ];
 const ns = (q: string) => buscar(q, A).map((c) => c.animal.n);
@@ -35,8 +35,8 @@ test('N.º de ternero con o sin ceros, repetido aparece dos veces', () => {
 test('lomo y registro', () => {
   assert.deepEqual(ns('2-206'), [2]);
   assert.deepEqual(ns('206'), [5]);
-  assert.deepEqual(ns('reil 125'), [6]);
-  assert.deepEqual(ns('4713A'), [6]);
+  assert.deepEqual(ns('prbl 125'), [6]);
+  assert.deepEqual(ns('9003A'), [6]);
 });
 
 test('activos primero', () => {

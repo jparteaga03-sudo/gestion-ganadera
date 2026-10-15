@@ -66,8 +66,19 @@ export default function Inicio({ datos, ir, recargar }: Props) {
 
   const ult = info?.ultimaImportacion;
   const max = (l: [string, number][]) => Math.max(1, ...l.map((x) => x[1]));
+  const impEnUso = datos.importaciones.find((i) => i.id === ult?.id);
   return (
     <div className="pagina">
+      {impEnUso && !impEnUso.versionApp && (
+        <div className="aviso error">
+          <strong>Vuelve a importar tu Excel.</strong>
+          <span>
+            Estos datos se importaron con la versión 0.1, que leía cada dato por su posición y se equivocó porque tu Excel tiene una
+            columna nueva (ARETE ASOCEBÚ). La versión nueva busca cada columna por su título y te la muestra antes de guardar.
+          </span>
+          <div><button className="boton chico" onClick={() => ir('importar')}>Importar de nuevo</button></div>
+        </div>
+      )}
       <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
         <h1>Cabaña El Reino</h1>
         <span className="muted">Hoy {fmt(hoy)}</span>

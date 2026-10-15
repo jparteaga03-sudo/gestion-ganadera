@@ -1,4 +1,5 @@
 """Genera los libros de prueba con DATOS INVENTADOS (test/fixtures) y su resultado esperado.
+Los códigos de registro llevan el prefijo PRB para que se note que no son de animales reales.
 
 Tienen la misma forma que la base real (columnas, hojas, formatos de fecha) y cubren las reglas
 del importador: chip perdido, sin chip, ternero repetido, HOLANDO, raza vacía, donantes, lote
@@ -36,9 +37,9 @@ CHIP = lambda n: '982000' + str(n).zfill(9)
 # cada animal: dict columna -> valor
 animales = [
     # 1 donante Nelore con chip, sexo vacío (→ Hembra), donante = Multípara
-    {1: CHIP(1001), 2: '1-101', 4: 'REI-0019', 7: 'NELORE', 8: D(2019, 3, 4), 12: 'DONANTE', 13: 'DONANTES', 17: 'TSUNAMI', 18: 'ACTIVO', 23: 'VACIA', 24: 520},
+    {1: CHIP(1001), 2: '1-101', 4: 'PRBN-0019', 7: 'NELORE', 8: D(2019, 3, 4), 12: 'DONANTE', 13: 'DONANTES', 17: 'TSUNAMI', 18: 'ACTIVO', 23: 'VACIA', 24: 520},
     # 2 vaca Girolando en ordeño, arete ASOCEBÚ, preñada con parto atrasado
-    {1: CHIP(1002), 2: '1-102', 4: '7273A', 7: 'GIROLANDO', 8: D(2020, 5, 6), 12: 'MULTIPARA', 13: 'LECHERIA', 17: 'CURRY SEX', 18: 'ENPRODUCCIÓN',
+    {1: CHIP(1002), 2: '1-102', 4: '9001A', 7: 'GIROLANDO', 8: D(2020, 5, 6), 12: 'MULTIPARA', 13: 'LECHERIA', 17: 'CURRY SEX', 18: 'ENPRODUCCIÓN',
      19: 'HEMBRA', 21: D(2026, 8, 30), 22: D(2025, 11, 20), 23: 'PREÑADA IATF', 24: 480, 25: '12/08/2026', 36: 'MAGNUS MAXIMA'},
     # 3 ternero 0297 sin chip, madre por chip (viva)
     {3: '0297', 7: 'GIROLANDO', 8: D(2026, 3, 1), 12: 'LACTANTE', 13: 'LACTANTES LECHERIA', 14: CHIP(1002), 17: 'CURRY', 18: 'ACTIVO', 19: 'MACHO', 24: 95},
@@ -52,7 +53,7 @@ animales = [
     # 7 ternero 188: figura en MUERTES-VENTAS → muerto
     {3: '188', 7: 'NELORE', 8: D(2026, 1, 15), 12: 'LACTANTE', 13: 'LOTE MATERNIDAD (AL PARIR)', 18: 'ACTIVO', 19: 'MACHO'},
     # 8 toro del hato
-    {1: CHIP(1008), 2: '9-900', 5: 'REI-0450', 7: 'NELORE MOCHO', 8: D(2017, 2, 2), 12: 'TORO', 13: 'TOROS Y TORILLOS', 17: 'EL CRIADOR', 18: 'ACTIVO', 19: 'MACHO'},
+    {1: CHIP(1008), 2: '9-900', 5: 'PRBD-0450', 7: 'NELORE MOCHO', 8: D(2017, 2, 2), 12: 'TORO', 13: 'TOROS Y TORILLOS', 17: 'EL CRIADOR', 18: 'ACTIVO', 19: 'MACHO'},
     # 9 y 10 dos vacas con el mismo lomo (la madre del 11 queda sin enlazar)
     {1: CHIP(1009), 2: '4-444', 7: 'NELORE', 8: D(2019, 9, 9), 12: 'MULTIPARA', 13: 'COMERCIALES IATF', 18: 'ACTIVO', 19: 'HEMBRA', 23: 'PREÑADA IATF',
      22: D(2026, 2, 23), 21: D(2026, 12, 3), 39: 'PEAKALTAMAYO', 42: 'BASTOLOMEU'},
@@ -63,12 +64,12 @@ animales = [
      23: 'PREÑADA FIV', 45: 'COROMANDEL FIV'},
     # 13 torillo sin chip, solo lomo
     {2: '6-613', 7: 'NELORE', 8: D(2025, 2, 2), 12: 'TORILLO', 13: 'TOROS Y TORILLOS', 18: 'ACTIVO', 19: 'MACHO', 24: 310},
-    # 14 ternera Girolando sin N.º de ternero: ASOCEBÚ la reconoce por los últimos 4 del chip
-    {1: CHIP(30907), 7: 'GIROLANDO', 8: D(2025, 4, 22), 12: 'DESTETE', 13: 'DESTETES', 16: 'ROI-450', 18: 'ACTIVO', 19: 'HEMBRA'},
-    # 15 ternera Girolando 26 (ASOCEBÚ: REIL-0125, arete 4713-A, GH 1/2)
+    # 14 ternera Girolando sin N.º de ternero: ASOCEBÚ la reconoce por los últimos 4 del chip (0808)
+    {1: CHIP(30808), 7: 'GIROLANDO', 8: D(2025, 4, 22), 12: 'DESTETE', 13: 'DESTETES', 16: 'PRBD-900', 18: 'ACTIVO', 19: 'HEMBRA'},
+    # 15 ternera Girolando 26 (ASOCEBÚ: PRBL-0125, arete 9003-A, GH 1/2)
     {3: 26, 7: 'GIROLANDO', 8: D(2026, 2, 28), 12: 'LACTANTE', 13: 'LACTANTES LECHERIA', 14: '1002', 18: 'ACTIVO', 19: 'HEMBRA'},
-    # 16 ternero Nelore 12 (ASOCEBÚ: REI-0020)
-    {3: '12', 4: 'REI-0019', 7: 'NELORE', 8: D(2026, 1, 30), 12: 'LACTANTE', 13: 'LOTE MATERNIDAD (AL PARIR)', 14: CHIP(9999), 18: 'ACTIVO', 19: 'HEMBRA'},
+    # 16 ternero Nelore 12 (ASOCEBÚ: PRBN-0020)
+    {3: '12', 4: 'PRBN-0019', 7: 'NELORE', 8: D(2026, 1, 30), 12: 'LACTANTE', 13: 'LOTE MATERNIDAD (AL PARIR)', 14: CHIP(9999), 18: 'ACTIVO', 19: 'HEMBRA'},
     # 17 ternero 200 Criolla (el 200 de la hoja GYR es otro animal)
     {3: '200', 7: 'CRIOLLA', 8: D(2026, 4, 25), 12: 'DESTETE', 13: 'DESTETES', 18: 'ACTIVO', 19: 'MACHO', 24: 150},
     # 18 vaquilla con L.A., en brucelosis (+)
@@ -99,7 +100,7 @@ mv.append(['N°', 'EID', 'LID', 'RG', 'N° TERNERO', 'RAZA', 'CATEGORÍA', 'EDAD
 mv.append([1, None, None, None, '188', 'NELORE', 'LACTANTE', None, 'MUERTE', 'Diarrea', D(2026, 9, 20)])
 mv.append([2, CHIP(9999), '4-999', None, None, 'NELORE', 'MULTIPARA', None, 'MUERTE', 'Parto', D(2026, 2, 1)])
 mv.append([3, None, '7-777', None, None, 'CRIOLLA', 'MULTIPARA', None, 'VENTA', None, '15/03/2025'])
-mv.append([4, None, None, 'ROI-450', None, 'GIROLANDO', 'DONANTE', None, 'MUERTE', 'Vejez', D(2025, 7, 7)])
+mv.append([4, None, None, 'PRBD-900', None, 'GIROLANDO', 'DONANTE', None, 'MUERTE', 'Vejez', D(2025, 7, 7)])
 mv.cell(row=2, column=11).number_format = 'dd/mm/yyyy'
 mv.cell(row=3, column=11).number_format = 'dd/mm/yyyy'
 mv.cell(row=5, column=11).number_format = 'dd/mm/yyyy'
@@ -113,21 +114,21 @@ g = wa.active
 g.title = 'GIROLANDO'
 g.append(['N° TERNERO', 'ESTADO DE REGISTRO', 'N° REIL ', 'CDN N°', 'UBICACIÓN', 'RAZA', 'SEXO', 'TATUAJE', 'NACIMIENTO', 'PADRE', 'RGN PADRE', 'RECEPTORA',
           'RGN MADRE\nDONANTE', 'FIV N°', 'EVALUACIÓN INDIVIDUAL DE TERNERO (ASOCEBU)', 'PROPORCIÓN\nRACIAL', 'TOMA DE MUESTRA \nDE ADN', 'ARETE ASOCEBU\n(A)', 'FECHA DE REGISTRO'])
-g.append(['0907', 'REGISTRADO', 'REIL-045', 5, 'PREÑADAS Y PARIDAS', 'GIROLANDO', 'HEMBRA', 'SI', '22/04/2025', 'CURRY SEX', '01HO12342', 246, 'ROI-450', 'FIV-1',
-          'APROBADO', 'GH 3/4', 'SI', '7300-A', 'Junio 2, 2026'])
-g.append([26, 'REGISTRADO', 'REIL-0125', 8, 'PREÑADAS Y PARIDAS', 'GIROLANDO', 'HEMBRA', 'SI', '29/02/2026', 'CURRY', '01HO12342', 131, 'CHRG-31', 'FIV N°4',
-          'APROBADO', 'GH 1/2', 'SI', '4713-A', 'Julio 6, 2026'])
-g.append(['173', 'MUERTO', 'REIL-0130', 9, 'LECHERÍA', 'GIROLANDO', 'MACHO', None, '01/05/2026', 'CURRY', None, 140, 'CHRG-31', 'FIV N°4', None, 'GH 1/2'])
+g.append(['0808', 'REGISTRADO', 'PRBL-045', 5, 'PREÑADAS Y PARIDAS', 'GIROLANDO', 'HEMBRA', 'SI', '21/03/2025', 'CURRY SEX', '01HO00000', 246, 'PRBD-900', 'FIV-1',
+          'APROBADO', 'GH 3/4', 'SI', '9002-A', 'Junio 3, 2026'])
+g.append([26, 'REGISTRADO', 'PRBL-0125', 8, 'PREÑADAS Y PARIDAS', 'GIROLANDO', 'HEMBRA', 'SI', '29/02/2026', 'CURRY', '01HO00000', 131, 'PRBM-31', 'FIV N°4',
+          'APROBADO', 'GH 1/2', 'SI', '9003-A', 'Julio 7, 2026'])
+g.append(['173', 'MUERTO', 'PRBL-0130', 9, 'LECHERÍA', 'GIROLANDO', 'MACHO', None, '02/05/2026', 'CURRY', None, 140, 'PRBM-31', 'FIV N°4', None, 'GH 1/2'])
 g.append([None] * 19)
 n = wa.create_sheet('NELORE')
 n.append(['N° TERNERO', 'CHECK DE REGISTRO', 'N° REI ', 'CDN N°', 'UBICACIÓN', 'RAZA', 'SEXO', 'TATUAJE', 'NACIMIENTO', 'PADRE', 'RECEPTORA', 'MADRE',
           'RGN MADRE', 'FIV N°', 'EVALUACIÓN INDIVIDUAL DE TERNERO (ASOCEBU)', 'PROPORCIÓN\nRACIAL', 'TOMA DE MUESTRA \nDE ADN', 'FECHA DE REGISTRO'])
-n.append(['12', 'REGISTRADO', 'REI-0020', 9, 'PREÑADAS Y PARIDAS', 'NELORE', 'HEMBRA', 'SI', '30/1/2026', 'TSUNAMI', '011', 'MUC-745', 'MUC-745', 'FIV N°3',
-          'DESCARTE. DESCRIADO.', 'PO', 'SI', 'Julio 6, 2026'])
+n.append(['12', 'REGISTRADO', 'PRBN-0020', 9, 'PREÑADAS Y PARIDAS', 'NELORE', 'HEMBRA', 'SI', '29/1/2026', 'TSUNAMI', '011', 'PRBM-745', 'PRBM-745', 'FIV N°3',
+          'DESCARTE. DESCRIADO.', 'PO', 'SI', 'Julio 7, 2026'])
 y = wa.create_sheet('GYR')
 y.append(['N° TERNERO', 'CHECK DE REGISTRO', None, 'N° REILY', 'UBICACIÓN', 'RAZA', 'SEXO', 'TATUAJE', 'NACIMIENTO', 'PADRE', 'RECEPTORA', 'MADRE',
           'RGN MADRE', 'FIV N°', 'EVALUACIÓN INDIVIDUAL DE TERNERO (ASOCEBU)', 'PROPORCIÓN\nRACIAL', 'TOMA DE MUESTRA \nDE ADN', 'FECHA DE REGISTRO'])
-y.append(['200', 'MUERTO', None, 'REIG-02', 'LECHERÍA', 'GYR', 'MACHO', None, '25/4/2026', 'METANO', 54, 'JR-2156', 'FIV N°5'])
+y.append(['200', 'MUERTO', None, 'PRBG-02', 'LECHERÍA', 'GYR', 'MACHO', None, '24/4/2026', 'METANO', 54, 'PRBM-2156', 'FIV N°5'])
 wa.save(os.path.join(SALIDA, 'asocebu-prueba.xlsx'))
 
 # ---------------------------------------------------------------- JSON y resultado esperado

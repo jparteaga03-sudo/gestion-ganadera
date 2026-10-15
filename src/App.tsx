@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { alertasDe, contextoAlertas } from '../packages/reglas/src/alertas.ts';
 import { hoyLocal } from '../packages/reglas/src/texto.ts';
 import * as api from './datos/api.ts';
+import { hayPendientes, useEdicion } from './planilla/edicion.ts';
 import type { Animal, Importacion, Info, RegistroAsocebuBD } from './datos/tipos.ts';
 import Inicio from './pantallas/Inicio.tsx';
 import Importar from './pantallas/Importar.tsx';
@@ -27,6 +28,9 @@ export default function App() {
   const [importaciones, setImportaciones] = useState<Importacion[]>([]);
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(true);
+  // los cambios de la planilla viven aquí: no se pierden al pasar a otra pantalla
+  const edicion = useEdicion<Animal>();
+  const pendientes = hayPendientes(edicion.ed);
   const hoy = hoyLocal();
 
   const recargar = useCallback(async () => {
@@ -80,6 +84,7 @@ export default function App() {
           {(['inicio', 'animales', 'importar'] as Pantalla[]).map((p) => (
             <button key={p} className={pantalla === p ? 'activo' : ''} onClick={() => ir(p)}>
               {{ inicio: 'Inicio', animales: 'Animales', importar: 'Importar' }[p]}
+              {p === 'animales' && pendientes && <span className="marca-pendiente" title="Hay cambios sin guardar" />}
             </button>
           ))}
         </nav>
@@ -99,8 +104,10 @@ export default function App() {
           </div>
         )}
         {!cargando && pantalla === 'inicio' && <Inicio datos={datos} ir={ir} recargar={recargar} />}
-        {!cargando && pantalla === 'importar' && <Importar datos={datos} ir={ir} recargar={recargar} />}
-        {!cargando && pantalla === 'animales' && <Animales datos={datos} ir={ir} filtroAlertaInicial={filtroAlerta} />}
+        {!cargando && pantalla === 'importar' && <Importar datos={datos} ir={ir} recargar={recargar} hayCambiosSinGuardar={pendientes} />}
+        {!cargando && pantalla === 'animales' && (
+          <Animales datos={datos} ir={ir} recargar={recargar} edicion={edicion} filtroAlertaInicial={filtroAlerta} />
+        )}
       </main>
     </div>
   );

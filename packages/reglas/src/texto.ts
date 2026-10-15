@@ -51,14 +51,14 @@ export function numNorm(v: Celda): string {
   return x;
 }
 
-/** Registro: REIL-045 = REIL-0045 = reil 45. */
+/** Registro: ABC-045 = ABC-0045 = abc 45. */
 export function regNorm(v: Celda): string {
   const x = s(v).toUpperCase().replace(/\s/g, '');
   const m = /^([A-Z]+)-?0*(\d+)$/.exec(x);
   return m ? `${m[1]}-${m[2]}` : x;
 }
 
-/** Arete de ASOCEBÚ: 7273-A, 7273A. */
+/** Arete de ASOCEBÚ: 1234-A, 1234A. */
 export function esAreteA(v: string): boolean {
   return /^\d+-?A$/.test(v);
 }

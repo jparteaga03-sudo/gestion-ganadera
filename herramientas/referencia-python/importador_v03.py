@@ -35,7 +35,7 @@ def num_norm(v):
     return x
 
 def reg_norm(v):
-    """REIL-045 = REIL-0045 = reil 45."""
+    """ABC-045 = ABC-0045 = abc 45."""
     x = re.sub(r'\s', '', s(v).upper())
     m = re.fullmatch(r'([A-Z]+)-?0*(\d+)', x)
     return f'{m.group(1)}-{m.group(2)}' if m else x

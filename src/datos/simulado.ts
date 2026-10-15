@@ -21,7 +21,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
     case 'info': {
       const imps = vivos('importaciones');
       return {
-        version: '0.1.0 (simulada)',
+        version: '0.2.0 (simulada)',
         rutaBd: 'C:\\Usuarios\\(simulado)\\ganadera.db',
         rutaRespaldos: 'C:\\Usuarios\\(simulado)\\respaldos',
         activos: vivos('animales').filter((a) => a.estado === 'Activo').length,
@@ -57,6 +57,27 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
         insertados[t] = l.length;
       }
       return { insertados, anulados, respaldo };
+    }
+    case 'guardar_cambios': {
+      const d = args.datos as Record<string, unknown>;
+      const anim = tablas.animales;
+      let nuevos = 0, cambiados = 0, anulados = 0;
+      for (const f of (d.nuevos as Fila[]) ?? []) { anim.push({ ...f }); nuevos++; }
+      for (const c of (d.cambios as { id: string; despues: Fila }[]) ?? []) {
+        const a = anim.find((x) => x.id === c.id && !x.anulado);
+        if (!a) throw new Error('No se encontró el animal ' + c.id);
+        Object.assign(a, c.despues);
+        cambiados++;
+      }
+      for (const f of (d.funcionesCerrar as { animal_id: string; funcion: string }[]) ?? []) {
+        for (const x of tablas.funciones) if (x.animal_id === f.animal_id && x.funcion === f.funcion && !x.hasta) x.hasta = d.hoy;
+      }
+      for (const f of (d.funcionesNuevas as Fila[]) ?? []) tablas.funciones.push({ ...f });
+      for (const id of (d.anular as string[]) ?? []) {
+        const a = anim.find((x) => x.id === id && !x.anulado);
+        if (a) { a.anulado = 1; anulados++; }
+      }
+      return { nuevos, cambiados, anulados };
     }
     case 'respaldo_crear':
       return respaldar(String(args.nombre));

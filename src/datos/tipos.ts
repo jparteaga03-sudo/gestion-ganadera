@@ -43,6 +43,14 @@ export interface Importacion {
   avisos: Aviso[];
   encabezados: { grupos: string[]; titulos: string[] };
   creadoEn: string;
+  /** Vacío en las importaciones hechas con la versión 0.1 (columnas fijas). */
+  versionApp: string;
+}
+
+export interface ResultadoCambios {
+  nuevos: number;
+  cambiados: number;
+  anulados: number;
 }
 
 export interface Respaldo {

@@ -1,4 +1,8 @@
 import { useState } from 'react';
+import type { CampoInventario, ColumnaDetectada, Mapa } from '../../packages/reglas/src/columnas.ts';
+import { letraColumna } from '../../packages/reglas/src/columnas.ts';
+import { fmt, s } from '../../packages/reglas/src/texto.ts';
+import type { Libro } from '../../packages/reglas/src/texto.ts';
 import type { ResultadoImportacion } from '../../packages/reglas/src/importador.ts';
 import { importar, ErrorImportacion } from '../../packages/reglas/src/importador.ts';
 import { hoyLocal } from '../../packages/reglas/src/texto.ts';
@@ -13,18 +17,34 @@ interface Props {
   datos: Datos;
   ir: (p: Pantalla, alerta?: string) => void;
   recargar: () => Promise<void>;
+  hayCambiosSinGuardar: boolean;
 }
 
-type Paso = 'elegir' | 'leyendo' | 'revisar' | 'guardando' | 'listo';
+type Paso = 'elegir' | 'leyendo' | 'columnas' | 'revisar' | 'guardando' | 'listo';
 
-export default function Importar({ datos, ir, recargar }: Props) {
+export default function Importar({ datos, ir, recargar, hayCambiosSinGuardar }: Props) {
   const [inv, setInv] = useState<File | null>(null);
   const [aso, setAso] = useState<File | null>(null);
   const [paso, setPaso] = useState<Paso>('elegir');
   const [error, setError] = useState('');
   const [res, setRes] = useState<ResultadoImportacion | null>(null);
   const [guardado, setGuardado] = useState<ResultadoGuardar | null>(null);
+  const [libros, setLibros] = useState<{ inv: Libro; aso: Libro | null } | null>(null);
+  const [elegidas, setElegidas] = useState<Partial<Mapa<CampoInventario>>>({});
   const previos = datos.info?.total ?? 0;
+
+  /** Vuelve a leer con las columnas elegidas a mano (es rápido: los libros ya están leídos). */
+  function cambiarColumna(campo: CampoInventario, indice: number | null) {
+    if (!libros) return;
+    const nuevas = { ...elegidas, [campo]: indice };
+    try {
+      setRes(importar(libros.inv, libros.aso, { hoy: hoyLocal(), columnas: nuevas }));
+      setElegidas(nuevas);
+      setError('');
+    } catch (err) {
+      setError(err instanceof ErrorImportacion ? err.message : api.textoError(err));
+    }
+  }
 
   async function revisar() {
     if (!inv) return;
@@ -38,8 +58,10 @@ export default function Importar({ datos, ir, recargar }: Props) {
       if (aso && libroAso && !Object.keys(libroAso).length) {
         throw new ErrorImportacion('El archivo de ASOCEBÚ no tiene las hojas GIROLANDO, NELORE ni GYR.');
       }
+      setLibros({ inv: libroInv, aso: libroAso });
+      setElegidas({});
       setRes(importar(libroInv, libroAso, { hoy: hoyLocal() }));
-      setPaso('revisar');
+      setPaso('columnas');
     } catch (err) {
       setError(err instanceof ErrorImportacion ? err.message : 'No se pudo leer el archivo: ' + api.textoError(err));
       setPaso('elegir');
@@ -72,6 +94,7 @@ export default function Importar({ datos, ir, recargar }: Props) {
 
   function reiniciar() {
     setRes(null);
+    setLibros(null);
     setGuardado(null);
     setPaso('elegir');
   }
@@ -87,6 +110,14 @@ export default function Importar({ datos, ir, recargar }: Props) {
       </div>
 
       {error && <div className="aviso error">{error}</div>}
+
+      {hayCambiosSinGuardar && paso === 'elegir' && (
+        <div className="aviso atencion">
+          <strong>Tienes cambios sin guardar en la planilla de Animales.</strong>
+          <span>Guárdalos o descártalos antes de importar: una importación nueva reemplaza la base.</span>
+          <div><button className="boton chico" onClick={() => ir('animales')}>Ir a Animales</button></div>
+        </div>
+      )}
 
       {(paso === 'elegir' || paso === 'leyendo') && (
         <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -114,15 +145,19 @@ export default function Importar({ datos, ir, recargar }: Props) {
             </div>
           )}
           <div>
-            <button className="boton primario" disabled={!inv || paso === 'leyendo'} onClick={revisar}>
-              {paso === 'leyendo' ? 'Leyendo los archivos…' : 'Revisar antes de importar'}
+            <button className="boton primario" disabled={!inv || paso === 'leyendo' || hayCambiosSinGuardar} onClick={revisar}>
+              {paso === 'leyendo' ? 'Leyendo los archivos…' : 'Leer y revisar las columnas'}
             </button>
           </div>
         </div>
       )}
 
+      {res && paso === 'columnas' && libros && (
+        <RevisionColumnas res={res} libro={libros.inv} cambiar={cambiarColumna} seguir={() => setPaso('revisar')} cancelar={reiniciar} />
+      )}
+
       {res && (paso === 'revisar' || paso === 'guardando') && (
-        <Revision res={res} guardando={paso === 'guardando'} guardar={guardar} cancelar={reiniciar} />
+        <Revision res={res} guardando={paso === 'guardando'} guardar={guardar} cancelar={() => setPaso('columnas')} />
       )}
 
       {paso === 'listo' && guardado && res && (
@@ -281,6 +316,111 @@ function Revision({ res, guardando, guardar, cancelar }: {
           <button className="boton primario" onClick={guardar} disabled={guardando}>
             {guardando ? 'Guardando…' : `Guardar ${num(r.total)} animales`}
           </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- revisión de columnas
+
+const MUESTRA: [string, (a: ResultadoImportacion['animales'][number]) => string][] = [
+  ['Chip (EID)', (a) => a.eid || (a.eid4 ? `…${a.eid4}` : '')],
+  ['Lomo', (a) => a.lomo],
+  ['N.º ternero', (a) => a.ternero],
+  ['RGN', (a) => a.rgn],
+  ['RGD', (a) => a.rgd],
+  ['Registro L.A.', (a) => a.la],
+  ['Arete ASOCEBÚ', (a) => a.areteA],
+  ['Raza', (a) => a.raza + (a.mocho ? ' (mocho)' : '')],
+  ['Sexo', (a) => a.sexo],
+  ['Nacimiento', (a) => fmt(a.nacimiento)],
+  ['Categoría', (a) => a.categoria],
+  ['Lote', (a) => a.lote],
+  ['Estado', (a) => a.estado],
+];
+
+function RevisionColumnas({ res, libro, cambiar, seguir, cancelar }: {
+  res: ResultadoImportacion; libro: Libro; cambiar: (campo: CampoInventario, i: number | null) => void; seguir: () => void; cancelar: () => void;
+}) {
+  const hoja = Object.entries(libro).find(([n]) => n.toUpperCase().replace(/\s+/g, ' ').trim() === 'INVENTARIO GENERAL')?.[1] ?? [];
+  const titulos = hoja[res.columnas.filaTitulos] ?? [];
+  const opciones = titulos.map((t, i) => ({ i, txt: `${letraColumna(i)} · ${s(t).replace(/\s+/g, ' ') || '(sin título)'}` })).filter((o) => o.txt);
+  const faltan = res.columnas.inventario.filter((c) => c.obligatorio && c.indice === null);
+  const usadas = new Set(res.columnas.inventario.map((c) => c.indice).filter((i) => i !== null));
+  const [verMas, setVerMas] = useState(false);
+  const muestra = res.animales.slice(0, verMas ? 25 : 6);
+  const fila = (c: ColumnaDetectada) => (
+    <tr key={c.campo} className={c.indice === null && c.obligatorio ? 'falta' : ''}>
+      <td><strong>{c.nombre}</strong></td>
+      <td>
+        <select value={c.indice ?? ''} onChange={(e) => cambiar(c.campo as CampoInventario, e.currentTarget.value === '' ? null : Number(e.currentTarget.value))}>
+          <option value="">— No está en mi Excel —</option>
+          {opciones.map((o) => (
+            <option key={o.i} value={o.i}>{o.txt}{usadas.has(o.i) && o.i !== c.indice ? ' (ya usada)' : ''}</option>
+          ))}
+        </select>
+      </td>
+      <td className="ejemplos">{c.indice === null ? (c.obligatorio ? 'No se encontró: elige la columna o déjala vacía' : '—') : c.ejemplos.join(' · ') || '(columna vacía)'}</td>
+    </tr>
+  );
+  return (
+    <>
+      <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div>
+          <h2>¿De qué columna de tu Excel sale cada dato?</h2>
+          <p className="muted" style={{ margin: '6px 0 0' }}>
+            La app buscó cada dato por el título de la columna (fila {res.columnas.filaTitulos + 1} de la hoja INVENTARIO GENERAL).
+            Revisa los ejemplos: si alguno no corresponde, elige la columna correcta.
+          </p>
+        </div>
+        {faltan.length > 0 && (
+          <div className="aviso atencion">No se encontró: {faltan.map((c) => c.nombre).join(', ')}. Elige la columna o déjalo así si no está en tu Excel.</div>
+        )}
+        <table className="revision-columnas">
+          <thead><tr><th>Dato en la app</th><th>Columna de tu Excel</th><th>Ejemplos de lo que se leerá</th></tr></thead>
+          <tbody>{res.columnas.inventario.map(fila)}</tbody>
+        </table>
+        <details>
+          <summary className="muted" style={{ cursor: 'pointer' }}>Columnas de MUERTES-VENTAS y del registro de ASOCEBÚ</summary>
+          {[['MUERTES-VENTAS', res.columnas.bajas] as const, ...Object.entries(res.columnas.asocebu).map(([h, c]) => [`ASOCEBÚ · ${h}`, c] as const)].map(([nombre, cols]) => (
+            <div key={nombre} style={{ marginTop: 10 }}>
+              <h3 style={{ marginBottom: 4 }}>{nombre}</h3>
+              <table className="revision-columnas">
+                <tbody>
+                  {cols.map((c) => (
+                    <tr key={c.campo}><td>{c.nombre}</td><td>{c.indice === null ? '—' : `${c.letra} · ${c.tituloExcel}`}</td><td className="ejemplos">{c.ejemplos.join(' · ')}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
+        </details>
+      </div>
+      <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <h2>Así quedan los primeros animales</h2>
+        <div style={{ overflow: 'auto' }}>
+          <table className="tabla">
+            <thead><tr><th>Fila Excel</th>{MUESTRA.map(([t]) => <th key={t}>{t}</th>)}</tr></thead>
+            <tbody>
+              {muestra.map((a) => (
+                <tr key={a.fila} style={{ cursor: 'default' }}>
+                  <td className="num">{a.fila}</td>
+                  {MUESTRA.map(([t, f]) => <td key={t}>{f(a)}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <button className="boton chico" onClick={() => setVerMas(!verMas)}>{verMas ? 'Ver menos' : 'Ver 25 animales'}</button>
+        </div>
+      </div>
+      <div className="tarjeta fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <span className="muted">Si las columnas y los ejemplos están bien, sigue para ver el resumen de la importación.</span>
+        <div className="fila" style={{ gap: 10 }}>
+          <button className="boton" onClick={cancelar}>Volver</button>
+          <button className="boton primario" onClick={seguir}>Las columnas están bien</button>
         </div>
       </div>
     </>

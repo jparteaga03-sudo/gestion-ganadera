@@ -15,7 +15,17 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{Manager, State};
 
 /// Migraciones en orden. La versión aplicada se guarda en PRAGMA user_version.
-const MIGRACIONES: &[&str] = &[include_str!("../migraciones/0001_inicial.sql")];
+const MIGRACIONES: &[&str] = &[
+    include_str!("../migraciones/0001_inicial.sql"),
+    include_str!("../migraciones/0002_campos_y_planilla.sql"),
+];
+
+/// Columnas de un animal que se pueden cambiar desde la planilla.
+const EDITABLES: &[&str] = &[
+    "identificacion", "eid", "eid4", "lomo", "ternero", "rgn", "rgd", "registro_la", "arete_a", "raza", "mocho",
+    "grado", "sexo", "categoria", "lote", "estado", "tipo_registro", "num_registro", "madre", "madre_eid", "madre_lid",
+    "donante", "padre", "estado_repro", "fecha_servicio", "parto_probable", "nacimiento", "nota", "baja",
+];
 
 /// Tablas que se pueden llenar desde la importación, en el orden en que se insertan.
 const TABLAS: &[&str] = &["importaciones", "animales", "funciones", "registros_asocebu", "toros"];
@@ -309,6 +319,112 @@ async fn importar(estado: State<'_, Estado>, datos: Value) -> Result<Value, Stri
     Ok(json!({ "insertados": insertados, "anulados": anulados, "respaldo": respaldo }))
 }
 
+fn texto_de(datos: &Value, clave: &str) -> String {
+    datos.get(clave).and_then(Value::as_str).unwrap_or("").to_string()
+}
+
+fn lista_de<'a>(datos: &'a Value, clave: &str) -> &'a [Value] {
+    datos.get(clave).and_then(Value::as_array).map(|v| v.as_slice()).unwrap_or(&[])
+}
+
+struct Quien<'a> {
+    cuando: &'a str,
+    usuario: &'a str,
+    dispositivo: &'a str,
+}
+
+fn auditar(con: &Connection, q: &Quien, accion: &str, tabla: &str, id: &str, detalle: &Value) -> Result<(), String> {
+    con.execute(
+        "INSERT INTO auditoria (fecha, usuario, dispositivo_id, accion, tabla, registro_id, detalle) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![q.cuando, q.usuario, q.dispositivo, accion, tabla, id, detalle.to_string()],
+    )
+    .map_err(e)?;
+    Ok(())
+}
+
+/// Aplica en una sola transacción lo que se cambió en la planilla: animales nuevos, cambios de campos,
+/// funciones que empiezan o terminan y animales anulados. Cada cosa queda en la auditoría con el valor anterior.
+fn aplicar_cambios(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let hoy = texto_de(datos, "hoy");
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let tx = con.transaction().map_err(e)?;
+
+    let mut nuevos = 0usize;
+    for fila in lista_de(datos, "nuevos") {
+        let obj = fila.as_object().ok_or("Animal nuevo no válido")?;
+        insertar(&tx, "animales", obj)?;
+        let id = obj.get("id").and_then(Value::as_str).unwrap_or("");
+        auditar(&tx, &q, "crear", "animales", id, fila)?;
+        nuevos += 1;
+    }
+
+    let mut cambiados = 0usize;
+    for c in lista_de(datos, "cambios") {
+        let id = c.get("id").and_then(Value::as_str).ok_or("Cambio sin animal")?;
+        let despues = c.get("despues").and_then(Value::as_object).ok_or("Cambio sin valores")?;
+        if despues.is_empty() {
+            continue;
+        }
+        let cols: Vec<&str> = despues.keys().map(|k| k.as_str()).collect();
+        if let Some(mala) = cols.iter().find(|k| !EDITABLES.contains(*k)) {
+            return Err(format!("El campo {mala} no se puede cambiar"));
+        }
+        let sets: Vec<String> = cols.iter().map(|k| format!("{k} = ?")).collect();
+        let sql = format!("UPDATE animales SET {}, modificado_en = ? WHERE id = ? AND anulado = 0", sets.join(", "));
+        let mut vals: Vec<SqlValor> = cols.iter().map(|k| a_sql(&despues[*k])).collect();
+        vals.push(SqlValor::Text(cuando.clone()));
+        vals.push(SqlValor::Text(id.to_string()));
+        let n = tx.execute(&sql, rusqlite::params_from_iter(vals.iter())).map_err(e)?;
+        if n != 1 {
+            return Err(format!("No se encontró el animal {id} (¿lo anularon en otro equipo?). No se guardó nada."));
+        }
+        auditar(&tx, &q, "editar", "animales", id, &json!({ "antes": c.get("antes"), "despues": despues }))?;
+        cambiados += 1;
+    }
+
+    for f in lista_de(datos, "funcionesCerrar") {
+        let animal = f.get("animal_id").and_then(Value::as_str).unwrap_or("");
+        let funcion = f.get("funcion").and_then(Value::as_str).unwrap_or("");
+        tx.execute(
+            "UPDATE funciones SET hasta = ?1, modificado_en = ?2 \
+             WHERE animal_id = ?3 AND funcion = ?4 AND hasta IS NULL AND anulado = 0",
+            params![hoy, cuando, animal, funcion],
+        )
+        .map_err(e)?;
+        auditar(&tx, &q, "quitar_funcion", "funciones", animal, f)?;
+    }
+    for f in lista_de(datos, "funcionesNuevas") {
+        let obj = f.as_object().ok_or("Función no válida")?;
+        insertar(&tx, "funciones", obj)?;
+        let animal = obj.get("animal_id").and_then(Value::as_str).unwrap_or("");
+        auditar(&tx, &q, "poner_funcion", "funciones", animal, f)?;
+    }
+
+    let mut anulados = 0usize;
+    for id in lista_de(datos, "anular") {
+        let id = id.as_str().ok_or("Animal a anular no válido")?;
+        let n = tx
+            .execute("UPDATE animales SET anulado = 1, modificado_en = ?1 WHERE id = ?2 AND anulado = 0", params![cuando, id])
+            .map_err(e)?;
+        if n == 1 {
+            auditar(&tx, &q, "anular", "animales", id, &json!({}))?;
+            anulados += 1;
+        }
+    }
+    tx.commit().map_err(e)?;
+    Ok(json!({ "nuevos": nuevos, "cambiados": cambiados, "anulados": anulados }))
+}
+
+#[tauri::command]
+async fn guardar_cambios(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    aplicar_cambios(&mut con, &datos, &dispositivo)
+}
+
 #[tauri::command]
 async fn respaldo_crear(estado: State<'_, Estado>, nombre: String) -> Result<String, String> {
     let limpio: String = nombre
@@ -370,6 +486,7 @@ pub fn run() {
             info,
             listar,
             importar,
+            guardar_cambios,
             respaldo_crear,
             respaldo_diario,
             respaldos_listar
@@ -418,6 +535,54 @@ mod pruebas {
         let fila = json!({ "id; DROP TABLE animales": "x" });
         assert!(insertar(&con, "animales", fila.as_object().unwrap()).is_err());
         assert!(insertar(&con, "auditoria", json!({"accion": "x"}).as_object().unwrap()).is_err());
+    }
+
+    fn animal(id: &str, raza: &str) -> Value {
+        json!({ "id": id, "cabana_id": "el-reino", "identificacion": id, "estado": "Activo", "raza": raza, "creado_en": "2026-10-14" })
+    }
+
+    #[test]
+    fn guarda_cambios_con_auditoria() {
+        let mut con = base_en_memoria();
+        insertar(&con, "animales", animal("a1", "Pendiente").as_object().unwrap()).unwrap();
+        insertar(&con, "animales", animal("a2", "Nelore").as_object().unwrap()).unwrap();
+        let datos = json!({
+            "cuando": "2026-10-14T20:00:00", "usuario": "", "hoy": "2026-10-14",
+            "nuevos": [animal("a3", "Gyr")],
+            "cambios": [{ "id": "a1", "antes": { "raza": "Pendiente" }, "despues": { "raza": "Girolando", "arete_a": "9001-A", "rgn": "PRBL-45" } }],
+            "funcionesNuevas": [{ "id": "f1", "cabana_id": "el-reino", "animal_id": "a1", "funcion": "Vientre", "desde": "2026-10-14", "creado_en": "2026-10-14" }],
+            "funcionesCerrar": [],
+            "anular": ["a2"]
+        });
+        let r = aplicar_cambios(&mut con, &datos, "eq").unwrap();
+        assert_eq!(r["nuevos"], 1);
+        assert_eq!(r["cambiados"], 1);
+        assert_eq!(r["anulados"], 1);
+        let l = filas(&con, "SELECT id, raza, arete_a, rgn, anulado FROM animales ORDER BY id", []).unwrap();
+        assert_eq!(l[0]["raza"], "Girolando");
+        assert_eq!(l[0]["arete_a"], "9001-A");
+        assert_eq!(l[0]["rgn"], "PRBL-45");
+        assert_eq!(l[1]["anulado"], 1, "anulado, no borrado");
+        assert_eq!(l.len(), 3);
+        let n = contar(&con, "SELECT COUNT(*) FROM auditoria").unwrap();
+        assert_eq!(n, 4);
+        let det = filas(&con, "SELECT detalle FROM auditoria WHERE accion = 'editar'", []).unwrap();
+        assert!(det[0]["detalle"].as_str().unwrap().contains("Pendiente"), "guarda el valor anterior");
+    }
+
+    #[test]
+    fn un_error_no_deja_nada_a_medias() {
+        let mut con = base_en_memoria();
+        insertar(&con, "animales", animal("a1", "Pendiente").as_object().unwrap()).unwrap();
+        let datos = json!({
+            "cuando": "2026-10-14T20:00:00", "hoy": "2026-10-14",
+            "nuevos": [animal("a9", "Gyr")],
+            "cambios": [{ "id": "no-existe", "antes": {}, "despues": { "raza": "Gyr" } }]
+        });
+        assert!(aplicar_cambios(&mut con, &datos, "eq").is_err());
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM animales").unwrap(), 1, "el animal nuevo no quedó guardado");
+        let malo = json!({ "cambios": [{ "id": "a1", "despues": { "anulado": 1 } }] });
+        assert!(aplicar_cambios(&mut con, &malo, "eq").is_err(), "no se puede anular por la puerta de atrás");
     }
 
     #[test]
