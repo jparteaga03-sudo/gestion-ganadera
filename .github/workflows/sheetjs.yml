@@ -1,0 +1,33 @@
+name: Incorporar SheetJS
+
+# Copia la librería de lectura de Excel (SheetJS 0.20.3, licencia Apache 2.0) dentro del repositorio,
+# para no depender de su servidor al compilar. Corre solo cuando cambia este archivo.
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sheetjs.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  incorporar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copiar SheetJS a vendor/xlsx
+        run: |
+          set -euo pipefail
+          if [ -f vendor/xlsx/xlsx.mjs ]; then echo "Ya está incorporado"; exit 0; fi
+          curl -sSfL https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz -o /tmp/xlsx.tgz
+          tar -xzf /tmp/xlsx.tgz -C /tmp
+          mkdir -p vendor/xlsx/types
+          cp /tmp/package/package.json /tmp/package/xlsx.mjs /tmp/package/LICENSE vendor/xlsx/
+          cp /tmp/package/types/index.d.ts vendor/xlsx/types/
+          sha256sum /tmp/xlsx.tgz > vendor/xlsx/ORIGEN.txt
+          echo "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz" >> vendor/xlsx/ORIGEN.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vendor/xlsx
+          git commit -m "Incorporar SheetJS 0.20.3 en vendor/xlsx"
+          git push
