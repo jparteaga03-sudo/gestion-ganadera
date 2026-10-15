@@ -44,7 +44,8 @@ h3 { font-size: 14px; }
 .marca small { font-weight: 400; color: #a9bbb2; font-size: 12px; }
 .nav { display: flex; gap: 4px; }
 .nav button {
-  background: transparent; border: 0; color: #c9d6cf; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 500;
+  background: transparent; border: 0; color: #c9d6cf; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.04em; font-size: 13px;
 }
 .nav button:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 .nav button.activo { background: rgba(255, 255, 255, 0.14); color: #fff; }
@@ -249,3 +250,65 @@ table.tabla { width: 100%; border-collapse: separate; border-spacing: 0; font-si
 .revision-columnas select { max-width: 260px; height: 30px; }
 .revision-columnas .ejemplos { color: var(--texto-2); font-size: 12px; }
 .marca-pendiente { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #f0b400; margin-left: 6px; vertical-align: middle; }
+
+/* ---------- identificación: chip con los últimos 4 en negrita y, debajo, el registro */
+.id-animal { display: inline-flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.id-animal .chip-num { font-variant-numeric: tabular-nums; font-weight: 400; white-space: nowrap; letter-spacing: 0.01em; }
+.id-animal .chip-num b { font-weight: 700; }
+.id-animal .reg-num { font-size: 11px; color: var(--texto-3); font-weight: 400; white-space: nowrap; }
+.id-animal.grande .chip-num { font-size: 19px; }
+.id-animal.grande .reg-num { font-size: 13px; }
+.fila-p .celda b { font-weight: 700; }
+
+/* ---------- hoja de vida reproductiva */
+.linea-tiempo { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.linea-tiempo li { display: grid; grid-template-columns: 92px 14px 1fr; gap: 8px; position: relative; padding-bottom: 12px; font-size: 13px; }
+.linea-tiempo li::before { content: ''; position: absolute; left: 106px; top: 14px; bottom: 0; width: 2px; background: #e3e8e5; }
+.linea-tiempo li:last-child::before { display: none; }
+.lt-fecha { color: var(--texto-2); font-variant-numeric: tabular-nums; text-align: right; padding-top: 1px; }
+.lt-fecha small { color: var(--texto-3); }
+.lt-punto { width: 12px; height: 12px; border-radius: 50%; margin-top: 3px; background: #9aa7a1; border: 2px solid #fff; box-shadow: 0 0 0 1px #c3cbc7; z-index: 1; }
+.lt-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lt-tipo { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--texto-3); }
+.lt-viene { font-size: 12px; color: var(--texto-2); }
+.lt-origen { font-size: 11px; color: var(--texto-3); }
+.ev-inseminacion .lt-punto, .ev-transferencia .lt-punto { background: var(--azul); }
+.ev-prenada .lt-punto { background: var(--primario); }
+.ev-prenada strong { color: var(--primario); }
+.ev-vacia .lt-punto { background: var(--rojo); }
+.ev-vacia strong { color: var(--rojo); }
+.ev-protocolo .lt-punto, .ev-preservicio .lt-punto { background: #b9c3be; }
+.ev-falto .lt-punto { background: #fff; box-shadow: 0 0 0 1px var(--ambar); }
+.ev-punto_partida .lt-punto { background: var(--ambar); }
+
+/* ---------- reproducción */
+.pestanas { display: flex; gap: 4px; border-bottom: 1px solid var(--borde-fuerte); flex-wrap: wrap; }
+.pestanas button {
+  border: 0; background: transparent; padding: 9px 14px; cursor: pointer; font-weight: 500; color: var(--texto-2);
+  border-bottom: 3px solid transparent; margin-bottom: -1px;
+}
+.pestanas button:hover { color: var(--texto); }
+.pestanas button.activa { color: var(--primario); border-bottom-color: var(--primario); font-weight: 600; }
+.repro-hoja { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 16px; align-items: start; }
+@media (max-width: 860px) { .repro-hoja { grid-template-columns: 1fr; } }
+.repro-lista { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 0; }
+.repro-lista .buscador { min-width: 0; }
+.lista-animales { display: flex; flex-direction: column; max-height: 60vh; overflow: auto; }
+.lista-animales button {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 6px; border: 0; border-bottom: 1px solid var(--borde);
+  background: transparent; cursor: pointer; text-align: left;
+}
+.lista-animales button:hover { background: var(--superficie-2); }
+.lista-animales button.sel { background: var(--primario-suave); }
+table.tabla.compacta td { padding: 6px 8px; vertical-align: middle; }
+table.tabla.compacta th { padding: 7px 8px; position: static; }
+.tabla tr.detalle-fila td { background: var(--superficie-2); cursor: default; }
+.tabla tr.detalle-fila:hover td { background: var(--superficie-2); }
+.detalle-programa { display: flex; flex-direction: column; gap: 12px; padding: 6px 4px 10px; }
+.detalle-programa .tabla { background: var(--superficie); border: 1px solid var(--borde); border-radius: 8px; }
+.detalle-programa .tabla tbody tr { cursor: default; }
+.titulo-seccion { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--texto-3); margin: 0 0 6px; }
+td.resultado.ok { color: var(--primario); font-weight: 600; }
+td.resultado.mal { color: var(--rojo); font-weight: 600; }
+td.resultado.falta { color: var(--ambar); }
+.tabla th.num { text-align: right; }

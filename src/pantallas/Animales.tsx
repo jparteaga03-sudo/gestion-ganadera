@@ -118,6 +118,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
       orden: def.orden,
       esTitulo: (t) => pareceTitulo(t, def),
       sugerencia: def.clave === 'funciones' ? (a) => textoFunciones(funcionesSugeridas(a)) : undefined,
+      resaltarFinal: def.clave === 'eid' ? 4 : undefined,
     })),
     { clave: 'madre', titulo: 'Madre enlazada', ancho: 230, ayuda: 'Se calcula con la madre escrita (chip o lomo).', texto: (a) => madreDe(a) },
     { clave: 'alertas', titulo: 'Alertas', ancho: 280, ayuda: 'Se calculan solas y siguen hasta corregir la causa.', texto: (a) => (alertas.get(a.id) ?? []).join(' · ') },
@@ -248,6 +249,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
   }
 
   const fichaAnimal = fichaId ? filas.find((a) => a.id === fichaId) ?? null : null;
+  const eventosFicha = fichaAnimal ? datos.eventos.filter((e) => e.animalId === fichaAnimal.id) : [];
   const selAnular = seleccion.filter((id) => !ed.anulados.has(id));
   const selRecuperar = seleccion.filter((id) => ed.anulados.has(id));
 
@@ -353,6 +355,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
           madre={madreDe(fichaAnimal)}
           pendiente={ed.cambios.has(fichaAnimal.id) || !base.has(fichaAnimal.id)}
           cerrar={() => setFichaId(null)}
+          eventos={eventosFicha}
         />
       )}
       {dialogo === 'guardar' && (

@@ -79,6 +79,16 @@ export default function Inicio({ datos, ir, recargar }: Props) {
           <div><button className="boton chico" onClick={() => ir('importar')}>Importar de nuevo</button></div>
         </div>
       )}
+      {impEnUso && impEnUso.versionApp && datos.eventos.length === 0 && (
+        <div className="aviso info">
+          <strong>Nuevo: la hoja de vida reproductiva.</strong>
+          <span>
+            La app puede leer las columnas de IATF, FIV, controles y diagnósticos del Excel que ya importaste y armar la historia de cada vaca.
+            No hace falta volver a importar.
+          </span>
+          <div><button className="boton chico primario" onClick={() => ir('reproduccion')}>Pasar el historial</button></div>
+        </div>
+      )}
       <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
         <h1>Cabaña El Reino</h1>
         <span className="muted">Hoy {fmt(hoy)}</span>

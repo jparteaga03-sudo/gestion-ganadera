@@ -165,13 +165,15 @@ export default function Importar({ datos, ir, recargar, hayCambiosSinGuardar }: 
           <div className="aviso ok">
             <strong>Importación guardada: {num(guardado.insertados.animales ?? 0)} animales.</strong>
             <span>
-              {num(guardado.insertados.registros_asocebu ?? 0)} registros de ASOCEBÚ y {num(guardado.insertados.toros ?? 0)} toros en el catálogo.
+              {num(guardado.insertados.registros_asocebu ?? 0)} registros de ASOCEBÚ, {num(guardado.insertados.toros ?? 0)} toros en el catálogo y{' '}
+              {num(guardado.insertados.eventos_repro ?? 0)} eventos en la hoja de vida reproductiva.
               {guardado.anulados > 0 && ` Los ${num(guardado.anulados)} registros anteriores quedaron anulados.`}
             </span>
             {guardado.respaldo && <span className="ruta">Respaldo previo: {guardado.respaldo}</span>}
           </div>
           <div className="fila">
             <button className="boton primario" onClick={() => ir('animales')}>Ver los animales</button>
+            <button className="boton" onClick={() => ir('reproduccion')}>Ver la reproducción</button>
             <button className="boton" onClick={() => ir('inicio')}>Ir al inicio</button>
           </div>
         </div>

@@ -378,7 +378,9 @@ export default function Planilla<F extends { id: string }>(p: PropsPlanilla<F>) 
           onMouseEnter={() => { if (arrastrando.current) setSelB({ r, c }); }}
           onDoubleClick={() => empezarEdicion({ r, c })}
         >
-          {t || (sug ? <span className="sugerencia">{sug}</span> : '')}
+          {t && col.resaltarFinal && inval === undefined && t.length > col.resaltarFinal
+            ? <>{t.slice(0, -col.resaltarFinal)}<b>{t.slice(-col.resaltarFinal)}</b></>
+            : t || (sug ? <span className="sugerencia">{sug}</span> : '')}
         </div>,
       );
     });

@@ -27,6 +27,8 @@ export interface ColumnaPlanilla<F> {
   esTitulo?: (texto: string) => boolean;
   /** Texto gris de sugerencia cuando la celda está vacía. */
   sugerencia?: (f: F) => string;
+  /** Muestra en negrita los últimos N caracteres (los últimos 4 del chip). */
+  resaltarFinal?: number;
 }
 
 export interface Edicion<F> {

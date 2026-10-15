@@ -2,7 +2,7 @@
 // Imita los comandos de src-tauri/src/lib.rs. No guarda nada al cerrar.
 type Fila = Record<string, unknown>;
 
-const tablas: Record<string, Fila[]> = { importaciones: [], animales: [], funciones: [], registros_asocebu: [], toros: [] };
+const tablas: Record<string, Fila[]> = { importaciones: [], animales: [], funciones: [], registros_asocebu: [], toros: [], eventos_repro: [] };
 const archivosRespaldo: { nombre: string; bytes: number; modificado: number }[] = [];
 
 function respaldar(nombre: string): string {
@@ -21,7 +21,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
     case 'info': {
       const imps = vivos('importaciones');
       return {
-        version: '0.2.0 (simulada)',
+        version: '0.3.0 (simulada)',
         rutaBd: 'C:\\Usuarios\\(simulado)\\ganadera.db',
         rutaRespaldos: 'C:\\Usuarios\\(simulado)\\respaldos',
         activos: vivos('animales').filter((a) => a.estado === 'Activo').length,
@@ -78,6 +78,16 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
         if (a) { a.anulado = 1; anulados++; }
       }
       return { nuevos, cambiados, anulados };
+    }
+    case 'guardar_historial': {
+      const d = args.datos as { importacion_id: string; eventos: Fila[] };
+      const respaldo = respaldar('antes-del-historial');
+      let anulados = 0;
+      for (const f of vivos('eventos_repro')) {
+        if (f.importacion_id === d.importacion_id && String(f.origen ?? '').startsWith('Excel')) { f.anulado = 1; anulados++; }
+      }
+      tablas.eventos_repro.push(...d.eventos.map((f) => ({ ...f })));
+      return { insertados: d.eventos.length, anulados, respaldo };
     }
     case 'respaldo_crear':
       return respaldar(String(args.nombre));

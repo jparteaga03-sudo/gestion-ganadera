@@ -1,9 +1,11 @@
 // Acceso a la base. Dentro de la app de escritorio usa los comandos de Tauri (SQLite local);
 // en un navegador común usa una base simulada en memoria, solo para probar pantallas.
 import { invoke } from '@tauri-apps/api/core';
-import type { DatosCambios, DatosGuardar } from './convertir.ts';
-import { animalDeFila, asocebuDeFila, importacionDeFila } from './convertir.ts';
-import type { Animal, Importacion, Info, RegistroAsocebuBD, Respaldo, ResultadoCambios, ResultadoGuardar } from './tipos.ts';
+import type { DatosCambios, DatosGuardar, DatosHistorial } from './convertir.ts';
+import { animalDeFila, asocebuDeFila, eventoDeFila, importacionDeFila, toroDeFila } from './convertir.ts';
+import type {
+  Animal, EventoRepro, Importacion, Info, RegistroAsocebuBD, Respaldo, ResultadoCambios, ResultadoGuardar, ResultadoHistorialGuardado, Toro,
+} from './tipos.ts';
 import { simulado } from './simulado.ts';
 
 export const enEscritorio = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -30,6 +32,18 @@ export async function registrosAsocebu(): Promise<RegistroAsocebuBD[]> {
 
 export async function importaciones(): Promise<Importacion[]> {
   return (await llamar<Fila[]>('listar', { tabla: 'importaciones' })).map((f) => importacionDeFila(f)!);
+}
+
+export async function eventosRepro(): Promise<EventoRepro[]> {
+  return (await llamar<Fila[]>('listar', { tabla: 'eventos_repro' })).map(eventoDeFila);
+}
+
+export async function toros(): Promise<Toro[]> {
+  return (await llamar<Fila[]>('listar', { tabla: 'toros' })).map(toroDeFila);
+}
+
+export function guardarHistorial(datos: DatosHistorial): Promise<ResultadoHistorialGuardado> {
+  return llamar<ResultadoHistorialGuardado>('guardar_historial', { datos });
 }
 
 export function guardarImportacion(datos: DatosGuardar): Promise<ResultadoGuardar> {

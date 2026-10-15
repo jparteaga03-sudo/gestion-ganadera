@@ -132,6 +132,7 @@ test('campos separados: RGN, RGD, Registro L.A. y Arete ASOCEBÚ', () => {
   assert.equal(animal(18).la, 'AF-1234');
   assert.equal(animal(18).raza, 'Nelore');
   assert.equal(animal(15).rgn, 'PRBL-0125', 'ASOCEBÚ manda');
+  assert.equal(animal(15).rgd, 'PRBL-0125', 'el registro de ASOCEBÚ va tanto en RGN como en RGD');
   assert.equal(animal(3).madreEid, '982000000001002');
   assert.equal(animal(11).madreLid, '4-444');
 });

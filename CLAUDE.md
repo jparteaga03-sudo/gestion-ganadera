@@ -40,6 +40,23 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
   y «Pegar comparando con Excel» (une cada fila por chip, ternero o lomo y deja en amarillo lo distinto).
   La misma planilla servirá para registrar servicios.
 
+## Decisiones del 15/10/2026 (v0.3)
+- El registro de ASOCEBÚ va en RGN **y** en RGD (si el inventario ya trae un RGD, no se pisa). La migración 0003 completa
+  los RGD vacíos de las bases anteriores, con auditoría y un respaldo antes de actualizar.
+- Identificación en todas las listas: el chip sin «chip», sin espacios y con los últimos 4 números en negrita; debajo,
+  más pequeño, el registro que tenga (L.A., RGD o RGN). Sin chip: arete del chip perdido, N.º de ternero o lomo
+  (`src/pantallas/Identidad.tsx`). Toda lista de animales tiene buscador por cualquier identificación (`coincideAnimal`).
+- Para aspiraciones la donante se identifica por RGD o Registro L.A. y chip; el lomo no sirve de referencia.
+- Empresa (FIV, IATF) es opcional. El acasalamiento de un embrión llega semanas después con el informe de la empresa y
+  se anota con su raza esperada.
+- Todos los trabajos se crean en JORNADA DE TRABAJO (v0.4); los módulos muestran lo trabajado. Excepciones aprobadas:
+  1) datos que llegan después (informe de la empresa, aspiraciones) se completan en el módulo; 2) el parto se registra en
+  Nacimientos sobre el nacimiento esperado; 3) correcciones, siempre con motivo. Lo que pasa fuera de la manga va como
+  trabajo aislado.
+- Control reproductivo: una vaca que estaba preñada y aparece vacía cuenta como aborto sin preguntar; vacía → preñada
+  vuelve a registrar la preñez sobre el último servicio. Al final, resumen con cantidad y % de abortos y cambios de estado.
+- Nombres de los módulos en MAYÚSCULAS.
+
 ## Arquitectura
 - `packages/reglas/src`: TypeScript puro (sin dependencias). `importador.ts` aplica las mismas reglas que
   `herramientas/referencia-python/importador_v03.py`; la única diferencia es que busca las columnas por título
@@ -47,13 +64,32 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
   cambiar ambos y regenerar las pruebas: `python3 -I herramientas/referencia-python/generar_prueba.py`.
 - `campos.ts`: cómo se interpreta lo que se escribe o pega en cada columna de la planilla (mismas reglas).
   El orden de `CAMPOS_ANIMAL` sigue al INVENTARIO GENERAL para pegar bloques de columnas seguidas.
+- `historial.ts`: hoja de vida reproductiva leída de las columnas del INVENTARIO GENERAL (solo TypeScript; la referencia
+  Python no la tiene). Los bloques se reconocen por el título del grupo: IATFNo.X, FIVNo.X, ACASALAMIENTO (solo justo
+  después de un FIV), CONTROL REPRODUCTIVO, DIAGNÓSTICO REPRODUCTIVO, PRE-SERVICIO y ECOGRAFIA; el papel de cada columna y
+  su fecha salen del título. Fechas que faltan (quedan «aprox.»): Día 0 = IA − 10, Día 8 = IA − 2, diagnóstico =
+  servicio + 35, transferencia = FIV + 7, control = día 1 del mes. Ecografía: FECHA DE TRABAJO de cada animal (día y mes
+  invertidos se corrigen con la mediana de la columna). Punto de partida: preñada activa sin un servicio en los últimos
+  300 días que no tenga después un vacía o anestro. Con el Excel real del 14/10/2026: 5.208 eventos, 16 programas,
+  144 puntos de partida, 0 columnas sin entender y 1 valor raro.
 - `pegado.ts` y `tsv.ts`: pegar comparando con Excel y leer/escribir el portapapeles de Excel.
 - `src/planilla`: planilla genérica (`Planilla.tsx`) y cambios pendientes con deshacer (`operaciones.ts`, sin React).
+  `resaltarFinal` pone en negrita los últimos N caracteres de una columna (el chip).
+- `src/pantallas/Reproduccion.tsx`: pasar el historial (vista previa con lo que no se entendió), hoja de vida con
+  buscador, programas (servidas, preñadas, vacías, por toro y donante, sexos, lista de animales) y preñadas sin
+  servicio en el Excel.
 - SheetJS está incorporado en `vendor/xlsx` (0.20.3, Apache 2.0) y se usa como `file:vendor/xlsx`.
 - `src`: React 19 + Vite. `src/datos/api.ts` llama a Tauri o, en el navegador, a `simulado.ts`.
 - `src-tauri`: Tauri 2 + rusqlite (bundled). Comandos: `info`, `listar`, `importar`, `guardar_cambios`,
-  `respaldo_crear`, `respaldo_diario`, `respaldos_listar`. `guardar_cambios` solo acepta las columnas de
-  `EDITABLES` y guarda en `auditoria` el valor anterior de cada cambio.
+  `guardar_historial`, `respaldo_crear`, `respaldo_diario`, `respaldos_listar`. `guardar_cambios` solo acepta las
+  columnas de `EDITABLES` y guarda en `auditoria` el valor anterior de cada cambio. Al abrir una base de una versión
+  anterior se crea un respaldo antes de migrarla.
+- Tabla `eventos_repro` (migración 0003): cada evento con `origen` (de qué columna del Excel salió), `viene_de` (el
+  servicio de un diagnóstico) y `fecha_aprox`. La importación los calcula y guarda; para una base ya importada,
+  REPRODUCCIÓN → «Pasar el historial» los calcula con las celdas originales guardadas (`origen`, `encabezados` y `mapa`)
+  sin volver a importar (`historialDeLaBase`). `guardar_historial` respalda, anula los eventos del Excel de esa
+  importación y guarda los nuevos. Pendiente para la v0.4: `importar` anula todos los eventos; cuando existan los de
+  la jornada de trabajo, una importación nueva no debe anularlos.
 - Las alertas se calculan siempre con los datos actuales (`alertas.ts`); `alertas_importacion` guarda las del momento de importar.
 
 ## Cómo probar
@@ -64,7 +100,11 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
   `python3 -I herramientas/referencia-python/exportar_json.py inventario.xlsx asocebu.xlsx /ruta/fuera/del/repo`
   y comparar con `importar()` (resultado esperado con los datos del 13/10/2026: 1.749 animales,
   1.748 activos, 1 muerto, 0 diferencias en las 26 columnas).
-- Rust: `cargo test --manifest-path src-tauri/Cargo.toml` (después de `npm run build`).
+- Rust: `cargo test --manifest-path src-tauri/Cargo.toml` (después de `npm run build`). Si en la sesión no se llega a
+  crates.io ni a registry.npmjs.org, el SQL de las migraciones se prueba con `sqlite3` de Python, los tipos con `tsc` y
+  tipos mínimos de React, y Rust queda para la CI.
+- Vista sin npm: un arnés con datos inventados para la base simulada se compila con el esbuild de `/opt/npm-tools`
+  (`NODE_PATH=/opt/npm-tools/node_modules`, alias de `@tauri-apps/api/core` a un stub) y se recorre con Playwright.
 - El instalador se compila en GitHub Actions (`instalador.yml`). Se publica en Releases la primera vez que
   main llega con una versión nueva (subir la versión en package.json, tauri.conf.json y Cargo.toml); el
   proxy de esta sesión no deja subir etiquetas.

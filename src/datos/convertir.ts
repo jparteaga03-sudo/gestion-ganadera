@@ -1,11 +1,13 @@
 // Conversión entre el resultado del importador y las filas de la base (columnas en snake_case).
 import type { ResultadoImportacion } from '../../packages/reglas/src/importador.ts';
-import type { Animal, Importacion, RegistroAsocebuBD } from './tipos.ts';
+import type { AnimalHistorial, ResultadoHistorial } from '../../packages/reglas/src/historial.ts';
+import { historialDelExcel } from '../../packages/reglas/src/historial.ts';
+import type { Animal, EventoRepro, Importacion, RegistroAsocebuBD, Toro } from './tipos.ts';
 
 type Fila = Record<string, unknown>;
 
 /** Versión de la app que hizo la importación (las de la 0.1 leían columnas fijas). */
-export const VERSION_APP = '0.2.0';
+export const VERSION_APP = '0.3.0';
 
 /** Identificador único (UUID v4) con crypto.getRandomValues. */
 export function nuevoId(): string {
@@ -32,6 +34,57 @@ export interface DatosGuardar {
   funciones: Fila[];
   registros_asocebu: Fila[];
   toros: Fila[];
+  eventos_repro: Fila[];
+}
+
+type Comun = { cabana_id: string; creado_en: string; creado_por: string; dispositivo_id: string; anulado: number };
+
+/** Primera columna de trabajos del Excel: la que sigue a ESTADO REPRODUCTIVO (o a la última columna conocida). */
+export function inicioTrabajos(mapa: Partial<Record<string, number | null>>): number {
+  const ult = mapa.repro ?? mapa.servicio ?? mapa.fpp ?? mapa.sexo ?? null;
+  return ult === null || ult === undefined ? 0 : ult + 1;
+}
+
+/** Eventos del historial leído del Excel → filas de eventos_repro. `idDe` da el id del animal para cada clave. */
+export function filasHistorial(h: ResultadoHistorial, idDe: (clave: string) => string | undefined, importacionId: string, comun: Comun): Fila[] {
+  const ids = h.eventos.map(() => nuevoId());
+  const filas: Fila[] = [];
+  h.eventos.forEach((ev, k) => {
+    const animalId = idDe(ev.animal);
+    if (!animalId) return;
+    filas.push({
+      ...comun, id: ids[k], animal_id: animalId, importacion_id: importacionId, fecha: ev.fecha, fecha_aprox: ev.fechaAprox ? 1 : 0,
+      tipo: ev.tipo, titulo: ev.titulo, resultado: ev.resultado, toro: ev.toro, donante: ev.donante,
+      donante_id: ev.donanteAnimal ? idDe(ev.donanteAnimal) ?? null : null, sexo_feto: ev.sexoFeto, raza_esperada: '', empresa: '',
+      programa: ev.programa, detalle: ev.detalle, viene_de: ev.vieneDe !== null ? ids[ev.vieneDe] : null, origen: ev.origen,
+    });
+  });
+  return filas;
+}
+
+/** Historial reproductivo de los datos ya guardados (sin volver a importar): usa las celdas originales de cada animal. */
+export function historialDeLaBase(animales: Animal[], imp: Importacion, toros: Toro[]): ResultadoHistorial {
+  const delImp = animales.filter((a) => a.importacionId === imp.id);
+  const datos: AnimalHistorial[] = delImp.map((a) => ({
+    clave: a.id, origen: a.origen, estado: a.estado, estadoRepro: a.estadoRepro, fechaServicio: a.fechaServicio,
+    partoProbable: a.partoProbable, rgn: a.rgn, rgd: a.rgd, la: a.la,
+  }));
+  return historialDelExcel(imp.encabezados, datos, {
+    hoy: imp.fecha, inicio: inicioTrabajos(imp.mapa), toros: Object.fromEntries(toros.map((t) => [t.clave, t.nombre])),
+  });
+}
+
+export interface DatosHistorial {
+  cuando: string;
+  usuario: string;
+  importacion_id: string;
+  eventos: Fila[];
+}
+
+export function datosHistorial(h: ResultadoHistorial, imp: Importacion, equipo: { cabanaId: string; dispositivoId: string }): DatosHistorial {
+  const cuando = ahoraLocal();
+  const comun = { cabana_id: equipo.cabanaId, creado_en: cuando, creado_por: '', dispositivo_id: equipo.dispositivoId, anulado: 0 };
+  return { cuando, usuario: '', importacion_id: imp.id, eventos: filasHistorial(h, (clave) => clave, imp.id, comun) };
 }
 
 export function filasParaGuardar(
@@ -75,7 +128,17 @@ export function filasParaGuardar(
     resumen: JSON.stringify(r.resumen), avisos: JSON.stringify(r.avisos), encabezados: JSON.stringify(r.encabezados),
     version_app: VERSION_APP, columnas: JSON.stringify(r.columnas),
   }];
-  return { cuando, usuario: '', importaciones, animales, funciones, registros_asocebu, toros };
+  // historial reproductivo de las columnas de IATF, FIV, controles y diagnósticos
+  const historial = historialDelExcel(
+    r.encabezados,
+    r.animales.map((a) => ({
+      clave: String(a.fila), origen: a.origen, estado: a.estado, estadoRepro: a.estadoRepro, fechaServicio: a.fechaServicio,
+      partoProbable: a.partoProbable, rgn: a.rgn, rgd: a.rgd, la: a.la,
+    })),
+    { hoy: r.hoy, inicio: inicioTrabajos(r.columnas.mapa), toros: Object.fromEntries(r.toros.map((t) => [t.clave, t.nombre])) },
+  );
+  const eventos_repro = filasHistorial(historial, (clave) => idPorFila.get(Number(clave)), impId, comun);
+  return { cuando, usuario: '', importaciones, animales, funciones, registros_asocebu, toros, eventos_repro };
 }
 
 const txt = (v: unknown) => (v === null || v === undefined ? '' : String(v));
@@ -120,7 +183,21 @@ export function importacionDeFila(f: Fila | null | undefined): Importacion | nul
     resumen: json(f.resumen, {} as Importacion['resumen']), avisos: json(f.avisos, []),
     encabezados: json(f.encabezados, { grupos: [], titulos: [] }), creadoEn: txt(f.creado_en),
     versionApp: txt(f.version_app),
+    mapa: json<{ mapa?: Importacion['mapa'] }>(f.columnas, {}).mapa ?? {},
   };
+}
+
+export function eventoDeFila(f: Fila): EventoRepro {
+  return {
+    id: txt(f.id), animalId: txt(f.animal_id), importacionId: txt(f.importacion_id), fecha: fecha(f.fecha), fechaAprox: Number(f.fecha_aprox) === 1,
+    tipo: txt(f.tipo), titulo: txt(f.titulo), resultado: txt(f.resultado), toro: txt(f.toro), donante: txt(f.donante),
+    donanteId: f.donante_id ? txt(f.donante_id) : null, sexoFeto: txt(f.sexo_feto), razaEsperada: txt(f.raza_esperada), empresa: txt(f.empresa),
+    programa: txt(f.programa), detalle: txt(f.detalle), vieneDe: f.viene_de ? txt(f.viene_de) : null, origen: txt(f.origen),
+  };
+}
+
+export function toroDeFila(f: Fila): Toro {
+  return { clave: txt(f.clave), nombre: txt(f.nombre), veces: Number(f.veces ?? 0) };
 }
 
 // ---------------------------------------------------------------- cambios de la planilla

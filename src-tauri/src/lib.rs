@@ -18,6 +18,7 @@ use tauri::{Manager, State};
 const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0001_inicial.sql"),
     include_str!("../migraciones/0002_campos_y_planilla.sql"),
+    include_str!("../migraciones/0003_historial_reproductivo.sql"),
 ];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.
@@ -28,7 +29,7 @@ const EDITABLES: &[&str] = &[
 ];
 
 /// Tablas que se pueden llenar desde la importación, en el orden en que se insertan.
-const TABLAS: &[&str] = &["importaciones", "animales", "funciones", "registros_asocebu", "toros"];
+const TABLAS: &[&str] = &["importaciones", "animales", "funciones", "registros_asocebu", "toros", "eventos_repro"];
 
 struct Estado {
     bd: Mutex<Connection>,
@@ -51,14 +52,32 @@ fn abrir(ruta: &Path) -> Result<Connection, String> {
     let _modo: String = con.query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0)).map_err(e)?;
     con.pragma_update(None, "synchronous", 2).map_err(e)?; // FULL
     con.pragma_update(None, "foreign_keys", 1).map_err(e)?;
+    // Una actualización puede cambiar datos (por ejemplo, completar el RGD): antes, un respaldo de lo que había.
+    let actual: i64 = con.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(e)?;
+    if actual > 0 && actual < MIGRACIONES.len() as i64 && hay_animales(&con)? {
+        if let Some(dir) = ruta.parent() {
+            respaldar(&con, dir, &format!("antes-de-actualizar-a-la-base-{}", MIGRACIONES.len()))?;
+        }
+    }
     migrar(&con)?;
     asegurar_config(&con)?;
     Ok(con)
 }
 
+fn hay_animales(con: &Connection) -> Result<bool, String> {
+    let tabla: i64 = con
+        .query_row("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'animales'", [], |r| r.get(0))
+        .map_err(e)?;
+    Ok(tabla > 0 && contar(con, "SELECT COUNT(*) FROM animales WHERE anulado = 0")? > 0)
+}
+
 fn migrar(con: &Connection) -> Result<(), String> {
+    migrar_hasta(con, MIGRACIONES.len())
+}
+
+fn migrar_hasta(con: &Connection, hasta: usize) -> Result<(), String> {
     let actual: i64 = con.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(e)?;
-    for (i, sql) in MIGRACIONES.iter().enumerate() {
+    for (i, sql) in MIGRACIONES.iter().enumerate().take(hasta) {
         let n = (i + 1) as i64;
         if actual < n {
             let tx = con.unchecked_transaction().map_err(e)?;
@@ -259,6 +278,7 @@ fn listar(estado: State<'_, Estado>, tabla: String) -> Result<Vec<Value>, String
         "registros_asocebu" => "SELECT * FROM registros_asocebu WHERE anulado = 0 ORDER BY hoja, fila",
         "toros" => "SELECT * FROM toros WHERE anulado = 0 ORDER BY veces DESC, nombre",
         "importaciones" => "SELECT * FROM importaciones ORDER BY creado_en DESC",
+        "eventos_repro" => "SELECT * FROM eventos_repro WHERE anulado = 0 ORDER BY animal_id, fecha",
         _ => return Err(format!("Tabla desconocida: {tabla}")),
     };
     filas(&con, sql, [])
@@ -418,6 +438,50 @@ fn aplicar_cambios(con: &mut Connection, datos: &Value, dispositivo: &str) -> Re
     Ok(json!({ "nuevos": nuevos, "cambiados": cambiados, "anulados": anulados }))
 }
 
+/// Guarda el historial reproductivo leído del Excel (en una sola transacción). Si ya se había pasado el de la
+/// misma importación, los eventos anteriores se anulan (no se borran) y se reemplazan.
+fn aplicar_historial(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let importacion = texto_de(datos, "importacion_id");
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let tx = con.transaction().map_err(e)?;
+    let anulados = tx
+        .execute(
+            "UPDATE eventos_repro SET anulado = 1, modificado_en = ?1 \
+             WHERE anulado = 0 AND importacion_id = ?2 AND origen LIKE 'Excel%'",
+            params![cuando, importacion],
+        )
+        .map_err(e)?;
+    let mut insertados = 0usize;
+    for ev in lista_de(datos, "eventos") {
+        let obj = ev.as_object().ok_or("Evento no válido")?;
+        insertar(&tx, "eventos_repro", obj)?;
+        insertados += 1;
+    }
+    auditar(
+        &tx,
+        &q,
+        "pasar_historial",
+        "eventos_repro",
+        &importacion,
+        &json!({ "insertados": insertados, "anulados": anulados }),
+    )?;
+    tx.commit().map_err(e)?;
+    Ok(json!({ "insertados": insertados, "anulados": anulados }))
+}
+
+#[tauri::command]
+async fn guardar_historial(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    let cuando = texto_de(&datos, "cuando");
+    let respaldo = respaldar(&con, &estado.dir, &format!("antes-del-historial-{}", sello(&cuando)))?;
+    let mut r = aplicar_historial(&mut con, &datos, &dispositivo)?;
+    r["respaldo"] = json!(respaldo);
+    Ok(r)
+}
+
 #[tauri::command]
 async fn guardar_cambios(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
     let mut con = estado.bd.lock().map_err(e)?;
@@ -487,6 +551,7 @@ pub fn run() {
             listar,
             importar,
             guardar_cambios,
+            guardar_historial,
             respaldo_crear,
             respaldo_diario,
             respaldos_listar
@@ -583,6 +648,68 @@ mod pruebas {
         assert_eq!(contar(&con, "SELECT COUNT(*) FROM animales").unwrap(), 1, "el animal nuevo no quedó guardado");
         let malo = json!({ "cambios": [{ "id": "a1", "despues": { "anulado": 1 } }] });
         assert!(aplicar_cambios(&mut con, &malo, "eq").is_err(), "no se puede anular por la puerta de atrás");
+    }
+
+    fn registro(id: &str, animal: &str, reg: &str) -> Value {
+        json!({ "id": id, "cabana_id": "el-reino", "animal_id": animal, "hoja": "Girolando", "fila": 2, "registro": reg, "creado_en": "2026-10-14" })
+    }
+
+    #[test]
+    fn la_base_2_pasa_a_la_3_con_el_rgd_de_asocebu_y_un_respaldo() {
+        let dir = std::env::temp_dir().join(format!("ganadera-prueba-{}-{}", std::process::id(), ahora_seg()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ruta = dir.join("ganadera.db");
+        {
+            let con = Connection::open(&ruta).unwrap();
+            migrar_hasta(&con, 2).unwrap();
+            insertar(&con, "animales", animal("a1", "Girolando").as_object().unwrap()).unwrap();
+            let mut con_rgd = animal("a2", "Girolando");
+            con_rgd["rgd"] = json!("PRBD-0450");
+            insertar(&con, "animales", con_rgd.as_object().unwrap()).unwrap();
+            insertar(&con, "registros_asocebu", registro("r1", "a1", "PRBL-0125").as_object().unwrap()).unwrap();
+            insertar(&con, "registros_asocebu", registro("r2", "a2", "PRBL-0999").as_object().unwrap()).unwrap();
+        }
+        let con = abrir(&ruta).unwrap();
+        let v: i64 = con.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(v, 3);
+        let l = filas(&con, "SELECT id, rgd FROM animales ORDER BY id", []).unwrap();
+        assert_eq!(l[0]["rgd"], "PRBL-0125", "el registro de ASOCEBÚ también va en el RGD");
+        assert_eq!(l[1]["rgd"], "PRBD-0450", "un RGD que ya estaba no se pisa");
+        let aud = filas(&con, "SELECT registro_id, detalle FROM auditoria", []).unwrap();
+        assert_eq!(aud.len(), 1);
+        assert_eq!(aud[0]["registro_id"], "a1");
+        assert!(aud[0]["detalle"].as_str().unwrap().contains("PRBL-0125"));
+        let respaldos = listar_respaldos(&dir);
+        assert_eq!(respaldos.len(), 1, "respaldo antes de actualizar la base");
+        assert!(respaldos[0]["nombre"].as_str().unwrap().starts_with("antes-de-actualizar"));
+        drop(con);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn evento(id: &str, animal: &str, origen: &str) -> Value {
+        json!({ "id": id, "cabana_id": "el-reino", "animal_id": animal, "importacion_id": "i1", "fecha": "2026-03-19",
+                "tipo": "inseminacion", "titulo": "IATF · toro Carcaza", "toro": "Carcaza", "origen": origen, "creado_en": "2026-10-15" })
+    }
+
+    #[test]
+    fn pasa_el_historial_y_lo_puede_volver_a_pasar() {
+        let mut con = base_en_memoria();
+        con.pragma_update(None, "foreign_keys", 1).unwrap();
+        insertar(&con, "importaciones", json!({ "id": "i1", "cabana_id": "el-reino", "fecha": "2026-10-14", "resumen": "{}", "avisos": "[]", "encabezados": "{}", "creado_en": "2026-10-14" }).as_object().unwrap()).unwrap();
+        insertar(&con, "animales", animal("a1", "Nelore").as_object().unwrap()).unwrap();
+        let datos = json!({ "cuando": "2026-10-15T08:00:00", "importacion_id": "i1",
+                            "eventos": [evento("e1", "a1", "Excel · IATF"), evento("e2", "a1", "Excel · IATF")] });
+        let r = aplicar_historial(&mut con, &datos, "eq").unwrap();
+        assert_eq!(r["insertados"], 2);
+        assert_eq!(r["anulados"], 0);
+        let otra = json!({ "cuando": "2026-10-15T09:00:00", "importacion_id": "i1", "eventos": [evento("e3", "a1", "Excel · IATF")] });
+        let r2 = aplicar_historial(&mut con, &otra, "eq").unwrap();
+        assert_eq!(r2["anulados"], 2, "los anteriores se anulan, no se borran");
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM eventos_repro").unwrap(), 3);
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM eventos_repro WHERE anulado = 0").unwrap(), 1);
+        let malo = json!({ "cuando": "x", "importacion_id": "i1", "eventos": [evento("e4", "no-existe", "Excel")] });
+        assert!(aplicar_historial(&mut con, &malo, "eq").is_err(), "un animal que no existe no entra");
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM eventos_repro WHERE anulado = 0").unwrap(), 1, "y no queda nada a medias");
     }
 
     #[test]

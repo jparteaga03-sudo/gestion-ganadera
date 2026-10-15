@@ -1,6 +1,8 @@
 import type { Celda } from '../../packages/reglas/src/texto.ts';
 import { esFechaCelda, fmt } from '../../packages/reglas/src/texto.ts';
-import type { Animal, Importacion, RegistroAsocebuBD } from '../datos/tipos.ts';
+import { ordenarEventos } from '../../packages/reglas/src/historial.ts';
+import type { Animal, EventoRepro, Importacion, RegistroAsocebuBD } from '../datos/tipos.ts';
+import { ChipAnimal } from './Identidad.tsx';
 
 function Campo({ k, v }: { k: string; v: string | null | undefined }) {
   if (!v) return null;
@@ -26,9 +28,57 @@ interface Props {
   madre: string;
   pendiente: boolean;
   cerrar: () => void;
+  /** Eventos reproductivos de este animal. */
+  eventos?: EventoRepro[];
 }
 
-export default function Ficha({ animal: a, alertas, asocebu, importaciones, madre, pendiente, cerrar }: Props) {
+const NOMBRE_TIPO: Record<string, string> = {
+  preservicio: 'Pre-servicio', protocolo: 'Protocolo', inseminacion: 'Servicio', transferencia: 'Transferencia',
+  diagnostico: 'Diagnóstico', control: 'Control', punto_partida: 'Inventario',
+};
+
+export function claseEvento(e: Pick<EventoRepro, 'tipo' | 'resultado'>): string {
+  if (e.tipo === 'diagnostico' || e.tipo === 'control') {
+    if (e.resultado.startsWith('Preñada')) return 'ev-prenada';
+    if (e.resultado === 'Vacía') return 'ev-vacia';
+  }
+  if (e.resultado === 'Faltó') return 'ev-falto';
+  return 'ev-' + e.tipo;
+}
+
+export function HojaDeVida({ eventos }: { eventos: EventoRepro[] }) {
+  const porId = new Map(eventos.map((e) => [e.id, e]));
+  const lista = ordenarEventos(eventos);
+  if (!lista.length) return <p className="muted" style={{ margin: 0 }}>Sin eventos reproductivos.</p>;
+  return (
+    <ol className="linea-tiempo">
+      {lista.map((e) => {
+        const de = e.vieneDe ? porId.get(e.vieneDe) : undefined;
+        return (
+          <li key={e.id} className={claseEvento(e)}>
+            <span className="lt-fecha">
+              {e.fecha ? fmt(e.fecha) : 'sin fecha'}
+              {e.fechaAprox && <small title="El Excel no tenía la fecha: se calculó"> aprox.</small>}
+            </span>
+            <span className="lt-punto" aria-hidden="true" />
+            <div className="lt-texto">
+              <div>
+                <span className="lt-tipo">{NOMBRE_TIPO[e.tipo] ?? e.tipo}</span> <strong>{e.titulo}</strong>
+                {e.resultado && !e.titulo.toLowerCase().includes(e.resultado.toLowerCase()) && <> · {e.resultado}</>}
+              </div>
+              {e.detalle && <div className="muted">{e.detalle}</div>}
+              {e.programa && <div className="suave">{e.programa}</div>}
+              {de && <div className="lt-viene">↳ viene de: {de.titulo}{de.fecha ? ` (${fmt(de.fecha)})` : ''}</div>}
+              <div className="lt-origen">{e.origen}</div>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export default function Ficha({ animal: a, alertas, asocebu, importaciones, madre, pendiente, cerrar, eventos = [] }: Props) {
   const regs = asocebu.filter((r) => r.animalId === a.id);
   const imp = importaciones.find((i) => i.id === a.importacionId);
   const titulos = imp?.encabezados.titulos ?? [];
@@ -40,7 +90,7 @@ export default function Ficha({ animal: a, alertas, asocebu, importaciones, madr
       <div className="encabezado">
         <div className="arriba">
           <div>
-            <h2>{a.identificacion}</h2>
+            <h2><ChipAnimal a={a} grande /></h2>
             <span className="muted">
               {[a.raza + (a.grado ? ` ${a.grado}` : ''), a.sexo, a.categoria].filter((x) => x).join(' · ')}
             </span>
@@ -112,6 +162,10 @@ export default function Ficha({ animal: a, alertas, asocebu, importaciones, madr
             </dl>
           </section>
         )}
+        <section>
+          <h3>Hoja de vida reproductiva</h3>
+          <HojaDeVida eventos={eventos} />
+        </section>
         {regs.map((r) => (
           <section key={r.id}>
             <h3>Registro ASOCEBÚ · {r.hoja}, fila {r.fila}</h3>

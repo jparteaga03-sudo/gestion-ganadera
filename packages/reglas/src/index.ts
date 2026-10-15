@@ -6,3 +6,4 @@ export * from './columnas.ts';
 export * from './campos.ts';
 export * from './tsv.ts';
 export * from './pegado.ts';
+export * from './historial.ts';

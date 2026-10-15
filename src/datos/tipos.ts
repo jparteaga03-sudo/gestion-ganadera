@@ -45,6 +45,42 @@ export interface Importacion {
   creadoEn: string;
   /** Vacío en las importaciones hechas con la versión 0.1 (columnas fijas). */
   versionApp: string;
+  /** De qué columna del Excel salió cada dato (índice desde 0). */
+  mapa: Partial<Record<string, number | null>>;
+}
+
+/** Un evento de la hoja de vida reproductiva (leído de la base). */
+export interface EventoRepro {
+  id: string;
+  animalId: string;
+  importacionId: string;
+  fecha: string | null;
+  fechaAprox: boolean;
+  tipo: string;
+  titulo: string;
+  resultado: string;
+  toro: string;
+  donante: string;
+  donanteId: string | null;
+  sexoFeto: string;
+  razaEsperada: string;
+  empresa: string;
+  programa: string;
+  detalle: string;
+  vieneDe: string | null;
+  origen: string;
+}
+
+export interface Toro {
+  clave: string;
+  nombre: string;
+  veces: number;
+}
+
+export interface ResultadoHistorialGuardado {
+  insertados: number;
+  anulados: number;
+  respaldo?: string;
 }
 
 export interface ResultadoCambios {

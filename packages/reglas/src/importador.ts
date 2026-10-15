@@ -705,7 +705,9 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
       lote,
       estado,
       rgn: aso?.registro || (esAreteA(rgnU) ? '' : a.rgn),
-      rgd: a.rgd,
+      // el registro de ASOCEBÚ va tanto en RGN como en RGD (decisión del 14/10/2026); un RGD escrito en el
+      // inventario no se pisa (si no coincide, ASOCEBÚ lo informa en sus cambios)
+      rgd: a.rgd || aso?.registro || '',
       la: a.la,
       tipoRegistro: tipo,
       numRegistro: num,
