@@ -96,6 +96,27 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
   «Aspiración». Con la planilla real del 15/10/2026: 9 sesiones, 89 de 92 donantes enlazadas (73 por chip, 16 por
   registro), 3 sin enlazar (AFSA-73 muerta, ROI-649 y GRAH-028).
 
+## SANIDAD: lo que hay en el Excel (revisado el 15/10/2026; diseño 1 en el prototipo, esperando respuestas)
+- Fuente principal: INVENTARIO GENERAL, bloque «TRABAJO DE ECOGRAFIA, VACUNACIÓN, DESPARACITACIÓN Y SUPLEMENTACIÓN…»
+  (los títulos de la fila 2 vienen sin espacios: buscar por título normalizado). Columnas: VACUNA RABIA (MAYO 2026) (✔,
+  solo el mes → fecha aprox. 01/05/2026); FECHA DE TOMA DE MUESTRA + RESULTADO (prueba de brucelosis: NEGATIVO o
+  BRUCELOSIS+, 29 positivas, todas en LOTE BRUCELOSIS (+)); FECHA DE TRABAJO (fecha de cada animal para las columnas
+  siguientes: ECOGRAFIA → REPRODUCCIÓN, LEPTOSPIRA, IBR, BRUCELOSIS = vacuna, CLOSTRIDIUM, IVERMECTINA, ADAPTADOR MIN Y
+  VIT); VIT Y MIN dd/mm/27 (DONANTES) ×2 y ADAPTADOR … DONANTES 22/9/26 (fecha en el título; «27» probablemente 2026);
+  TRATAMIENTO LEPTOSPIRA (FORTBIÓTICO) (la celda es la fecha); FECHA DE TRABAJO2 (fecha de IMIDOCARB, HEMOLAB (SOLO
+  TERNEROS), BIOABORTOGEN, BIOLEPTOGEN, COMPLEJO B, ALBENDAZOL (SOLO TERNEROS)). Las celdas ✔ o «SI» = aplicado.
+- Fechas guardadas como fecha de Excel vienen con día y mes invertidos (612 en la muestra de brucelosis, 122 en FECHA DE
+  TRABAJO, 110 en ALBENDAZOL): se corrigen como en el inventario. 65 animales con algo en la segunda jornada no tienen
+  FECHA DE TRABAJO2 (propuesta: la más común, aprox.).
+- Otras hojas: TERNEROS (vacunas por mes en el título, se une por N.º de ternero), hoja «1» (Hemolab 20/7 y 22/7,
+  Albendazol; COD. ANIMAL = N.º de ternero, 15 «S/N»), VAC. Y TRATAM. (copia anterior, propuesta: no usarla).
+- Diseño 1 (prototipo, página v5): Panel, Trabajos sanitarios (lista desplegable, resumen arriba), Refuerzos y calendario
+  (cada cuánto se repite y desde cuándo se puede repetir, por producto), Brucelosis (positivas con decisión, terneras de
+  3 a 8 meses sin vacuna), Tratamientos y retiro de leche y carne, Productos (plazos, retiro, frascos con lote y
+  vencimiento), Hoja de vida sanitaria y «Pasar del Excel» (cada columna con lo que se entiende, corregible).
+- Preguntas abiertas: producto de LEPTOSPIRA e IBR; vacuna de brucelosis cepa 19 o RB51; año de «VIT Y MIN …/27»;
+  VAC. Y TRATAM. como copia; plazos de cada producto; retiro de leche y carne; decisiones para las positivas.
+
 ## Arquitectura
 - `packages/reglas/src`: TypeScript puro (sin dependencias). `importador.ts` aplica las mismas reglas que
   `herramientas/referencia-python/importador_v03.py`; la única diferencia es que busca las columnas por título
