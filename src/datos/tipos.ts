@@ -69,12 +69,17 @@ export interface EventoRepro {
   detalle: string;
   vieneDe: string | null;
   origen: string;
+  /** Números del evento (ovocitos aspirados y viables de una aspiración). */
+  datos: Record<string, number | string>;
 }
 
 export interface Toro {
+  id: string;
   clave: string;
   nombre: string;
   veces: number;
+  /** Decisión del 15/10/2026: los toros llevan su RGD en todos los lugares donde aparecen. */
+  rgd: string;
 }
 
 export interface ResultadoHistorialGuardado {

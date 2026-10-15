@@ -1,6 +1,7 @@
 import type { Celda } from '../../packages/reglas/src/texto.ts';
 import { esFechaCelda, fmt } from '../../packages/reglas/src/texto.ts';
-import { ordenarEventos } from '../../packages/reglas/src/historial.ts';
+import { noAsistio, ordenarEventos, textoResultado } from '../../packages/reglas/src/historial.ts';
+import type { IndiceToros } from '../datos/toros.ts';
 import type { Animal, EventoRepro, Importacion, RegistroAsocebuBD } from '../datos/tipos.ts';
 import { ChipAnimal } from './Identidad.tsx';
 
@@ -30,11 +31,13 @@ interface Props {
   cerrar: () => void;
   /** Eventos reproductivos de este animal. */
   eventos?: EventoRepro[];
+  /** Para mostrar cada toro con su RGD. */
+  toros?: IndiceToros;
 }
 
 const NOMBRE_TIPO: Record<string, string> = {
   preservicio: 'Pre-servicio', protocolo: 'Protocolo', inseminacion: 'Servicio', transferencia: 'Transferencia',
-  diagnostico: 'Diagnóstico', control: 'Control', punto_partida: 'Inventario',
+  diagnostico: 'Diagnóstico', control: 'Control', punto_partida: 'Inventario', aspiracion: 'Aspiración', recomendacion: 'Donante',
 };
 
 export function claseEvento(e: Pick<EventoRepro, 'tipo' | 'resultado'>): string {
@@ -42,12 +45,19 @@ export function claseEvento(e: Pick<EventoRepro, 'tipo' | 'resultado'>): string 
     if (e.resultado.startsWith('Preñada')) return 'ev-prenada';
     if (e.resultado === 'Vacía') return 'ev-vacia';
   }
-  if (e.resultado === 'Faltó' || e.resultado === 'Pendiente' || e.resultado === 'Se pasó') return 'ev-falto';
+  if (noAsistio(e.resultado) || e.resultado === 'Se pasó') return 'ev-falto';
   if (e.resultado === 'Vino sin aplicar' || e.resultado === 'Refugada') return 'ev-sinaplicar';
   return 'ev-' + e.tipo;
 }
 
-export function HojaDeVida({ eventos }: { eventos: EventoRepro[] }) {
+/** Toro con su RGD: del catálogo o, en una inseminación anotada a mano, el RGD que se escribió. */
+function toroConRgd(e: EventoRepro, toros?: IndiceToros): string {
+  const delEvento = typeof e.datos?.rgdToro === 'string' ? e.datos.rgdToro : '';
+  const r = (toros?.rgd(e.toro) ?? '') || delEvento;
+  return e.toro.includes(' / ') && toros ? toros.texto(e.toro) : `${e.toro} (${r ? 'RGD ' + r : 'sin RGD'})`;
+}
+
+export function HojaDeVida({ eventos, toros }: { eventos: EventoRepro[]; toros?: IndiceToros }) {
   const porId = new Map(eventos.map((e) => [e.id, e]));
   const lista = ordenarEventos(eventos);
   if (!lista.length) return <p className="muted" style={{ margin: 0 }}>Sin eventos reproductivos.</p>;
@@ -65,8 +75,9 @@ export function HojaDeVida({ eventos }: { eventos: EventoRepro[] }) {
             <div className="lt-texto">
               <div>
                 <span className="lt-tipo">{NOMBRE_TIPO[e.tipo] ?? e.tipo}</span> <strong>{e.titulo}</strong>
-                {e.resultado && !e.titulo.toLowerCase().includes(e.resultado.toLowerCase()) && <> · {e.resultado}</>}
+                {e.resultado && !e.titulo.toLowerCase().includes(textoResultado(e.resultado).toLowerCase()) && <> · {textoResultado(e.resultado)}</>}
               </div>
+              {e.toro && (e.tipo === 'inseminacion' || e.tipo === 'transferencia') && <div className="lt-toro">Toro: {toroConRgd(e, toros)}</div>}
               {e.detalle && <div className="muted">{e.detalle}</div>}
               {e.programa && <div className="suave">{e.programa}</div>}
               {de && <div className="lt-viene">↳ viene de: {de.titulo}{de.fecha ? ` (${fmt(de.fecha)})` : ''}</div>}
@@ -79,7 +90,7 @@ export function HojaDeVida({ eventos }: { eventos: EventoRepro[] }) {
   );
 }
 
-export default function Ficha({ animal: a, alertas, asocebu, importaciones, madre, pendiente, cerrar, eventos = [] }: Props) {
+export default function Ficha({ animal: a, alertas, asocebu, importaciones, madre, pendiente, cerrar, eventos = [], toros }: Props) {
   const regs = asocebu.filter((r) => r.animalId === a.id);
   const imp = importaciones.find((i) => i.id === a.importacionId);
   const titulos = imp?.encabezados.titulos ?? [];
@@ -165,7 +176,7 @@ export default function Ficha({ animal: a, alertas, asocebu, importaciones, madr
         )}
         <section>
           <h3>Hoja de vida reproductiva</h3>
-          <HojaDeVida eventos={eventos} />
+          <HojaDeVida eventos={eventos} toros={toros} />
         </section>
         {regs.map((r) => (
           <section key={r.id}>

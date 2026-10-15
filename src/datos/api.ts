@@ -1,7 +1,7 @@
 // Acceso a la base. Dentro de la app de escritorio usa los comandos de Tauri (SQLite local);
 // en un navegador común usa una base simulada en memoria, solo para probar pantallas.
 import { invoke } from '@tauri-apps/api/core';
-import type { DatosCambios, DatosGuardar, DatosHistorial } from './convertir.ts';
+import type { DatosCambios, DatosGuardar, DatosHistorial, DatosToros } from './convertir.ts';
 import { animalDeFila, asocebuDeFila, eventoDeFila, importacionDeFila, toroDeFila } from './convertir.ts';
 import type {
   Animal, EventoRepro, Importacion, Info, RegistroAsocebuBD, Respaldo, ResultadoCambios, ResultadoGuardar, ResultadoHistorialGuardado, Toro,
@@ -44,6 +44,10 @@ export async function toros(): Promise<Toro[]> {
 
 export function guardarHistorial(datos: DatosHistorial): Promise<ResultadoHistorialGuardado> {
   return llamar<ResultadoHistorialGuardado>('guardar_historial', { datos });
+}
+
+export function guardarToros(datos: DatosToros): Promise<{ cambiados: number }> {
+  return llamar<{ cambiados: number }>('guardar_toros', { datos });
 }
 
 /** Guarda un Excel exportado: en la app, en la carpeta Descargas sin pisar otro (devuelve la ruta); en el navegador, lo descarga. */

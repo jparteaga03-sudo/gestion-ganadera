@@ -2,15 +2,18 @@
 // trabajo y otra «Animales» con cada animal y lo que pasó cada día, con las mismas palabras de tu Excel.
 import * as XLSX from 'xlsx';
 import type { DiaAsistencia, Refugo, ResumenPrograma } from '../../packages/reglas/src/historial.ts';
-import { FALTO, PENDIENTE, REFUGADA, SE_PASO, SIN_APLICAR, TRABAJADA, ordenarEventos } from '../../packages/reglas/src/historial.ts';
+import { FALTO, NO_ASISTIO, PENDIENTE, REFUGADA, SE_PASO, SIN_APLICAR, TRABAJADA, esServicio, etiquetaDia, ordenarEventos } from '../../packages/reglas/src/historial.ts';
 import { fmt, partes } from '../../packages/reglas/src/texto.ts';
 import { conBaja, partesChip, registroDe } from './identidad.ts';
+import type { IndiceToros } from './toros.ts';
 import type { Animal, EventoRepro } from './tipos.ts';
 
-/** La asistencia escrita como en tu Excel. */
+/** La asistencia escrita como en tu Excel (FALTÓ y PENDIENTE: «NO ASISTIÓ», decisión del 15/10/2026). */
 export const PALABRA_EXCEL: Record<string, string> = {
-  [TRABAJADA]: '✔', [SIN_APLICAR]: 'ASISTENCIA', [REFUGADA]: 'REFUGO', [FALTO]: 'FALTÓ', [PENDIENTE]: 'PENDIENTE', [SE_PASO]: 'SE PASÓ',
+  [TRABAJADA]: '✔', [SIN_APLICAR]: 'ASISTENCIA', [REFUGADA]: 'REFUGO', [NO_ASISTIO]: 'NO ASISTIÓ', [FALTO]: 'NO ASISTIÓ', [PENDIENTE]: 'NO ASISTIÓ',
+  [SE_PASO]: 'SE PASÓ',
 };
+const sinToros: IndiceToros = { rgd: () => '', texto: (n) => n };
 
 type Celda = XLSX.CellObject | string | number | null;
 
@@ -25,8 +28,6 @@ const porcentaje = (n: number, d: number): Celda => (d ? { t: 'n', v: n / d, z: 
 const texto = (v: string): Celda => ({ t: 's', v });
 
 const claveDia = (fechaDia: string | null, etiqueta: string) => `${fechaDia ?? ''}|${etiqueta}`;
-const etiquetaDe = (e: EventoRepro) =>
-  e.tipo === 'inseminacion' ? 'Inseminación' : e.tipo === 'transferencia' ? 'Transferencia' : e.titulo.split(' · ').pop() || e.titulo;
 const tituloDia = (d: DiaAsistencia) => d.etiqueta + (d.fecha ? ' · ' + fmt(d.fecha) : '');
 
 function identificacion(a: Animal | undefined): Celda[] {
@@ -51,7 +52,7 @@ function filaRefugo(nombre: string, r: Refugo | null): Celda[] | null {
 }
 
 /** Libro de Excel del trabajo. `porId` da cada animal (también los que ya tienen baja). */
-export function libroDelTrabajo(p: ResumenPrograma, eventos: EventoRepro[], porId: Map<string, Animal>, hoy: string): XLSX.WorkBook {
+export function libroDelTrabajo(p: ResumenPrograma, eventos: EventoRepro[], porId: Map<string, Animal>, hoy: string, toros: IndiceToros = sinToros): XLSX.WorkBook {
   const delTrabajo = eventos.filter((e) => e.programa === p.nombre);
   const animalesIds = [...new Set(delTrabajo.map((e) => e.animalId))];
   const nBaja = animalesIds.filter((id) => conBaja(porId.get(id))).length;
@@ -67,23 +68,27 @@ export function libroDelTrabajo(p: ResumenPrograma, eventos: EventoRepro[], porI
   ];
   if (p.sinAplicar) R.push(['Solo vinieron sin aplicar o refugadas', p.sinAplicar]);
   if (nBaja) R.push(['De todos ellos, hoy con baja (muertos, vendidos o descarte)', nBaja, 'Se ven en la hoja Animales; no cuentan como animales actuales']);
-  if (p.servidas) R.push([p.tipo === 'FIV' ? 'Transferidas' : 'Inseminadas', p.servidas]);
-  if (base) {
+  if (p.servidas) R.push([p.tipo === 'FIV' ? 'Transferidas' : p.tipo === 'Aspiración' ? 'Donantes aspiradas' : 'Inseminadas', p.servidas]);
+  if (p.ovocitos) {
+    R.push(['Ovocitos aspirados', p.ovocitos.aspirados], ['Ovocitos viables', p.ovocitos.viables, porcentaje(p.ovocitos.viables, p.ovocitos.aspirados)]);
+    if (p.servidas) R.push(['Promedio por donante (aspirados · viables)', `${(p.ovocitos.aspirados / p.servidas).toFixed(1).replace('.', ',')} · ${(p.ovocitos.viables / p.servidas).toFixed(1).replace('.', ',')}`]);
+  }
+  if (base && p.tipo !== 'Aspiración') {
     R.push(['Preñadas', p.prenadas, porcentaje(p.prenadas, base)]);
     R.push(['Vacías', p.vacias, porcentaje(p.vacias, base)]);
   }
-  if (p.servidas) R.push(['Sin diagnóstico', p.sinDiagnostico]);
+  if (p.servidas && p.tipo !== 'Aspiración') R.push(['Sin diagnóstico', p.sinDiagnostico]);
   for (const f of [filaRefugo('Refugo en el Día 0', p.refugo.dia0), filaRefugo('Refugo en la transferencia', p.refugo.transferencia)]) if (f) R.push(f);
   if (p.asistencia.length) {
     R.push([], ['Asistencia día por día'], [
-      'Día', 'Fecha', 'Trabajadas ✔', 'Vinieron sin aplicar (ASISTENCIA)', 'Refugadas (REFUGO)', 'Faltaron', 'Pendientes', 'Se pasó (se escapó sin trabajarse)',
+      'Día', 'Fecha', 'Trabajadas ✔', 'Vinieron sin aplicar (ASISTENCIA)', 'Refugadas (REFUGO)', 'No asistieron (FALTÓ o PENDIENTE)', 'Se pasó (se escapó sin trabajarse)',
     ]);
-    for (const d of p.asistencia) R.push([d.etiqueta, fecha(d.fecha), d.trabajadas, d.sinAplicar, d.refugadas, d.faltaron, d.pendientes, d.sePaso]);
+    for (const d of p.asistencia) R.push([d.etiqueta, fecha(d.fecha), d.trabajadas, d.sinAplicar, d.refugadas, d.noAsistieron, d.sePaso]);
   }
   const tablaPor = (titulo: string, l: ResumenPrograma['porToro']) => {
     if (!l.length) return;
     R.push([], [titulo, 'Servidas', 'Preñadas', '%']);
-    for (const x of l) R.push([x.nombre, x.servidas, x.prenadas, porcentaje(x.prenadas, x.servidas)]);
+    for (const x of l) R.push([titulo === 'Toro' && x.nombre !== 'sin anotar' ? toros.texto(x.nombre) : x.nombre, x.servidas, x.prenadas, porcentaje(x.prenadas, x.servidas)]);
   };
   tablaPor('Toro', p.porToro);
   tablaPor('Donante', p.porDonante);
@@ -94,24 +99,27 @@ export function libroDelTrabajo(p: ResumenPrograma, eventos: EventoRepro[], porI
   const A: Celda[][] = [];
   const conDias = p.asistencia.length > 0;
   if (conDias) {
-    const servicios = delTrabajo.filter((e) => e.tipo === 'inseminacion' || e.tipo === 'transferencia');
+    const servicios = delTrabajo.filter(esServicio);
     const diagDe = new Map(delTrabajo.filter((e) => e.vieneDe).map((e) => [e.vieneDe!, e]));
-    A.push([...TITULOS_ID, ...p.asistencia.map(tituloDia), 'Toro', 'Donante', 'Fecha de servicio', 'Diagnóstico', 'Fecha del diagnóstico', 'Sexo del feto']);
+    const asp = p.tipo === 'Aspiración';
+    A.push([
+      ...TITULOS_ID, ...p.asistencia.map(tituloDia),
+      ...(asp ? ['Ovocitos aspirados', 'Ovocitos viables', 'Empresa'] : ['Toro (con su RGD)', 'Donante', 'Fecha de servicio', 'Diagnóstico', 'Fecha del diagnóstico', 'Sexo del feto']),
+    ]);
     const filas = animalesIds.map((id) => {
       const a = porId.get(id);
       const suyos = delTrabajo.filter((e) => e.animalId === id);
       const dias = new Map<string, string>();
       for (const e of suyos) {
-        const k = claveDia(e.fecha, etiquetaDe(e));
-        dias.set(k, e.tipo === 'inseminacion' || e.tipo === 'transferencia' ? '✔' : PALABRA_EXCEL[e.resultado] ?? e.resultado);
+        const k = claveDia(e.fecha, etiquetaDia(e));
+        dias.set(k, esServicio(e) ? '✔' : PALABRA_EXCEL[e.resultado] ?? e.resultado);
       }
       const sv = ordenarEventos(servicios.filter((e) => e.animalId === id)).pop();
       const dx = sv ? diagDe.get(sv.id) : suyos.find((e) => e.tipo === 'diagnostico');
-      return [
-        ...identificacion(a),
-        ...p.asistencia.map((d) => dias.get(claveDia(d.fecha, d.etiqueta)) ?? ''),
-        sv?.toro ?? '', sv?.donante ?? '', fecha(sv?.fecha), dx?.resultado ?? (sv ? 'Sin diagnóstico' : ''), fecha(dx?.fecha), dx?.sexoFeto ?? '',
-      ];
+      const resto: Celda[] = asp
+        ? [typeof sv?.datos.aspirados === 'number' ? sv.datos.aspirados : null, typeof sv?.datos.viables === 'number' ? sv.datos.viables : null, sv?.empresa ?? '']
+        : [sv?.toro ? toros.texto(sv.toro) : '', sv?.donante ?? '', fecha(sv?.fecha), dx?.resultado ?? (sv ? 'Sin diagnóstico' : ''), fecha(dx?.fecha), dx?.sexoFeto ?? ''];
+      return [...identificacion(a), ...p.asistencia.map((d) => dias.get(claveDia(d.fecha, d.etiqueta)) ?? ''), ...resto];
     });
     A.push(...filas.sort((x, y) => String((x[0] as XLSX.CellObject)?.v ?? '').localeCompare(String((y[0] as XLSX.CellObject)?.v ?? ''))));
   } else {
@@ -134,7 +142,7 @@ export function nombreExcel(p: ResumenPrograma, hoy: string): string {
   return `${p.nombre} - ${fmt(hoy).replaceAll('/', '-')}`.replace(/[<>:"/\\|?*]/g, '-').trim() + '.xlsx';
 }
 
-export function excelDelTrabajo(p: ResumenPrograma, eventos: EventoRepro[], porId: Map<string, Animal>, hoy: string): Uint8Array {
-  const buf = XLSX.write(libroDelTrabajo(p, eventos, porId, hoy), { type: 'array', bookType: 'xlsx', compression: true }) as ArrayBuffer;
+export function excelDelTrabajo(p: ResumenPrograma, eventos: EventoRepro[], porId: Map<string, Animal>, hoy: string, toros: IndiceToros = sinToros): Uint8Array {
+  const buf = XLSX.write(libroDelTrabajo(p, eventos, porId, hoy, toros), { type: 'array', bookType: 'xlsx', compression: true }) as ArrayBuffer;
   return new Uint8Array(buf);
 }

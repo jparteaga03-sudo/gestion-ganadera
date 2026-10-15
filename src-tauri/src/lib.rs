@@ -19,6 +19,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0001_inicial.sql"),
     include_str!("../migraciones/0002_campos_y_planilla.sql"),
     include_str!("../migraciones/0003_historial_reproductivo.sql"),
+    include_str!("../migraciones/0004_datos_de_eventos.sql"),
 ];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.
@@ -320,6 +321,14 @@ async fn importar(estado: State<'_, Estado>, datos: Value) -> Result<Value, Stri
         }
         insertados.insert(t.to_string(), json!(lista.len()));
     }
+    // el RGD de cada toro se anota en la app: una importación nueva lo conserva
+    tx.execute(
+        "UPDATE toros SET rgd = (SELECT t2.rgd FROM toros t2 WHERE t2.anulado = 1 AND t2.clave = toros.clave \
+           AND COALESCE(t2.rgd, '') <> '' ORDER BY t2.modificado_en DESC, t2.creado_en DESC LIMIT 1) \
+         WHERE anulado = 0 AND COALESCE(rgd, '') = ''",
+        [],
+    )
+    .map_err(e)?;
     let id_imp = datos
         .get("importaciones")
         .and_then(Value::as_array)
@@ -438,21 +447,38 @@ fn aplicar_cambios(con: &mut Connection, datos: &Value, dispositivo: &str) -> Re
     Ok(json!({ "nuevos": nuevos, "cambiados": cambiados, "anulados": anulados }))
 }
 
-/// Guarda el historial reproductivo leído del Excel (en una sola transacción). Si ya se había pasado el de la
-/// misma importación, los eventos anteriores se anulan (no se borran) y se reemplazan.
+/// Origen de los eventos que se reemplazan: «Excel» (historial del inventario), «Planilla de donantes»
+/// (aspiraciones) o vacío (eventos sueltos que se agregan, sin anular nada).
+fn origen_a_anular(datos: &Value) -> String {
+    match datos.get("anular_origen") {
+        Some(Value::String(x)) => x.clone(),
+        _ => "Excel".to_string(),
+    }
+}
+
+/// Guarda eventos reproductivos en una sola transacción. Si ya se habían pasado los del mismo origen y la misma
+/// importación, los anteriores se anulan (no se borran) y se reemplazan. Con `anular_origen` vacío solo agrega.
 fn aplicar_historial(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
     let cuando = texto_de(datos, "cuando");
     let usuario = texto_de(datos, "usuario");
     let importacion = texto_de(datos, "importacion_id");
+    let origen = origen_a_anular(datos);
+    let accion = match texto_de(datos, "accion") {
+        a if a.is_empty() => "pasar_historial".to_string(),
+        a => a,
+    };
     let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
     let tx = con.transaction().map_err(e)?;
-    let anulados = tx
-        .execute(
+    let anulados = if origen.is_empty() {
+        0
+    } else {
+        tx.execute(
             "UPDATE eventos_repro SET anulado = 1, modificado_en = ?1 \
-             WHERE anulado = 0 AND importacion_id = ?2 AND origen LIKE 'Excel%'",
-            params![cuando, importacion],
+             WHERE anulado = 0 AND importacion_id = ?2 AND origen LIKE ?3 || '%'",
+            params![cuando, importacion, origen],
         )
-        .map_err(e)?;
+        .map_err(e)?
+    };
     let mut insertados = 0usize;
     for ev in lista_de(datos, "eventos") {
         let obj = ev.as_object().ok_or("Evento no válido")?;
@@ -462,10 +488,10 @@ fn aplicar_historial(con: &mut Connection, datos: &Value, dispositivo: &str) -> 
     auditar(
         &tx,
         &q,
-        "pasar_historial",
+        &accion,
         "eventos_repro",
         &importacion,
-        &json!({ "insertados": insertados, "anulados": anulados }),
+        &json!({ "insertados": insertados, "anulados": anulados, "origen": origen }),
     )?;
     tx.commit().map_err(e)?;
     Ok(json!({ "insertados": insertados, "anulados": anulados }))
@@ -476,10 +502,52 @@ async fn guardar_historial(estado: State<'_, Estado>, datos: Value) -> Result<Va
     let mut con = estado.bd.lock().map_err(e)?;
     let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
     let cuando = texto_de(&datos, "cuando");
-    let respaldo = respaldar(&con, &estado.dir, &format!("antes-del-historial-{}", sello(&cuando)))?;
+    // al reemplazar eventos pasados de un Excel, primero un respaldo; al agregar uno suelto basta la auditoría
+    let respaldo = if origen_a_anular(&datos).is_empty() {
+        None
+    } else {
+        Some(respaldar(&con, &estado.dir, &format!("antes-del-historial-{}", sello(&cuando)))?)
+    };
     let mut r = aplicar_historial(&mut con, &datos, &dispositivo)?;
     r["respaldo"] = json!(respaldo);
     Ok(r)
+}
+
+/// Guarda el RGD de los toros del catálogo; cada cambio queda en la auditoría con su valor anterior.
+fn aplicar_toros(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let tx = con.transaction().map_err(e)?;
+    let mut cambiados = 0usize;
+    for c in lista_de(datos, "cambios") {
+        let id = texto_de(c, "id");
+        let rgd = texto_de(c, "rgd").trim().to_string();
+        let antes: Option<String> = tx
+            .query_row("SELECT rgd FROM toros WHERE id = ?1 AND anulado = 0", params![id], |r| r.get(0))
+            .optional()
+            .map_err(e)?
+            .ok_or_else(|| format!("No se encontró el toro {id}"))?;
+        if antes.clone().unwrap_or_default() == rgd {
+            continue;
+        }
+        tx.execute(
+            "UPDATE toros SET rgd = ?1, modificado_en = ?2 WHERE id = ?3",
+            params![if rgd.is_empty() { None } else { Some(rgd.clone()) }, cuando, id],
+        )
+        .map_err(e)?;
+        auditar(&tx, &q, "editar", "toros", &id, &json!({ "antes": { "rgd": antes }, "despues": { "rgd": rgd } }))?;
+        cambiados += 1;
+    }
+    tx.commit().map_err(e)?;
+    Ok(json!({ "cambiados": cambiados }))
+}
+
+#[tauri::command]
+async fn guardar_toros(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    aplicar_toros(&mut con, &datos, &dispositivo)
 }
 
 /// Nombre de archivo que Windows acepta, siempre con extensión .xlsx (solo se guardan Excel exportados).
@@ -598,6 +666,7 @@ pub fn run() {
             guardar_cambios,
             guardar_historial,
             guardar_archivo,
+            guardar_toros,
             respaldo_crear,
             respaldo_diario,
             respaldos_listar
@@ -717,7 +786,7 @@ mod pruebas {
         }
         let con = abrir(&ruta).unwrap();
         let v: i64 = con.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
-        assert_eq!(v, 3);
+        assert_eq!(v, MIGRACIONES.len() as i64);
         let l = filas(&con, "SELECT id, rgd FROM animales ORDER BY id", []).unwrap();
         assert_eq!(l[0]["rgd"], "PRBL-0125", "el registro de ASOCEBÚ también va en el RGD");
         assert_eq!(l[1]["rgd"], "PRBD-0450", "un RGD que ya estaba no se pisa");
@@ -756,6 +825,52 @@ mod pruebas {
         let malo = json!({ "cuando": "x", "importacion_id": "i1", "eventos": [evento("e4", "no-existe", "Excel")] });
         assert!(aplicar_historial(&mut con, &malo, "eq").is_err(), "un animal que no existe no entra");
         assert_eq!(contar(&con, "SELECT COUNT(*) FROM eventos_repro WHERE anulado = 0").unwrap(), 1, "y no queda nada a medias");
+    }
+
+    #[test]
+    fn las_aspiraciones_no_anulan_el_historial_del_excel_y_un_evento_suelto_no_anula_nada() {
+        let mut con = base_en_memoria();
+        con.pragma_update(None, "foreign_keys", 1).unwrap();
+        insertar(&con, "importaciones", json!({ "id": "i1", "cabana_id": "el-reino", "fecha": "2026-10-14", "resumen": "{}", "avisos": "[]", "encabezados": "{}", "creado_en": "2026-10-14" }).as_object().unwrap()).unwrap();
+        insertar(&con, "animales", animal("a1", "Gyr").as_object().unwrap()).unwrap();
+        let excel = json!({ "cuando": "c1", "importacion_id": "i1", "eventos": [evento("e1", "a1", "Excel · IATF")] });
+        aplicar_historial(&mut con, &excel, "eq").unwrap();
+        let mut asp = evento("e2", "a1", "Planilla de donantes · OPU 05/07/2026");
+        asp["tipo"] = json!("aspiracion");
+        asp["datos"] = json!("{\"aspirados\":24,\"viables\":18}");
+        let donantes = json!({ "cuando": "c2", "importacion_id": "i1", "anular_origen": "Planilla de donantes", "accion": "pasar_aspiraciones", "eventos": [asp] });
+        let r = aplicar_historial(&mut con, &donantes, "eq").unwrap();
+        assert_eq!(r["anulados"], 0, "pasar las aspiraciones no toca el historial del inventario");
+        let r2 = aplicar_historial(&mut con, &donantes_otra_vez(), "eq").unwrap();
+        assert_eq!(r2["anulados"], 1, "volver a pasarlas reemplaza solo las aspiraciones");
+        let suelto = json!({ "cuando": "c4", "importacion_id": "i1", "anular_origen": "", "accion": "agregar_evento", "eventos": [evento("e4", "a1", "Registro manual · llegó preñada")] });
+        assert_eq!(aplicar_historial(&mut con, &suelto, "eq").unwrap()["anulados"], 0);
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM eventos_repro WHERE anulado = 0").unwrap(), 3);
+        let aud = filas(&con, "SELECT accion FROM auditoria ORDER BY id", []).unwrap();
+        assert_eq!(aud.last().unwrap()["accion"], "agregar_evento");
+        let d = filas(&con, "SELECT datos FROM eventos_repro WHERE id = 'e3'", []).unwrap();
+        assert!(d[0]["datos"].as_str().unwrap().contains("aspirados"));
+    }
+
+    fn donantes_otra_vez() -> Value {
+        let mut asp = evento("e3", "a1", "Planilla de donantes · OPU 05/07/2026");
+        asp["tipo"] = json!("aspiracion");
+        asp["datos"] = json!("{\"aspirados\":25,\"viables\":18}");
+        json!({ "cuando": "c3", "importacion_id": "i1", "anular_origen": "Planilla de donantes", "eventos": [asp] })
+    }
+
+    #[test]
+    fn rgd_de_los_toros_con_auditoria_y_se_conserva_al_importar() {
+        let mut con = base_en_memoria();
+        insertar(&con, "toros", json!({ "id": "t1", "cabana_id": "el-reino", "clave": "TSUNAMI", "nombre": "Tsunami", "veces": 3, "creado_en": "2026-10-14" }).as_object().unwrap()).unwrap();
+        let r = aplicar_toros(&mut con, &json!({ "cuando": "2026-10-15T10:00:00", "cambios": [{ "id": "t1", "rgd": "REI-5120" }] }), "eq").unwrap();
+        assert_eq!(r["cambiados"], 1);
+        let r2 = aplicar_toros(&mut con, &json!({ "cuando": "2026-10-15T10:01:00", "cambios": [{ "id": "t1", "rgd": "REI-5120" }] }), "eq").unwrap();
+        assert_eq!(r2["cambiados"], 0, "sin cambio, nada que auditar");
+        let aud = filas(&con, "SELECT accion, tabla, detalle FROM auditoria", []).unwrap();
+        assert_eq!(aud.len(), 1);
+        assert!(aud[0]["detalle"].as_str().unwrap().contains("REI-5120"));
+        assert!(aplicar_toros(&mut con, &json!({ "cuando": "x", "cambios": [{ "id": "no-existe", "rgd": "A" }] }), "eq").is_err());
     }
 
     #[test]

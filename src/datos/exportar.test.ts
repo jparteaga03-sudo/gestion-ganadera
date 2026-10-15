@@ -17,7 +17,7 @@ const animal = (id: string, eid: string, extra: Partial<Animal> = {}): Animal =>
 let n = 0;
 const ev = (animalId: string, tipo: string, titulo: string, resultado: string, fecha: string, extra: Partial<EventoRepro> = {}): EventoRepro => ({
   id: 'e' + ++n, animalId, importacionId: 'i1', fecha, fechaAprox: false, tipo, titulo, resultado, toro: '', donante: '', donanteId: null,
-  sexoFeto: '', razaEsperada: '', empresa: '', programa: 'IATF N.º 9 (2026)', detalle: '', vieneDe: null, origen: 'Excel', ...extra,
+  sexoFeto: '', razaEsperada: '', empresa: '', programa: 'IATF N.º 9 (2026)', detalle: '', vieneDe: null, origen: 'Excel', datos: {}, ...extra,
 });
 
 const A = [

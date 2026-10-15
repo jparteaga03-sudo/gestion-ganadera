@@ -21,7 +21,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
     case 'info': {
       const imps = vivos('importaciones');
       return {
-        version: '0.3.2 (simulada)',
+        version: '0.3.3 (simulada)',
         rutaBd: 'C:\\Usuarios\\(simulado)\\ganadera.db',
         rutaRespaldos: 'C:\\Usuarios\\(simulado)\\respaldos',
         activos: vivos('animales').filter((a) => a.estado === 'Activo').length,
@@ -80,14 +80,27 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       return { nuevos, cambiados, anulados };
     }
     case 'guardar_historial': {
-      const d = args.datos as { importacion_id: string; eventos: Fila[] };
-      const respaldo = respaldar('antes-del-historial');
+      const d = args.datos as { importacion_id: string; eventos: Fila[]; anular_origen?: string };
+      const origen = d.anular_origen ?? 'Excel';
+      const respaldo = origen ? respaldar('antes-del-historial') : null;
       let anulados = 0;
-      for (const f of vivos('eventos_repro')) {
-        if (f.importacion_id === d.importacion_id && String(f.origen ?? '').startsWith('Excel')) { f.anulado = 1; anulados++; }
+      if (origen) {
+        for (const f of vivos('eventos_repro')) {
+          if (f.importacion_id === d.importacion_id && String(f.origen ?? '').startsWith(origen)) { f.anulado = 1; anulados++; }
+        }
       }
       tablas.eventos_repro.push(...d.eventos.map((f) => ({ ...f })));
       return { insertados: d.eventos.length, anulados, respaldo };
+    }
+    case 'guardar_toros': {
+      const d = args.datos as { cambios: { id: string; rgd: string }[] };
+      let cambiados = 0;
+      for (const c of d.cambios) {
+        const t = vivos('toros').find((x) => x.id === c.id);
+        if (!t) throw new Error('No se encontró el toro ' + c.id);
+        if ((t.rgd ?? '') !== c.rgd.trim()) { t.rgd = c.rgd.trim() || null; cambiados++; }
+      }
+      return { cambiados };
     }
     case 'respaldo_crear':
       return respaldar(String(args.nombre));

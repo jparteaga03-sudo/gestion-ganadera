@@ -68,13 +68,32 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
 - Cada trabajo se puede bajar a Excel (hoja Resumen + hoja Animales con cada día y las palabras del Excel del dueño).
 - En JORNADA DE TRABAJO: registrar animales nuevos, dar de baja y un botón «Terminar jornada» en la manga.
 
-## Planilla TRABAJOS_DONANTES (aspiraciones, recibida el 15/10/2026; todavía no se importa)
+## Decisiones del 15/10/2026 (tarde, v0.3.3)
+- FALTÓ y PENDIENTE se muestran siempre como **«No asistió»** (en la app, en el Excel exportado «NO ASISTIÓ»).
+  Desde la v0.3.3 el historial guarda «No asistió»; lo guardado antes como «Faltó»/«Pendiente» se lee igual.
+- **Los toros llevan su RGD en todos los lugares donde aparecen** («Tsunami (RGD REI-5120)»; si falta, «sin RGD»).
+  El Excel no trae el RGD de los toros: se anota en REPRODUCCIÓN › Toros (`toros.rgd`, con auditoría) y una
+  importación nueva lo conserva.
+- Inseminación aislada (vacas que llegaron preñadas de otro lugar): fecha, toro y RGD del toro; se agrega como evento
+  suelto (origen «Anotado a mano…», sin anular nada).
+- Listas de trabajos y acasalamiento de receptoras: en una **lista desplegable**, no en botones.
+- Resumen de cada trabajo **arriba** de la lista de animales; lo inseminado, transferido o aspirado se destaca y se
+  detalla (por toro con su RGD, preñadas, ovocitos).
+- Filtros: como en Excel, se puede desmarcar «(Vacías)» (en la planilla de la app ya estaba).
+- Próximos módulos: SANIDAD (hay mucho en el Excel para migrar) y las aspiraciones de TRABAJOS_DONANTES.
+
+## Planilla TRABAJOS_DONANTES (aspiraciones, recibida el 15/10/2026; se pasa desde la v0.3.3)
 - Hoja «OPU Y AC»: una fila por donante (EID con espacios o 4 números, GRUPO/LOTE, DONANTE = registro, RAZA, NOMBRE,
   NOTA, ESTADO REPRODUCTIVO, ESTADO DE REGISTRO, 1ER y 2DA REC. DE AC = toros recomendados para el acasalamiento) y,
   por cada aspiración, tres columnas: «OPU dd/mm/aa» (✔), «OVOCITOS ASPIRADOS» y «OVOCITOS VIABLES». Una aspiración
   dice «OPU (FERTILIZA)»: FERTILIZA es la empresa que hizo esa aspiración. La última fila es «TOTAL:» (no es un animal).
 - Hoja «ASOCEBÚ»: estado de registro de las donantes, toma de muestra de ADN y observación.
 - El dueño todavía no registra la producción de embriones, solo aspiraciones y ovocitos.
+- `packages/reglas/src/donantes.ts` la lee por títulos, enlaza cada donante por chip (15 números), por registro (también
+  compuesto «1296-A - REIL-01» y arete -A) o por los últimos 4 entre las donantes, y crea eventos `aspiracion` (datos:
+  aspirados y viables; empresa) y `recomendacion` (toros recomendados y la nota). Cada sesión es un trabajo de tipo
+  «Aspiración». Con la planilla real del 15/10/2026: 9 sesiones, 89 de 92 donantes enlazadas (73 por chip, 16 por
+  registro), 3 sin enlazar (AFSA-73 muerta, ROI-649 y GRAH-028).
 
 ## Arquitectura
 - `packages/reglas/src`: TypeScript puro (sin dependencias). `importador.ts` aplica las mismas reglas que
@@ -99,15 +118,17 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
 - `src/datos/identidad.ts` (sin React): chip, registro, búsqueda y `conBaja`; `Identidad.tsx` dibuja `ChipAnimal`
   (con la marca de baja). `src/datos/exportar.ts`: Excel de un trabajo con SheetJS (fechas como fechas de Excel,
   chip como texto); se guarda con el comando `guardar_archivo` en Descargas, sin pisar otro archivo.
-- `src/pantallas/Reproduccion.tsx`: pasar el historial (vista previa con lo que no se entendió), hoja de vida con
-  buscador, programas (servidas, preñadas, vacías, por toro y donante, sexos, lista de animales) y preñadas sin
-  servicio en el Excel.
+- `src/pantallas/Reproduccion.tsx` y `src/pantallas/repro/`: pasar el historial, hoja de vida con buscador (e
+  inseminación aislada), Trabajos (lista desplegable, resumen arriba, Excel), Donantes y aspiraciones (pasar la
+  planilla de donantes), Toros (RGD) y preñadas sin servicio en el Excel. `src/datos/toros.ts`: toro con su RGD.
 - SheetJS está incorporado en `vendor/xlsx` (0.20.3, Apache 2.0) y se usa como `file:vendor/xlsx`.
 - `src`: React 19 + Vite. `src/datos/api.ts` llama a Tauri o, en el navegador, a `simulado.ts`.
 - `src-tauri`: Tauri 2 + rusqlite (bundled). Comandos: `info`, `listar`, `importar`, `guardar_cambios`,
-  `guardar_historial`, `guardar_archivo` (solo .xlsx, en Descargas), `respaldo_crear`, `respaldo_diario`, `respaldos_listar`. `guardar_cambios` solo acepta las
+  `guardar_historial` (con `anular_origen`: «Excel», «Planilla de donantes» o vacío para solo agregar, y `accion`),
+  `guardar_toros` (RGD con auditoría), `guardar_archivo` (solo .xlsx, en Descargas), `respaldo_crear`, `respaldo_diario`, `respaldos_listar`. `guardar_cambios` solo acepta las
   columnas de `EDITABLES` y guarda en `auditoria` el valor anterior de cada cambio. Al abrir una base de una versión
   anterior se crea un respaldo antes de migrarla.
+- Migración 0004: `eventos_repro.datos` (JSON: ovocitos aspirados y viables, RGD de un toro anotado a mano).
 - Tabla `eventos_repro` (migración 0003): cada evento con `origen` (de qué columna del Excel salió), `viene_de` (el
   servicio de un diagnóstico) y `fecha_aprox`. La importación los calcula y guarda; para una base ya importada,
   REPRODUCCIÓN → «Pasar el historial» los calcula con las celdas originales guardadas (`origen`, `encabezados` y `mapa`)

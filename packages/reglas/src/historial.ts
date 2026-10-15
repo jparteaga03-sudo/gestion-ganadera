@@ -6,8 +6,9 @@ import { capitalizar, diasEntre, esFechaCelda, fechaDe, fechaDeTitulo, fmt, part
 import { letraColumna, normTitulo } from './columnas.ts';
 import { toroKey } from './importador.ts';
 
-export type TipoEvento = 'preservicio' | 'protocolo' | 'inseminacion' | 'transferencia' | 'diagnostico' | 'control' | 'punto_partida';
-export type TipoPrograma = 'IATF' | 'FIV' | 'Pre-servicio' | 'Control' | 'Diagnóstico' | 'Ecografía';
+export type TipoEvento =
+  | 'preservicio' | 'protocolo' | 'inseminacion' | 'transferencia' | 'diagnostico' | 'control' | 'punto_partida' | 'aspiracion' | 'recomendacion';
+export type TipoPrograma = 'IATF' | 'FIV' | 'Pre-servicio' | 'Control' | 'Diagnóstico' | 'Ecografía' | 'Aspiración';
 
 export interface EventoExcel {
   /** Clave del animal (la que se pasó en AnimalHistorial). */
@@ -30,6 +31,9 @@ export interface EventoExcel {
   origen: string;
   /** Índice (en la lista de eventos) del servicio al que corresponde este diagnóstico. */
   vieneDe: number | null;
+  /** Números del evento (ovocitos de una aspiración) y la empresa, si se anotó. */
+  datos?: Record<string, number | string>;
+  empresa?: string;
 }
 
 export interface ResumenPrograma {
@@ -58,6 +62,8 @@ export interface ResumenPrograma {
   enCurso: string;
   /** Refugo del Día 0 (IATF y FIV) y de la transferencia (FIV); null si el Excel no tiene ese día. */
   refugo: { dia0: Refugo | null; transferencia: Refugo | null };
+  /** Aspiración: ovocitos aspirados y viables de todas las donantes. */
+  ovocitos: { aspirados: number; viables: number } | null;
 }
 
 /** Vacas que vinieron ese día y no entraron (ASISTENCIA o REFUGO en la columna de ese día). */
@@ -79,10 +85,8 @@ export interface DiaAsistencia {
   sinAplicar: number;
   /** REFUGO o REFUGADA escrito en el Excel. */
   refugadas: number;
-  /** FALTÓ: era del trabajo y no vino. */
-  faltaron: number;
-  /** PENDIENTE: era del trabajo y no vino (queda pendiente). */
-  pendientes: number;
+  /** FALTÓ o PENDIENTE en el Excel: era del trabajo y no asistió. */
+  noAsistieron: number;
   /** «SE PASÓ»: era del trabajo y vino, pero se escapó de la manga sin trabajarse. */
   sePaso: number;
 }
@@ -90,12 +94,19 @@ export interface DiaAsistencia {
 /** Cómo anota el Excel la asistencia a cada día de trabajo de un protocolo. */
 export const TRABAJADA = 'Trabajada';
 export const SIN_APLICAR = 'Vino sin aplicar';
+/** FALTÓ o PENDIENTE en el Excel (decisión del 15/10/2026: se muestra siempre como «No asistió»). */
+export const NO_ASISTIO = 'No asistió';
+/** Como lo guardaron las versiones 0.3.1 y 0.3.2 (se leen como «No asistió»). */
 export const FALTO = 'Faltó';
 export const PENDIENTE = 'Pendiente';
 export const SE_PASO = 'Se pasó';
 export const REFUGADA = 'Refugada';
-const ASISTENCIAS = new Set([TRABAJADA, SIN_APLICAR, REFUGADA, FALTO, PENDIENTE, SE_PASO]);
-const NO_TRABAJADA = new Set([SIN_APLICAR, REFUGADA, FALTO, PENDIENTE, SE_PASO]);
+const ASISTENCIAS = new Set([TRABAJADA, SIN_APLICAR, REFUGADA, NO_ASISTIO, FALTO, PENDIENTE, SE_PASO]);
+const NO_TRABAJADA = new Set([SIN_APLICAR, REFUGADA, NO_ASISTIO, FALTO, PENDIENTE, SE_PASO]);
+/** ¿Era del trabajo y no asistió? (también lo guardado antes como «Faltó» o «Pendiente»). */
+export const noAsistio = (r: string) => r === NO_ASISTIO || r === FALTO || r === PENDIENTE;
+/** Resultado para mostrar: lo guardado antes como «Faltó» o «Pendiente» se ve como «No asistió». */
+export const textoResultado = (r: string) => (noAsistio(r) ? NO_ASISTIO : r);
 
 export interface ColumnaSinUsar {
   columna: string;
@@ -260,7 +271,7 @@ function mesDeGrupo(g: string): Fecha | null {
 
 /**
  * Asistencia a un día de trabajo: ✔ = trabajada; ASISTENCIA = vino, pero no aplicaba al trabajo (en el Día 0 y en
- * la transferencia es refugo); REFUGO = refugada; FALTÓ o PENDIENTE = era del trabajo y no vino; SE PASÓ = era del
+ * la transferencia es refugo); REFUGO = refugada; FALTÓ o PENDIENTE = era del trabajo y no asistió; SE PASÓ = era del
  * trabajo y vino, pero se escapó de la manga sin trabajarse.
  */
 function asistencia(v: Celda): { r: string; raro: boolean } {
@@ -270,8 +281,7 @@ function asistencia(v: Celda): { r: string; raro: boolean } {
   if (raw === '✔' || raw === '✓' || /^(SI|TRUE|VERDADERO|X)$/.test(c)) return { r: TRABAJADA, raro: false };
   if (/^(ASISTENCIA|ASISTIO)$/.test(c)) return { r: SIN_APLICAR, raro: false };
   if (c.startsWith('REFUG')) return { r: REFUGADA, raro: false };
-  if (/^(FALTO|NOASISTIO|NO|NOVINO|FALSE|FALSO)$/.test(c)) return { r: FALTO, raro: false };
-  if (c.startsWith('PENDIENTE')) return { r: PENDIENTE, raro: false };
+  if (/^(FALTO|NOASISTIO|NO|NOVINO|FALSE|FALSO)$/.test(c) || c.startsWith('PENDIENTE')) return { r: NO_ASISTIO, raro: false };
   if (c.startsWith('SEPASO')) return { r: SE_PASO, raro: false };
   return { r: '', raro: true };
 }
@@ -319,7 +329,7 @@ function fechasDeColumna(valores: Celda[], hoy: Fecha): (Fecha | null)[] {
 }
 
 const ORDEN_TIPO: Record<TipoEvento, number> = {
-  preservicio: 1, protocolo: 2, inseminacion: 3, transferencia: 3, diagnostico: 4, control: 5, punto_partida: 6,
+  preservicio: 1, protocolo: 2, inseminacion: 3, transferencia: 3, aspiracion: 3, diagnostico: 4, control: 5, punto_partida: 6, recomendacion: 7,
 };
 
 /** Ordena eventos por fecha (los sin fecha al final) y, el mismo día, por el orden natural del trabajo. */
@@ -347,6 +357,8 @@ export interface EventoParaResumen {
   sexoFeto: string;
   fecha: string | null;
   vieneDe: string | null;
+  /** Números del evento (ovocitos aspirados y viables de una aspiración). */
+  datos?: Record<string, unknown> | null;
 }
 
 export interface InfoPrograma {
@@ -357,6 +369,7 @@ export interface InfoPrograma {
 
 /** Tipo de programa según sus eventos (para los guardados, que no recuerdan el bloque del Excel). */
 export function tipoDePrograma(nombre: string, evs: EventoParaResumen[]): TipoPrograma {
+  if (evs.some((e) => e.tipo === 'aspiracion')) return 'Aspiración';
   if (nombre.startsWith('FIV') || evs.some((e) => e.tipo === 'transferencia')) return 'FIV';
   if (nombre.startsWith('IATF') || evs.some((e) => e.tipo === 'inseminacion' || e.tipo === 'protocolo')) return 'IATF';
   if (evs.some((e) => e.tipo === 'control')) return 'Control';
@@ -365,24 +378,29 @@ export function tipoDePrograma(nombre: string, evs: EventoParaResumen[]): TipoPr
   return 'Diagnóstico';
 }
 
-const esServicio = (e: { tipo: string }) => e.tipo === 'inseminacion' || e.tipo === 'transferencia';
+/** Lo que se destaca de cada trabajo: inseminación, transferencia o aspiración. */
+export const esServicio = (e: { tipo: string }) => e.tipo === 'inseminacion' || e.tipo === 'transferencia' || e.tipo === 'aspiracion';
 const rangoEtiqueta = (t: string) => (t.startsWith('Pre-servicio') ? 1 : t === 'Día 0' || t === 'FIV' ? 2 : t === 'Día 8' ? 3 : 4);
 
-/** Asistencia día por día: cada fecha y etapa del protocolo con trabajadas, sin aplicar, faltaron y pendientes. */
+/** Etapa del protocolo de un evento: «Pre-servicio día 1», «Día 0», «Inseminación», «Transferencia», «Aspiración»… */
+export const etiquetaDia = (e: { tipo: string; titulo: string }) =>
+  e.tipo === 'inseminacion' ? 'Inseminación' : e.tipo === 'transferencia' ? 'Transferencia' : e.tipo === 'aspiracion' ? 'Aspiración'
+    : e.titulo.split(' · ').pop() || e.titulo;
+
+/** Asistencia día por día: cada fecha y etapa del protocolo con trabajadas, sin aplicar, refugadas y no asistieron. */
 export function asistenciaPorDia(evs: EventoParaResumen[]): DiaAsistencia[] {
   const dias = new Map<string, DiaAsistencia>();
   for (const e of evs) {
     const sv = esServicio(e);
     if (!sv && !((e.tipo === 'preservicio' || e.tipo === 'protocolo') && ASISTENCIAS.has(e.resultado))) continue;
-    const etiqueta = e.tipo === 'inseminacion' ? 'Inseminación' : e.tipo === 'transferencia' ? 'Transferencia' : e.titulo.split(' · ').pop() || e.titulo;
+    const etiqueta = etiquetaDia(e);
     const k = `${e.fecha ?? ''}|${etiqueta}`;
-    const d = dias.get(k) ?? { etiqueta, fecha: e.fecha, trabajadas: 0, sinAplicar: 0, refugadas: 0, faltaron: 0, pendientes: 0, sePaso: 0 };
+    const d = dias.get(k) ?? { etiqueta, fecha: e.fecha, trabajadas: 0, sinAplicar: 0, refugadas: 0, noAsistieron: 0, sePaso: 0 };
     const r = sv ? TRABAJADA : e.resultado;
     if (r === TRABAJADA) d.trabajadas++;
     else if (r === SIN_APLICAR) d.sinAplicar++;
     else if (r === REFUGADA) d.refugadas++;
-    else if (r === FALTO) d.faltaron++;
-    else if (r === PENDIENTE) d.pendientes++;
+    else if (noAsistio(r)) d.noAsistieron++;
     else d.sePaso++;
     dias.set(k, d);
   }
@@ -391,6 +409,8 @@ export function asistenciaPorDia(evs: EventoParaResumen[]): DiaAsistencia[] {
     return rangoEtiqueta(p.etiqueta) - rangoEtiqueta(q.etiqueta);
   });
 }
+
+const numero = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 /** Refugo de un día: las que vinieron y no entraron (ASISTENCIA o REFUGO) sobre todas las que vinieron. */
 export function refugoDe(d: DiaAsistencia | undefined): Refugo | null {
@@ -415,7 +435,7 @@ export function resumirProgramas(eventos: EventoParaResumen[], info?: Map<string
   for (const [nombre, evs] of porPrograma) {
     const base = info?.get(nombre) ?? info?.get(nombre.split(' · ')[0]) ?? { tipo: tipoDePrograma(nombre, evs), descripcion: nombre, columnas: [] };
     const fechas = evs.map((e) => e.fecha).filter((f): f is Fecha => !!f).sort();
-    const servs = evs.filter((e) => e.tipo === 'inseminacion' || e.tipo === 'transferencia');
+    const servs = evs.filter(esServicio);
     const diagDe = new Map<string, EventoParaResumen>();
     for (const e of evs) if (e.vieneDe !== null) diagDe.set(e.vieneDe, e);
     const diags = evs.filter((e) => e.tipo === 'diagnostico' || e.tipo === 'control');
@@ -452,7 +472,7 @@ export function resumirProgramas(eventos: EventoParaResumen[], info?: Map<string
       servidas: servs.length,
       prenadas: diags.filter((e) => e.resultado.startsWith('Preñada')).length,
       vacias: diags.filter((e) => e.resultado === 'Vacía').length,
-      sinDiagnostico: servs.filter((sv) => !diagDe.has(sv.id)).length,
+      sinDiagnostico: base.tipo === 'Aspiración' ? 0 : servs.filter((sv) => !diagDe.has(sv.id)).length,
       porToro: base.tipo === 'IATF' || base.tipo === 'FIV' ? contarPor((e) => e.toro) : [],
       porDonante: base.tipo === 'FIV' ? contarPor((e) => e.donante) : [],
       sexos: { hembra: evs.filter((e) => e.sexoFeto === 'Hembra').length, macho: evs.filter((e) => e.sexoFeto === 'Macho').length },
@@ -464,6 +484,9 @@ export function resumirProgramas(eventos: EventoParaResumen[], info?: Map<string
         dia0: esProtocolo ? refugoDe(asistencia.find((d) => d.etiqueta === 'Día 0')) : null,
         transferencia: base.tipo === 'FIV' ? refugoDe(asistencia.find((d) => d.etiqueta === 'Transferencia')) : null,
       },
+      ovocitos: base.tipo === 'Aspiración'
+        ? servs.reduce((o, e) => ({ aspirados: o.aspirados + numero(e.datos?.aspirados), viables: o.viables + numero(e.datos?.viables) }), { aspirados: 0, viables: 0 })
+        : null,
     });
   }
   return programas.sort((p, q) => ((p.desde ?? '9') < (q.desde ?? '9') ? -1 : (p.desde ?? '9') > (q.desde ?? '9') ? 1 : 0));

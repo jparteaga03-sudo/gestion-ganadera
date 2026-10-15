@@ -1,13 +1,13 @@
 // Conversión entre el resultado del importador y las filas de la base (columnas en snake_case).
 import type { ResultadoImportacion } from '../../packages/reglas/src/importador.ts';
-import type { AnimalHistorial, ResultadoHistorial } from '../../packages/reglas/src/historial.ts';
+import type { AnimalHistorial, EventoExcel, ResultadoHistorial } from '../../packages/reglas/src/historial.ts';
 import { historialDelExcel } from '../../packages/reglas/src/historial.ts';
 import type { Animal, EventoRepro, Importacion, RegistroAsocebuBD, Toro } from './tipos.ts';
 
 type Fila = Record<string, unknown>;
 
 /** Versión de la app que hizo la importación (las de la 0.1 leían columnas fijas). */
-export const VERSION_APP = '0.3.2';
+export const VERSION_APP = '0.3.3';
 
 /** Identificador único (UUID v4) con crypto.getRandomValues. */
 export function nuevoId(): string {
@@ -55,8 +55,9 @@ export function filasHistorial(h: ResultadoHistorial, idDe: (clave: string) => s
     filas.push({
       ...comun, id: ids[k], animal_id: animalId, importacion_id: importacionId, fecha: ev.fecha, fecha_aprox: ev.fechaAprox ? 1 : 0,
       tipo: ev.tipo, titulo: ev.titulo, resultado: ev.resultado, toro: ev.toro, donante: ev.donante,
-      donante_id: ev.donanteAnimal ? idDe(ev.donanteAnimal) ?? null : null, sexo_feto: ev.sexoFeto, raza_esperada: '', empresa: '',
+      donante_id: ev.donanteAnimal ? idDe(ev.donanteAnimal) ?? null : null, sexo_feto: ev.sexoFeto, raza_esperada: '', empresa: ev.empresa ?? '',
       programa: ev.programa, detalle: ev.detalle, viene_de: ev.vieneDe !== null ? ids[ev.vieneDe] : null, origen: ev.origen,
+      datos: ev.datos && Object.keys(ev.datos).length ? JSON.stringify(ev.datos) : null,
     });
   });
   return filas;
@@ -79,12 +80,41 @@ export interface DatosHistorial {
   usuario: string;
   importacion_id: string;
   eventos: Fila[];
+  /** Origen de los eventos que se reemplazan («Excel», «Planilla de donantes»); vacío = solo agregar. */
+  anular_origen?: string;
+  /** Cómo queda en la auditoría. */
+  accion?: string;
 }
 
-export function datosHistorial(h: ResultadoHistorial, imp: Importacion, equipo: { cabanaId: string; dispositivoId: string }): DatosHistorial {
+type Equipo = { cabanaId: string; dispositivoId: string };
+const comunDe = (equipo: Equipo, cuando: string) => ({ cabana_id: equipo.cabanaId, creado_en: cuando, creado_por: '', dispositivo_id: equipo.dispositivoId, anulado: 0 });
+
+export function datosHistorial(h: ResultadoHistorial, imp: Importacion, equipo: Equipo): DatosHistorial {
   const cuando = ahoraLocal();
-  const comun = { cabana_id: equipo.cabanaId, creado_en: cuando, creado_por: '', dispositivo_id: equipo.dispositivoId, anulado: 0 };
-  return { cuando, usuario: '', importacion_id: imp.id, eventos: filasHistorial(h, (clave) => clave, imp.id, comun) };
+  return { cuando, usuario: '', importacion_id: imp.id, eventos: filasHistorial(h, (clave) => clave, imp.id, comunDe(equipo, cuando)), anular_origen: 'Excel', accion: 'pasar_historial' };
+}
+
+/** Aspiraciones de la planilla de donantes: reemplazan las que se pasaron antes de la misma planilla. */
+export function datosAspiraciones(eventos: EventoExcel[], imp: Importacion, equipo: Equipo): DatosHistorial {
+  const cuando = ahoraLocal();
+  const h: ResultadoHistorial = { eventos, programas: [], sinUsar: [], valoresRaros: [], puntosDePartida: 0 };
+  return {
+    cuando, usuario: '', importacion_id: imp.id, eventos: filasHistorial(h, (clave) => clave, imp.id, comunDe(equipo, cuando)),
+    anular_origen: 'Planilla de donantes', accion: 'pasar_aspiraciones',
+  };
+}
+
+/** Un evento suelto anotado a mano (por ejemplo, la inseminación de una vaca que llegó preñada): solo se agrega. */
+export function datosEventoSuelto(ev: EventoExcel, imp: Importacion, equipo: Equipo): DatosHistorial {
+  const cuando = ahoraLocal();
+  const h: ResultadoHistorial = { eventos: [ev], programas: [], sinUsar: [], valoresRaros: [], puntosDePartida: 0 };
+  return { cuando, usuario: '', importacion_id: imp.id, eventos: filasHistorial(h, (clave) => clave, imp.id, comunDe(equipo, cuando)), anular_origen: '', accion: 'agregar_evento' };
+}
+
+export interface DatosToros {
+  cuando: string;
+  usuario: string;
+  cambios: { id: string; rgd: string }[];
 }
 
 export function filasParaGuardar(
@@ -193,11 +223,12 @@ export function eventoDeFila(f: Fila): EventoRepro {
     tipo: txt(f.tipo), titulo: txt(f.titulo), resultado: txt(f.resultado), toro: txt(f.toro), donante: txt(f.donante),
     donanteId: f.donante_id ? txt(f.donante_id) : null, sexoFeto: txt(f.sexo_feto), razaEsperada: txt(f.raza_esperada), empresa: txt(f.empresa),
     programa: txt(f.programa), detalle: txt(f.detalle), vieneDe: f.viene_de ? txt(f.viene_de) : null, origen: txt(f.origen),
+    datos: json<Record<string, number | string>>(f.datos, {}),
   };
 }
 
 export function toroDeFila(f: Fila): Toro {
-  return { clave: txt(f.clave), nombre: txt(f.nombre), veces: Number(f.veces ?? 0) };
+  return { id: txt(f.id), clave: txt(f.clave), nombre: txt(f.nombre), veces: Number(f.veces ?? 0), rgd: txt(f.rgd) };
 }
 
 // ---------------------------------------------------------------- cambios de la planilla

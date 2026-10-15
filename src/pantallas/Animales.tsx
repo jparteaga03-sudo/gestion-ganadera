@@ -14,6 +14,7 @@ import type { ColumnaPlanilla, Escritura, Operacion, useEdicion } from '../plani
 import { aplicarTextos, anularFilas, efectiva, hayPendientes, recuperarFilas } from '../planilla/edicion.ts';
 import Planilla from '../planilla/Planilla.tsx';
 import type { MarcaFila } from '../planilla/Planilla.tsx';
+import { indiceToros } from '../datos/toros.ts';
 import { num } from '../util.ts';
 import Ficha from './Ficha.tsx';
 import PegarConIdentificacion from './PegarConIdentificacion.tsx';
@@ -250,6 +251,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
 
   const fichaAnimal = fichaId ? filas.find((a) => a.id === fichaId) ?? null : null;
   const eventosFicha = fichaAnimal ? datos.eventos.filter((e) => e.animalId === fichaAnimal.id) : [];
+  const indiceTorosFicha = indiceToros(datos.toros);
   const selAnular = seleccion.filter((id) => !ed.anulados.has(id));
   const selRecuperar = seleccion.filter((id) => ed.anulados.has(id));
 
@@ -356,6 +358,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
           pendiente={ed.cambios.has(fichaAnimal.id) || !base.has(fichaAnimal.id)}
           cerrar={() => setFichaId(null)}
           eventos={eventosFicha}
+          toros={indiceTorosFicha}
         />
       )}
       {dialogo === 'guardar' && (

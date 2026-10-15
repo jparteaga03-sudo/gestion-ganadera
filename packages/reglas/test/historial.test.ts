@@ -110,7 +110,7 @@ test('IATF: fechas del título, fechas calculadas y toros del catálogo', () => 
 
 test('pre-servicio: asistencia de cada fecha; vacunas y columnas vacías no son de reproducción', () => {
   const pre = de('1').filter((x) => x.tipo === 'preservicio');
-  assert.deepEqual(pre.map((x) => [x.fecha, x.resultado]), [['2026-09-24', 'Trabajada'], ['2026-10-06', 'Faltó']]);
+  assert.deepEqual(pre.map((x) => [x.fecha, x.resultado]), [['2026-09-24', 'Trabajada'], ['2026-10-06', 'No asistió']]);
   assert.equal(pre[0].programa, 'IATF N.º 8 · VACAS Y VAQUILLAS L.A.');
   assert.equal(pre[0].titulo, 'IATF N.º 8 · VACAS Y VAQUILLAS L.A. · Pre-servicio día 1');
   assert.deepEqual(h.sinUsar.map((x) => x.titulo), ['PESO RARO'], 'la vacuna no se marca; la columna desconocida sí');
@@ -171,13 +171,13 @@ test('resumen por programa y valores que no se entienden', () => {
   assert.equal(de('7').filter((x) => x.tipo === 'diagnostico').length, 0, 'lo que no se entiende no se guarda como resultado');
 });
 
-test('asistencias: ✔ trabajada, ASISTENCIA vino sin aplicar, FALTÓ y PENDIENTE no vino', () => {
+test('asistencias: ✔ trabajada, ASISTENCIA vino sin aplicar, FALTÓ y PENDIENTE = no asistió', () => {
   assert.deepEqual(de('10').map((x) => [x.tipo, x.resultado]), [['preservicio', 'Vino sin aplicar']]);
-  assert.deepEqual(de('11').map((x) => x.resultado), ['Pendiente', 'Se pasó']);
+  assert.deepEqual(de('11').map((x) => x.resultado), ['No asistió', 'Se pasó']);
   // FALTÓ en la columna de la inseminación: no hay servicio ni diagnóstico
   const e12 = de('12');
   assert.equal(e12.filter((x) => x.tipo === 'inseminacion').length, 0);
-  assert.deepEqual(e12.map((x) => [x.titulo, x.resultado]).pop(), ['IATF N.º 7 (2026) · Inseminación', 'Faltó']);
+  assert.deepEqual(e12.map((x) => [x.titulo, x.resultado]).pop(), ['IATF N.º 7 (2026) · Inseminación', 'No asistió']);
   // ASISTENCIA en la transferencia: no se transfirió
   assert.deepEqual(de('13').map((x) => [x.tipo, x.titulo, x.resultado]), [['protocolo', 'FIV N.º 7 (2026) · Transferencia', 'Vino sin aplicar']]);
   assert.equal(h.valoresRaros.length, 1, 'ninguna asistencia queda como valor raro');
@@ -189,12 +189,12 @@ test('IATF en curso: asistencia día por día y sin servicios todavía', () => {
   assert.equal(p8.animales, 2, 'la que vino sin aplicar no es del programa');
   assert.equal(p8.sinAplicar, 1);
   assert.deepEqual(p8.asistencia, [
-    { etiqueta: 'Pre-servicio día 1', fecha: '2026-09-24', trabajadas: 1, sinAplicar: 1, refugadas: 0, faltaron: 0, pendientes: 1, sePaso: 0 },
-    { etiqueta: 'Pre-servicio día 2', fecha: '2026-10-06', trabajadas: 0, sinAplicar: 0, refugadas: 0, faltaron: 1, pendientes: 0, sePaso: 1 },
+    { etiqueta: 'Pre-servicio día 1', fecha: '2026-09-24', trabajadas: 1, sinAplicar: 1, refugadas: 0, noAsistieron: 1, sePaso: 0 },
+    { etiqueta: 'Pre-servicio día 2', fecha: '2026-10-06', trabajadas: 0, sinAplicar: 0, refugadas: 0, noAsistieron: 1, sePaso: 1 },
   ]);
   const p7 = h.programas.find((x) => x.nombre === 'IATF N.º 7 (2026)')!;
   assert.equal(p7.enCurso, '', 'terminó: tiene diagnóstico y pasaron más de 60 días');
-  assert.deepEqual(p7.asistencia.map((d) => [d.etiqueta, d.fecha, d.trabajadas, d.faltaron]), [
+  assert.deepEqual(p7.asistencia.map((d) => [d.etiqueta, d.fecha, d.trabajadas, d.noAsistieron]), [
     ['Día 0', '2026-05-27', 2, 0], ['Día 8', '2026-06-04', 2, 0], ['Inseminación', '2026-06-06', 1, 1],
   ]);
   // con los eventos guardados (sin la información del bloque del Excel) da lo mismo
@@ -222,4 +222,15 @@ test('refugo: en el Día 0 de la IATF y en el Día 0 y la transferencia de las r
   assert.equal(de('16').filter((x) => x.tipo === 'transferencia').length, 0, 'refugada en la transferencia: no se transfirió');
   // una FIV sin Día 0 en el Excel no tiene refugo del Día 0
   assert.equal(h.programas.find((x) => x.nombre === 'FIV N.º 6 (2026)')!.refugo.dia0, null);
+});
+
+test('lo guardado antes como «Faltó» o «Pendiente» se cuenta y se muestra como «No asistió»', async () => {
+  const { textoResultado, asistenciaPorDia } = await import('../src/historial.ts');
+  assert.equal(textoResultado('Faltó'), 'No asistió');
+  assert.equal(textoResultado('Pendiente'), 'No asistió');
+  assert.equal(textoResultado('Preñada'), 'Preñada');
+  const ev = (r: string) => ({ id: r, animal: r, programa: 'P', tipo: 'preservicio', titulo: 'P · Pre-servicio', resultado: r, toro: '', donante: '', sexoFeto: '', fecha: '2026-10-01', vieneDe: null });
+  const [d] = asistenciaPorDia([ev('Faltó'), ev('Pendiente'), ev('No asistió'), ev('Trabajada')]);
+  assert.equal(d.noAsistieron, 3);
+  assert.equal(d.trabajadas, 1);
 });
