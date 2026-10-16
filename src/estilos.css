@@ -354,3 +354,37 @@ td.resultado.falta { color: var(--ambar); }
 .lt-toro { font-size: 12px; color: var(--texto-2); }
 .ev-aspiracion .lt-punto { background: #6b4fbb; }
 .ev-recomendacion .lt-punto { background: #fff; box-shadow: 0 0 0 1px #6b4fbb; }
+
+/* ---------- sanidad */
+.tile { text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.tile:hover { border-color: var(--primario); }
+.tile.sel { border-color: var(--primario); box-shadow: 0 0 0 2px #b9d9c8; }
+.tarjeta.dato.rojo .valor, .tile.rojo .valor { color: var(--rojo); }
+.pill.rojo { background: var(--rojo-suave); color: #7a1a12; font-weight: 600; }
+.pill.ambar { background: var(--ambar-suave); color: #6b4705; font-weight: 600; }
+.ok-txt { color: var(--primario); font-weight: 600; font-size: 12px; }
+.error-txt { color: var(--rojo); font-weight: 600; font-size: 12px; }
+.boton-excel { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 520px; }
+.boton-excel .ruta { font-size: 12px; text-align: right; }
+.chips-animales { display: flex; flex-wrap: wrap; gap: 6px 14px; padding-top: 8px; }
+.chip-caja { padding: 4px 8px; border: 1px solid var(--borde); border-radius: 8px; background: var(--superficie); }
+.entrada-tabla { height: 32px; border: 1px solid var(--borde-fuerte); border-radius: 6px; padding: 0 8px; background: #fff; font-size: 13px; }
+.entrada-tabla.falta { border-color: #e0a100; background: var(--ambar-suave); }
+.entrada-tabla.cambiada { border-color: var(--azul); background: var(--azul-suave); }
+.tabla-productos select { max-width: 170px; height: 32px; }
+.tabla-pasar select { max-width: 300px; height: 32px; }
+.tabla-pasar td { vertical-align: top !important; }
+.tabla-pasar tr.fila-no-pasa td { background: var(--ambar-suave); }
+.elegir-repetir { display: inline-flex; gap: 6px; align-items: center; }
+.elegir-repetir select { max-width: 210px; height: 32px; }
+.elegir-repetir input { width: 70px; height: 32px; border: 1px solid var(--borde-fuerte); border-radius: 6px; padding: 0 6px; }
+.tabla th.centro, .tabla td.centro { text-align: center; }
+.ev-san-aplicacion .lt-punto { background: var(--primario); }
+.ev-san-tratamiento .lt-punto { background: var(--ambar); }
+.ev-san-prueba .lt-punto { background: var(--azul); }
+.ev-san-negativo .lt-punto { background: #fff; box-shadow: 0 0 0 1px var(--azul); }
+.tabla-pasar td.revisar { font-size: 12px; min-width: 260px; max-width: 380px; }
+.tabla-pasar td.revisar .trabajo { color: var(--primario); font-weight: 600; margin-top: 2px; }
+.tabla-pasar select { max-width: 250px; }
+.pagina.ancha { max-width: 1520px; }
+.tabla-productos .entrada-tabla { max-width: 100%; }

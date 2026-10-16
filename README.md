@@ -3,11 +3,13 @@
 App de escritorio para registrar y trazar el ganado de registro de la Cabaña El Reino (Santa Cruz, Bolivia).
 Funciona sin internet: los datos quedan en una base SQLite en la computadora donde se instala.
 
-**Versión 0.2 (de prueba):** importa el Excel de la cabaña (INVENTARIO GENERAL, MUERTES-VENTAS) y el
+**Versión 0.4 (de prueba):** importa el Excel de la cabaña (INVENTARIO GENERAL, MUERTES-VENTAS) y el
 registro de terneros de ASOCEBÚ buscando cada columna por su título y mostrando de dónde sale cada dato
 antes de guardar. Los animales se ven y se corrigen en una planilla tipo Excel (filtrar, ordenar, copiar,
-pegar, deshacer), con campos propios para RGN, RGD, Registro L.A. y Arete ASOCEBÚ, y se puede pegar desde
-Excel comparando fila por fila. Calcula las alertas y crea respaldos; cada cambio queda registrado.
+pegar, deshacer). REPRODUCCIÓN arma la hoja de vida reproductiva (IATF, FIV, aspiraciones, controles) y
+SANIDAD pasa del Excel las vacunas, desparasitaciones, vitaminas, tratamientos y la prueba de brucelosis, con
+refuerzos («cuándo volver a aplicar»), positivas a brucelosis, terneras sin cepa 19 y retiro de leche y carne.
+Cada trabajo se puede bajar a Excel. Calcula las alertas y crea respaldos; cada cambio queda registrado.
 
 ## Descargar e instalar (Windows 10/11)
 
@@ -32,8 +34,8 @@ Los datos se guardan en `%APPDATA%\bo.elreino.gestionganadera\` (base `ganadera.
 
 | Carpeta | Qué hay |
 |---|---|
-| `packages/reglas` | Reglas en TypeScript puro: importador, búsqueda, alertas (con pruebas `node:test`) |
-| `src` | Interfaz en React: Inicio, Importar, Animales (planilla) |
+| `packages/reglas` | Reglas en TypeScript puro: importador, historial reproductivo, sanidad, búsqueda, alertas (con pruebas `node:test`) |
+| `src` | Interfaz en React: Inicio, Animales (planilla), Reproducción, Sanidad, Importar |
 | `src-tauri` | Parte nativa en Rust: base SQLite, migraciones, respaldos |
 | `test/fixtures` | Libros de Excel de prueba con datos inventados y su resultado esperado |
 | `vendor/xlsx` | SheetJS 0.20.3 (lectura de Excel), incorporado al repositorio |

@@ -3,13 +3,14 @@ import { alertasDe, contextoAlertas } from '../packages/reglas/src/alertas.ts';
 import { hoyLocal } from '../packages/reglas/src/texto.ts';
 import * as api from './datos/api.ts';
 import { hayPendientes, useEdicion } from './planilla/edicion.ts';
-import type { Animal, EventoRepro, Importacion, Info, RegistroAsocebuBD, Toro } from './datos/tipos.ts';
+import type { Animal, EventoRepro, EventoSanidad, Importacion, Info, ProductoSanitario, RegistroAsocebuBD, Toro } from './datos/tipos.ts';
 import Inicio from './pantallas/Inicio.tsx';
 import Importar from './pantallas/Importar.tsx';
 import Animales from './pantallas/Animales.tsx';
 import Reproduccion from './pantallas/Reproduccion.tsx';
+import Sanidad from './pantallas/Sanidad.tsx';
 
-export type Pantalla = 'inicio' | 'animales' | 'reproduccion' | 'importar';
+export type Pantalla = 'inicio' | 'animales' | 'reproduccion' | 'sanidad' | 'importar';
 
 export interface Datos {
   info: Info | null;
@@ -20,6 +21,9 @@ export interface Datos {
   /** Hoja de vida reproductiva (eventos vigentes). */
   eventos: EventoRepro[];
   toros: Toro[];
+  /** SANIDAD: aplicaciones, tratamientos y pruebas vigentes, y los productos. */
+  sanidad: EventoSanidad[];
+  productos: ProductoSanitario[];
   hoy: string;
 }
 
@@ -32,6 +36,8 @@ export default function App() {
   const [importaciones, setImportaciones] = useState<Importacion[]>([]);
   const [eventos, setEventos] = useState<EventoRepro[]>([]);
   const [toros, setToros] = useState<Toro[]>([]);
+  const [sanidad, setSanidad] = useState<EventoSanidad[]>([]);
+  const [productos, setProductos] = useState<ProductoSanitario[]>([]);
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(true);
   // los cambios de la planilla viven aquí: no se pierden al pasar a otra pantalla
@@ -41,8 +47,9 @@ export default function App() {
 
   const recargar = useCallback(async () => {
     try {
-      const [i, a, r, imp, ev, t] = await Promise.all([
+      const [i, a, r, imp, ev, t, san, prod] = await Promise.all([
         api.info(), api.animales(), api.registrosAsocebu(), api.importaciones(), api.eventosRepro(), api.toros(),
+        api.eventosSanidad(), api.productosSanitarios(),
       ]);
       setInfo(i);
       setAnimales(a);
@@ -50,6 +57,8 @@ export default function App() {
       setImportaciones(imp);
       setEventos(ev);
       setToros(t);
+      setSanidad(san);
+      setProductos(prod);
       setError('');
     } catch (err) {
       setError(api.textoError(err));
@@ -75,7 +84,7 @@ export default function App() {
     return new Map(animales.map((a) => [a.id, alertasDe(a, ctx, { incluirBaja: false })]));
   }, [animales, hoy]);
 
-  const datos: Datos = { info, animales, alertas, asocebu, importaciones, eventos, toros, hoy };
+  const datos: Datos = { info, animales, alertas, asocebu, importaciones, eventos, toros, sanidad, productos, hoy };
   const ir = (p: Pantalla, alerta = '') => {
     setFiltroAlerta(alerta);
     setPantalla(p);
@@ -91,9 +100,9 @@ export default function App() {
           </span>
         </div>
         <nav className="nav">
-          {(['inicio', 'animales', 'reproduccion', 'importar'] as Pantalla[]).map((p) => (
+          {(['inicio', 'animales', 'reproduccion', 'sanidad', 'importar'] as Pantalla[]).map((p) => (
             <button key={p} className={pantalla === p ? 'activo' : ''} onClick={() => ir(p)}>
-              {{ inicio: 'Inicio', animales: 'Animales', reproduccion: 'Reproducción', importar: 'Importar' }[p]}
+              {{ inicio: 'Inicio', animales: 'Animales', reproduccion: 'Reproducción', sanidad: 'Sanidad', importar: 'Importar' }[p]}
               {p === 'animales' && pendientes && <span className="marca-pendiente" title="Hay cambios sin guardar" />}
             </button>
           ))}
@@ -115,6 +124,7 @@ export default function App() {
         )}
         {!cargando && pantalla === 'inicio' && <Inicio datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'reproduccion' && <Reproduccion datos={datos} ir={ir} recargar={recargar} />}
+        {!cargando && pantalla === 'sanidad' && <Sanidad datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'importar' && <Importar datos={datos} ir={ir} recargar={recargar} hayCambiosSinGuardar={pendientes} />}
         {!cargando && pantalla === 'animales' && (
           <Animales datos={datos} ir={ir} recargar={recargar} edicion={edicion} filtroAlertaInicial={filtroAlerta} />

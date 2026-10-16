@@ -15,22 +15,22 @@ export const PALABRA_EXCEL: Record<string, string> = {
 };
 const sinToros: IndiceToros = { rgd: () => '', texto: (n) => n };
 
-type Celda = XLSX.CellObject | string | number | null;
+export type Celda = XLSX.CellObject | string | number | null;
 
 /** Fecha de Excel (número de serie) con formato dd/mm/aaaa: se puede ordenar y filtrar en Excel. */
-function fecha(f: string | null | undefined): Celda {
+export function fecha(f: string | null | undefined): Celda {
   if (!f) return null;
   const [y, m, d] = partes(f);
   const serie = (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000;
   return { t: 'n', v: serie, z: 'dd/mm/yyyy' };
 }
-const porcentaje = (n: number, d: number): Celda => (d ? { t: 'n', v: n / d, z: '0%' } : null);
-const texto = (v: string): Celda => ({ t: 's', v });
+export const porcentaje = (n: number, d: number): Celda => (d ? { t: 'n', v: n / d, z: '0%' } : null);
+export const texto = (v: string): Celda => ({ t: 's', v });
 
 const claveDia = (fechaDia: string | null, etiqueta: string) => `${fechaDia ?? ''}|${etiqueta}`;
 const tituloDia = (d: DiaAsistencia) => d.etiqueta + (d.fecha ? ' · ' + fmt(d.fecha) : '');
 
-function identificacion(a: Animal | undefined): Celda[] {
+export function identificacion(a: Animal | undefined): Celda[] {
   if (!a) return ['', '', '', '', '', '', '', ''];
   const [x, y] = partesChip(a);
   return [
@@ -38,9 +38,9 @@ function identificacion(a: Animal | undefined): Celda[] {
     a.raza + (a.grado ? ' ' + a.grado : ''), a.categoria, a.lote, conBaja(a) ? a.estado + (a.baja ? ' · ' + a.baja : '') : 'Activo',
   ];
 }
-const TITULOS_ID = ['Chip (EID)', 'Registro', 'N.º de ternero', 'Lomo', 'Raza', 'Categoría', 'Lote', 'Estado actual'];
+export const TITULOS_ID = ['Chip (EID)', 'Registro', 'N.º de ternero', 'Lomo', 'Raza', 'Categoría', 'Lote', 'Estado actual'];
 
-function hoja(filas: Celda[][], anchos: number[]): XLSX.WorkSheet {
+export function hoja(filas: Celda[][], anchos: number[]): XLSX.WorkSheet {
   const ws = XLSX.utils.aoa_to_sheet(filas);
   ws['!cols'] = anchos.map((wch) => ({ wch }));
   return ws;

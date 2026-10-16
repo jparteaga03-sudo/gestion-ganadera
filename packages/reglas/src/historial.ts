@@ -312,18 +312,21 @@ function sexoDe(v: Celda): string {
 /**
  * Fechas de una columna «FECHA DE TRABAJO». Excel guardó algunas con el día y el mes invertidos: si una fecha
  * cae lejos del resto de la columna (o en el futuro) y al intercambiar día y mes queda cerca, se intercambian.
+ * `referencia`: fecha central conocida (por ejemplo, la de la FECHA DE TRABAJO de esa jornada) para una columna en
+ * la que casi todas las fechas vienen invertidas; si no se da, se usa la mediana de la columna.
  */
-function fechasDeColumna(valores: Celda[], hoy: Fecha): (Fecha | null)[] {
+export function fechasDeColumna(valores: Celda[], hoy: Fecha, referencia: Fecha | null = null): (Fecha | null)[] {
   const crudas = valores.map((v) => toDate(v));
   const ord = crudas.filter((d): d is Fecha => !!d && d <= hoy).sort();
-  const med = ord.length ? ord[Math.floor(ord.length / 2)] : null;
+  const med = referencia ?? (ord.length ? ord[Math.floor(ord.length / 2)] : null);
   return crudas.map((d, k) => {
     if (!d || !esFechaCelda(valores[k])) return d;
     const [y, mes, dd] = partes(d);
     const sw = dd <= 12 && dd !== mes ? fechaDe(y, dd, mes) : null;
     if (!sw) return d;
     if (d > hoy && sw <= hoy) return sw;
-    if (med && Math.abs(diasEntre(med, d)) > 45 && Math.abs(diasEntre(med, sw)) <= 45) return sw;
+    // una jornada dura pocas semanas: a más de 30 días del centro, si al intercambiar queda cerca, estaba invertida
+    if (med && Math.abs(diasEntre(med, d)) > 30 && Math.abs(diasEntre(med, sw)) <= 30) return sw;
     return d;
   });
 }

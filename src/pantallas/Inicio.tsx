@@ -90,6 +90,16 @@ export default function Inicio({ datos, ir, recargar }: Props) {
           <div><button className="boton chico primario" onClick={() => ir('reproduccion')}>Pasar el historial</button></div>
         </div>
       )}
+      {impEnUso && impEnUso.versionApp && datos.eventos.length > 0 && datos.sanidad.length === 0 && (
+        <div className="aviso info">
+          <strong>Nuevo: SANIDAD.</strong>
+          <span>
+            La app puede leer las vacunas, desparasitaciones, vitaminas, tratamientos y la prueba de brucelosis del Excel que ya importaste.
+            Revisas cada columna y eliges cuándo volver a aplicar cada producto. No hace falta volver a importar.
+          </span>
+          <div><button className="boton chico primario" onClick={() => ir('sanidad')}>Pasar lo sanitario</button></div>
+        </div>
+      )}
       {historialViejo(datos.eventos) && (
         <div className="aviso atencion">
           <strong>Vuelve a pasar el historial reproductivo.</strong>

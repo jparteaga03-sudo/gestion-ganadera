@@ -2,12 +2,14 @@
 import type { ResultadoImportacion } from '../../packages/reglas/src/importador.ts';
 import type { AnimalHistorial, EventoExcel, ResultadoHistorial } from '../../packages/reglas/src/historial.ts';
 import { historialDelExcel } from '../../packages/reglas/src/historial.ts';
-import type { Animal, EventoRepro, Importacion, RegistroAsocebuBD, Toro } from './tipos.ts';
+import type { EventoSanitario } from '../../packages/reglas/src/sanidad.ts';
+import { PRODUCTOS_BASE, productoBase } from '../../packages/reglas/src/sanidad.ts';
+import type { Animal, EventoRepro, EventoSanidad, Importacion, ProductoSanitario, RegistroAsocebuBD, Toro } from './tipos.ts';
 
 type Fila = Record<string, unknown>;
 
 /** Versión de la app que hizo la importación (las de la 0.1 leían columnas fijas). */
-export const VERSION_APP = '0.3.3';
+export const VERSION_APP = '0.4.0';
 
 /** Identificador único (UUID v4) con crypto.getRandomValues. */
 export function nuevoId(): string {
@@ -109,6 +111,94 @@ export function datosEventoSuelto(ev: EventoExcel, imp: Importacion, equipo: Equ
   const cuando = ahoraLocal();
   const h: ResultadoHistorial = { eventos: [ev], programas: [], sinUsar: [], valoresRaros: [], puntosDePartida: 0 };
   return { cuando, usuario: '', importacion_id: imp.id, eventos: filasHistorial(h, (clave) => clave, imp.id, comunDe(equipo, cuando)), anular_origen: '', accion: 'agregar_evento' };
+}
+
+// ---------------------------------------------------------------- sanidad
+
+export interface DatosSanidad {
+  cuando: string;
+  usuario: string;
+  importacion_id: string;
+  /** Productos que todavía no están en la base (si ya hay uno con la misma clave, la base usa ese). */
+  productos: Fila[];
+  eventos: Fila[];
+  /** «Excel»: reemplaza lo pasado antes de esa importación; vacío: solo agrega. */
+  anular_origen: string;
+  accion: string;
+  /** Lo elegido para cada columna (JSON), para la próxima vez. */
+  preferencias?: string;
+}
+
+/**
+ * Lo sanitario leído del Excel → filas para guardar. Cada producto se busca por su clave entre los de la base; los que
+ * faltan se agregan con lo que se sabe (nombre, tipo, laboratorio); la dosis y el retiro se anotan después.
+ */
+export function datosSanidad(
+  eventos: EventoSanitario[], productos: ProductoSanitario[], imp: Importacion, equipo: Equipo, preferencias: string,
+): DatosSanidad {
+  const cuando = ahoraLocal();
+  const comun = comunDe(equipo, cuando);
+  const porClave = new Map(productos.map((p) => [p.clave, p]));
+  const nuevos: Fila[] = [];
+  const idDe = (clave: string): { id: string; nombre: string } => {
+    const ya = porClave.get(clave);
+    if (ya) return { id: ya.id, nombre: ya.nombre };
+    const b = productoBase(clave);
+    const id = nuevoId();
+    const nombre = b?.nombre ?? clave;
+    nuevos.push({ ...comun, id, clave, nombre, tipo: b?.tipo ?? 'Vacuna', laboratorio: b?.laboratorio ?? '', dosis: '', retiro_leche: null, retiro_carne: null, nota: '' });
+    porClave.set(clave, { id, clave, nombre, tipo: b?.tipo ?? 'Vacuna', laboratorio: b?.laboratorio ?? '', dosis: '', retiroLeche: null, retiroCarne: null, nota: '' });
+    return { id, nombre };
+  };
+  const filas: Fila[] = eventos.map((ev) => {
+    const p = idDe(ev.producto);
+    return {
+      ...comun, id: nuevoId(), animal_id: ev.animal, importacion_id: imp.id, producto_id: p.id, fecha: ev.fecha, fecha_aprox: ev.fechaAprox ? 1 : 0,
+      tipo: ev.tipo, producto: p.nombre, trabajo: ev.trabajo, resultado: ev.resultado, motivo: ev.motivo, dosis: '',
+      repetir_dias: ev.repetirDias, detalle: ev.detalle, origen: ev.origen,
+    };
+  });
+  return { cuando, usuario: '', importacion_id: imp.id, productos: nuevos, eventos: filas, anular_origen: 'Excel', accion: 'pasar_sanidad', preferencias };
+}
+
+/** Productos de la base, o los conocidos del Excel si todavía no hay ninguno guardado (para elegir en las listas). */
+export function productosParaElegir(productos: ProductoSanitario[]): { clave: string; nombre: string; tipo: string }[] {
+  const m = new Map<string, { clave: string; nombre: string; tipo: string }>();
+  for (const p of PRODUCTOS_BASE) m.set(p.clave, { clave: p.clave, nombre: p.nombre, tipo: p.tipo });
+  for (const p of productos) m.set(p.clave, { clave: p.clave, nombre: p.nombre, tipo: p.tipo });
+  return [...m.values()];
+}
+
+export interface DatosProductos {
+  cuando: string;
+  usuario: string;
+  nuevos: Fila[];
+  cambios: { id: string; despues: Fila }[];
+}
+
+export interface DatosRefuerzo {
+  cuando: string;
+  usuario: string;
+  trabajo: string;
+  producto_id: string;
+  repetir_dias: number | null;
+}
+
+const numONull = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v));
+
+export function productoDeFila(f: Fila): ProductoSanitario {
+  return {
+    id: txt(f.id), clave: txt(f.clave), nombre: txt(f.nombre), tipo: txt(f.tipo), laboratorio: txt(f.laboratorio), dosis: txt(f.dosis),
+    retiroLeche: numONull(f.retiro_leche), retiroCarne: numONull(f.retiro_carne), nota: txt(f.nota),
+  };
+}
+
+export function eventoSanidadDeFila(f: Fila): EventoSanidad {
+  return {
+    id: txt(f.id), animalId: txt(f.animal_id), importacionId: txt(f.importacion_id), productoId: txt(f.producto_id), fecha: fecha(f.fecha),
+    fechaAprox: Number(f.fecha_aprox) === 1, tipo: txt(f.tipo), producto: txt(f.producto), trabajo: txt(f.trabajo), resultado: txt(f.resultado),
+    motivo: txt(f.motivo), dosis: txt(f.dosis), repetirDias: numONull(f.repetir_dias), detalle: txt(f.detalle), origen: txt(f.origen),
+  };
 }
 
 export interface DatosToros {

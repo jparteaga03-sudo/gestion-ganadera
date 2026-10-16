@@ -20,6 +20,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0002_campos_y_planilla.sql"),
     include_str!("../migraciones/0003_historial_reproductivo.sql"),
     include_str!("../migraciones/0004_datos_de_eventos.sql"),
+    include_str!("../migraciones/0005_sanidad.sql"),
 ];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.
@@ -29,8 +30,15 @@ const EDITABLES: &[&str] = &[
     "donante", "padre", "estado_repro", "fecha_servicio", "parto_probable", "nacimiento", "nota", "baja",
 ];
 
-/// Tablas que se pueden llenar desde la importación, en el orden en que se insertan.
-const TABLAS: &[&str] = &["importaciones", "animales", "funciones", "registros_asocebu", "toros", "eventos_repro"];
+/// Tablas que se pueden llenar desde la importación, en el orden en que se insertan. Una importación nueva anula lo
+/// que tenían (los eventos sanitarios también: son de los animales de esa importación y se vuelven a pasar).
+const TABLAS: &[&str] = &["importaciones", "animales", "funciones", "registros_asocebu", "toros", "eventos_repro", "eventos_sanidad"];
+
+/// Otras tablas que se llenan desde la app y que una importación no anula.
+const OTRAS_TABLAS: &[&str] = &["productos_sanitarios"];
+
+/// Datos de un producto sanitario que se pueden cambiar en SANIDAD › Productos.
+const EDITABLES_PRODUCTO: &[&str] = &["nombre", "tipo", "laboratorio", "dosis", "retiro_leche", "retiro_carne", "nota"];
 
 struct Estado {
     bd: Mutex<Connection>,
@@ -150,7 +158,7 @@ fn nombre_valido(c: &str) -> bool {
 
 /// Inserta una fila (objeto JSON) en una tabla permitida.
 fn insertar(con: &Connection, tabla: &str, fila: &Map<String, Value>) -> Result<(), String> {
-    if !TABLAS.contains(&tabla) {
+    if !TABLAS.contains(&tabla) && !OTRAS_TABLAS.contains(&tabla) {
         return Err(format!("Tabla no permitida: {tabla}"));
     }
     let cols: Vec<&str> = fila.keys().map(|k| k.as_str()).collect();
@@ -264,6 +272,7 @@ fn info(estado: State<'_, Estado>) -> Result<Value, String> {
         "ultimoRespaldo": respaldos.first(),
         "dispositivoId": config(&con, "dispositivo_id")?,
         "cabanaId": config(&con, "cabana_id")?,
+        "preferenciasSanidad": config(&con, "sanidad_pasar")?,
     }))
 }
 
@@ -280,6 +289,8 @@ fn listar(estado: State<'_, Estado>, tabla: String) -> Result<Vec<Value>, String
         "toros" => "SELECT * FROM toros WHERE anulado = 0 ORDER BY veces DESC, nombre",
         "importaciones" => "SELECT * FROM importaciones ORDER BY creado_en DESC",
         "eventos_repro" => "SELECT * FROM eventos_repro WHERE anulado = 0 ORDER BY animal_id, fecha",
+        "productos_sanitarios" => "SELECT * FROM productos_sanitarios WHERE anulado = 0 ORDER BY tipo, nombre",
+        "eventos_sanidad" => "SELECT * FROM eventos_sanidad WHERE anulado = 0 ORDER BY animal_id, fecha",
         _ => return Err(format!("Tabla desconocida: {tabla}")),
     };
     filas(&con, sql, [])
@@ -550,6 +561,200 @@ async fn guardar_toros(estado: State<'_, Estado>, datos: Value) -> Result<Value,
     aplicar_toros(&mut con, &datos, &dispositivo)
 }
 
+/// Guarda lo sanitario en una sola transacción. Los productos nuevos se agregan (si ya hay uno con la misma clave, los
+/// eventos usan ese y no se repite). Con `anular_origen` («Excel») los eventos que ya se habían pasado de esa
+/// importación se anulan (no se borran) y se reemplazan; vacío, solo agrega. También recuerda lo elegido para cada
+/// columna del Excel (`preferencias`) para la próxima vez.
+fn aplicar_sanidad(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let importacion = texto_de(datos, "importacion_id");
+    let origen = texto_de(datos, "anular_origen");
+    let accion = match texto_de(datos, "accion") {
+        a if a.is_empty() => "pasar_sanidad".to_string(),
+        a => a,
+    };
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let tx = con.transaction().map_err(e)?;
+    let anulados = if origen.is_empty() {
+        0
+    } else {
+        tx.execute(
+            "UPDATE eventos_sanidad SET anulado = 1, modificado_en = ?1 \
+             WHERE anulado = 0 AND importacion_id = ?2 AND origen LIKE ?3 || '%'",
+            params![cuando, importacion, origen],
+        )
+        .map_err(e)?
+    };
+    let mut usar: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut productos_nuevos = 0usize;
+    for p in lista_de(datos, "productos") {
+        let obj = p.as_object().ok_or("Producto no válido")?;
+        let id = obj.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        let clave = obj.get("clave").and_then(Value::as_str).unwrap_or("").to_string();
+        let ya: Option<String> = tx
+            .query_row("SELECT id FROM productos_sanitarios WHERE clave = ?1 AND anulado = 0", params![clave], |r| r.get(0))
+            .optional()
+            .map_err(e)?;
+        match ya {
+            Some(otro) => {
+                usar.insert(id, otro);
+            }
+            None => {
+                insertar(&tx, "productos_sanitarios", obj)?;
+                auditar(&tx, &q, "crear", "productos_sanitarios", &id, p)?;
+                productos_nuevos += 1;
+            }
+        }
+    }
+    let mut insertados = 0usize;
+    for ev in lista_de(datos, "eventos") {
+        let mut obj = ev.as_object().ok_or("Evento no válido")?.clone();
+        let pid = obj.get("producto_id").and_then(Value::as_str).map(String::from);
+        if let Some(otro) = pid.and_then(|x| usar.get(&x).cloned()) {
+            obj.insert("producto_id".to_string(), Value::String(otro));
+        }
+        insertar(&tx, "eventos_sanidad", &obj)?;
+        insertados += 1;
+    }
+    if let Some(pref) = datos.get("preferencias").and_then(Value::as_str) {
+        tx.execute("INSERT OR REPLACE INTO config (clave, valor) VALUES ('sanidad_pasar', ?1)", params![pref])
+            .map_err(e)?;
+    }
+    auditar(
+        &tx,
+        &q,
+        &accion,
+        "eventos_sanidad",
+        &importacion,
+        &json!({ "insertados": insertados, "anulados": anulados, "productosNuevos": productos_nuevos, "origen": origen }),
+    )?;
+    tx.commit().map_err(e)?;
+    Ok(json!({ "insertados": insertados, "anulados": anulados, "productosNuevos": productos_nuevos }))
+}
+
+#[tauri::command]
+async fn guardar_sanidad(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    let cuando = texto_de(&datos, "cuando");
+    // al reemplazar lo pasado del Excel, primero un respaldo; al agregar uno suelto basta la auditoría
+    let respaldo = if texto_de(&datos, "anular_origen").is_empty() {
+        None
+    } else {
+        Some(respaldar(&con, &estado.dir, &format!("antes-de-pasar-sanidad-{}", sello(&cuando)))?)
+    };
+    let mut r = aplicar_sanidad(&mut con, &datos, &dispositivo)?;
+    r["respaldo"] = json!(respaldo);
+    Ok(r)
+}
+
+/// Productos sanitarios: nuevos y cambios (dosis, retiro de leche y de carne…). Cada cambio queda en la auditoría con
+/// su valor anterior; solo se aceptan los campos de EDITABLES_PRODUCTO.
+fn aplicar_productos(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let tx = con.transaction().map_err(e)?;
+    let mut nuevos = 0usize;
+    for p in lista_de(datos, "nuevos") {
+        let obj = p.as_object().ok_or("Producto no válido")?;
+        let clave = obj.get("clave").and_then(Value::as_str).unwrap_or("").to_string();
+        let ya: i64 = tx
+            .query_row("SELECT COUNT(*) FROM productos_sanitarios WHERE clave = ?1 AND anulado = 0", params![clave], |r| r.get(0))
+            .map_err(e)?;
+        if ya > 0 {
+            return Err(format!("Ya hay un producto con la clave {clave}. No se guardó nada."));
+        }
+        insertar(&tx, "productos_sanitarios", obj)?;
+        let id = obj.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        auditar(&tx, &q, "crear", "productos_sanitarios", &id, p)?;
+        nuevos += 1;
+    }
+    let mut cambiados = 0usize;
+    for c in lista_de(datos, "cambios") {
+        let id = c.get("id").and_then(Value::as_str).ok_or("Cambio sin producto")?;
+        let despues = c.get("despues").and_then(Value::as_object).ok_or("Cambio sin valores")?;
+        if despues.is_empty() {
+            continue;
+        }
+        let cols: Vec<&str> = despues.keys().map(|k| k.as_str()).collect();
+        if let Some(mala) = cols.iter().find(|k| !EDITABLES_PRODUCTO.contains(*k)) {
+            return Err(format!("El campo {mala} no se puede cambiar"));
+        }
+        let antes = filas(
+            &tx,
+            &format!("SELECT {} FROM productos_sanitarios WHERE id = ?1 AND anulado = 0", cols.join(", ")),
+            params![id],
+        )?
+        .into_iter()
+        .next()
+        .ok_or_else(|| format!("No se encontró el producto {id}. No se guardó nada."))?;
+        let sets: Vec<String> = cols.iter().map(|k| format!("{k} = ?")).collect();
+        let sql = format!("UPDATE productos_sanitarios SET {}, modificado_en = ? WHERE id = ? AND anulado = 0", sets.join(", "));
+        let mut vals: Vec<SqlValor> = cols.iter().map(|k| a_sql(&despues[*k])).collect();
+        vals.push(SqlValor::Text(cuando.clone()));
+        vals.push(SqlValor::Text(id.to_string()));
+        tx.execute(&sql, rusqlite::params_from_iter(vals.iter())).map_err(e)?;
+        auditar(&tx, &q, "editar", "productos_sanitarios", id, &json!({ "antes": antes, "despues": despues }))?;
+        cambiados += 1;
+    }
+    tx.commit().map_err(e)?;
+    Ok(json!({ "nuevos": nuevos, "cambiados": cambiados }))
+}
+
+#[tauri::command]
+async fn guardar_productos(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    aplicar_productos(&mut con, &datos, &dispositivo)
+}
+
+/// «¿Cuándo volver a aplicar?» de un trabajo y un producto (si no se contestó al pasarlo o hay que corregirlo).
+/// Cambia todas sus aplicaciones vigentes; la auditoría guarda lo que había.
+fn aplicar_refuerzo(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let trabajo = texto_de(datos, "trabajo");
+    let producto = texto_de(datos, "producto_id");
+    let dias: Option<i64> = datos.get("repetir_dias").and_then(Value::as_i64);
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let tx = con.transaction().map_err(e)?;
+    let antes = filas(
+        &tx,
+        "SELECT repetir_dias, COUNT(*) AS aplicaciones FROM eventos_sanidad \
+         WHERE anulado = 0 AND trabajo = ?1 AND producto_id = ?2 GROUP BY repetir_dias",
+        params![trabajo, producto],
+    )?;
+    let n = tx
+        .execute(
+            "UPDATE eventos_sanidad SET repetir_dias = ?1, modificado_en = ?2 \
+             WHERE anulado = 0 AND trabajo = ?3 AND producto_id = ?4",
+            params![dias, cuando, trabajo, producto],
+        )
+        .map_err(e)?;
+    if n == 0 {
+        return Err("No se encontraron aplicaciones de ese trabajo y producto. No se guardó nada.".into());
+    }
+    auditar(
+        &tx,
+        &q,
+        "editar",
+        "eventos_sanidad",
+        &format!("{trabajo} · {producto}"),
+        &json!({ "antes": antes, "despues": { "repetir_dias": dias }, "aplicaciones": n }),
+    )?;
+    tx.commit().map_err(e)?;
+    Ok(json!({ "cambiados": n }))
+}
+
+#[tauri::command]
+async fn guardar_refuerzo(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    aplicar_refuerzo(&mut con, &datos, &dispositivo)
+}
+
 /// Nombre de archivo que Windows acepta, siempre con extensión .xlsx (solo se guardan Excel exportados).
 fn nombre_seguro(nombre: &str) -> String {
     let limpio: String = nombre
@@ -667,6 +872,9 @@ pub fn run() {
             guardar_historial,
             guardar_archivo,
             guardar_toros,
+            guardar_sanidad,
+            guardar_productos,
+            guardar_refuerzo,
             respaldo_crear,
             respaldo_diario,
             respaldos_listar
@@ -871,6 +1079,85 @@ mod pruebas {
         assert_eq!(aud.len(), 1);
         assert!(aud[0]["detalle"].as_str().unwrap().contains("REI-5120"));
         assert!(aplicar_toros(&mut con, &json!({ "cuando": "x", "cambios": [{ "id": "no-existe", "rgd": "A" }] }), "eq").is_err());
+    }
+
+    fn importacion_i1(con: &Connection) {
+        insertar(con, "importaciones", json!({ "id": "i1", "cabana_id": "el-reino", "fecha": "2026-10-14", "resumen": "{}", "avisos": "[]", "encabezados": "{}", "creado_en": "2026-10-14" }).as_object().unwrap()).unwrap();
+    }
+
+    fn producto(id: &str, clave: &str) -> Value {
+        json!({ "id": id, "cabana_id": "el-reino", "clave": clave, "nombre": "Vacuna antirrábica", "tipo": "Vacuna", "creado_en": "2026-10-16" })
+    }
+
+    fn ev_sanidad(id: &str, animal: &str, producto: &str) -> Value {
+        json!({ "id": id, "cabana_id": "el-reino", "animal_id": animal, "importacion_id": "i1", "producto_id": producto, "fecha": "2026-05-01",
+                "fecha_aprox": 1, "tipo": "aplicacion", "producto": "Vacuna antirrábica", "trabajo": "Vacuna antirrábica · mayo 2026",
+                "origen": "Excel · INVENTARIO GENERAL · VACUNA RABIA (columna CH)", "creado_en": "2026-10-16" })
+    }
+
+    #[test]
+    fn pasa_lo_sanitario_sin_repetir_productos_y_lo_puede_volver_a_pasar() {
+        let mut con = base_en_memoria();
+        con.pragma_update(None, "foreign_keys", 1).unwrap();
+        importacion_i1(&con);
+        insertar(&con, "animales", animal("a1", "Nelore").as_object().unwrap()).unwrap();
+        insertar(&con, "animales", animal("a2", "Gyr").as_object().unwrap()).unwrap();
+        let datos = json!({ "cuando": "2026-10-16T08:00:00", "importacion_id": "i1", "anular_origen": "Excel", "preferencias": "{\"x\":1}",
+                            "productos": [producto("p1", "VAC-RABIA")], "eventos": [ev_sanidad("s1", "a1", "p1"), ev_sanidad("s2", "a2", "p1")] });
+        let r = aplicar_sanidad(&mut con, &datos, "eq").unwrap();
+        assert_eq!(r["insertados"], 2);
+        assert_eq!(r["productosNuevos"], 1);
+        assert_eq!(config(&con, "sanidad_pasar").unwrap().as_deref(), Some("{\"x\":1}"), "recuerda lo elegido");
+        // otra vez: el producto con la misma clave no se repite y los eventos anteriores se anulan
+        let otra = json!({ "cuando": "2026-10-16T09:00:00", "importacion_id": "i1", "anular_origen": "Excel",
+                           "productos": [producto("p9", "VAC-RABIA")], "eventos": [ev_sanidad("s3", "a1", "p9")] });
+        let r2 = aplicar_sanidad(&mut con, &otra, "eq").unwrap();
+        assert_eq!(r2["anulados"], 2);
+        assert_eq!(r2["productosNuevos"], 0);
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM productos_sanitarios").unwrap(), 1);
+        let l = filas(&con, "SELECT producto_id FROM eventos_sanidad WHERE anulado = 0", []).unwrap();
+        assert_eq!(l.len(), 1);
+        assert_eq!(l[0]["producto_id"], "p1", "usa el producto que ya estaba");
+        // un evento de un animal que no existe no entra, y no queda nada a medias
+        let malo = json!({ "cuando": "x", "importacion_id": "i1", "anular_origen": "Excel",
+                           "productos": [producto("p5", "DESP-IVERMECTINA")], "eventos": [ev_sanidad("s4", "no-existe", "p5")] });
+        assert!(aplicar_sanidad(&mut con, &malo, "eq").is_err());
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM eventos_sanidad WHERE anulado = 0").unwrap(), 1);
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM productos_sanitarios").unwrap(), 1);
+        // un evento suelto (sin anular_origen) solo agrega
+        let suelto = json!({ "cuando": "y", "importacion_id": "i1", "anular_origen": "", "eventos": [ev_sanidad("s5", "a2", "p1")] });
+        assert_eq!(aplicar_sanidad(&mut con, &suelto, "eq").unwrap()["anulados"], 0);
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM eventos_sanidad WHERE anulado = 0").unwrap(), 2);
+        assert!(TABLAS.contains(&"eventos_sanidad") && !TABLAS.contains(&"productos_sanitarios"), "una importación nueva no anula los productos");
+    }
+
+    #[test]
+    fn productos_con_auditoria_y_cuando_volver_a_aplicar() {
+        let mut con = base_en_memoria();
+        con.pragma_update(None, "foreign_keys", 1).unwrap();
+        importacion_i1(&con);
+        insertar(&con, "animales", animal("a1", "Nelore").as_object().unwrap()).unwrap();
+        aplicar_sanidad(&mut con, &json!({ "cuando": "c", "importacion_id": "i1", "anular_origen": "Excel",
+            "productos": [producto("p1", "VAC-RABIA")], "eventos": [ev_sanidad("s1", "a1", "p1")] }), "eq").unwrap();
+        let r = aplicar_productos(&mut con, &json!({ "cuando": "2026-10-16T10:00:00",
+            "nuevos": [{ "id": "p2", "cabana_id": "el-reino", "clave": "TRAT-OXI", "nombre": "Oxitetraciclina", "tipo": "Tratamiento", "creado_en": "c" }],
+            "cambios": [{ "id": "p1", "despues": { "retiro_leche": 0, "retiro_carne": 21, "dosis": "2 ml" } }] }), "eq").unwrap();
+        assert_eq!(r["nuevos"], 1);
+        assert_eq!(r["cambiados"], 1);
+        let p = filas(&con, "SELECT retiro_leche, retiro_carne, dosis FROM productos_sanitarios WHERE id = 'p1'", []).unwrap();
+        assert_eq!(p[0]["retiro_carne"], 21);
+        assert_eq!(p[0]["retiro_leche"], 0);
+        let aud = filas(&con, "SELECT detalle FROM auditoria WHERE tabla = 'productos_sanitarios' AND accion = 'editar'", []).unwrap();
+        assert!(aud[0]["detalle"].as_str().unwrap().contains("\"retiro_carne\":null"), "guarda el valor anterior");
+        assert!(aplicar_productos(&mut con, &json!({ "cuando": "c", "cambios": [{ "id": "p1", "despues": { "anulado": 1 } }] }), "eq").is_err());
+        assert!(aplicar_productos(&mut con, &json!({ "cuando": "c", "nuevos": [producto("p3", "VAC-RABIA")] }), "eq").is_err(), "clave repetida");
+        let r = aplicar_refuerzo(&mut con, &json!({ "cuando": "c2", "trabajo": "Vacuna antirrábica · mayo 2026", "producto_id": "p1", "repetir_dias": 365 }), "eq").unwrap();
+        assert_eq!(r["cambiados"], 1);
+        assert_eq!(filas(&con, "SELECT repetir_dias FROM eventos_sanidad WHERE id = 's1'", []).unwrap()[0]["repetir_dias"], 365);
+        let r0 = aplicar_refuerzo(&mut con, &json!({ "cuando": "c3", "trabajo": "Vacuna antirrábica · mayo 2026", "producto_id": "p1", "repetir_dias": null }), "eq").unwrap();
+        assert_eq!(r0["cambiados"], 1);
+        assert!(filas(&con, "SELECT repetir_dias FROM eventos_sanidad WHERE id = 's1'", []).unwrap()[0]["repetir_dias"].is_null(), "sin recordatorio");
+        assert!(aplicar_refuerzo(&mut con, &json!({ "cuando": "c", "trabajo": "otro", "producto_id": "p1", "repetir_dias": 30 }), "eq").is_err());
     }
 
     #[test]

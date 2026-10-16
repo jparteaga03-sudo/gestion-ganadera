@@ -82,6 +82,42 @@ export interface Toro {
   rgd: string;
 }
 
+/** Producto sanitario (vacuna, desparasitante, vitamina o mineral, tratamiento o prueba). */
+export interface ProductoSanitario {
+  id: string;
+  clave: string;
+  nombre: string;
+  tipo: string;
+  laboratorio: string;
+  dosis: string;
+  /** Días de retiro de leche; null = falta anotarlo; 0 = no tiene. */
+  retiroLeche: number | null;
+  retiroCarne: number | null;
+  nota: string;
+}
+
+/** Una aplicación, tratamiento o prueba de un animal (leída de la base). */
+export interface EventoSanidad {
+  id: string;
+  animalId: string;
+  importacionId: string;
+  productoId: string;
+  fecha: string | null;
+  fechaAprox: boolean;
+  /** aplicacion, tratamiento o prueba. */
+  tipo: string;
+  /** Nombre del producto o de la prueba ese día. */
+  producto: string;
+  trabajo: string;
+  resultado: string;
+  motivo: string;
+  dosis: string;
+  /** Cuándo volver a aplicar (días); -1 = una sola vez; null = sin recordatorio. */
+  repetirDias: number | null;
+  detalle: string;
+  origen: string;
+}
+
 export interface ResultadoHistorialGuardado {
   insertados: number;
   anulados: number;
@@ -111,6 +147,8 @@ export interface Info {
   ultimoRespaldo: Respaldo | null;
   dispositivoId: string;
   cabanaId: string;
+  /** Lo elegido para cada columna sanitaria del Excel la última vez (JSON). */
+  preferenciasSanidad: string | null;
 }
 
 export interface ResultadoGuardar {

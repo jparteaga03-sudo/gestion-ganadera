@@ -114,7 +114,7 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
     <div className="pagina">
       <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <h1>Reproducción</h1>
+          <h1>REPRODUCCIÓN</h1>
           <span className="muted">
             {num(datos.eventos.length)} eventos de {num(porAnimal.size)} animales{imp ? `, leídos de tu Excel importado el ${fmt(imp.fecha)}` : ''}.
           </span>

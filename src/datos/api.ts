@@ -1,10 +1,11 @@
 // Acceso a la base. Dentro de la app de escritorio usa los comandos de Tauri (SQLite local);
 // en un navegador común usa una base simulada en memoria, solo para probar pantallas.
 import { invoke } from '@tauri-apps/api/core';
-import type { DatosCambios, DatosGuardar, DatosHistorial, DatosToros } from './convertir.ts';
-import { animalDeFila, asocebuDeFila, eventoDeFila, importacionDeFila, toroDeFila } from './convertir.ts';
+import type { DatosCambios, DatosGuardar, DatosHistorial, DatosProductos, DatosRefuerzo, DatosSanidad, DatosToros } from './convertir.ts';
+import { animalDeFila, asocebuDeFila, eventoDeFila, eventoSanidadDeFila, importacionDeFila, productoDeFila, toroDeFila } from './convertir.ts';
 import type {
-  Animal, EventoRepro, Importacion, Info, RegistroAsocebuBD, Respaldo, ResultadoCambios, ResultadoGuardar, ResultadoHistorialGuardado, Toro,
+  Animal, EventoRepro, EventoSanidad, Importacion, Info, ProductoSanitario, RegistroAsocebuBD, Respaldo, ResultadoCambios, ResultadoGuardar,
+  ResultadoHistorialGuardado, Toro,
 } from './tipos.ts';
 import { simulado } from './simulado.ts';
 
@@ -40,6 +41,26 @@ export async function eventosRepro(): Promise<EventoRepro[]> {
 
 export async function toros(): Promise<Toro[]> {
   return (await llamar<Fila[]>('listar', { tabla: 'toros' })).map(toroDeFila);
+}
+
+export async function productosSanitarios(): Promise<ProductoSanitario[]> {
+  return (await llamar<Fila[]>('listar', { tabla: 'productos_sanitarios' })).map(productoDeFila);
+}
+
+export async function eventosSanidad(): Promise<EventoSanidad[]> {
+  return (await llamar<Fila[]>('listar', { tabla: 'eventos_sanidad' })).map(eventoSanidadDeFila);
+}
+
+export function guardarSanidad(datos: DatosSanidad): Promise<{ insertados: number; anulados: number; productosNuevos: number; respaldo?: string | null }> {
+  return llamar('guardar_sanidad', { datos });
+}
+
+export function guardarProductos(datos: DatosProductos): Promise<{ nuevos: number; cambiados: number }> {
+  return llamar('guardar_productos', { datos });
+}
+
+export function guardarRefuerzo(datos: DatosRefuerzo): Promise<{ cambiados: number }> {
+  return llamar('guardar_refuerzo', { datos });
 }
 
 export function guardarHistorial(datos: DatosHistorial): Promise<ResultadoHistorialGuardado> {

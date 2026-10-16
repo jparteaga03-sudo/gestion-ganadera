@@ -49,7 +49,7 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
 - Para aspiraciones la donante se identifica por RGD o Registro L.A. y chip; el lomo no sirve de referencia.
 - Empresa (FIV, IATF) es opcional. El acasalamiento de un embrión llega semanas después con el informe de la empresa y
   se anota con su raza esperada.
-- Todos los trabajos se crean en JORNADA DE TRABAJO (v0.4); los módulos muestran lo trabajado. Excepciones aprobadas:
+- Todos los trabajos se crean en JORNADA DE TRABAJO (versión 0.5); los módulos muestran lo trabajado. Excepciones aprobadas:
   1) datos que llegan después (informe de la empresa, aspiraciones) se completan en el módulo; 2) el parto se registra en
   Nacimientos sobre el nacimiento esperado; 3) correcciones, siempre con motivo. Lo que pasa fuera de la manga va como
   trabajo aislado.
@@ -96,26 +96,42 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
   «Aspiración». Con la planilla real del 15/10/2026: 9 sesiones, 89 de 92 donantes enlazadas (73 por chip, 16 por
   registro), 3 sin enlazar (AFSA-73 muerta, ROI-649 y GRAH-028).
 
-## SANIDAD: lo que hay en el Excel (revisado el 15/10/2026; diseño 1 en el prototipo, esperando respuestas)
-- Fuente principal: INVENTARIO GENERAL, bloque «TRABAJO DE ECOGRAFIA, VACUNACIÓN, DESPARACITACIÓN Y SUPLEMENTACIÓN…»
-  (los títulos de la fila 2 vienen sin espacios: buscar por título normalizado). Columnas: VACUNA RABIA (MAYO 2026) (✔,
-  solo el mes → fecha aprox. 01/05/2026); FECHA DE TOMA DE MUESTRA + RESULTADO (prueba de brucelosis: NEGATIVO o
-  BRUCELOSIS+, 29 positivas, todas en LOTE BRUCELOSIS (+)); FECHA DE TRABAJO (fecha de cada animal para las columnas
-  siguientes: ECOGRAFIA → REPRODUCCIÓN, LEPTOSPIRA, IBR, BRUCELOSIS = vacuna, CLOSTRIDIUM, IVERMECTINA, ADAPTADOR MIN Y
-  VIT); VIT Y MIN dd/mm/27 (DONANTES) ×2 y ADAPTADOR … DONANTES 22/9/26 (fecha en el título; «27» probablemente 2026);
-  TRATAMIENTO LEPTOSPIRA (FORTBIÓTICO) (la celda es la fecha); FECHA DE TRABAJO2 (fecha de IMIDOCARB, HEMOLAB (SOLO
-  TERNEROS), BIOABORTOGEN, BIOLEPTOGEN, COMPLEJO B, ALBENDAZOL (SOLO TERNEROS)). Las celdas ✔ o «SI» = aplicado.
-- Fechas guardadas como fecha de Excel vienen con día y mes invertidos (612 en la muestra de brucelosis, 122 en FECHA DE
-  TRABAJO, 110 en ALBENDAZOL): se corrigen como en el inventario. 65 animales con algo en la segunda jornada no tienen
-  FECHA DE TRABAJO2 (propuesta: la más común, aprox.).
-- Otras hojas: TERNEROS (vacunas por mes en el título, se une por N.º de ternero), hoja «1» (Hemolab 20/7 y 22/7,
-  Albendazol; COD. ANIMAL = N.º de ternero, 15 «S/N»), VAC. Y TRATAM. (copia anterior, propuesta: no usarla).
-- Diseño 1 (prototipo, página v5): Panel, Trabajos sanitarios (lista desplegable, resumen arriba), Refuerzos y calendario
-  (cada cuánto se repite y desde cuándo se puede repetir, por producto), Brucelosis (positivas con decisión, terneras de
-  3 a 8 meses sin vacuna), Tratamientos y retiro de leche y carne, Productos (plazos, retiro, frascos con lote y
-  vencimiento), Hoja de vida sanitaria y «Pasar del Excel» (cada columna con lo que se entiende, corregible).
-- Preguntas abiertas: producto de LEPTOSPIRA e IBR; vacuna de brucelosis cepa 19 o RB51; año de «VIT Y MIN …/27»;
-  VAC. Y TRATAM. como copia; plazos de cada producto; retiro de leche y carne; decisiones para las positivas.
+## SANIDAD (decisiones del 16/10/2026; en la app desde la v0.4.0)
+- LEPTOSPIRA e IBR = vacunas reproductivas **Tecnovax**. Vacuna de brucelosis = **cepa 19**. Todo «VIT Y MIN» (también
+  «…/27», que es 2026) = **Adaptador Min + Adaptador Vit** (dos productos con una marca). VAC. Y TRATAM. no se usa (copia
+  anterior). La hoja «1» tampoco: su Hemolab y su Albendazol ya están en las columnas CY y DC del INVENTARIO.
+- **«¿Cuándo volver a aplicar?» se pregunta al crear cada trabajo** (campaña, jornada o trabajo aislado) y, al pasar el
+  Excel, en cada columna; no va en el producto. Se guarda en cada aplicación (`eventos_sanidad.repetir_dias`: días; -1 =
+  una sola vez; NULL = sin recordatorio). Un trabajo y producto tiene una sola respuesta (si una columna de TERNEROS se
+  une a un trabajo del INVENTARIO, manda la del INVENTARIO). Se puede contestar o cambiar después en SANIDAD › Refuerzos
+  (`guardar_refuerzo`, con auditoría) y volver a pasar el Excel lo conserva (`eleccionesConLoGuardado`).
+- Retiro de leche y carne: sí, con avisos (en la manga, v0.5). Los días son los de la etiqueta y se anotan en
+  SANIDAD › Productos (NULL = falta; 0 = no tiene); no se inventan.
+- **Positivas a brucelosis: se separan en un lote aislado y se venden o sacrifican cuanto antes.** La app las muestra
+  «por salir» (con días desde el resultado, si están en el lote aislado y si están en ordeño = función Ordeño, en el Excel
+  EN PRODUCCIÓN); con baja salen de los contadores y quedan como historia.
+- Terneras sin cepa 19: lactantes y destetes hembra sin baja, sin la vacuna, por edad (3 a 8 meses = pendientes).
+
+## SANIDAD: cómo se lee el Excel (`packages/reglas/src/sanidad.ts`)
+- Desde la primera columna de trabajos del INVENTARIO GENERAL, por título normalizado (los títulos vienen sin espacios):
+  toma de muestra + RESULTADO (prueba de brucelosis), FECHA DE TRABAJO / FECHA DE TRABAJO2 (fecha de cada animal para las
+  columnas que siguen), ECOGRAFIA (va a REPRODUCCIÓN) y cada producto (`REGLAS`). Una columna que parece sanitaria sin
+  producto conocido se muestra con «No pasar» para que el dueño elija. Se lee de las celdas guardadas al importar
+  (`animales.origen`): no hace falta el archivo. La hoja TERNEROS (opcional) se lee del archivo, se une por N.º de
+  ternero y raza y no repite lo que ya está en el INVENTARIO (mismo producto a ±45 días).
+- Fecha de cada celda: la escrita en la celda (día y mes invertidos se corrigen con `fechasDeColumna`, con la FECHA DE
+  TRABAJO de la jornada como referencia), la del título (un año futuro «27» = este año; solo el mes = día 1, aprox.), la
+  FECHA DE TRABAJO del animal o, si falta, la más común de la jornada (aprox.). En una columna de fechas propias (un
+  tratamiento), un ✔ lejos de esas fechas toma la mediana de la columna (aprox.). Las fechas a más de 30 días del resto
+  se muestran para revisarlas («lejanas»).
+- Desde el 16/10/2026 `fechasDeColumna` intercambia día y mes cuando la fecha queda a más de 30 días del centro de la
+  columna y al intercambiar queda a 30 o menos (antes 45: se escapaba el 07/08 de una jornada del 22/06 al 08/07).
+- Trabajos: «Jornada sanitaria · junio 2026» (cada FECHA DE TRABAJO, por el mes de su fecha más común), «Muestreo de
+  brucelosis · junio 2026», «Tratamiento de leptospirosis (Fortbiótico) · julio 2026», «Adaptador Min y Vit · donantes ·
+  09/07/2026», «Vacuna antirrábica · mayo 2026».
+- Con el Excel real del 15/10/2026 (copia local): 17.369 aplicaciones, tratamientos y pruebas (17.503 con TERNEROS) de
+  1.669 animales, 8 trabajos, 844 fechas corregidas (612 de la muestra, 122 de FECHA DE TRABAJO, 110 de ALBENDAZOL),
+  29 positivas (todas en LOTE BRUCELOSIS (+), 2 en ordeño). TERNEROS: 201 de 238 terneros encontrados.
 
 ## Arquitectura
 - `packages/reglas/src`: TypeScript puro (sin dependencias). `importador.ts` aplica las mismas reglas que
@@ -140,6 +156,10 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
 - `src/datos/identidad.ts` (sin React): chip, registro, búsqueda y `conBaja`; `Identidad.tsx` dibuja `ChipAnimal`
   (con la marca de baja). `src/datos/exportar.ts`: Excel de un trabajo con SheetJS (fechas como fechas de Excel,
   chip como texto); se guarda con el comando `guardar_archivo` en Descargas, sin pisar otro archivo.
+- `src/pantallas/Sanidad.tsx` y `src/pantallas/sanidad/`: Panel, Trabajos sanitarios (lista desplegable, resumen arriba,
+  Excel), Refuerzos, Brucelosis, Tratamientos y retiro, Productos (editables, con auditoría) y Hoja de vida sanitaria
+  (también en la ficha del animal); «Pasar del Excel» (`Pasar.tsx`) con cada columna, lo que se entiende y qué revisar.
+  `src/datos/exportarSanidad.ts`: Excel de un trabajo sanitario y de listas.
 - `src/pantallas/Reproduccion.tsx` y `src/pantallas/repro/`: pasar el historial, hoja de vida con buscador (e
   inseminación aislada), Trabajos (lista desplegable, resumen arriba, Excel), Donantes y aspiraciones (pasar la
   planilla de donantes), Toros (RGD) y preñadas sin servicio en el Excel. `src/datos/toros.ts`: toro con su RGD.
@@ -147,16 +167,20 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
 - `src`: React 19 + Vite. `src/datos/api.ts` llama a Tauri o, en el navegador, a `simulado.ts`.
 - `src-tauri`: Tauri 2 + rusqlite (bundled). Comandos: `info`, `listar`, `importar`, `guardar_cambios`,
   `guardar_historial` (con `anular_origen`: «Excel», «Planilla de donantes» o vacío para solo agregar, y `accion`),
-  `guardar_toros` (RGD con auditoría), `guardar_archivo` (solo .xlsx, en Descargas), `respaldo_crear`, `respaldo_diario`, `respaldos_listar`. `guardar_cambios` solo acepta las
+  `guardar_toros` (RGD con auditoría), `guardar_sanidad` (productos sin repetir por clave + eventos; con `anular_origen`
+  «Excel» respalda y reemplaza lo pasado; guarda en `config.sanidad_pasar` lo elegido para cada columna),
+  `guardar_productos` (solo los campos de `EDITABLES_PRODUCTO`, con auditoría), `guardar_refuerzo`, `guardar_archivo` (solo .xlsx, en Descargas), `respaldo_crear`, `respaldo_diario`, `respaldos_listar`. `guardar_cambios` solo acepta las
   columnas de `EDITABLES` y guarda en `auditoria` el valor anterior de cada cambio. Al abrir una base de una versión
   anterior se crea un respaldo antes de migrarla.
 - Migración 0004: `eventos_repro.datos` (JSON: ovocitos aspirados y viables, RGD de un toro anotado a mano).
+- Migración 0005: `productos_sanitarios` (una importación nueva no los anula: `OTRAS_TABLAS`) y `eventos_sanidad`
+  (están en `TABLAS`: una importación nueva los anula porque los animales cambian de id; se vuelven a pasar).
 - Tabla `eventos_repro` (migración 0003): cada evento con `origen` (de qué columna del Excel salió), `viene_de` (el
   servicio de un diagnóstico) y `fecha_aprox`. La importación los calcula y guarda; para una base ya importada,
   REPRODUCCIÓN → «Pasar el historial» los calcula con las celdas originales guardadas (`origen`, `encabezados` y `mapa`)
   sin volver a importar (`historialDeLaBase`). `guardar_historial` respalda, anula los eventos del Excel de esa
-  importación y guarda los nuevos. Pendiente para la v0.4: `importar` anula todos los eventos; cuando existan los de
-  la jornada de trabajo, una importación nueva no debe anularlos.
+  importación y guarda los nuevos. Pendiente para la v0.5: `importar` anula todos los eventos (reproductivos y sanitarios);
+  cuando existan los de la jornada de trabajo, una importación nueva no debe anularlos.
 - Las alertas se calculan siempre con los datos actuales (`alertas.ts`); `alertas_importacion` guarda las del momento de importar.
 
 ## Cómo probar

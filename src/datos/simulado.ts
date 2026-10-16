@@ -2,7 +2,12 @@
 // Imita los comandos de src-tauri/src/lib.rs. No guarda nada al cerrar.
 type Fila = Record<string, unknown>;
 
-const tablas: Record<string, Fila[]> = { importaciones: [], animales: [], funciones: [], registros_asocebu: [], toros: [], eventos_repro: [] };
+const tablas: Record<string, Fila[]> = {
+  importaciones: [], animales: [], funciones: [], registros_asocebu: [], toros: [], eventos_repro: [], eventos_sanidad: [], productos_sanitarios: [],
+};
+/** Una importación nueva no anula los productos sanitarios (como en lib.rs). */
+const NO_SE_ANULAN = new Set(['productos_sanitarios']);
+const config: Record<string, string> = {};
 const archivosRespaldo: { nombre: string; bytes: number; modificado: number }[] = [];
 
 function respaldar(nombre: string): string {
@@ -21,7 +26,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
     case 'info': {
       const imps = vivos('importaciones');
       return {
-        version: '0.3.3 (simulada)',
+        version: '0.4.0 (simulada)',
         rutaBd: 'C:\\Usuarios\\(simulado)\\ganadera.db',
         rutaRespaldos: 'C:\\Usuarios\\(simulado)\\respaldos',
         activos: vivos('animales').filter((a) => a.estado === 'Activo').length,
@@ -31,6 +36,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
         ultimoRespaldo: archivosRespaldo[0] ?? null,
         dispositivoId: 'navegador',
         cabanaId: 'el-reino',
+        preferenciasSanidad: config.sanidad_pasar ?? null,
       };
     }
     case 'listar': {
@@ -49,9 +55,10 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       const previos = vivos('animales').length;
       const respaldo = previos ? respaldar('antes-de-importar') : null;
       let anulados = 0;
-      if (previos) for (const t of Object.keys(tablas)) for (const f of vivos(t)) { f.anulado = 1; anulados++; }
+      if (previos) for (const t of Object.keys(tablas)) if (!NO_SE_ANULAN.has(t)) for (const f of vivos(t)) { f.anulado = 1; anulados++; }
       const insertados: Record<string, number> = {};
       for (const t of Object.keys(tablas)) {
+        if (NO_SE_ANULAN.has(t)) continue;
         const l = (d[t] as Fila[]) ?? [];
         tablas[t].push(...l.map((f) => ({ ...f })));
         insertados[t] = l.length;
@@ -101,6 +108,44 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
         if ((t.rgd ?? '') !== c.rgd.trim()) { t.rgd = c.rgd.trim() || null; cambiados++; }
       }
       return { cambiados };
+    }
+    case 'guardar_sanidad': {
+      const d = args.datos as { importacion_id: string; productos: Fila[]; eventos: Fila[]; anular_origen: string; preferencias?: string };
+      const respaldo = d.anular_origen ? respaldar('antes-de-pasar-sanidad') : null;
+      if (d.eventos.some((ev) => !vivos('animales').some((a) => a.id === ev.animal_id))) throw new Error('FOREIGN KEY constraint failed');
+      let anulados = 0;
+      if (d.anular_origen) {
+        for (const f of vivos('eventos_sanidad')) {
+          if (f.importacion_id === d.importacion_id && String(f.origen ?? '').startsWith(d.anular_origen)) { f.anulado = 1; anulados++; }
+        }
+      }
+      const usar = new Map<string, string>();
+      let productosNuevos = 0;
+      for (const p of d.productos ?? []) {
+        const ya = vivos('productos_sanitarios').find((x) => x.clave === p.clave);
+        if (ya) usar.set(String(p.id), String(ya.id));
+        else { tablas.productos_sanitarios.push({ ...p }); productosNuevos++; }
+      }
+      tablas.eventos_sanidad.push(...d.eventos.map((f) => ({ ...f, producto_id: usar.get(String(f.producto_id)) ?? f.producto_id })));
+      if (typeof d.preferencias === 'string') config.sanidad_pasar = d.preferencias;
+      return { insertados: d.eventos.length, anulados, productosNuevos, respaldo };
+    }
+    case 'guardar_productos': {
+      const d = args.datos as { nuevos: Fila[]; cambios: { id: string; despues: Fila }[] };
+      for (const p of d.nuevos ?? []) {
+        if (vivos('productos_sanitarios').some((x) => x.clave === p.clave)) throw new Error(`Ya hay un producto con la clave ${p.clave}. No se guardó nada.`);
+      }
+      for (const c of d.cambios ?? []) if (!vivos('productos_sanitarios').some((x) => x.id === c.id)) throw new Error('No se encontró el producto ' + c.id);
+      tablas.productos_sanitarios.push(...(d.nuevos ?? []).map((p) => ({ ...p })));
+      for (const c of d.cambios ?? []) Object.assign(vivos('productos_sanitarios').find((x) => x.id === c.id)!, c.despues);
+      return { nuevos: (d.nuevos ?? []).length, cambiados: (d.cambios ?? []).length };
+    }
+    case 'guardar_refuerzo': {
+      const d = args.datos as { trabajo: string; producto_id: string; repetir_dias: number | null };
+      const l = vivos('eventos_sanidad').filter((f) => f.trabajo === d.trabajo && f.producto_id === d.producto_id);
+      if (!l.length) throw new Error('No se encontraron aplicaciones de ese trabajo y producto. No se guardó nada.');
+      for (const f of l) f.repetir_dias = d.repetir_dias;
+      return { cambiados: l.length };
     }
     case 'respaldo_crear':
       return respaldar(String(args.nombre));

@@ -2,7 +2,8 @@ import type { Celda } from '../../packages/reglas/src/texto.ts';
 import { esFechaCelda, fmt } from '../../packages/reglas/src/texto.ts';
 import { noAsistio, ordenarEventos, textoResultado } from '../../packages/reglas/src/historial.ts';
 import type { IndiceToros } from '../datos/toros.ts';
-import type { Animal, EventoRepro, Importacion, RegistroAsocebuBD } from '../datos/tipos.ts';
+import type { Animal, EventoRepro, EventoSanidad, Importacion, ProductoSanitario, RegistroAsocebuBD } from '../datos/tipos.ts';
+import { HojaSanitaria } from './sanidad/comun.tsx';
 import { ChipAnimal } from './Identidad.tsx';
 
 function Campo({ k, v }: { k: string; v: string | null | undefined }) {
@@ -33,6 +34,9 @@ interface Props {
   eventos?: EventoRepro[];
   /** Para mostrar cada toro con su RGD. */
   toros?: IndiceToros;
+  /** Vacunas, tratamientos y pruebas de este animal (SANIDAD). */
+  sanidad?: EventoSanidad[];
+  productos?: ProductoSanitario[];
 }
 
 const NOMBRE_TIPO: Record<string, string> = {
@@ -90,7 +94,7 @@ export function HojaDeVida({ eventos, toros }: { eventos: EventoRepro[]; toros?:
   );
 }
 
-export default function Ficha({ animal: a, alertas, asocebu, importaciones, madre, pendiente, cerrar, eventos = [], toros }: Props) {
+export default function Ficha({ animal: a, alertas, asocebu, importaciones, madre, pendiente, cerrar, eventos = [], toros, sanidad = [], productos = [] }: Props) {
   const regs = asocebu.filter((r) => r.animalId === a.id);
   const imp = importaciones.find((i) => i.id === a.importacionId);
   const titulos = imp?.encabezados.titulos ?? [];
@@ -177,6 +181,10 @@ export default function Ficha({ animal: a, alertas, asocebu, importaciones, madr
         <section>
           <h3>Hoja de vida reproductiva</h3>
           <HojaDeVida eventos={eventos} toros={toros} />
+        </section>
+        <section>
+          <h3>Hoja de vida sanitaria</h3>
+          <HojaSanitaria eventos={sanidad} nombre={(id, r = '') => productos.find((p) => p.id === id)?.nombre ?? (r || id)} />
         </section>
         {regs.map((r) => (
           <section key={r.id}>
