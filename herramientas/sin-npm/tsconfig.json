@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "typeRoots": ["/opt/npm-tools/node_modules/@types"],
+    "types": ["node"],
+    "paths": { "xlsx": ["../../vendor/xlsx/types/index.d.ts"] }
+  },
+  "include": ["../../src", "../../packages/reglas/src", "../../packages/reglas/test", "tipos-react.d.ts"]
+}

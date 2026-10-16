@@ -194,8 +194,11 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
 - Rust: `cargo test --manifest-path src-tauri/Cargo.toml` (después de `npm run build`). Si en la sesión no se llega a
   crates.io ni a registry.npmjs.org, el SQL de las migraciones se prueba con `sqlite3` de Python, los tipos con `tsc` y
   tipos mínimos de React, y Rust queda para la CI.
-- Vista sin npm: un arnés con datos inventados para la base simulada se compila con el esbuild de `/opt/npm-tools`
-  (`NODE_PATH=/opt/npm-tools/node_modules`, alias de `@tauri-apps/api/core` a un stub) y se recorre con Playwright.
+- Vista sin npm: `herramientas/sin-npm/` (ver su LEEME): tipos con `tsc -p herramientas/sin-npm/tsconfig.json`,
+  interfaz con `construir-vista.sh` (esbuild de `/opt/npm-tools`, alias de `@tauri-apps/api/core` a un stub, base
+  simulada) y recorrido con Playwright de Python (`recorrido-sanidad.py`, con una copia del Excel fuera del repo).
+- Estado de la CI y de Releases: `gh api repos/jparteaga03-sudo/gestion-ganadera/actions/runs?per_page=3` (el proxy pone
+  las credenciales aunque GH_TOKEN parezca inválido).
 - El instalador se compila en GitHub Actions (`instalador.yml`). Se publica en Releases la primera vez que
   main llega con una versión nueva (subir la versión en package.json, tauri.conf.json y Cargo.toml); el
   proxy de esta sesión no deja subir etiquetas.
