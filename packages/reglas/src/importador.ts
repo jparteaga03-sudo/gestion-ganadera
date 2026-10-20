@@ -55,9 +55,15 @@ export interface AnimalImportado {
   ultimoTrabajo: Fecha | null;
   nacimiento: Fecha | null;
   nota: string;
+  /** Texto de la baja tal como se leyó (tipo · causa · fecha). */
   baja: string;
+  /** Fecha de la baja (muerte, venta o descarte) de MUERTES-VENTAS; aprox. cuando solo decía el mes. */
+  bajaFecha: Fecha | null;
+  bajaFechaAprox: boolean;
+  bajaCausa: string;
   alertas: string[];
-  /** Celdas originales de la fila, tal cual (para trabajos futuros sin volver a importar). */
+  /** Celdas originales de la fila, tal cual (para trabajos futuros sin volver a importar). Vacío en los animales que solo
+   *  están en MUERTES-VENTAS (su fila es negativa: −3 = fila 3 de esa hoja). */
   origen: Celda[];
 }
 
@@ -217,10 +223,40 @@ interface Fila {
   fppOk: Fecha | null; servOk: Fecha | null;
   madreTxt: string; donanteTxt: string;
   aso: { registro: string; arete: string; estado: string; muerto: boolean; prop: string; hoja: string; ternero: string } | null;
-  estadoApp: string; bajaTxt: string;
+  estadoApp: string; bajaTxt: string; bajaDe: Baja | null;
 }
 
-interface Baja { fila: number; eid: string; lomo: string; rg: string; ternero: string; raza: string; cat: string; tipo: string; causa: string; fecha: string }
+interface Baja {
+  fila: number; eid: string; lomo: string; rg: string; ternero: string; raza: string; cat: string; lote: string; tipo: string; causa: string; fecha: string;
+  fechaIso: Fecha | null; aprox: boolean;
+}
+
+/** Fecha de una baja: fecha de Excel, dd/mm/aaaa, mm/dd/aaaa (si el día no puede ser mes), «AGOSTO DE 2026» (día 1, aprox.). */
+export function fechaBaja(v: Celda, hoy?: Fecha): { fecha: Fecha | null; aprox: boolean } {
+  /** Una fecha futura con día ≤ 12 estaba escrita mes/día: se intercambian (como en el inventario). */
+  const sinFuturo = (f: Fecha): Fecha => {
+    if (!hoy || f <= hoy) return f;
+    const [y, mo, d] = partes(f);
+    if (d > 12) return f;
+    const g = fechaDe(y, d, mo);
+    return g && g <= hoy ? g : f;
+  };
+  if (esFechaCelda(v)) return { fecha: sinFuturo(v.f), aprox: false };
+  const x = s(v).trim().toUpperCase();
+  if (!x) return { fecha: null, aprox: false };
+  const d = toDate(x);
+  if (d) return { fecha: sinFuturo(d), aprox: false };
+  const m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/.exec(x);
+  if (m && Number(m[1]) <= 12 && Number(m[2]) > 12) {
+    const y = Number(m[3]) < 100 ? Number(m[3]) + 2000 : Number(m[3]);
+    return { fecha: fechaDe(y, Number(m[1]), Number(m[2])), aprox: false };
+  }
+  const mm = /^([A-ZÑ]+)\s+DEL?\s+(\d{4})$/.exec(x);
+  if (mm && MESES[mm[1]]) return { fecha: fechaDe(Number(mm[2]), MESES[mm[1]], 1), aprox: true };
+  return { fecha: null, aprox: false };
+}
+
+const TIPO_BAJA = (t: string): string => (t.includes('MUERT') ? 'Muerto' : t.includes('VEND') || t.includes('VENTA') ? 'Vendido' : t.includes('DESCART') ? 'Descarte' : 'Descarte');
 
 class Grupos<T> {
   m = new Map<string, T[]>();
@@ -312,7 +348,7 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
       eid4: /^\d{4}$/.test(eid) ? eid : '',
       razaApp: (RAZAS[raza] ?? [titulo(raza), ''])[0],
       swap: new Map(), ult: null, catApp: '', sexoApp: '', fppOk: null, servOk: null, madreTxt: '', donanteTxt: '',
-      aso: null, estadoApp: '', bajaTxt: '',
+      aso: null, estadoApp: '', bajaTxt: '', bajaDe: null,
     });
   }
 
@@ -351,10 +387,11 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
       const r = mv[k] ?? [];
       if (!usadas.some((j) => !vacia(cel(r, j)))) continue;
       const f10 = cb(r, 'fecha');
+      const fb = fechaBaja(f10, HOY);
       D.push({
         fila: k + 1, eid: eidNorm(cb(r, 'eid')), lomo: lomoNorm(cb(r, 'lid')), rg: s(cb(r, 'rg')), ternero: numNorm(cb(r, 'ternero')),
-        raza: s(cb(r, 'raza')), cat: s(cb(r, 'categoria')).toUpperCase(), tipo: s(cb(r, 'tipo')).toUpperCase(), causa: s(cb(r, 'causa')),
-        fecha: esFechaCelda(f10) ? fmt(f10.f) : s(f10),
+        raza: s(cb(r, 'raza')), cat: s(cb(r, 'categoria')).toUpperCase(), lote: s(cb(r, 'lote')).toUpperCase(), tipo: s(cb(r, 'tipo')).toUpperCase(),
+        causa: s(cb(r, 'causa')), fecha: esFechaCelda(f10) ? fmt(f10.f) : s(f10), fechaIso: fb.fecha, aprox: fb.aprox,
       });
     }
   }
@@ -433,12 +470,22 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
 
   // --- bajas: animales de MUERTES-VENTAS que seguían activos
   const bajasPor = new Map<Fila, Baja>();
+  /** Filas de MUERTES-VENTAS que no están en el inventario: entran a la app como animales con baja (20/10/2026). */
+  const soloBajas: Baja[] = [];
+  const vistas = new Set<string>();
   for (const d of D) {
     let hall: Fila[] = [];
     if (d.eid.length === 15 && byEid.has(d.eid)) hall = [byEid.get(d.eid)!];
     else if (d.ternero && byTer.has(d.ternero)) hall = byTer.get(d.ternero);
     else if (d.rg && byReg.has(regNorm(d.rg))) hall = byReg.get(regNorm(d.rg));
+    else if (d.lomo && byLomo.has(d.lomo) && byLomo.get(d.lomo).length === 1 && !d.eid) hall = byLomo.get(d.lomo);
     for (const a of hall) if (a.estado === 'ACTIVO' || a.estado === 'ENPRODUCCIÓN') bajasPor.set(a, d);
+    if (hall.length) continue;
+    if (!d.tipo && !d.causa && !d.fechaIso && !d.eid && !d.lomo && !d.rg && !d.ternero) continue;
+    const clave = d.eid.length === 15 ? 'E' + d.eid : d.ternero ? 'T' + d.ternero : d.rg && d.rg !== '0-000' ? 'R' + regNorm(d.rg) : d.lomo ? 'L' + d.lomo : 'F' + d.fila;
+    if (vistas.has(clave)) continue;
+    vistas.add(clave);
+    soloBajas.push(d);
   }
 
   // --- preñez: se mantiene como está
@@ -562,8 +609,9 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
   for (const a of A) {
     const d = bajasPor.get(a);
     if (d) {
-      a.estadoApp = d.tipo.includes('MUERT') ? 'Muerto' : d.tipo.includes('VEND') ? 'Vendido' : 'Baja';
+      a.estadoApp = TIPO_BAJA(d.tipo);
       a.bajaTxt = `${d.tipo.toLowerCase()} · causa ${d.causa.toLowerCase() || 'sin dato'} · fecha ${d.fecha.toLowerCase() || 'sin dato'}`;
+      a.bajaDe = d;
       bajasTxt.push(`${ident(a)}: ${a.estadoApp.toLowerCase()} (MUERTES-VENTAS fila ${d.fila})`);
     }
   }
@@ -725,9 +773,41 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
       nacimiento: fechaCelda(a, m.nacimiento),
       nota: a.nota,
       baja: a.bajaTxt,
+      bajaFecha: a.bajaDe?.fechaIso ?? null,
+      bajaFechaAprox: a.bajaDe?.aprox ?? false,
+      bajaCausa: a.bajaDe?.causa ?? '',
       alertas: [],
       origen: a.r,
     });
+  }
+  // --- animales que solo están en MUERTES-VENTAS (muertos, vendidos o descartados antes de este inventario)
+  const bajasAgregadas: string[] = [];
+  for (const d of soloBajas) {
+    const rgU = d.rg.toUpperCase().replaceAll(' ', '');
+    const areteA = esAreteA(rgU) ? rgU.replace(/-?A$/, '-A') : '';
+    const reg = !areteA && rgU && rgU !== '0-000' && !/^0+(-0+)?$/.test(rgU) ? d.rg.trim() : '';
+    const eid4 = /^\d{4}$/.test(d.eid) ? d.eid : '';
+    const eid = d.eid.length === 15 ? d.eid : '';
+    const razaU = d.raza.toUpperCase().trim();
+    const raza = /^\d+$/.test(razaU) ? 'Pendiente' : (RAZAS[razaU === 'CRIOLLO' ? 'CRIOLLA' : razaU] ?? [titulo(razaU), ''])[0];
+    const catU = d.cat.replace(/\s*-\s*REGISTRADA$/, '').replace('VACA', 'MULTIPARA').trim();
+    const categoria = CAT[catU] ?? titulo(catU);
+    const sexo = ['PRIMIPARA', 'MULTIPARA', 'NULIPARA', 'DONANTE'].includes(catU) ? 'Hembra' : catU === 'TORO' || catU === 'TORILLO' ? 'Macho' : '';
+    const estado = TIPO_BAJA(d.tipo);
+    // a veces el registro está repetido en la columna del ternero: no es un N.º de ternero
+    const ternero = d.ternero && (regNorm(d.ternero) === regNorm(rgU) || /[A-Z]/.test(d.ternero)) ? '' : d.ternero;
+    const identificacion = eid4 ? 'arete del chip …' + eid4 : eid ? 'chip ' + eid : ternero ? 'ternero ' + ternero : d.lomo ? 'lomo ' + d.lomo : reg ? 'registro ' + reg : areteA ? 'arete ' + areteA : 'sin identificación';
+    animales.push({
+      fila: -d.fila, identificacion, eid, eid4, lomo: d.lomo, ternero, raza, mocho: razaU === 'NELORE MOCHO', grado: '', sexo, categoria,
+      funciones: [], lote: d.lote || 'DESCONOCIDO', estado,
+      rgn: reg, rgd: reg, la: '', tipoRegistro: reg ? 'Tradicional' : 'Sin registro', numRegistro: reg, resultadoAsocebu: '', areteA,
+      madreEid: '', madreLid: '', madre: '', donante: '', padre: '', estadoRepro: '', fechaServicio: null, partoProbable: null, ultimoTrabajo: null,
+      nacimiento: null, nota: '',
+      baja: `${d.tipo.toLowerCase() || 'baja'} · causa ${d.causa.toLowerCase() || 'sin dato'} · fecha ${d.fecha.toLowerCase() || 'sin dato'} (MUERTES-VENTAS fila ${d.fila})`,
+      bajaFecha: d.fechaIso, bajaFechaAprox: d.aprox, bajaCausa: d.causa,
+      alertas: [], origen: [],
+    });
+    bajasAgregadas.push(`${identificacion}: ${estado.toLowerCase()} (MUERTES-VENTAS fila ${d.fila})`);
   }
   const ctx = contextoAlertas(animales, HOY);
   for (const x of animales) x.alertas = alertasDe(x, ctx);
@@ -782,6 +862,7 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
     { clave: 'madres', titulo: 'Crías sin madre enlazada', explicacion: 'Lomo repetido o error de registro: se ignora' + (madresAmbiguas ? ` (en ${madresAmbiguas} queda anotado el lomo)` : '') + '.', n: madres.sin, ejemplos: [] },
     { clave: 'donmuerta', titulo: 'Madres donantes muertas', explicacion: 'La donante figura en MUERTES-VENTAS.', n: donantesMuertas.length, ejemplos: ej(donantesMuertas) },
     { clave: 'bajas', titulo: 'Bajas confirmadas', explicacion: 'Figuraban en MUERTES-VENTAS y seguían activos en el inventario.', n: bajasTxt.length, ejemplos: ej(bajasTxt) },
+    { clave: 'bajasagregadas', titulo: 'Animales de MUERTES-VENTAS que no estaban en el inventario', explicacion: 'Entran a la app como muertos, vendidos o descartados, con la causa y la fecha de esa hoja, para conservar su historia. No cuentan en el hato.', n: bajasAgregadas.length, ejemplos: ej(bajasAgregadas) },
     { clave: 'asocambios', titulo: 'ASOCEBÚ manda: cambios aplicados', explicacion: 'Donde el inventario y ASOCEBÚ no coinciden, vale lo de ASOCEBÚ.', n: cambiosTxt.length, ejemplos: ej(cambiosTxt) },
     { clave: 'asosin', titulo: 'Terneros de ASOCEBÚ sin animal en el inventario', explicacion: 'Quedan en el registro de ASOCEBÚ sin animal enlazado.', n: sinAnimal.length, ejemplos: ej(sinAnimal.map((x) => `${x.hoja} ${x.ternero}${x.muerto ? ' (muerto)' : ''}`)) },
   ];

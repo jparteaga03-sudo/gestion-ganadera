@@ -159,7 +159,7 @@ export default function Ficha({ animal: a, alertas, asocebu, importaciones, madr
             <Campo k="Nacimiento" v={fmt(a.nacimiento)} />
             <Campo k="Último trabajo" v={fmt(a.ultimoTrabajo)} />
             <Campo k="Nota" v={a.nota} />
-            <Campo k="Baja" v={a.baja} />
+            <Campo k="Baja" v={a.estado !== 'Activo' ? [a.bajaFecha ? fmt(a.bajaFecha) + (a.bajaFechaAprox ? ' aprox.' : '') : 'fecha sin dato', a.bajaCausa || 'causa sin dato'].join(' · ') + (a.baja ? ` (${a.baja})` : '') : a.baja} />
           </dl>
         </section>
         <section>
@@ -215,7 +215,7 @@ export default function Ficha({ animal: a, alertas, asocebu, importaciones, madr
         {origen.length > 0 && (
           <section className="origen">
             <details>
-              <summary className="muted" style={{ cursor: 'pointer' }}>Datos originales de tu Excel (fila {a.fila})</summary>
+              <summary className="muted" style={{ cursor: 'pointer' }}>Datos originales de tu Excel ({a.fila < 0 ? `MUERTES-VENTAS, fila ${-a.fila}` : `fila ${a.fila}`})</summary>
               <table>
                 <tbody>
                   {origen.map(([k, v], i) => (

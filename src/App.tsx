@@ -10,8 +10,9 @@ import Animales from './pantallas/Animales.tsx';
 import Reproduccion from './pantallas/Reproduccion.tsx';
 import Sanidad from './pantallas/Sanidad.tsx';
 import Pesajes from './pantallas/Pesajes.tsx';
+import Bajas from './pantallas/Bajas.tsx';
 
-export type Pantalla = 'inicio' | 'animales' | 'reproduccion' | 'sanidad' | 'pesajes' | 'importar';
+export type Pantalla = 'inicio' | 'animales' | 'reproduccion' | 'sanidad' | 'pesajes' | 'bajas' | 'importar';
 
 export interface Datos {
   info: Info | null;
@@ -105,9 +106,9 @@ export default function App() {
           </span>
         </div>
         <nav className="nav">
-          {(['inicio', 'animales', 'reproduccion', 'sanidad', 'pesajes', 'importar'] as Pantalla[]).map((p) => (
+          {(['inicio', 'animales', 'reproduccion', 'sanidad', 'pesajes', 'bajas', 'importar'] as Pantalla[]).map((p) => (
             <button key={p} className={pantalla === p ? 'activo' : ''} onClick={() => ir(p)}>
-              {{ inicio: 'Inicio', animales: 'Animales', reproduccion: 'Reproducción', sanidad: 'Sanidad', pesajes: 'Pesajes', importar: 'Importar' }[p]}
+              {{ inicio: 'Inicio', animales: 'Animales', reproduccion: 'Reproducción', sanidad: 'Sanidad', pesajes: 'Pesajes', bajas: 'Bajas', importar: 'Importar' }[p]}
               {p === 'animales' && pendientes && <span className="marca-pendiente" title="Hay cambios sin guardar" />}
             </button>
           ))}
@@ -131,6 +132,7 @@ export default function App() {
         {!cargando && pantalla === 'reproduccion' && <Reproduccion datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'sanidad' && <Sanidad datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'pesajes' && <Pesajes datos={datos} ir={ir} recargar={recargar} />}
+        {!cargando && pantalla === 'bajas' && <Bajas datos={datos} ir={ir} />}
         {!cargando && pantalla === 'importar' && <Importar datos={datos} ir={ir} recargar={recargar} hayCambiosSinGuardar={pendientes} />}
         {!cargando && pantalla === 'animales' && (
           <Animales datos={datos} ir={ir} recargar={recargar} edicion={edicion} filtroAlertaInicial={filtroAlerta} />

@@ -156,6 +156,22 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
   116 calificadas (Buena 67, Regular 33, Refugo 6, Preñada 10), 117 pesos (promedio 367,4 kg), 115 CC; PESAJES_DESTETES:
   197 de 257 terneros enlazados (57 con N.º de ternero que no está en la base, 3 sin número).
 
+## BAJAS y la hoja MUERTES-VENTAS (20/10/2026; en la app desde la v0.4.2)
+- El inventario solo trae animales ACTIVO / EN PRODUCCIÓN: los muertos, vendidos y descartados están en MUERTES-VENTAS.
+  Desde la 0.4.2 **los que no están en el inventario entran a la app como animales con baja** (`fila` negativa = fila de
+  esa hoja; `origen` vacío, así los lectores de sanidad y pesos los saltan; sin funciones; lote de la hoja o DESCONOCIDO).
+  Los que sí están (y seguían activos) quedan con la baja, como antes. Aviso `bajasagregadas` al importar.
+- `animales.baja_fecha`, `baja_fecha_aprox`, `baja_causa` (migración 0007); `baja` sigue siendo el texto leído. `estado`:
+  Muerto, Vendido o Descarte (`TIPO_BAJA`; antes DESCARTE daba «Baja»).
+- Fecha de la baja (`fechaBaja`): fecha de Excel, dd/mm/aaaa, mm/dd/aaaa cuando el día no puede ser mes (9/20/2026) o
+  cuando queda en el futuro (5/12/2026 = 12 de mayo), «AGOSTO DE 2026» = día 1 aprox., DESCONOCIDA = sin fecha.
+- El registro puede venir repetido en la columna del ternero (ROI-649): no es N.º de ternero. Un registro escrito en
+  RGN-RGD va a RGN y RGD; «139-A» es arete ASOCEBÚ; «0-000» no es nada.
+- Pantalla BAJAS: por causa (`causaCorta` agrupa «MUERTE POR APARENTE PICADURA DE VIBORA» → Picadura de víbora), por mes,
+  por categoría, lista con Excel. Dar de baja desde la app (con motivo, comprador y precio) llega con la 0.5+.
+- Con el Excel real del 20/10/2026: 52 animales de MUERTES-VENTAS agregados (48 muertes, 4 descartes); 30 muertes en 2026
+  (16 terneros); causa principal hipotermia (7), 25 con causa desconocida y 18 sin fecha.
+
 ## Arquitectura
 - `packages/reglas/src`: TypeScript puro (sin dependencias). `importador.ts` aplica las mismas reglas que
   `herramientas/referencia-python/importador_v03.py`; la única diferencia es que busca las columnas por título
@@ -199,6 +215,7 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
 - Migración 0005: `productos_sanitarios` (una importación nueva no los anula: `OTRAS_TABLAS`) y `eventos_sanidad`
   (están en `TABLAS`: una importación nueva los anula porque los animales cambian de id; se vuelven a pasar).
 - Migración 0006: `eventos_trabajo` (pesos, CC, calificación del Día 0, asistencias; en `TABLAS`). Comando `guardar_trabajos`.
+- Migración 0007: `animales.baja_fecha`, `baja_fecha_aprox`, `baja_causa`.
 - Tabla `eventos_repro` (migración 0003): cada evento con `origen` (de qué columna del Excel salió), `viene_de` (el
   servicio de un diagnóstico) y `fecha_aprox`. La importación los calcula y guarda; para una base ya importada,
   REPRODUCCIÓN → «Pasar el historial» los calcula con las celdas originales guardadas (`origen`, `encabezados` y `mapa`)

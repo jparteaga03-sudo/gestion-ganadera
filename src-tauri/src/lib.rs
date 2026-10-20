@@ -22,6 +22,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0004_datos_de_eventos.sql"),
     include_str!("../migraciones/0005_sanidad.sql"),
     include_str!("../migraciones/0006_trabajos.sql"),
+    include_str!("../migraciones/0007_bajas.sql"),
 ];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.

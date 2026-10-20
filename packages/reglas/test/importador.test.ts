@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { importar, ErrorImportacion, fechaEscrita, toroKey } from '../src/importador.ts';
+import { importar, ErrorImportacion, fechaBaja, fechaEscrita, toroKey } from '../src/importador.ts';
 import { comoFilaV03 } from './comparar.ts';
 
 const fx = (n: string) => JSON.parse(readFileSync(new URL('../../../test/fixtures/' + n, import.meta.url), 'utf8'));
@@ -12,10 +12,12 @@ const esp = fx('prueba-esperado.json');
 const r = importar(inv, aso, { hoy: esp.hoy });
 const porFila = new Map(r.animales.map((a) => [a.fila, a]));
 const animal = (n: number) => porFila.get(n + 2)!; // animal N del libro de prueba = fila N + 2
+/** Los del INVENTARIO GENERAL (los que compara el importador v0.3); los de MUERTES-VENTAS tienen fila negativa. */
+const delInventario = (l: typeof r.animales) => l.filter((a) => a.fila > 0);
 
 test('paridad con el importador v0.3 (Python), columna por columna', () => {
-  assert.equal(r.animales.length, esp.animales.length);
-  r.animales.forEach((a, i) => {
+  assert.equal(delInventario(r.animales).length, esp.animales.length);
+  delInventario(r.animales).forEach((a, i) => {
     const fila = comoFilaV03(a);
     esp.columnas.forEach((col: string, j: number) => {
       assert.equal(String(fila[j]), String(esp.animales[i][j]), `fila ${a.fila} · ${col}`);
@@ -26,7 +28,8 @@ test('paridad con el importador v0.3 (Python), columna por columna', () => {
 test('paridad de conteos, madres, toros y ASOCEBÚ', () => {
   const cnt: Record<string, number> = { ...r.resumen.porEstado };
   for (const [k, v] of Object.entries(r.resumen.porFuncion)) cnt['fun ' + k] = v;
-  assert.deepEqual(cnt, esp.cnt);
+  // desde el 20/10/2026 entran también los de MUERTES-VENTAS que no están en el inventario: 2 muertos y 1 vendido
+  assert.deepEqual(cnt, { ...esp.cnt, Muerto: esp.cnt.Muerto + 2, Vendido: 1 });
   assert.deepEqual(r.resumen.madres, { viva: esp.madres.viva ?? 0, muerta: esp.madres.muerta ?? 0, sin: esp.madres.sin ?? 0 });
   assert.deepEqual(r.toros.map((t) => [t.nombre, t.veces]), esp.toros);
   assert.deepEqual(r.resumen.asocebu.porEstado, esp.asocebu);
@@ -82,7 +85,7 @@ test('sin hoja INVENTARIO GENERAL: error claro', () => {
 
 test('sin registro de ASOCEBÚ también importa', () => {
   const r2 = importar(inv, null, { hoy: '2026-10-13' });
-  assert.equal(r2.animales.length, 19);
+  assert.equal(delInventario(r2.animales).length, 19);
   assert.equal(r2.asocebu.length, 0);
 });
 
@@ -113,7 +116,7 @@ test('columna agregada en el Excel: todo se sigue leyendo bien', () => {
   assert.equal(r2.columnas.mapa.raza, 8);
   assert.equal(r2.columnas.mapa.areteA, 4);
   assert.equal(r2.columnas.mapa.sexo, 20);
-  r2.animales.forEach((a, i) => {
+  delInventario(r2.animales).forEach((a, i) => {
     const fila = comoFilaV03(a);
     esp.columnas.forEach((col: string, j: number) => {
       // el ternero 0297 (fila 5) no tenía arete; ahora lo toma de la columna nueva
@@ -139,10 +142,39 @@ test('campos separados: RGN, RGD, Registro L.A. y Arete ASOCEBÚ', () => {
 
 test('columnas corregidas a mano en la revisión', () => {
   const r3 = importar(inv, aso, { hoy: esp.hoy, columnas: { raza: null } });
-  assert.ok(r3.animales.every((a) => a.raza === 'Pendiente'));
+  assert.ok(delInventario(r3.animales).every((a) => a.raza === 'Pendiente'));
   const d = r3.columnas.inventario.find((c) => c.campo === 'raza')!;
   assert.equal(d.indice, null);
   const ok = r.columnas.inventario.find((c) => c.campo === 'raza')!;
   assert.equal(ok.letra, 'H');
   assert.deepEqual(ok.ejemplos.slice(0, 2), ['NELORE', 'GIROLANDO']);
+});
+
+test('MUERTES-VENTAS: los que no están en el inventario entran con su baja (20/10/2026)', () => {
+  const bajas = r.animales.filter((a) => a.fila < 0);
+  assert.deepEqual(bajas.map((a) => [a.fila, a.estado, a.identificacion, a.bajaCausa, a.bajaFecha, a.bajaFechaAprox]), [
+    [-3, 'Muerto', 'chip 982000000009999', 'Parto', '2026-02-01', false],
+    [-4, 'Vendido', 'lomo 7-777', '', '2025-03-15', false],
+    [-5, 'Muerto', 'registro PRBD-900', 'Vejez', '2025-07-07', false],
+  ]);
+  assert.equal(bajas[0].lomo, '4-999');
+  assert.deepEqual([bajas[2].rgn, bajas[2].rgd, bajas[2].categoria, bajas[2].sexo, bajas[2].raza], ['PRBD-900', 'PRBD-900', 'Multípara', 'Hembra', 'Girolando']);
+  assert.ok(bajas.every((a) => a.origen.length === 0 && a.funciones.length === 0));
+  // el ternero 188 sí está en el inventario: queda muerto con su fecha y causa
+  const t188 = r.animales.find((a) => a.ternero === '188')!;
+  assert.deepEqual([t188.estado, t188.bajaFecha, t188.bajaCausa], ['Muerto', '2026-09-20', 'Diarrea']);
+  assert.ok(r.avisos.some((x) => x.clave === 'bajasagregadas' && x.n === 3));
+  assert.equal(r.resumen.total, 22);
+});
+
+test('fecha de una baja: dd/mm/aaaa, mm/dd/aaaa, «AGOSTO DE 2026», DESCONOCIDA', () => {
+  assert.deepEqual(fechaBaja('17/06/2026'), { fecha: '2026-06-17', aprox: false });
+  assert.deepEqual(fechaBaja('15/07/26'), { fecha: '2026-07-15', aprox: false });
+  assert.deepEqual(fechaBaja('9/20/2026'), { fecha: '2026-09-20', aprox: false });
+  assert.deepEqual(fechaBaja('5/12/2026', '2026-10-20'), { fecha: '2026-05-12', aprox: false }, 'futura con día ≤ 12: estaba mes/día');
+  assert.deepEqual(fechaBaja('05/12/2025', '2026-10-20'), { fecha: '2025-12-05', aprox: false }, 'pasada: se deja');
+  assert.deepEqual(fechaBaja('AGOSTO DE 2026'), { fecha: '2026-08-01', aprox: true });
+  assert.deepEqual(fechaBaja('Julio del 2026'), { fecha: '2026-07-01', aprox: true });
+  assert.deepEqual(fechaBaja('DESCONOCIDA'), { fecha: null, aprox: false });
+  assert.deepEqual(fechaBaja({ f: '2026-03-24' }), { fecha: '2026-03-24', aprox: false });
 });

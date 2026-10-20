@@ -79,7 +79,7 @@ export const CAMPOS_INVENTARIO: DefCampo<CampoInventario>[] = [
   { campo: 'repro', nombre: 'Estado reproductivo', reconoce: eq('ESTADO REPRODUCTIVO', 'ESTADO REPROD'), fijo: 23 },
 ];
 
-export type CampoBaja = 'eid' | 'lid' | 'rg' | 'ternero' | 'raza' | 'categoria' | 'tipo' | 'causa' | 'fecha';
+export type CampoBaja = 'eid' | 'lid' | 'rg' | 'ternero' | 'raza' | 'categoria' | 'lote' | 'tipo' | 'causa' | 'fecha';
 export const CAMPOS_BAJAS: DefCampo<CampoBaja>[] = [
   { campo: 'eid', nombre: 'Chip (EID)', reconoce: eq('EID', 'CHIP'), fijo: 1 },
   { campo: 'lid', nombre: 'Lomo (LID)', reconoce: eq('LID', 'LOMO'), fijo: 2 },
@@ -87,6 +87,7 @@ export const CAMPOS_BAJAS: DefCampo<CampoBaja>[] = [
   { campo: 'ternero', nombre: 'N.º de ternero', reconoce: esTernero, fijo: 4 },
   { campo: 'raza', nombre: 'Raza', reconoce: eq('RAZA'), fijo: 5 },
   { campo: 'categoria', nombre: 'Categoría', reconoce: eq('CATEGORIA'), fijo: 6 },
+  { campo: 'lote', nombre: 'Lote', reconoce: (t) => palabra(t, 'LOTE') || t === 'GRUPO' || t === 'TROPA', fijo: 7 },
   {
     campo: 'tipo', nombre: 'Muerte, venta o descarte',
     reconoce: (t) => (palabra(t, 'MUERTE') && palabra(t, 'VENTA') && !t.startsWith('FECHA') && !t.startsWith('CAUSA')) || t === 'TIPO' || t === 'TIPO DE BAJA',

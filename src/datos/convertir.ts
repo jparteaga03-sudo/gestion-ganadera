@@ -10,7 +10,7 @@ import type { Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, Pr
 type Fila = Record<string, unknown>;
 
 /** Versión de la app que hizo la importación (las de la 0.1 leían columnas fijas). */
-export const VERSION_APP = '0.4.1';
+export const VERSION_APP = '0.4.2';
 
 /** Identificador único (UUID v4) con crypto.getRandomValues. */
 export function nuevoId(): string {
@@ -257,6 +257,7 @@ export function filasParaGuardar(
       tipo_registro: a.tipoRegistro, num_registro: a.numRegistro, resultado_asocebu: a.resultadoAsocebu, arete_a: a.areteA,
       madre_eid: a.madreEid, madre_lid: a.madreLid, madre: a.madre, donante: a.donante, padre: a.padre, estado_repro: a.estadoRepro, fecha_servicio: a.fechaServicio,
       parto_probable: a.partoProbable, ultimo_trabajo: a.ultimoTrabajo, nacimiento: a.nacimiento, nota: a.nota, baja: a.baja,
+      baja_fecha: a.bajaFecha, baja_fecha_aprox: a.bajaFechaAprox ? 1 : 0, baja_causa: a.bajaCausa,
       alertas_importacion: JSON.stringify(a.alertas), origen: JSON.stringify(a.origen),
     };
   });
@@ -312,7 +313,8 @@ export function animalDeFila(f: Fila): Animal {
     tipoRegistro: txt(f.tipo_registro), numRegistro: txt(f.num_registro), resultadoAsocebu: txt(f.resultado_asocebu),
     areteA: txt(f.arete_a), madre: txt(f.madre), donante: txt(f.donante), padre: txt(f.padre), estadoRepro: txt(f.estado_repro),
     fechaServicio: fecha(f.fecha_servicio), partoProbable: fecha(f.parto_probable), ultimoTrabajo: fecha(f.ultimo_trabajo),
-    nacimiento: fecha(f.nacimiento), nota: txt(f.nota), baja: txt(f.baja), alertasImportacion: json<string[]>(f.alertas_importacion, []),
+    nacimiento: fecha(f.nacimiento), nota: txt(f.nota), baja: txt(f.baja), bajaFecha: fecha(f.baja_fecha), bajaFechaAprox: Number(f.baja_fecha_aprox) === 1,
+    bajaCausa: txt(f.baja_causa), alertasImportacion: json<string[]>(f.alertas_importacion, []),
     origen: json(f.origen, []),
   };
 }
@@ -417,7 +419,7 @@ export function cambiosParaGuardar(
     }
   }
   const filasNuevas: Fila[] = nuevos.map((a) => {
-    const f: Fila = { ...comun, id: a.id, fila_excel: a.fila, alertas_importacion: '[]', resultado_asocebu: '', baja: '' };
+    const f: Fila = { ...comun, id: a.id, fila_excel: a.fila, alertas_importacion: '[]', resultado_asocebu: '', baja: '', baja_fecha: null, baja_fecha_aprox: 0, baja_causa: '' };
     for (const [k, col] of Object.entries(COLUMNA_BD)) f[col] = valorBD((a as unknown as Fila)[k]);
     for (const fn of a.funciones) funcionesNuevas.push({ ...comun, id: nuevoId(), animal_id: a.id, funcion: fn, desde: hoy, hasta: null, origen: 'planilla' });
     return f;

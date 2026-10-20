@@ -27,5 +27,6 @@ test('de Excel a la base: mismo resultado que el importador v0.3', () => {
   const aso = leerLibro(readFileSync(fx('asocebu-prueba.xlsx')), HOJAS_ASOCEBU);
   const esp = json('prueba-esperado.json');
   const r = importar(inv, aso, { hoy: esp.hoy });
-  assert.deepEqual(r.animales.map((a) => comoFilaV03(a).map(String)), esp.animales.map((f: unknown[]) => f.map(String)));
+  // los de MUERTES-VENTAS que no están en el inventario (fila negativa) no los compara el importador v0.3
+  assert.deepEqual(r.animales.filter((a) => a.fila > 0).map((a) => comoFilaV03(a).map(String)), esp.animales.map((f: unknown[]) => f.map(String)));
 });

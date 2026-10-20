@@ -6,6 +6,7 @@ import {
   CAMPOS_ANIMAL, esTituloConocido, funcionesSugeridas, identificacionDe, pareceTitulo, revisarIdentificacion, textoFunciones, tipoRegistroDe,
 } from '../../packages/reglas/src/campos.ts';
 import { buscar, contiene } from '../../packages/reglas/src/identificar.ts';
+import { fmt } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import * as api from '../datos/api.ts';
 import { cambiosParaGuardar, nuevoId } from '../datos/convertir.ts';
@@ -122,6 +123,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
       resaltarFinal: def.clave === 'eid' ? 4 : undefined,
     })),
     { clave: 'madre', titulo: 'Madre enlazada', ancho: 230, ayuda: 'Se calcula con la madre escrita (chip o lomo).', texto: (a) => madreDe(a) },
+    { clave: 'baja', titulo: 'Baja (fecha · causa)', ancho: 230, ayuda: 'De la hoja MUERTES-VENTAS. En la 0.5 se da de baja desde la app.', texto: (a) => (a.estado === 'Activo' ? '' : [a.bajaFecha ? fmt(a.bajaFecha) + (a.bajaFechaAprox ? ' aprox.' : '') : '', a.bajaCausa].filter(Boolean).join(' · ') || a.baja) },
     { clave: 'alertas', titulo: 'Alertas', ancho: 280, ayuda: 'Se calculan solas y siguen hasta corregir la causa.', texto: (a) => (alertas.get(a.id) ?? []).join(' · ') },
   ], [lotes, datos.hoy, madreDe, alertas]);
 
@@ -166,7 +168,8 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
     id: nuevoId(), importacionId: '', fila: 0, identificacion: '', eid: '', eid4: '', lomo: '', ternero: '', raza: 'Pendiente', mocho: false,
     grado: '', sexo: '', categoria: 'Por definir', funciones: [], lote: '', estado: 'Activo', rgn: '', rgd: '', la: '', tipoRegistro: '',
     numRegistro: '', resultadoAsocebu: '', areteA: '', madreEid: '', madreLid: '', madre: '', donante: '', padre: '', estadoRepro: '',
-    fechaServicio: null, partoProbable: null, ultimoTrabajo: null, nacimiento: null, nota: '', baja: '', alertasImportacion: [], origen: [],
+    fechaServicio: null, partoProbable: null, ultimoTrabajo: null, nacimiento: null, nota: '', baja: '', bajaFecha: null, bajaFechaAprox: false, bajaCausa: '',
+    alertasImportacion: [], origen: [],
   }), []);
 
   // ---------------------------------------------------------------- resumen de pendientes

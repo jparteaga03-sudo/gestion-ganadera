@@ -122,11 +122,11 @@ export default function Inicio({ datos, ir, recargar }: Props) {
         <span className="muted">Hoy {fmt(hoy)}</span>
       </div>
       <div className="rejilla">
-        <div className="tarjeta dato">
+        <button className="tarjeta dato tile" onClick={() => ir('bajas')}>
           <span className="etiqueta">Animales activos</span>
           <span className="valor">{num(activos.length)}</span>
-          <span className="detalle">{num(animales.length - activos.length)} con baja</span>
-        </div>
+          <span className="detalle">{num(animales.length - activos.length)} con baja (muertes, descartes y ventas)</span>
+        </button>
         <div className="tarjeta dato">
           <span className="etiqueta">Con alertas</span>
           <span className="valor" style={{ color: conAlertas ? 'var(--rojo)' : undefined }}>{num(conAlertas)}</span>
