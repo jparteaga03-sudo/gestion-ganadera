@@ -15,6 +15,21 @@ import JornadaPantalla from './pantallas/Jornada.tsx';
 
 export type Pantalla = 'inicio' | 'jornada' | 'animales' | 'reproduccion' | 'sanidad' | 'pesajes' | 'bajas' | 'importar';
 
+/** Título de cada pantalla (las migas de la cabecera), como en el lienzo. */
+export const TITULOS: Record<Pantalla, string> = {
+  inicio: 'Inicio', jornada: 'Jornada de trabajo', animales: 'Animales', reproduccion: 'Reproducción', sanidad: 'Sanidad', pesajes: 'Pesajes',
+  bajas: 'Muertes, descartes y ventas', importar: 'Importar el Excel',
+};
+
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+/** «martes 20 de octubre de 2026». */
+export function fechaLarga(f: string): string {
+  const [y, m, d] = f.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return `${DIAS[dt.getUTCDay()]} ${d} de ${MESES[m - 1]} de ${y}`;
+}
+
 export interface Datos {
   info: Info | null;
   animales: Animal[];
@@ -51,6 +66,7 @@ export default function App() {
   const [pasadas, setPasadas] = useState<Pasada[]>([]);
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(true);
+  const [historial, setHistorial] = useState<Pantalla[]>([]);
   // los cambios de la planilla viven aquí: no se pierden al pasar a otra pantalla
   const edicion = useEdicion<Animal>();
   const pendientes = hayPendientes(edicion.ed);
@@ -101,30 +117,36 @@ export default function App() {
   const datos: Datos = { info, animales, alertas, asocebu, importaciones, eventos, toros, sanidad, productos, trabajos, jornadas, pasadas, hoy };
   const ir = (p: Pantalla, alerta = '') => {
     setFiltroAlerta(alerta);
+    if (p !== pantalla) setHistorial((h) => [...h.slice(-20), pantalla]);
     setPantalla(p);
   };
+  const volver = () => {
+    const h = [...historial];
+    const prev = h.pop() ?? 'inicio';
+    setHistorial(h);
+    setFiltroAlerta('');
+    setPantalla(prev);
+  };
+  const anterior = historial[historial.length - 1];
 
   return (
     <div className="app">
       <header className="cabecera">
-        <div className="marca">
-          <Logo />
-          <span>
-            Gestión Ganadera <small>· Cabaña El Reino</small>
+        {pantalla !== 'inicio' && (
+          <>
+            <button className="volver" onClick={volver} title={'Volver a ' + TITULOS[anterior ?? 'inicio']}>‹ Volver</button>
+            <button className="inicio" onClick={() => ir('inicio')}>Inicio</button>
+          </>
+        )}
+        <span className="marca"><Logo /> EL REINO</span>
+        <span className="migas">{pantalla === 'inicio' ? 'Inicio' : <>Inicio › <b>{TITULOS[pantalla]}</b></>}</span>
+        <span className="derecha">
+          <span>Hoy, {fechaLarga(hoy)}</span>
+          <span className={'punto' + (pendientes ? ' pendiente' : '')} />
+          <span>{pendientes ? 'Cambios sin guardar en ANIMALES' : 'Todo guardado'}</span>
+          <span className="chip-version" title={info ? `Equipo ${info.dispositivoId}` : ''}>
+            v{info?.version ?? ''}{api.enEscritorio ? '' : ' · navegador'}
           </span>
-        </div>
-        <nav className="nav">
-          {(['inicio', 'jornada', 'animales', 'reproduccion', 'sanidad', 'pesajes', 'bajas', 'importar'] as Pantalla[]).map((p) => (
-            <button key={p} className={pantalla === p ? 'activo' : ''} onClick={() => ir(p)}>
-              {{ inicio: 'Inicio', jornada: 'Jornada', animales: 'Animales', reproduccion: 'Reproducción', sanidad: 'Sanidad', pesajes: 'Pesajes', bajas: 'Bajas', importar: 'Importar' }[p]}
-              {p === 'animales' && pendientes && <span className="marca-pendiente" title="Hay cambios sin guardar" />}
-            </button>
-          ))}
-        </nav>
-        <div className="espacio" />
-        <span className="chip-version" title={info ? `Equipo ${info.dispositivoId}` : ''}>
-          Versión de prueba {info?.version ?? ''}
-          {api.enEscritorio ? '' : ' · navegador'}
         </span>
       </header>
       <main className="principal">

@@ -78,8 +78,8 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
       </div>
 
       <div className="fila" style={{ alignItems: 'stretch' }}>
-        <div className="tarjeta" style={{ flex: '1 1 320px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <h2>Por lote</h2>
+        <div className="panel" style={{ flex: '1 1 320px' }}>
+          <span className="etiqueta-seccion">Por lote</span>
           <table className="tabla compacta">
             <thead><tr><th>Lote</th><th className="num">En lista</th><th className="num">Vinieron</th><th className="num">Faltan</th></tr></thead>
             <tbody>
@@ -88,9 +88,9 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
             </tbody>
           </table>
         </div>
-        <div className="tarjeta" style={{ flex: '2 1 420px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="panel" style={{ flex: '2 1 420px' }}>
           <div className="fila" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
-            <h2 style={{ margin: 0 }}>Faltan ({num(r.faltan.length)})</h2>
+            <span className="etiqueta-seccion">Faltan ({num(r.faltan.length)})</span>
             <button className="boton chico" onClick={() => setVerFaltan(!verFaltan)}>{verFaltan ? 'Ocultar' : 'Ver quiénes'}</button>
           </div>
           {verFaltan && (
@@ -106,8 +106,8 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
         </div>
       </div>
 
-      <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <h2>Pasadas ({num(suyas.length)})</h2>
+      <div className="panel">
+        <span className="etiqueta-seccion">Pasadas ({num(suyas.length)})</span>
         <div className="tabla-caja" style={{ flex: 'none', maxHeight: '60vh' }}>
           <table className="tabla compacta">
             <thead><tr><th>N.º</th><th>Hora</th><th>Animal</th><th>Lote</th><th>Qué se cargó</th><th>Nota</th><th /></tr></thead>

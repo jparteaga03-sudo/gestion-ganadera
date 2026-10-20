@@ -199,6 +199,30 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
   y su calendario, grupos por potrero con color y «mover al grupo», «cambiar lo que se hace desde ahora» (solo
   asistencia), lo sanitario y reproductivo en la manga, dar de baja desde la app, las pasadas del bastón sin PC.
 
+## La cara de la app = el prototipo aprobado (decisión del 20/10/2026; v0.5.1)
+- La app se tiene que ver como el lienzo v3 (revisión 9), no solo comportarse como él. Hasta la 0.5.0 cada pantalla se
+  dibujó con un estilo básico propio: el dueño lo señaló y pidió corregirlo. Desde la 0.5.1 (`src/estilos.css`):
+  paleta del lienzo (`:root`), cabecera oscura #17251F con «‹ Volver», «Inicio», EL REINO, las migas («Inicio › Jornada
+  de trabajo», `TITULOS` en App.tsx), «Hoy, martes 20 de octubre de 2026», el punto verde y «Todo guardado» / «Cambios sin
+  guardar en ANIMALES». **No hay barra de módulos arriba**: se navega desde INICIO (tarjetas de módulos) y con Volver.
+- INICIO como el lienzo: título «Cabaña El Reino», franja verde «JORNADA DE TRABAJO» con las jornadas abiertas y los
+  botones Manga / + Nueva jornada, tarjetas de módulos en el orden del lienzo con su color y su insignia (Listo /
+  Próximamente: Calendario, Candidatas a descarte, Producción lechera, Nacimientos, ASOCEBÚ), paneles Animales activos ·
+  Por tropa · Registros por raza, y Próximas a parir · Alertas · Próximas fechas de trabajo (jornadas abiertas y
+  refuerzos). «Preguntar a la app» del lienzo todavía no existe: no se muestra.
+- JORNADA DE TRABAJO: subnavegación oscura (Manga · + Nueva jornada · Avance · Jornadas · Nueva campaña [próximamente]) con
+  «Jornada activa: …». La manga con la distribución del lienzo: barra de la jornada (estado, avance en %, contadores
+  HOY como píldoras, «Ver quiénes faltan» y «Pasaron hoy» en un cajón lateral con filtro por lote), casilla de lectura
+  con «Buscar» y la banda de aviso al lado (verde OK · ámbar ya pasó / fuera de lista / varios · rojo no está / baja),
+  ficha corta a la izquierda (chip grande con los 4 últimos resaltados, losetas Lote / Estado / Categoría / Funciones /
+  Reproductivo, «Lo que hay que saber», avisos, la pasada guardada, «Ver ficha completa» abre la ficha de ANIMALES
+  flotante) y «Trabajo de hoy» a la derecha (tareas de la jornada con su estado, calificación 1/2/3, peso y condición con
+  el anterior, nota, «¿Es correcto?» del 15 % con botón, no trabajar con motivos, pie fijo Anular · No trabajar · Guardado).
+- Letra: el lienzo usa Barlow e IBM Plex Mono (OFL). Desde la sesión de Claude no se pueden descargar: `font-family` las
+  nombra primero y cae a Segoe UI / Consolas. Cuando se puedan traer los archivos, van en `src/fuentes/` con `@font-face`.
+- Pestañas (`.pestanas`) = botones del lienzo (borde 2 px, la activa oscura). Títulos de sección = 11 px mayúsculas
+  (`.etiqueta-seccion`, `h3`). Tarjetas `.panel` con borde #D3DAD6; `.panel.raya` con color a la izquierda.
+
 ## Arquitectura
 - `packages/reglas/src`: TypeScript puro (sin dependencias). `importador.ts` aplica las mismas reglas que
   `herramientas/referencia-python/importador_v03.py`; la única diferencia es que busca las columnas por título
@@ -264,7 +288,8 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
 - Rust: `cargo test --manifest-path src-tauri/Cargo.toml` (después de `npm run build`). Si en la sesión no se llega a
   crates.io ni a registry.npmjs.org, el SQL de las migraciones se prueba con `sqlite3` de Python, los tipos con `tsc` y
   tipos mínimos de React, y Rust queda para la CI.
-- Vista sin npm: `herramientas/sin-npm/` (ver su LEEME): tipos con `tsc -p herramientas/sin-npm/tsconfig.json`,
+- Vista sin npm: `herramientas/sin-npm/` (ver su LEEME): tipos con `tsc -p herramientas/sin-npm/tsconfig.json` (sus tipos
+  mínimos de React están en `tipos-react.d.ts`: si se usa algo nuevo de React, agregarlo ahí),
   interfaz con `construir-vista.sh` (esbuild de `/opt/npm-tools`, alias de `@tauri-apps/api/core` a un stub, base
   simulada) y recorridos con Playwright de Python (`recorrido-sanidad.py`, `recorrido-pesajes.py`, `recorrido-jornada.py`,
   con una copia del Excel fuera del repo).

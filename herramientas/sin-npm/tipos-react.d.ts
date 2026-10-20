@@ -1,6 +1,7 @@
 // Tipos mínimos de React y Tauri para revisar tipos en una sesión sin npm install (la CI usa @types/react de verdad).
 declare module 'react' {
   export type ReactNode = any;
+  export type CSSProperties = Record<string, string | number | undefined>;
   export type Dispatch<A> = (value: A) => void;
   export type SetStateAction<S> = S | ((prev: S) => S);
   export function useState<S>(initial: S | (() => S)): [S, Dispatch<SetStateAction<S>>];

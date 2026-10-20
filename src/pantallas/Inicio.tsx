@@ -1,10 +1,15 @@
 import { useMemo, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { tipoAlerta } from '../../packages/reglas/src/alertas.ts';
-import { fmt } from '../../packages/reglas/src/texto.ts';
+import { refuerzos } from '../../packages/reglas/src/sanidad.ts';
+import { resumirJornada } from '../../packages/reglas/src/jornada.ts';
+import { fmt, sumarDias } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
+import { fechaLarga } from '../App.tsx';
 import * as api from '../datos/api.ts';
 import { ahoraLocal } from '../datos/convertir.ts';
-import { fechaHora, fechaHoraDeSegundos, num, ordenarConteo, tamano } from '../util.ts';
+import { fechaHora, num, ordenarConteo, tamano } from '../util.ts';
+import { indiceSanidad } from './sanidad/comun.tsx';
 import { historialViejo } from './Reproduccion.tsx';
 
 interface Props {
@@ -25,14 +30,6 @@ export default function Inicio({ datos, ir, recargar }: Props) {
     return ordenarConteo(c);
   }, [animales, alertas]);
   const conAlertas = useMemo(() => animales.filter((a) => (alertas.get(a.id) ?? []).length > 0).length, [animales, alertas]);
-  const contar = (f: (a: (typeof activos)[number]) => string[]) => {
-    const c: Record<string, number> = {};
-    for (const a of activos) for (const k of f(a)) c[k || 'Sin dato'] = (c[k || 'Sin dato'] ?? 0) + 1;
-    return ordenarConteo(c);
-  };
-  const porCategoria = useMemo(() => contar((a) => [a.categoria]), [activos]);
-  const porFuncion = useMemo(() => contar((a) => a.funciones), [activos]);
-  const porLote = useMemo(() => contar((a) => [a.lote]), [activos]);
 
   async function respaldar() {
     setRespaldando(true);
@@ -66,8 +63,71 @@ export default function Inicio({ datos, ir, recargar }: Props) {
   }
 
   const ult = info?.ultimaImportacion;
-  const max = (l: [string, number][]) => Math.max(1, ...l.map((x) => x[1]));
   const impEnUso = datos.importaciones.find((i) => i.id === ult?.id);
+  const hace30 = sumarDias(hoy, -30);
+  const en30 = sumarDias(hoy, 30);
+  const c = useMemo(() => {
+    const hembras = activos.filter((a) => a.sexo === 'Hembra').length;
+    const machos = activos.filter((a) => a.sexo === 'Macho').length;
+    const prenadas = activos.filter((a) => /preñada/i.test(a.estadoRepro)).length;
+    const lotes = ordenarConteo(activos.reduce((m, a) => { const k = a.lote || 'Sin lote'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>));
+    // próximas a parir (30 días) por lote, con las atrasadas
+    const parir = activos.filter((a) => a.partoProbable && a.partoProbable <= en30 && /preñada/i.test(a.estadoRepro));
+    const parirPorLote = new Map<string, typeof parir>();
+    for (const a of parir) parirPorLote.set(a.lote || 'Sin lote', [...(parirPorLote.get(a.lote || 'Sin lote') ?? []), a]);
+    const parirGrupos = [...parirPorLote.entries()].sort((x, y) => y[1].length - x[1].length).map(([lote, l]) => {
+      const atr = l.filter((a) => a.partoProbable! < hoy).length;
+      const fs = l.map((a) => a.partoProbable!).sort();
+      return { lote, n: l.length, atr, d: (atr ? `${num(atr)} ${atr === 1 ? 'atrasado' : 'atrasados'} · ` : '') + (fs.length === 1 ? 'el ' + fmt(fs[0]) : `del ${fmt(fs[0])} al ${fmt(fs[fs.length - 1])}`) };
+    });
+    // registros por raza
+    const razas = ordenarConteo(activos.reduce((m, a) => { m[a.raza || 'Pendiente'] = (m[a.raza || 'Pendiente'] ?? 0) + 1; return m; }, {} as Record<string, number>)).slice(0, 5);
+    const reg = razas.map(([raza, n]) => {
+      const grp = activos.filter((a) => (a.raza || 'Pendiente') === raza);
+      const t = (k: string) => grp.filter((a) => a.tipoRegistro === k).length;
+      return { raza, n, la: t('L.A.'), trad: t('Tradicional') + t('Holstein (ASOCRALE)'), sin: grp.filter((a) => !a.tipoRegistro || a.tipoRegistro === 'Sin registro').length, aceptados: grp.filter((a) => a.resultadoAsocebu === 'Aceptado').length, pendientes: grp.filter((a) => a.resultadoAsocebu === 'Pendiente').length, rechazados: grp.filter((a) => a.resultadoAsocebu === 'Rechazado').length };
+    });
+    const conRegistro = activos.filter((a) => a.tipoRegistro && a.tipoRegistro !== 'Sin registro').length;
+    // sanidad y pesos en 30 días
+    const san30 = datos.sanidad.filter((e) => e.fecha && e.fecha >= hace30).length;
+    const pes30 = new Set(datos.trabajos.filter((e) => e.tipo === 'peso' && e.fecha && e.fecha >= hace30).map((e) => e.animalId)).size;
+    const ix = indiceSanidad(datos);
+    const ref = refuerzos(ix.resumen, ix.esActual).filter((g) => g.pendientes.length && g.toca && g.toca <= en30).sort((x, y) => (x.toca ?? '').localeCompare(y.toca ?? ''));
+    const enOrdeno = activos.filter((a) => a.funciones.includes('Ordeño')).length;
+    const pendDiag = activos.filter((a) => a.fechaServicio && !/preñada|vacía/i.test(a.estadoRepro)).length;
+    const bajasAnio = animales.filter((a) => a.estado !== 'Activo' && a.bajaFecha?.startsWith(hoy.slice(0, 4))).length;
+    const asoPend = datos.asocebu.filter((r) => r.estadoRegistro === 'Pendiente' || r.estadoRegistro === 'Sin evaluación').length;
+    const asoRech = datos.asocebu.filter((r) => r.estadoRegistro === 'Descarte').length;
+    const abiertas = datos.jornadas.filter((j) => j.estado === 'abierta').sort((x, y) => y.fecha.localeCompare(x.fecha));
+    const resJor = abiertas.map((j) => ({ j, r: resumirJornada(j, datos.pasadas, datos.animales) }));
+    return { hembras, machos, prenadas, lotes, parir, parirGrupos, reg, conRegistro, san30, pes30, ref, enOrdeno, pendDiag, bajasAnio, asoPend, asoRech, abiertas, resJor };
+  }, [activos, animales, datos, hoy, hace30, en30]);
+  const maxLote = Math.max(1, ...c.lotes.map((x) => x[1]));
+  const PALETA = ['#1F6B4A', '#1F4E9A', '#C98A12', '#6B4FBB', '#15807A', '#C2477E', '#4B5752', '#B42318', '#2F6FC0', '#1E7A4C'];
+  const COLR = { A: '#1E7A4C', P: '#C98A12', R: '#B42318', L: '#2F6FC0', S: '#C3CBC7' };
+  const listo = { insignia: 'Listo', pronto: false };
+  const pronto = { insignia: 'Próximamente', pronto: true };
+  const modulos: { t: string; n: string; color: string; ir?: () => void; insignia: string; pronto: boolean }[] = [
+    { t: 'Animales', n: `${num(activos.length)} activos · ${num(c.lotes.length)} tropas`, color: '#1F6B4A', ir: () => ir('animales'), ...listo },
+    { t: 'Calendario de trabajo', n: 'Campañas, protocolos, partos y plazos', color: '#1F4E9A', ...pronto },
+    { t: 'Jornada de trabajo', n: c.abiertas.length ? `${num(c.abiertas.length)} ${c.abiertas.length === 1 ? 'jornada abierta' : 'jornadas abiertas'}` : 'La manga: nueva jornada y avance', color: '#1E7A4C', ir: () => ir('jornada'), ...listo },
+    { t: 'Candidatas a descarte', n: 'Automáticas y manuales', color: '#B42318', ...pronto },
+    { t: 'Sanidad', n: `${num(c.san30)} aplicaciones en 30 días${c.ref.length ? ` · ${num(c.ref.length)} refuerzos tocan` : ''}`, color: '#1E7A4C', ir: () => ir('sanidad'), ...listo },
+    { t: 'Reproducción', n: `${num(c.prenadas)} preñadas · ${num(c.pendDiag)} servidas sin diagnóstico`, color: '#2F6FC0', ir: () => ir('reproduccion'), ...listo },
+    { t: 'Producción lechera', n: `${num(c.enOrdeno)} en ordeño`, color: '#15807A', ...pronto },
+    { t: 'Nacimientos', n: `${num(c.parir.length)} partos esperados en 30 días`, color: '#C2477E', ...pronto },
+    { t: 'ASOCEBÚ', n: datos.asocebu.length ? `${num(c.asoPend)} pendientes · ${num(c.asoRech)} rechazados (en la ficha)` : 'Registro de terneros y decisiones', color: '#C98A12', ...pronto },
+    { t: 'Muertes, descartes y ventas', n: `${num(c.bajasAnio)} bajas en ${hoy.slice(0, 4)}`, color: '#4B5752', ir: () => ir('bajas'), ...listo },
+    { t: 'Pesajes', n: `${num(c.pes30)} pesados en 30 días`, color: '#6B4FBB', ir: () => ir('pesajes'), ...listo },
+    { t: 'Importar el Excel', n: ult ? `última: ${fechaHora(ult.creadoEn)}` : 'todavía no', color: '#4B5752', ir: () => ir('importar'), ...listo },
+  ];
+  const diaCorto = (f: string) => ({ dia: f.slice(8, 10), mes: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][Number(f.slice(5, 7)) - 1] });
+  const proximas: { fecha: string; t: string; d: string; ir: () => void; nivel: 'hoy' | 'atrasado' | 'normal' }[] = [
+    ...c.abiertas.map((j) => ({ fecha: j.fecha, t: j.nombre, d: `jornada abierta · ${j.actividades.calif ? 'Día 0' : j.tipo}`, ir: () => ir('jornada'), nivel: (j.fecha === hoy ? 'hoy' : j.fecha < hoy ? 'atrasado' : 'normal') as 'hoy' | 'atrasado' | 'normal' })),
+    ...c.ref.slice(0, 6).map((g) => ({ fecha: g.toca!, t: `Volver a aplicar ${g.producto}`, d: `${num(g.pendientes.length)} animales · ${g.trabajo}`, ir: () => ir('sanidad'), nivel: (g.toca === hoy ? 'hoy' : g.toca! < hoy ? 'atrasado' : 'normal') as 'hoy' | 'atrasado' | 'normal' })),
+  ].sort((x, y) => x.fecha.localeCompare(y.fecha)).slice(0, 8);
+  const colorFecha = (n: 'hoy' | 'atrasado' | 'normal') => (n === 'atrasado' ? { background: '#FAD4D1', color: '#7A1A12', borderColor: '#B42318' } : n === 'hoy' ? { background: '#FCE7B2', color: '#5C3B00', borderColor: '#C98A12' } : { background: '#E2E8F5', color: '#1E3A5F', borderColor: '#7A97C9' });
+
   return (
     <div className="pagina">
       {impEnUso && !impEnUso.versionApp && (
@@ -83,41 +143,22 @@ export default function Inicio({ datos, ir, recargar }: Props) {
       {impEnUso && impEnUso.versionApp && datos.eventos.length === 0 && (
         <div className="aviso info">
           <strong>Nuevo: la hoja de vida reproductiva.</strong>
-          <span>
-            La app puede leer las columnas de IATF, FIV, controles y diagnósticos del Excel que ya importaste y armar la historia de cada vaca.
-            No hace falta volver a importar.
-          </span>
+          <span>La app puede leer las columnas de IATF, FIV, controles y diagnósticos del Excel que ya importaste y armar la historia de cada vaca. No hace falta volver a importar.</span>
           <div><button className="boton chico primario" onClick={() => ir('reproduccion')}>Pasar el historial</button></div>
         </div>
       )}
       {impEnUso && impEnUso.versionApp && datos.eventos.length > 0 && datos.sanidad.length === 0 && (
         <div className="aviso info">
           <strong>Nuevo: SANIDAD.</strong>
-          <span>
-            La app puede leer las vacunas, desparasitaciones, vitaminas, tratamientos y la prueba de brucelosis del Excel que ya importaste.
-            Revisas cada columna y eliges cuándo volver a aplicar cada producto. No hace falta volver a importar.
-          </span>
+          <span>La app puede leer las vacunas, desparasitaciones, vitaminas, tratamientos y la prueba de brucelosis del Excel que ya importaste. No hace falta volver a importar.</span>
           <div><button className="boton chico primario" onClick={() => ir('sanidad')}>Pasar lo sanitario</button></div>
         </div>
       )}
       {impEnUso && impEnUso.versionApp && datos.sanidad.length > 0 && datos.trabajos.length === 0 && (
         <div className="aviso info">
           <strong>Nuevo: PESAJES.</strong>
-          <span>
-            La app puede leer los pesajes, el peso de ingreso de las donantes y el Día 0 de las L.A. (peso, condición corporal y calificación) del
-            Excel que ya importaste, y sumar el archivo de pesajes de destetes. No hace falta volver a importar.
-          </span>
+          <span>La app puede leer los pesajes, el peso de ingreso de las donantes y el Día 0 de las L.A. del Excel que ya importaste, y sumar el archivo de pesajes de destetes.</span>
           <div><button className="boton chico primario" onClick={() => ir('pesajes')}>Pasar los pesos</button></div>
-        </div>
-      )}
-      {impEnUso && impEnUso.versionApp && datos.trabajos.length > 0 && datos.jornadas.length === 0 && (
-        <div className="aviso info">
-          <strong>Nuevo: JORNADA DE TRABAJO (la manga).</strong>
-          <span>
-            Crea una jornada (Día 0, pesaje o asistencia), elige los lotes y lee cada animal con el bastón: calificación con 1/2/3, peso y
-            condición corporal. Cada pasada se guarda sola y queda en la hoja de vida.
-          </span>
-          <div><button className="boton chico primario" onClick={() => ir('jornada')}>Ir a JORNADA</button></div>
         </div>
       )}
       {historialViejo(datos.eventos) && (
@@ -127,81 +168,115 @@ export default function Inicio({ datos, ir, recargar }: Props) {
           <div><button className="boton chico primario" onClick={() => ir('reproduccion')}>Ir a REPRODUCCIÓN</button></div>
         </div>
       )}
-      <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+
+      <section className="inicio-titulo">
         <h1>Cabaña El Reino</h1>
-        <span className="muted">Hoy {fmt(hoy)}</span>
-      </div>
-      <div className="rejilla">
-        <button className="tarjeta dato tile" onClick={() => ir('bajas')}>
-          <span className="etiqueta">Animales activos</span>
-          <span className="valor">{num(activos.length)}</span>
-          <span className="detalle">{num(animales.length - activos.length)} con baja (muertes, descartes y ventas)</span>
-        </button>
-        <div className="tarjeta dato">
-          <span className="etiqueta">Con alertas</span>
-          <span className="valor" style={{ color: conAlertas ? 'var(--rojo)' : undefined }}>{num(conAlertas)}</span>
-          <span className="detalle">se resuelven corrigiendo la causa</span>
-        </div>
-        <div className="tarjeta dato">
-          <span className="etiqueta">Última importación</span>
-          <span className="valor" style={{ fontSize: 20 }}>{ult ? fechaHora(ult.creadoEn) : '—'}</span>
-          <span className="detalle" title={ult?.archivoInventario}>{ult?.archivoInventario || ''}</span>
-        </div>
-        <div className="tarjeta dato">
-          <span className="etiqueta">Último respaldo</span>
-          <span className="valor" style={{ fontSize: 20 }}>{info?.ultimoRespaldo ? fechaHoraDeSegundos(info.ultimoRespaldo.modificado) : '—'}</span>
-          <span className="detalle">{num(info?.respaldos ?? 0)} respaldos guardados</span>
-        </div>
+        <span className="lugar">Santa Cruz, Bolivia · {fechaLarga(hoy)} · {num(activos.length)} animales activos</span>
+      </section>
+
+      <section className="franja-jornada">
+        <span className="titulo">Jornada de trabajo <span className="sub">{c.abiertas.length ? `${num(c.abiertas.length)} ${c.abiertas.length === 1 ? 'abierta' : 'abiertas'}` : 'ninguna abierta'}</span></span>
+        {c.resJor.slice(0, 4).map(({ j, r }) => (
+          <button key={j.id} className="chip" onClick={() => ir('jornada')}><span className="punto" />{j.nombre} · {num(r.vinieron)} de {num(r.enLista)}</button>
+        ))}
+        <button className="accion" onClick={() => ir('jornada')}>Manga</button>
+        <button className="accion secundaria" onClick={() => ir('jornada')}>+ Nueva jornada</button>
+      </section>
+
+      <div className="modulos">
+        {modulos.map((m) => (
+          <button key={m.t} className={'modulo' + (m.pronto ? ' pronto' : '')} style={{ '--color': m.color } as CSSProperties} onClick={m.ir} disabled={m.pronto} title={m.pronto ? 'Todavía no está en la app: viene en una próxima versión' : ''}>
+            <span className="nombre"><span>{m.t}</span><span className="insignia">{m.insignia}</span></span>
+            <span className="n">{m.n}</span>
+          </button>
+        ))}
       </div>
 
-      <div className="fila" style={{ alignItems: 'stretch' }}>
-        <div className="tarjeta" style={{ flex: '1 1 380px' }}>
-          <h2>Alertas</h2>
-          {porTipo.length === 0 && <p className="muted">Sin alertas.</p>}
-          <div className="lista-alertas">
-            {porTipo.map(([t, n]) => (
-              <button key={t} onClick={() => ir('animales', t)}>
-                <span>{t}</span>
-                <span className="n-alertas">{num(n)}</span>
+      <div className="doce">
+        <section className="panel c3">
+          <span className="etiqueta-seccion">Animales activos</span>
+          <span className="numero-grande">{num(activos.length)}</span>
+          <div className="lista-lineas" style={{ paddingTop: 4 }}>
+            <button onClick={() => ir('animales')}><span>Hembras</span><strong>{num(c.hembras)}</strong></button>
+            <button onClick={() => ir('animales')}><span>Machos</span><strong>{num(c.machos)}</strong></button>
+            <button onClick={() => ir('reproduccion')}><span>Preñadas</span><strong>{num(c.prenadas)}</strong></button>
+            <button onClick={() => ir('animales')}><span>Tropas con animales</span><strong>{num(c.lotes.length)}</strong></button>
+            <button onClick={() => ir('bajas')}><span>Con baja (muertes, descartes y ventas)</span><strong>{num(animales.length - activos.length)}</strong></button>
+          </div>
+        </section>
+        <section className="panel c5">
+          <div className="cabeza"><span className="etiqueta-seccion">Por tropa</span><span className="sub">toca una tropa para verla en Animales</span></div>
+          <div className="barras-tropa">
+            {c.lotes.slice(0, 14).map(([l, n], i) => (
+              <button key={l} onClick={() => ir('animales', '')} title="Ver esta tropa en Animales">
+                <span className="t">{l}</span>
+                <span className="barra"><span style={{ width: `${Math.round((n * 100) / maxLote)}%`, background: PALETA[i % PALETA.length] }} /></span>
+                <span className="n">{num(n)}</span>
               </button>
             ))}
+            {c.lotes.length > 14 && <span className="suave">… y {num(c.lotes.length - 14)} tropas más</span>}
           </div>
-        </div>
-        <div className="tarjeta" style={{ flex: '1 1 380px' }}>
-          <h2>Funciones</h2>
-          <div className="lista-barras">
-            {porFuncion.map(([k, n]) => (
-              <div className="item" key={k}>
-                <span>{k}</span>
-                <span className="barra"><span style={{ width: `${(100 * n) / max(porFuncion)}%` }} /></span>
-                <span className="n">{num(n)}</span>
-              </div>
-            ))}
+        </section>
+        <section className="panel c4">
+          <div className="cabeza"><span className="etiqueta-seccion">Registros · por raza</span><span style={{ fontSize: 13 }}><strong>{num(c.conRegistro)}</strong> con registro</span></div>
+          <div className="leyenda">
+            <span><i style={{ background: COLR.L }} />L.A.</span><span><i style={{ background: COLR.A }} />Tradicional · aceptado</span><span><i style={{ background: COLR.P }} />pendiente</span><span><i style={{ background: COLR.R }} />rechazado</span><span><i style={{ background: COLR.S }} />sin registro</span>
           </div>
-          <h2 style={{ margin: '18px 0 12px' }}>Categorías</h2>
-          <div className="lista-barras">
-            {porCategoria.map(([k, n]) => (
-              <div className="item" key={k}>
-                <span>{k}</span>
-                <span className="barra"><span style={{ width: `${(100 * n) / max(porCategoria)}%` }} /></span>
-                <span className="n">{num(n)}</span>
-              </div>
-            ))}
+          <div className="lista-lineas">
+            {c.reg.map((r) => {
+              const tradOtros = Math.max(0, r.trad - r.aceptados - r.pendientes - r.rechazados);
+              const segs = [[r.la, COLR.L], [r.aceptados + tradOtros, COLR.A], [r.pendientes, COLR.P], [r.rechazados, COLR.R], [r.sin, COLR.S]] as [number, string][];
+              return (
+                <div key={r.raza} className="linea" style={{ display: 'grid', gridTemplateColumns: '78px minmax(0, 1fr) 90px', gap: 6 }}>
+                  <span style={{ fontSize: 13, fontWeight: 700 }}>{r.raza}</span>
+                  <span className="segmentos">{segs.map(([n, col], k) => <span key={k} style={{ width: `${(100 * n) / Math.max(1, r.n)}%`, background: col }} />)}</span>
+                  <span style={{ fontSize: 11, fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap' }}>{num(r.n - r.sin)} de {num(r.n)}</span>
+                </div>
+              );
+            })}
           </div>
-        </div>
+        </section>
       </div>
 
-      <div className="tarjeta">
-        <h2>Lotes</h2>
-        <div className="lista-barras">
-          {porLote.map(([k, n]) => (
-            <div className="item" key={k}>
-              <span>{k}</span>
-              <span className="barra"><span style={{ width: `${(100 * n) / max(porLote)}%` }} /></span>
-              <span className="n">{num(n)}</span>
-            </div>
-          ))}
-        </div>
+      <div className="doce">
+        <section className="panel raya c4" style={{ '--color': '#C2477E' } as CSSProperties}>
+          <div className="cabeza"><span className="etiqueta-seccion">Próximas a parir</span><span className="sub">30 días</span></div>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}><span className="numero-medio" style={{ color: '#6B1F4A' }}>{num(c.parir.length)}</span><span className="sub muted">{c.parir.filter((a) => a.partoProbable! < hoy).length ? `${num(c.parir.filter((a) => a.partoProbable! < hoy).length)} con la fecha pasada` : 'según el parto probable'}</span></div>
+          <div className="lista-lineas">
+            {c.parirGrupos.slice(0, 6).map((g) => (
+              <button key={g.lote} onClick={() => ir('animales', 'Parto atrasado')} style={{ display: 'grid', gridTemplateColumns: '32px minmax(0, 1fr)', gap: 8 }}>
+                <span style={{ fontSize: 20, fontWeight: 800, color: g.atr ? '#7A1A12' : '#6B1F4A' }}>{num(g.n)}</span>
+                <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}><span style={{ fontWeight: 700 }}>{g.lote}</span><span className="suave" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.d}</span></span>
+              </button>
+            ))}
+            {!c.parir.length && <span className="linea muted" style={{ fontSize: 13 }}>Ningún parto probable en los próximos 30 días.</span>}
+          </div>
+        </section>
+        <section className="panel raya c4" style={{ '--color': '#B42318' } as CSSProperties}>
+          <div className="cabeza"><span className="etiqueta-seccion">Alertas</span><span className="sub">{num(conAlertas)} animales · toca una para verlos</span></div>
+          <div className="lista-lineas">
+            {porTipo.map(([t, n]) => (
+              <button key={t} className="fila-alerta" onClick={() => ir('animales', t)}>
+                <span className="punto" style={{ background: /atrasado|repetido|Paradero/i.test(t) ? '#B42318' : '#C98A12' }} />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t}</span>
+                <span className="n" style={{ color: /atrasado|repetido|Paradero/i.test(t) ? '#B42318' : '#C98A12' }}>{num(n)}</span>
+              </button>
+            ))}
+            {!porTipo.length && <span className="linea muted" style={{ fontSize: 13 }}>Sin alertas.</span>}
+          </div>
+        </section>
+        <section className="panel raya c4" style={{ '--color': '#1F6B4A' } as CSSProperties}>
+          <div className="cabeza"><span className="etiqueta-seccion">Próximas fechas de trabajo</span><span className="sub">jornadas y refuerzos · 30 días</span></div>
+          <div className="lista-lineas">
+            {proximas.map((x, i) => (
+              <button key={i} className="fila-fecha" onClick={x.ir}>
+                <span className="dia" style={colorFecha(x.nivel)}><b>{diaCorto(x.fecha).dia}</b>{diaCorto(x.fecha).mes}</span>
+                <span className="txt"><span>{x.t}</span><span>{x.d}</span></span>
+              </button>
+            ))}
+            {!proximas.length && <span className="linea muted" style={{ fontSize: 13 }}>Nada programado en los próximos 30 días.</span>}
+          </div>
+        </section>
       </div>
 
       <Respaldos datos={datos} respaldar={respaldar} respaldando={respaldando} msg={respaldoMsg} />

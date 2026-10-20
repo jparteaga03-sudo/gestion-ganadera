@@ -1,7 +1,7 @@
-// La manga: se lee el chip (bastón Bluetooth, que escribe como un teclado y termina con Enter) o se escribe cualquier
-// identificación; aparece la ficha corta del animal con lo que hay que saber antes de trabajarlo (último peso, condición,
-// calificación, reproducción, avisos) y se carga lo de la jornada: calificación con 1/2/3, peso y condición corporal a
-// mano, nota, o «no trabajar» con el motivo. Cada pasada se guarda sola, al momento; corregirla es volver a leer el animal.
+// La manga, con la distribución del lienzo v3: la barra de la jornada (estado, avance y los contadores de hoy), la
+// casilla de lectura del bastón con la banda de aviso al lado, la ficha corta del animal a la izquierda (chip grande,
+// losetas de lote / estado / categoría / funciones, lo que hay que saber, avisos) y «Trabajo de hoy» a la derecha
+// (las tareas de la jornada, calificación con 1/2/3, peso y condición, no trabajar, anular). Cada pasada se guarda sola.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DatosPasada, Jornada, NoTrabajar, Pasada } from '../../../packages/reglas/src/jornada.ts';
 import {
@@ -13,11 +13,13 @@ import { fmt } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import * as api from '../../datos/api.ts';
 import { datosPasada, nuevoId } from '../../datos/convertir.ts';
+import { partesChip, registroDe } from '../../datos/identidad.ts';
+import { indiceToros } from '../../datos/toros.ts';
 import type { Animal, EventoTrabajo } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
-import { ChipAnimal, conBaja } from '../Identidad.tsx';
+import Ficha from '../Ficha.tsx';
+import { conBaja } from '../Identidad.tsx';
 import { gananciaTxt } from '../pesajes/comun.tsx';
-import { descripcionAnimal } from '../repro/comun.tsx';
 import { esLoteAislado, esPruebaBrucelosis, indiceSanidad, retirosHoy } from '../sanidad/comun.tsx';
 
 interface Props {
@@ -25,12 +27,12 @@ interface Props {
   jornada: Jornada;
   recargar: () => Promise<void>;
   irAvance: () => void;
-  volver: () => void;
+  cerrarJornada: () => Promise<void>;
+  reabrirJornada: () => Promise<void>;
 }
 
 const horaAhora = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, '0'); return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
 const fmtN = (v: number | null) => (v === null ? '' : num(v, 1).replace(',0', ''));
-
 const datosVacios = (leido: string, por: string, fueraDeLista: boolean): DatosPasada => ({ leido, por, peso: null, cc: null, calif: null, nota: '', noTrab: null, fueraDeLista });
 
 /** Resumen de una pasada en una línea: «Buena · 412 kg · CC 3,5» o «No se trabajó: enferma». */
@@ -40,23 +42,29 @@ export function resumenPasada(d: DatosPasada): string {
   return p.join(' · ') || 'Vino';
 }
 
-export default function Manga({ datos, jornada: j, recargar, irAvance, volver }: Props) {
+type Banda = { n: 'verde' | 'ambar' | 'rojo' | 'neutra'; t: string; d: string };
+
+export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJornada, reabrirJornada }: Props) {
   const hoy = datos.hoy;
   const act = j.actividades;
   const scanRef = useRef<HTMLInputElement>(null);
   const pesoRef = useRef<HTMLInputElement>(null);
   const ccRef = useRef<HTMLInputElement>(null);
   const [scan, setScan] = useState('');
-  const [varios, setVarios] = useState<Animal[] | null>(null);
+  const [varios, setVarios] = useState<{ lista: Animal[]; leido: string } | null>(null);
+  const [noEnc, setNoEnc] = useState('');
   const [actual, setActual] = useState<Pasada | null>(null);
   const [pesoTxt, setPesoTxt] = useState('');
   const [ccTxt, setCcTxt] = useState('');
-  const [pesoPend, setPesoPend] = useState<number | null>(null);
+  const [pesoPend, setPesoPend] = useState<{ v: number; txt: string } | null>(null);
   const [notaTxt, setNotaTxt] = useState('');
   const [motivoForm, setMotivoForm] = useState<{ tipo: 'refugo' | 'noTrab'; motivo: string } | null>(null);
-  const [aviso, setAviso] = useState<{ ok: boolean; t: string } | null>(null);
+  const [campoAviso, setCampoAviso] = useState('');
   const [guardando, setGuardando] = useState(false);
-  const [mensaje, setMensaje] = useState('');
+  const [errorGuardar, setErrorGuardar] = useState('');
+  const [banda, setBanda] = useState<Banda>({ n: 'neutra', t: 'Pasa el bastón por el chip', d: 'O escribe los últimos 4 números, el lomo, el N.º de ternero o el registro y da Enter.' });
+  const [cajon, setCajon] = useState<{ tab: 'faltan' | 'pasaron'; lote: string } | null>(null);
+  const [fichaAbierta, setFichaAbierta] = useState(false);
 
   const porId = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
   const suyas = useMemo(() => datos.pasadas.filter((p) => p.jornadaId === j.id).sort((x, y) => x.orden - y.orden), [datos.pasadas, j.id]);
@@ -76,16 +84,15 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, volver }:
 
   const equipo = { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' };
 
-  /** Guarda la pasada (nueva o corregida) y lo que deja en la hoja de vida; la pantalla sigue sin esperar. */
-  const guardar = useCallback(async (p: Pasada, texto: string) => {
+  /** Guarda la pasada (nueva o corregida) y lo que deja en la hoja de vida. */
+  const guardar = useCallback(async (p: Pasada) => {
     setGuardando(true);
     try {
       await api.guardarPasada(datosPasada(j, p, equipo));
-      setMensaje(texto);
-      setAviso(null);
+      setErrorGuardar('');
       await recargar();
     } catch (err) {
-      setAviso({ ok: false, t: 'No se guardó la pasada: ' + api.textoError(err) });
+      setErrorGuardar('No se guardó la pasada: ' + api.textoError(err));
     } finally {
       setGuardando(false);
     }
@@ -96,26 +103,31 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, volver }:
     if (act.calif) orden.push('calif');
     if (act.peso) orden.push('peso');
     if (act.cc) orden.push('cc');
-    const i = desde === 'scan' ? 0 : orden.indexOf(desde) + 1;
-    const sig = orden[i];
+    const sig = orden[desde === 'scan' ? 0 : orden.indexOf(desde) + 1];
     if (sig === 'peso') setTimeout(() => pesoRef.current?.select(), 0);
     else if (sig === 'cc') setTimeout(() => ccRef.current?.select(), 0);
     else enfocarScan(); // la calificación se escribe con 1/2/3 en la casilla de lectura
   };
 
-  /** Un animal leído: nueva pasada (y se guarda la asistencia) o se retoma la de hoy para corregirla. */
+  const siguientePaso = () => (act.calif ? 'Califica con 1, 2 o 3.' : act.peso ? 'Ahora el peso.' : act.cc ? 'Ahora la condición corporal.' : 'Lee el siguiente animal.');
+
+  /** Un animal leído: nueva pasada (se guarda la asistencia) o se retoma la de hoy para corregirla. */
   const registrar = (a: Animal, leido: string, por: string) => {
     setVarios(null);
+    setNoEnc('');
     setScan('');
     setMotivoForm(null);
     setPesoPend(null);
+    setCampoAviso('');
     const ya = suyas.filter((p) => p.animalId === a.id).pop();
+    const ident = partesChip(a);
+    const quien = `${por === 'chip' ? 'chip' : por} · …${ident[1]}`;
     if (ya) {
       setActual(ya);
       setPesoTxt(fmtN(ya.datos.peso));
       setCcTxt(fmtN(ya.datos.cc));
       setNotaTxt(ya.datos.nota);
-      setMensaje(`Ya pasó hoy a las ${ya.hora.slice(0, 5)} (${resumenPasada(ya.datos).toLowerCase()}): estás corrigiendo esa pasada.`);
+      setBanda({ n: 'ambar', t: `Ya pasó hoy a las ${ya.hora.slice(0, 5)} · ${quien}`, d: `${resumenPasada(ya.datos)}. Estás corrigiendo esa pasada.` });
       enfocarSiguiente('scan');
       return;
     }
@@ -127,42 +139,46 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, volver }:
     setPesoTxt('');
     setCcTxt('');
     setNotaTxt('');
-    void guardar(p, `Asistencia guardada (${p.hora.slice(0, 5)})${act.calif ? '. Califica con 1, 2 o 3' : act.peso ? '. Ahora el peso' : ''}.`);
+    if (conBaja(a)) setBanda({ n: 'rojo', t: `Tiene baja (${a.estado}) · ${quien}`, d: 'Revisa la lectura. La pasada se registra igual.' });
+    else if (!enLista(j, a)) setBanda({ n: 'ambar', t: `No está en la lista · ${quien}`, d: `Lote ${a.lote || 'sin lote'}. Se registra igual, marcada «fuera de lista». ${siguientePaso()}` });
+    else setBanda({ n: 'verde', t: `OK · ${quien}`, d: `Pasada ${num(p.orden)} · ${p.hora.slice(0, 5)}. ${siguientePaso()}` });
+    void guardar(p);
     enfocarSiguiente('scan');
   };
 
-  const cambiar = (p: Pasada, cambios: Partial<DatosPasada>, texto: string) => {
+  const cambiar = (p: Pasada, cambios: Partial<DatosPasada>) => {
     const q: Pasada = { ...p, datos: { ...p.datos, ...cambios } };
     setActual(q);
-    void guardar(q, texto);
+    void guardar(q);
   };
 
   const marcarCalif = (tecla: string) => {
     if (!actual || !animal) return;
     if (tecla === 'Mala') {
       setMotivoForm({ tipo: 'refugo', motivo: actual.datos.noTrab?.refugo ? actual.datos.noTrab.motivo : '' });
-      setMensaje('Calificación «Mala»: queda refugada. Elige o escribe el motivo y confirma.');
+      setCampoAviso('Calificación «Mala»: queda refugada. Elige o escribe el motivo y confirma.');
       return;
     }
     const calif = actual.datos.calif === tecla ? null : tecla;
     setMotivoForm(null);
-    cambiar(actual, { calif, noTrab: null }, calif ? `Calificación ${calif.toLowerCase()} guardada${act.peso ? '. Ahora el peso' : ''}.` : 'Calificación quitada.');
+    setCampoAviso('');
+    cambiar(actual, { calif, noTrab: null });
     enfocarSiguiente('calif');
   };
 
   const confirmarMotivo = () => {
     if (!actual || !motivoForm) return;
     const motivo = motivoForm.motivo.trim();
-    if (!motivo) { setAviso({ ok: false, t: 'Elige o escribe el motivo.' }); return; }
+    if (!motivo) { setCampoAviso('Elige o escribe el motivo.'); return; }
+    setCampoAviso('');
     if (motivoForm.tipo === 'refugo') {
       const noTrab: NoTrabajar = { motivo, refugo: true };
-      cambiar(actual, { calif: califDeTecla('Mala', motivo), noTrab }, `Refugada («${motivo}»). El peso y la condición se guardan igual.`);
+      cambiar(actual, { calif: califDeTecla('Mala', motivo), noTrab });
       setMotivoForm(null);
       enfocarSiguiente('calif');
     } else {
       const escapo = motivo === MOTIVO_ESCAPO;
-      const noTrab: NoTrabajar = { motivo, escapo };
-      cambiar(actual, { noTrab, calif: null }, escapo ? 'Se escapó de la manga: si vuelve a pasar hoy, se trabaja.' : `No se trabajó («${motivo}»). Queda la asistencia.`);
+      cambiar(actual, { noTrab: { motivo, escapo }, calif: null });
       setMotivoForm(null);
       enfocarScan();
     }
@@ -172,8 +188,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, volver }:
     const t = txt.trim();
     if (!t) return;
     if (varios && /^[1-9]$/.test(t)) {
-      const a = varios[Number(t) - 1];
-      if (a) registrar(a, scan, 'elegido de la lista');
+      const a = varios.lista[Number(t) - 1];
+      if (a) registrar(a, varios.leido, 'elegido de la lista');
       return;
     }
     const puedeCalif = !!actual && !!animal && act.calif && !(actual.datos.noTrab && !actual.datos.noTrab.refugo);
@@ -181,15 +197,20 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, volver }:
     if (l.tipo === 'calif') { setScan(''); marcarCalif(l.calif); return; }
     if (l.tipo === 'animal') { registrar(l.animal, t, l.por); return; }
     if (l.tipo === 'varios') {
-      setVarios(l.animales.slice(0, 9));
+      setVarios({ lista: l.animales.slice(0, 9), leido: t });
+      setActual(null);
+      setNoEnc('');
       setScan('');
-      setMensaje(`Hay ${l.animales.length} animales con «${t}»: elige uno con su número.`);
+      setBanda({ n: 'ambar', t: `Hay ${num(l.animales.length)} animales con «${t}»`, d: 'Elige uno con su número (1 a 9) o tócalo.' });
       enfocarScan();
       return;
     }
     if (l.tipo === 'ninguno') {
-      setAviso({ ok: false, t: `«${t}» no está en la base. Revisa la lectura o da de alta el animal en ANIMALES.` });
+      setNoEnc(t);
+      setVarios(null);
+      setActual(null);
       setScan('');
+      setBanda({ n: 'rojo', t: 'No está en la base', d: `«${t}»: revisa la lectura o da de alta el animal en ANIMALES.` });
       enfocarScan();
     }
   };
@@ -199,19 +220,26 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, volver }:
     const r = leerNumero(pesoTxt, RANGO_PESO);
     if (!r.ok) {
       if (r.chip) { const t = pesoTxt.trim(); setPesoTxt(fmtN(actual.datos.peso)); escanear(t); return; }
-      setAviso({ ok: false, t: 'Peso: ' + r.error });
+      setCampoAviso('Peso: ' + r.error);
       return;
     }
     if (r.v === actual.datos.peso) { if (enter) enfocarSiguiente('peso'); return; }
     const ultimo = ultimoPesoAntes((trabajosPor.get(animal.id) ?? []).map((e) => ({ ...e, animal: e.animalId })), j.fecha);
-    if (r.v !== null && pesoRaro(ultimo?.ultimo ?? null, r.v) && pesoPend !== r.v) {
-      setPesoPend(r.v);
-      setAviso({ ok: false, t: `Hay ${num(Math.abs(r.v - ultimo!.ultimo.valor))} kg de diferencia con el último peso (${fmtN(ultimo!.ultimo.valor)} kg el ${fmt(ultimo!.ultimo.fecha)}). Vuelve a dar Enter si es correcto.` });
+    if (r.v !== null && pesoRaro(ultimo?.ultimo ?? null, r.v) && pesoPend?.v !== r.v) {
+      setPesoPend({ v: r.v, txt: `Hay ${num(Math.abs(r.v - ultimo!.ultimo.valor))} kg de diferencia con el último peso (${fmtN(ultimo!.ultimo.valor)} kg el ${fmt(ultimo!.ultimo.fecha)}). ¿Es correcto?` });
+      setCampoAviso('');
       return;
     }
     setPesoPend(null);
-    cambiar(actual, { peso: r.v }, r.v === null ? 'Peso quitado.' : `Peso ${fmtN(r.v)} kg guardado${act.cc ? '. Ahora la condición corporal' : ''}.`);
+    setCampoAviso('');
+    cambiar(actual, { peso: r.v });
     if (enter) enfocarSiguiente('peso');
+  };
+  const confirmarPeso = () => {
+    if (!actual || !pesoPend) return;
+    cambiar(actual, { peso: pesoPend.v });
+    setPesoPend(null);
+    enfocarSiguiente('peso');
   };
 
   const commitCC = (enter: boolean) => {
@@ -219,16 +247,17 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, volver }:
     const r = leerNumero(ccTxt, RANGO_CC);
     if (!r.ok) {
       if (r.chip) { const t = ccTxt.trim(); setCcTxt(fmtN(actual.datos.cc)); escanear(t); return; }
-      setAviso({ ok: false, t: 'Condición corporal: ' + r.error });
+      setCampoAviso('Condición corporal: ' + r.error);
       return;
     }
-    if (r.v !== actual.datos.cc) cambiar(actual, { cc: r.v }, r.v === null ? 'Condición quitada.' : `Condición corporal ${fmtN(r.v)} guardada. Lee el siguiente animal.`);
+    setCampoAviso('');
+    if (r.v !== actual.datos.cc) cambiar(actual, { cc: r.v });
     if (enter) enfocarSiguiente('cc');
   };
 
   const commitNota = () => {
     if (!actual) return;
-    if (notaTxt.trim() !== actual.datos.nota) cambiar(actual, { nota: notaTxt.trim() }, 'Nota guardada.');
+    if (notaTxt.trim() !== actual.datos.nota) cambiar(actual, { nota: notaTxt.trim() });
   };
 
   const anular = async () => {
@@ -237,26 +266,24 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, volver }:
     try {
       await api.anularPasada(actual.id, 'desde la manga');
       setActual(null);
-      setMensaje('Pasada anulada.');
+      setBanda({ n: 'neutra', t: 'Pasada anulada', d: 'Lee el siguiente animal.' });
       await recargar();
     } catch (err) {
-      setAviso({ ok: false, t: 'No se pudo anular: ' + api.textoError(err) });
+      setErrorGuardar('No se pudo anular: ' + api.textoError(err));
     }
     enfocarScan();
   };
 
-  // --- contexto del animal en la manga
+  // --- lo que hay que saber del animal
   const contexto = (a: Animal): { k: string; v: string; n?: 'rojo' | 'ambar' | 'ok' }[] => {
     const L: { k: string; v: string; n?: 'rojo' | 'ambar' | 'ok' }[] = [];
     const evs = (trabajosPor.get(a.id) ?? []).map((e) => ({ ...e, animal: e.animalId }));
     const up = ultimoPesoAntes(evs, j.fecha);
-    if (act.peso || act.cc || act.calif) {
-      L.push({ k: 'Último peso', v: up ? `${fmtN(up.ultimo.valor)} kg · ${fmt(up.ultimo.fecha)} (hace ${diasTxt(up.ultimo.fecha, hoy)})${up.anterior ? ` · ${gananciaTxt(up.ganancia)} desde el ${fmt(up.anterior.fecha)}` : ''}` : 'sin pesajes' });
-      const uc = [...evs].filter((e) => e.tipo === 'cc' && e.valor !== null && e.fecha && e.fecha < j.fecha).sort((x, y) => y.fecha!.localeCompare(x.fecha!))[0];
-      L.push({ k: 'Última condición', v: uc ? `${fmtN(uc.valor)} · ${fmt(uc.fecha)} (hace ${diasTxt(uc.fecha!, hoy)})` : 'sin dato', n: uc && uc.valor! < 2.5 ? 'ambar' : undefined });
-    }
+    L.push({ k: 'Último peso', v: up ? `${fmtN(up.ultimo.valor)} kg · ${fmt(up.ultimo.fecha)} (hace ${diasTxt(up.ultimo.fecha, hoy)})${up.anterior ? ` · ${gananciaTxt(up.ganancia)} desde el ${fmt(up.anterior.fecha)}` : ''}` : 'sin pesajes' });
+    const uc = [...evs].filter((e) => e.tipo === 'cc' && e.valor !== null && e.fecha && e.fecha < j.fecha).sort((x, y) => y.fecha!.localeCompare(x.fecha!))[0];
+    L.push({ k: 'Última condición', v: uc ? `${fmtN(uc.valor)} · ${fmt(uc.fecha)} (hace ${diasTxt(uc.fecha!, hoy)})` : 'sin dato', n: uc && uc.valor! < 2.5 ? 'ambar' : undefined });
     const ucal = [...evs].filter((e) => e.tipo === 'calificacion' && e.fecha && e.fecha < j.fecha).sort((x, y) => y.fecha!.localeCompare(x.fecha!))[0];
-    if (ucal) L.push({ k: 'Última calificación', v: `${ucal.texto} · ${fmt(ucal.fecha)} (${ucal.trabajo})${ucal.nota ? ' · ' + ucal.nota : ''}`, n: ucal.resultado === 'Refugada' ? 'rojo' : undefined });
+    if (ucal) L.push({ k: 'Última calificación', v: `${ucal.texto} · ${fmt(ucal.fecha)} (${ucal.trabajo})${ucal.nota ? ' · ' + ucal.nota : ''}`, n: ucal.resultado === 'Refugada' ? 'rojo' : 'ok' });
     if (a.sexo === 'Hembra' && ['Nulípara', 'Primípara', 'Multípara'].includes(a.categoria)) {
       const rep = [a.estadoRepro || 'sin estado reproductivo'];
       if (a.fechaServicio) rep.push(`servicio ${fmt(a.fechaServicio)}`);
@@ -265,205 +292,326 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, volver }:
       if (diag) rep.push(`último diagnóstico ${diag.resultado.toLowerCase() || diag.titulo} (${fmt(diag.fecha)})`);
       L.push({ k: 'Reproducción', v: rep.join(' · '), n: /preñada/i.test(a.estadoRepro) && act.calif ? 'ambar' : undefined });
     }
+    if (a.madre) L.push({ k: 'Madre', v: a.madre });
     if (a.raza === 'Girolando') L.push({ k: 'Grado de sangre', v: a.grado ? a.grado + ' Holstein' : 'sin anotar', n: a.grado ? undefined : 'ambar' });
     return L;
   };
 
   const avisosAnimal = (a: Animal): { t: string; n: 'rojo' | 'ambar' }[] => {
     const L: { t: string; n: 'rojo' | 'ambar' }[] = [];
-    if (conBaja(a)) L.push({ t: `Este animal tiene baja (${a.estado}${a.bajaFecha ? ' · ' + fmt(a.bajaFecha) : ''}): revisa la lectura.`, n: 'rojo' });
+    if (conBaja(a)) L.push({ t: `Tiene baja: ${a.estado}${a.bajaFecha ? ' el ' + fmt(a.bajaFecha) : ''}${a.bajaCausa ? ' · ' + a.bajaCausa.toLowerCase() : ''}`, n: 'rojo' });
     const pos = positivas.get(a.id);
-    if (pos && pos.resultado === 'Positivo') L.push({ t: `Positiva a brucelosis (${fmt(pos.fecha)})${esLoteAislado(a.lote) ? '' : ' · ¡no está en el lote aislado!'}`, n: 'rojo' });
+    if (pos && pos.resultado === 'Positivo') L.push({ t: `Positiva a brucelosis (${fmt(pos.fecha)})${esLoteAislado(a.lote) ? '' : ' · no está en el lote aislado'}`, n: 'rojo' });
     for (const r of retiros.filter((x) => x.animal === a.id)) L.push({ t: `Retiro por ${ixSan.nombre(r.producto)}: ${[r.leche && `leche hasta ${fmt(r.leche)}`, r.carne && `carne hasta ${fmt(r.carne)}`].filter(Boolean).join(' · ')}`, n: 'rojo' });
-    if (!enLista(j, a) && !conBaja(a)) L.push({ t: `No está en la lista de esta jornada (lote ${a.lote || 'sin lote'}). Se registra igual.`, n: 'ambar' });
+    if (!enLista(j, a) && !conBaja(a)) L.push({ t: `Fuera de la lista de esta jornada (lote ${a.lote || 'sin lote'})`, n: 'ambar' });
     for (const t of datos.alertas.get(a.id) ?? []) L.push({ t, n: 'ambar' });
     return L;
   };
 
+  // --- tareas de hoy (lo que se hace en la jornada) y su estado para este animal
   const d = actual?.datos;
   const noTrabajada = !!d?.noTrab && !d.noTrab.refugo;
-  const Cont = ({ t, n, cls }: { t: string; n: number | string; cls?: string }) => <div className={'cont ' + (cls ?? '')}><span className="n">{typeof n === 'number' ? num(n) : n}</span><span className="t">{t}</span></div>;
+  const tareas = d ? [
+    ...(act.calif ? [{ k: 'calif', label: 'Calificación para el servicio', modulo: 'Reproducción', hecha: !!d.calif, estado: d.calif ? `Hecho: ${d.calif}${d.noTrab?.refugo ? ` (${d.noTrab.motivo.toLowerCase()})` : ''}` : 'Pendiente · 1 Buena · 2 Regular · 3 Mala' }] : []),
+    ...(act.peso ? [{ k: 'peso', label: 'Pesaje', modulo: 'Pesajes', hecha: d.peso !== null, estado: d.peso !== null ? `Hecho: ${fmtN(d.peso)} kg` : 'Pendiente · escribe el peso' }] : []),
+    ...(act.cc ? [{ k: 'cc', label: 'Condición corporal', modulo: 'Pesajes', hecha: d.cc !== null, estado: d.cc !== null ? `Hecho: ${fmtN(d.cc)}` : 'Pendiente · 1 a 5, con decimales' }] : []),
+    { k: 'asis', label: 'Asistencia', modulo: 'Jornada', hecha: true, estado: `Hecho: ${actual!.hora.slice(0, 5)}` },
+  ] : [];
+  const pesoAnt = animal ? ultimoPesoAntes((trabajosPor.get(animal.id) ?? []).map((e) => ({ ...e, animal: e.animalId })), j.fecha) : null;
+  const ccAnt = animal ? [...(trabajosPor.get(animal.id) ?? [])].filter((e) => e.tipo === 'cc' && e.valor !== null && e.fecha && e.fecha < j.fecha).sort((x, y) => y.fecha!.localeCompare(x.fecha!))[0] : null;
+
+  const pct = resumen.enLista ? Math.round(((resumen.vinieron - resumen.fueraDeLista) * 100) / resumen.enLista) : 0;
+  const faltanN = Math.max(0, resumen.enLista - (resumen.vinieron - resumen.fueraDeLista));
+
+  // --- cajón: faltan / pasaron hoy
+  const listaCajon = cajon ? (cajon.tab === 'faltan' ? resumen.faltan.map((id) => porId.get(id)!).filter(Boolean) : [...new Set([...suyas].reverse().map((p) => p.animalId))].map((id) => porId.get(id)!).filter(Boolean)) : [];
+  const lotesCajon = ['Todos', ...new Set(listaCajon.map((a) => a.lote || 'Sin lote'))];
+  const filtCajon = listaCajon.filter((a) => !cajon || cajon.lote === 'Todos' || (a.lote || 'Sin lote') === cajon.lote);
+
+  const Ico = ({ n }: { n: Banda['n'] }) => n === 'verde'
+    ? <svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="4" aria-hidden="true"><circle cx="20" cy="20" r="17" /><path d="M12 20.5l5.5 5.5L28.5 14" /></svg>
+    : n === 'ambar' ? <svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="4" aria-hidden="true"><path d="M20 4l17 31H3z" /><path d="M20 15v10M20 30v1" /></svg>
+      : n === 'rojo' ? <svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="4" aria-hidden="true"><circle cx="20" cy="20" r="17" /><path d="M8 32L32 8" /></svg>
+        : <svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true"><rect x="6" y="12" width="28" height="16" rx="3" /><path d="M12 16v8M18 16v8M24 16v8M30 16v8" /></svg>;
 
   return (
-    <div className="pagina ancha" style={{ gap: 12 }}>
-      <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <h1 style={{ margin: 0 }}>{j.nombre}</h1>
-          <span className="muted">
-            {fmt(j.fecha)} · {[act.calif && 'calificación', act.peso && 'peso', act.cc && 'condición corporal', 'asistencia'].filter(Boolean).join(' + ')}
-            {j.alcance.lotes.length ? ` · lotes ${j.alcance.lotes.join(', ')}` : j.alcance.animales.length ? ` · ${num(j.alcance.animales.length)} animales elegidos` : ' · todos los activos'}
-            {j.estado === 'cerrada' ? ' · CERRADA' : ''}
+    <div className="pagina ancha" style={{ gap: 10 }}>
+      <section className="barra-jornada">
+        <span className="etiqueta-seccion">Jornada</span>
+        <span className="nombre">{j.nombre}</span>
+        <span className="estado" style={j.estado === 'abierta' ? { background: '#D1F0DF', color: '#0F5132' } : { background: '#EEF1EF', color: '#4B5752' }}>{j.estado === 'abierta' ? 'En curso' : 'Cerrada'}</span>
+        <span className="sub">
+          {fmt(j.fecha)} · {[act.calif && 'calificación', act.peso && 'peso', act.cc && 'condición corporal', 'asistencia'].filter(Boolean).join(' + ')}
+          {j.alcance.lotes.length ? ` · ${j.alcance.lotes.join(', ')}` : j.alcance.animales.length ? ` · ${num(j.alcance.animales.length)} animales elegidos` : ' · todos los activos'}
+        </span>
+        <button className="boton chico" onClick={irAvance}>Avance</button>
+        {j.estado === 'abierta'
+          ? <button className="boton chico verde" onClick={cerrarJornada}>Terminar jornada</button>
+          : <button className="boton chico azul" onClick={reabrirJornada}>Volver a abrir</button>}
+        <span className="progreso">
+          <span className="sub">{num(resumen.vinieron - resumen.fueraDeLista)} de {num(resumen.enLista)} en lista</span>
+          <span className="pista"><span style={{ width: `${pct}%` }} /></span>
+          <span style={{ fontSize: 15, fontWeight: 700 }}>{pct} %</span>
+        </span>
+        <div className="hoy">
+          <span className="etiqueta-seccion">Hoy</span>
+          <span className="pildora ok"><span className="n">{num(resumen.vinieron)}</span><span className="t">vinieron</span></span>
+          <span className={'pildora ' + (faltanN ? 'ambar' : 'ok')}><span className="n">{num(faltanN)}</span><span className="t">faltan</span></span>
+          <span className="pildora"><span className="n">{num(resumen.trabajadas)}</span><span className="t">trabajadas</span></span>
+          {resumen.noTrabajadas > 0 && <span className="pildora ambar"><span className="n">{num(resumen.noTrabajadas)}</span><span className="t">sin trabajar</span></span>}
+          {act.calif && <span className="pildora ok"><span className="n">{num((resumen.porCalif.Buena ?? 0) + (resumen.porCalif.Regular ?? 0))}</span><span className="t">entran</span></span>}
+          {act.calif && <span className={'pildora ' + (resumen.refugadas ? 'rojo' : '')}><span className="n">{num(resumen.refugadas)}</span><span className="t">refugadas</span></span>}
+          {act.peso && resumen.promedio !== null && <span className="pildora azul"><span className="n">{fmtN(resumen.promedio)} kg</span><span className="t">promedio</span></span>}
+          {resumen.fueraDeLista > 0 && <span className="pildora"><span className="n">{num(resumen.fueraDeLista)}</span><span className="t">fuera de lista</span></span>}
+          <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+            <button className="boton chico" onClick={() => setCajon({ tab: 'faltan', lote: 'Todos' })}>Ver quiénes faltan</button>
+            <button className="boton chico" onClick={() => setCajon({ tab: 'pasaron', lote: 'Todos' })}>Pasaron hoy ({num(resumen.vinieron)})</button>
           </span>
         </div>
-        <div className="fila" style={{ gap: 8 }}>
-          <button className="boton chico" onClick={irAvance}>Avance</button>
-          <button className="boton chico" onClick={volver}>Volver</button>
-        </div>
-      </div>
-      <div className="manga-contadores">
-        <Cont t="En lista" n={resumen.enLista} />
-        <Cont t="Vinieron" n={resumen.vinieron} cls="ok" />
-        <Cont t="Faltan" n={resumen.enLista - (resumen.vinieron - resumen.fueraDeLista)} cls={resumen.faltan.length ? '' : 'ok'} />
-        <Cont t="Trabajadas" n={resumen.trabajadas} />
-        {act.calif && <Cont t="Entran" n={(resumen.porCalif.Buena ?? 0) + (resumen.porCalif.Regular ?? 0)} cls="ok" />}
-        {act.calif && <Cont t="Refugadas" n={resumen.refugadas} cls={resumen.refugadas ? 'rojo' : ''} />}
-        {act.peso && <Cont t="Peso promedio" n={resumen.promedio === null ? '—' : fmtN(resumen.promedio) + ' kg'} />}
-        {resumen.fueraDeLista > 0 && <Cont t="Fuera de lista" n={resumen.fueraDeLista} />}
-      </div>
+      </section>
 
-      <div className="manga">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div className="tarjeta lectura">
-            <label className="muted" htmlFor="lectura-manga" style={{ fontSize: 13 }}>
-              Lee el chip con el bastón o escribe el chip, los 4 números, el lomo, el N.º de ternero o el registro y da Enter{act.calif ? ' · 1 = Buena, 2 = Regular, 3 = Mala' : ''}
-            </label>
+      <section className="fila-lectura">
+        <div className="caja-lectura">
+          <label htmlFor="lectura-manga">Escanear chip · o escribir los últimos 4, lomo, ternero o registro{act.calif ? ' · 1 Buena, 2 Regular, 3 Mala' : ''}</label>
+          <div className="entrada">
             <input
-              id="lectura-manga" ref={scanRef} value={scan} autoComplete="off" spellCheck={false} placeholder="982000…" className={aviso && !aviso.ok ? 'error' : ''}
-              onChange={(e) => { setScan(e.currentTarget.value); if (aviso) setAviso(null); }}
+              id="lectura-manga" ref={scanRef} value={scan} autoComplete="off" spellCheck={false} placeholder="Pasa el bastón por el chip"
+              onChange={(e) => setScan(e.currentTarget.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); escanear(scan); } else if (e.key === 'Escape') { setVarios(null); setScan(''); } }}
             />
-            {aviso && <div className={'aviso ' + (aviso.ok ? 'ok' : 'error')} onClick={() => setAviso(null)}><span>{aviso.t}</span></div>}
-            {varios && (
-              <div className="lista-animales" style={{ maxHeight: 300 }}>
-                {varios.map((a, i) => (
-                  <button key={a.id} onClick={() => registrar(a, scan, 'elegido de la lista')}>
-                    <span><strong>{i + 1}</strong> · <ChipAnimal a={a} /></span>
-                    <span className="suave" style={{ textAlign: 'right' }}>{descripcionAnimal(a)}</span>
-                  </button>
+            <button className="buscar" onClick={() => escanear(scan)}>Buscar</button>
+          </div>
+        </div>
+        <div className={'banda-aviso ' + banda.n} aria-live="polite">
+          <Ico n={banda.n} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+            <div className="t">{banda.t}</div>
+            <div className="d">{banda.d}</div>
+          </div>
+        </div>
+      </section>
+      {errorGuardar && <div className="aviso error" onClick={() => setErrorGuardar('')}><strong>{errorGuardar}</strong><span>La pantalla sigue; vuelve a leer el animal para reintentar.</span></div>}
+
+      <div className="manga">
+        <section className="ficha-manga">
+          {!actual && !varios && !noEnc && <div style={{ padding: '40px 12px', textAlign: 'center', fontSize: 20, color: 'var(--texto-2)' }}>Escanea un animal para ver su ficha.</div>}
+          {noEnc && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <span className="etiqueta-seccion">Número leído</span>
+              <span className="chip-grande"><span className="fin">{noEnc}</span></span>
+              <span style={{ fontSize: 18 }}>No hay ningún animal con este número. Revisa la lectura o da de alta el animal en ANIMALES.</span>
+            </div>
+          )}
+          {varios && (
+            <div className="lista-eleccion">
+              {varios.lista.map((a, i) => (
+                <button key={a.id} onClick={() => registrar(a, varios.leido, 'elegido de la lista')}>
+                  <span className="num">{i + 1}</span>
+                  <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <span className="chip-grande" style={{ fontSize: 22 }}><span className="pre">{partesChip(a)[0]}</span><span className="fin">{partesChip(a)[1]}</span></span>
+                    <span style={{ fontSize: 17, fontWeight: 600 }}>{[registroDe(a), a.raza, a.categoria].filter(Boolean).join(' · ')}</span>
+                    <span style={{ fontSize: 15, color: 'var(--texto-2)' }}>Lote {a.lote || 'sin lote'} · {a.estado}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          {actual && animal && d && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                  <span className="etiqueta-seccion">{animal.eid ? 'Chip' : animal.eid4 ? 'Arete del chip perdido' : animal.ternero ? 'N.º de ternero' : animal.lomo ? 'Lomo' : 'Identificación'}</span>
+                  <span className="chip-grande"><span className="pre">{partesChip(animal)[0]}</span><span className="fin">{partesChip(animal)[1]}</span></span>
+                  <div className="ids-chips">
+                    {animal.lomo && <span><b>Lomo</b><i>{animal.lomo}</i></span>}
+                    {animal.ternero && animal.eid && <span><b>Ternero</b><i>{animal.ternero}</i></span>}
+                    {registroDe(animal) && <span><b>Registro</b><i>{registroDe(animal)}</i></span>}
+                    {animal.areteA && <span><b>Arete ASOCEBÚ</b><i>{animal.areteA}</i></span>}
+                  </div>
+                  <span style={{ fontSize: 15, color: 'var(--texto-2)' }}>
+                    {[animal.raza + (animal.grado ? ` ${animal.grado}` : ''), animal.sexo || 'sexo sin dato', animal.nacimiento ? `nació el ${fmt(animal.nacimiento)}` : 'sin fecha de nacimiento'].join(' · ')}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                  <button className="boton chico verde" onClick={() => setFichaAbierta(true)}>Ver ficha completa</button>
+                </div>
+              </div>
+              <div className="losetas">
+                <span className="loseta azul"><span className="k">Lote</span><span className="v">{animal.lote || 'sin lote'}</span></span>
+                <span className={'loseta ' + (animal.estado === 'Activo' ? 'verde' : 'rojo')}><span className="k">Estado</span><span className="v">{animal.estado}</span></span>
+                <span className="loseta verde"><span className="k">Categoría</span><span className="v">{animal.categoria}</span></span>
+                <span className={'loseta ' + (animal.funciones.length ? 'morado' : 'gris')}><span className="k">Funciones</span><span className="v">{animal.funciones.join(' · ') || 'sin función'}</span></span>
+                {animal.estadoRepro && <span className={'loseta ' + (/preñada/i.test(animal.estadoRepro) ? 'ambar' : 'gris')}><span className="k">Reproductivo</span><span className="v">{animal.estadoRepro}</span></span>}
+              </div>
+              <div className="ctx">
+                <span className="titulo">Lo que hay que saber</span>
+                {contexto(animal).map((x) => <div key={x.k} className="linea"><span className="k">{x.k}</span><span className={'v ' + (x.n ?? '')}>{x.v}</span></div>)}
+              </div>
+              {avisosAnimal(animal).length > 0 && (
+                <div className="atencion">
+                  {avisosAnimal(animal).map((x, i) => (
+                    <span key={i} className={x.n}>
+                      <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M9 2l7.5 13h-15z" /><path d="M9 7v4M9 13v.5" /></svg>
+                      {x.t}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className={'caja-pasada ' + (noTrabajada ? 'ambar' : 'verde')}>
+                <span className="t">Pasada {num(actual.orden)} · {actual.hora.slice(0, 5)} · leído por {d.por}</span>
+                <span className="l">{resumenPasada(d)}{d.fueraDeLista ? ' · fuera de lista' : ''}{d.nota ? ` · nota: ${d.nota}` : ''}</span>
+                <span className="l">{guardando ? 'Guardando…' : 'Guardado. Para corregir, cambia lo que haga falta a la derecha; para deshacer, «Anular esta pasada».'}</span>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section className="trabajo-hoy">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <h2 style={{ fontSize: 20 }}>Trabajo de hoy</h2>
+            <span style={{ fontSize: 15, color: 'var(--texto-2)' }}>
+              {!actual ? 'Lee un animal para empezar.' : noTrabajada ? (d!.noTrab!.escapo ? 'Se escapó de la manga: si vuelve a pasar hoy, léela de nuevo y se trabaja.' : `No se trabajó («${d!.noTrab!.motivo}»). Queda la asistencia.`) : `${num(tareas.filter((t) => t.hecha).length)} de ${num(tareas.length)} tareas hechas.`}
+            </span>
+          </div>
+          {actual && d && !noTrabajada && (
+            <>
+              <div className="tareas">
+                {tareas.map((t, i) => (
+                  <div key={t.k} className={'tarea' + (t.hecha ? ' hecha' : '')}>
+                    <span className="ico">{t.hecha ? '✓' : i + 1}</span>
+                    <span className="cuerpo"><span className="label">{t.label}</span><span className="estado">{t.estado}</span><span className="modulo-t">{t.modulo}</span></span>
+                  </div>
                 ))}
               </div>
-            )}
-            {mensaje && !varios && <span className={'estado-pasada'}>{guardando ? 'Guardando… ' : ''}{mensaje}</span>}
-          </div>
-
-          {actual && animal && d && (
-            <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div>
-                  <h2 style={{ margin: 0 }}><ChipAnimal a={animal} grande /></h2>
-                  <span className="muted">{descripcionAnimal(animal)} · {animal.sexo || 'sexo sin dato'}{animal.nacimiento ? ` · nació ${fmt(animal.nacimiento)}` : ''}</span>
+              {act.calif && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <span className="etiqueta-seccion">Calificación para el servicio</span>
+                  <div className="calif-botones">
+                    {CALIF_TECLAS.map((t, i) => {
+                      const on = t === 'Mala' ? !!d.noTrab?.refugo : d.calif === t;
+                      return <button key={t} className={t.toLowerCase() + (on ? ' on' : '')} onClick={() => marcarCalif(t)}>{t} ({i + 1})<small>{t === 'Mala' ? 'refugo con motivo' : t === 'Buena' ? 'entra al servicio' : 'entra al servicio'}</small></button>;
+                    })}
+                  </div>
+                  <span style={{ fontSize: 14, color: 'var(--texto-2)' }}>Se puede escribir 1, 2 o 3 en la casilla de lectura. Buena y Regular entran al pre-servicio; Mala queda refugada con su motivo.</span>
                 </div>
-                <div style={{ textAlign: 'right' }}>
-                  <span className={'etiqueta-estado ' + (animal.estado === 'Activo' ? 'activo' : 'baja')}>{animal.estado}</span>
-                  <div className="suave">Pasada {num(actual.orden)} · {actual.hora.slice(0, 5)} · leído por {d.por}</div>
-                </div>
-              </div>
-              {avisosAnimal(animal).map((x, i) => (
-                <div key={i} className={'aviso ' + (x.n === 'rojo' ? 'error' : 'atencion')}><span>{x.t}</span></div>
-              ))}
-              <div className="ctx">
-                {contexto(animal).map((x) => <span key={x.k} style={{ display: 'contents' }}><span className="k">{x.k}</span><span className={'v ' + (x.n ?? '')}>{x.v}</span></span>)}
-              </div>
-
-              {noTrabajada ? (
-                <div className="aviso atencion">
-                  <strong>{d.noTrab!.escapo ? 'Se escapó de la manga' : `No se trabajó: ${d.noTrab!.motivo}`}</strong>
-                  <span>{d.noTrab!.escapo ? 'Queda la asistencia. Si vuelve a pasar hoy, léela de nuevo y se trabaja.' : 'Queda la asistencia. Para trabajarla igual, toca «Trabajar de todos modos».'}</span>
-                  <div><button className="boton chico" onClick={() => { cambiar(actual, { noTrab: null }, 'Se trabaja.'); enfocarSiguiente('scan'); }}>Trabajar de todos modos</button></div>
-                </div>
-              ) : (
-                <>
-                  {act.calif && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      <span className="muted" style={{ fontSize: 13, fontWeight: 600 }}>Calificación para el servicio</span>
-                      <div className="calif-botones">
-                        {CALIF_TECLAS.map((t, i) => {
-                          const on = t === 'Mala' ? !!d.noTrab?.refugo : d.calif === t;
-                          return <button key={t} className={t.toLowerCase() + (on ? ' on' : '')} onClick={() => marcarCalif(t)}>{t}<small>tecla {i + 1}{t === 'Mala' ? ' · refugo' : ''}</small></button>;
-                        })}
-                      </div>
-                      {d.noTrab?.refugo && !motivoForm && <span className="suave">Refugada: «{d.noTrab.motivo}». No entra al servicio; el peso y la condición se guardan igual.</span>}
-                    </div>
-                  )}
-                  {motivoForm && (
-                    <div className="caja-formulario" style={{ borderColor: '#e0a7a2', background: 'var(--rojo-suave)' }}>
-                      <strong>{motivoForm.tipo === 'refugo' ? 'Motivo del refugo' : 'Motivo para no trabajarla'}</strong>
-                      <div className="chips-motivo">
-                        {(motivoForm.tipo === 'refugo' ? MOTIVOS_REFUGO : MOTIVOS_NO_TRABAJAR).map((m) => (
-                          <button key={m} className={motivoForm.motivo === m ? 'on' : ''} onClick={() => setMotivoForm({ ...motivoForm, motivo: m })}>{m}</button>
-                        ))}
-                      </div>
-                      <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
-                        <input
-                          type="text" value={motivoForm.motivo} placeholder="u otro motivo…" aria-label="Motivo" style={{ height: 36, borderRadius: 8, border: '1px solid var(--borde-fuerte)', padding: '0 10px', flex: '1 1 240px' }}
-                          onChange={(e) => setMotivoForm({ ...motivoForm, motivo: e.currentTarget.value })}
-                          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmarMotivo(); } }}
-                        />
-                        <button className="boton primario chico" onClick={confirmarMotivo}>Confirmar</button>
-                        <button className="boton chico" onClick={() => { setMotivoForm(null); enfocarScan(); }}>Cancelar</button>
-                      </div>
-                    </div>
-                  )}
-                  {(act.peso || act.cc) && (
-                    <div className="campos-manga">
-                      {act.peso && (
-                        <label>Peso (kg)
-                          <input
-                            ref={pesoRef} value={pesoTxt} inputMode="decimal" aria-label="Peso (kg)" className={pesoPend !== null ? 'invalido' : ''}
-                            onChange={(e) => setPesoTxt(e.currentTarget.value)} onBlur={() => commitPeso(false)}
-                            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitPeso(true); } else if (e.key === 'Escape') enfocarScan(); }}
-                          />
-                        </label>
-                      )}
-                      {act.cc && (
-                        <label>Condición corporal (1 a 5)
-                          <input
-                            ref={ccRef} value={ccTxt} inputMode="decimal" aria-label="Condición corporal"
-                            onChange={(e) => setCcTxt(e.currentTarget.value)} onBlur={() => commitCC(false)}
-                            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitCC(true); } else if (e.key === 'Escape') enfocarScan(); }}
-                          />
-                        </label>
-                      )}
-                      <label style={{ flex: '1 1 240px' }}>Nota
-                        <input
-                          value={notaTxt} aria-label="Nota" style={{ width: '100%', fontSize: 15, fontWeight: 400 }} placeholder="lo que haga falta recordar"
-                          onChange={(e) => setNotaTxt(e.currentTarget.value)} onBlur={commitNota}
-                          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitNota(); enfocarScan(); } }}
-                        />
-                      </label>
-                    </div>
-                  )}
-                </>
               )}
-              <div className="fila" style={{ gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
-                <span className="estado-pasada">{guardando ? 'Guardando…' : `Guardado: ${resumenPasada(d)}.`}</span>
-                <div className="fila" style={{ gap: 8 }}>
-                  {!noTrabajada && !motivoForm && <button className="boton chico" onClick={() => setMotivoForm({ tipo: 'noTrab', motivo: '' })}>No trabajar…</button>}
-                  <button className="boton chico" onClick={anular}>Anular esta pasada</button>
+              {motivoForm && (
+                <div className="form-notrab">
+                  <span className="titulo">{motivoForm.tipo === 'refugo' ? 'Motivo del refugo' : 'Motivo para no trabajarla'}</span>
+                  <div className="chips-motivo">
+                    {(motivoForm.tipo === 'refugo' ? MOTIVOS_REFUGO : MOTIVOS_NO_TRABAJAR).map((m) => (
+                      <button key={m} className={motivoForm.motivo === m ? 'on' : ''} onClick={() => setMotivoForm({ ...motivoForm, motivo: m })}>{m}</button>
+                    ))}
+                  </div>
+                  <input
+                    type="text" value={motivoForm.motivo} placeholder="Escribe el motivo o toca uno de arriba" aria-label="Motivo"
+                    onChange={(e) => setMotivoForm({ ...motivoForm, motivo: e.currentTarget.value })}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmarMotivo(); } }}
+                  />
+                  <div className="acciones">
+                    <button className="principal" onClick={confirmarMotivo}>{motivoForm.tipo === 'refugo' ? 'Refugar' : 'No trabajar'}</button>
+                    <button className="boton" onClick={() => { setMotivoForm(null); setCampoAviso(''); enfocarScan(); }}>Cancelar</button>
+                  </div>
                 </div>
-              </div>
+              )}
+              {(act.peso || act.cc) && (
+                <div className="campos-manga">
+                  {act.peso && (
+                    <label>Peso (kg)
+                      <input
+                        ref={pesoRef} value={pesoTxt} inputMode="decimal" aria-label="Peso (kg)" placeholder="Escribe el peso" className={pesoPend ? 'invalido' : ''}
+                        onChange={(e) => setPesoTxt(e.currentTarget.value)} onBlur={() => commitPeso(false)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (pesoPend && leerNumero(pesoTxt, RANGO_PESO).ok) confirmarPeso(); else commitPeso(true); } else if (e.key === 'Escape') enfocarScan(); }}
+                      />
+                      <span className="ant">{pesoAnt ? `Anterior: ${fmtN(pesoAnt.ultimo.valor)} kg el ${fmt(pesoAnt.ultimo.fecha)}${pesoAnt.anterior ? ` · ${gananciaTxt(pesoAnt.ganancia)}` : ''}` : 'Sin peso anterior'}</span>
+                    </label>
+                  )}
+                  {act.cc && (
+                    <label>Condición corporal (1 a 5)
+                      <input
+                        ref={ccRef} value={ccTxt} inputMode="decimal" aria-label="Condición corporal" placeholder="Por ejemplo 3,2"
+                        onChange={(e) => setCcTxt(e.currentTarget.value)} onBlur={() => commitCC(false)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitCC(true); } else if (e.key === 'Escape') enfocarScan(); }}
+                      />
+                      <span className="ant">{ccAnt ? `Anterior: ${fmtN(ccAnt.valor)} el ${fmt(ccAnt.fecha)}` : 'Sin condición anterior'}</span>
+                    </label>
+                  )}
+                  <label className="ancho">Nota
+                    <input
+                      className="texto" value={notaTxt} aria-label="Nota" placeholder="lo que haga falta recordar de esta pasada"
+                      onChange={(e) => setNotaTxt(e.currentTarget.value)} onBlur={commitNota}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitNota(); enfocarScan(); } }}
+                    />
+                  </label>
+                </div>
+              )}
+              {pesoPend && (
+                <div className="campo-aviso" role="alert">
+                  <span style={{ flex: '1 1 220px' }}>{pesoPend.txt}</span>
+                  <button onClick={confirmarPeso}>Sí, el peso es correcto</button>
+                </div>
+              )}
+              {campoAviso && !pesoPend && <div className="campo-aviso" role="alert"><span>{campoAviso}</span></div>}
+            </>
+          )}
+          {actual && d && noTrabajada && (
+            <div className="caja-pasada ambar">
+              <span className="t">{d.noTrab!.escapo ? 'Se escapó de la manga' : `No se trabajó: ${d.noTrab!.motivo}`}</span>
+              <span className="l">{d.noTrab!.escapo ? 'Queda la asistencia. Si vuelve a pasar hoy, léela de nuevo y se trabaja.' : 'Queda la asistencia. Para trabajarla igual, toca «Trabajar de todos modos».'}</span>
+              <div><button className="boton chico" onClick={() => { cambiar(actual, { noTrab: null }); enfocarSiguiente('scan'); }}>Trabajar de todos modos</button></div>
             </div>
           )}
-          {!actual && (
-            <div className="tarjeta vacio" style={{ minHeight: 160 }}>
-              <p className="muted" style={{ margin: 0, maxWidth: 560 }}>
-                Lee el primer animal. Cada pasada se guarda sola al momento: la asistencia al leer, y el resto a medida que lo cargas.
-                Para corregir una pasada, vuelve a leer el animal o tócala en la lista de la derecha.
-              </p>
+          {actual && d && (
+            <div className="pie-trabajo">
+              <button className="anular" onClick={anular}>Anular esta pasada</button>
+              {!noTrabajada && !motivoForm && <button className="notrab" onClick={() => setMotivoForm({ tipo: 'noTrab', motivo: '' })}>No trabajar</button>}
+              <span className={'guardado' + (guardando ? ' pendiente' : '')}>
+                {guardando ? 'Guardando…' : <><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M4 10.5l4 4L16 6" /></svg> Guardado · {resumenPasada(d)}</>}
+              </span>
             </div>
           )}
-        </div>
-
-        <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8, position: 'sticky', top: 0 }}>
-          <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
-            <h3 className="titulo-seccion" style={{ margin: 0 }}>Pasadas de hoy ({num(suyas.length)})</h3>
-            <span className="suave">lo último arriba</span>
-          </div>
-          <div className="pasadas-hoy">
-            {[...suyas].reverse().map((p) => {
-              const a = porId.get(p.animalId);
-              return (
-                <button key={p.id} className={actual?.id === p.id ? 'sel' : ''} onClick={() => { if (a) registrar(a, p.datos.leido, p.datos.por); }}>
-                  <span className="hora">{p.hora.slice(0, 5)}</span>
-                  <span style={{ flex: 1 }}>{a ? <ChipAnimal a={a} /> : '—'}</span>
-                  <span className={'res' + (p.datos.noTrab && !p.datos.noTrab.refugo ? '' : p.datos.calif === 'Refugo' || p.datos.calif === 'Preñada' ? ' resultado mal' : '')}>{resumenPasada(p.datos)}{p.datos.fueraDeLista ? ' · fuera de lista' : ''}</span>
-                </button>
-              );
-            })}
-            {!suyas.length && <span className="suave" style={{ padding: 8 }}>Todavía no pasó ningún animal.</span>}
-          </div>
-        </div>
+        </section>
       </div>
+
+      {cajon && (
+        <div className="cajon-fondo" onClick={() => setCajon(null)}>
+          <div className="cajon" onClick={(e) => e.stopPropagation()}>
+            <div className="tabs">
+              <button className={cajon.tab === 'faltan' ? 'on' : ''} onClick={() => setCajon({ ...cajon, tab: 'faltan' })}>Faltan ({num(resumen.faltan.length)})</button>
+              <button className={cajon.tab === 'pasaron' ? 'on' : ''} onClick={() => setCajon({ ...cajon, tab: 'pasaron' })}>Pasaron hoy ({num(resumen.vinieron)})</button>
+              <button className="cerrar" onClick={() => setCajon(null)} aria-label="Cerrar">×</button>
+            </div>
+            <div className="chips-motivo" style={{ gap: 6 }}>
+              {lotesCajon.map((l) => <button key={l} className={cajon.lote === l ? 'on' : ''} style={{ borderColor: cajon.lote === l ? 'var(--primario)' : 'var(--borde-fuerte)', background: cajon.lote === l ? 'var(--primario)' : '#fff', color: cajon.lote === l ? '#fff' : 'var(--texto)' }} onClick={() => setCajon({ ...cajon, lote: l })}>{l}</button>)}
+            </div>
+            <div className="lista">
+              {filtCajon.slice(0, 400).map((a) => {
+                const p = cajon.tab === 'pasaron' ? suyas.filter((x) => x.animalId === a.id).pop() : undefined;
+                const txt = [registroDe(a), a.categoria, a.lote].filter(Boolean).join(' · ');
+                return p
+                  ? <button key={a.id} onClick={() => { setCajon(null); registrar(a, p.datos.leido, p.datos.por); }}><span className="a">{partesChip(a).join('')}</span><span className="b">{txt} · {p.hora.slice(0, 5)} · {resumenPasada(p.datos)} · toca para ver o corregir</span></button>
+                  : <div key={a.id} className="item"><span className="a">{partesChip(a).join('')}</span><span className="b">{txt}</span></div>;
+              })}
+              {!filtCajon.length && <div style={{ padding: '14px 2px', fontSize: 16, color: 'var(--texto-2)' }}>Nadie en esta lista.</div>}
+              {filtCajon.length > 400 && <div className="suave" style={{ padding: 8 }}>Se muestran los primeros 400.</div>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {fichaAbierta && animal && (
+        <div className="ficha-flotante" onClick={() => { setFichaAbierta(false); enfocarScan(); }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ height: '100%' }}>
+            <Ficha
+              animal={animal} alertas={datos.alertas.get(animal.id) ?? []} asocebu={datos.asocebu} importaciones={datos.importaciones}
+              madre={animal.madre} pendiente={false} cerrar={() => { setFichaAbierta(false); enfocarScan(); }}
+              eventos={datos.eventos.filter((e) => e.animalId === animal.id)} toros={indiceToros(datos.toros)}
+              sanidad={datos.sanidad.filter((e) => e.animalId === animal.id)} productos={datos.productos}
+              trabajos={trabajosPor.get(animal.id) ?? []}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
