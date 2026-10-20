@@ -133,6 +133,29 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
   1.669 animales, 8 trabajos, 844 fechas corregidas (612 de la muestra, 122 de FECHA DE TRABAJO, 110 de ALBENDAZOL),
   29 positivas (todas en LOTE BRUCELOSIS (+), 2 en ordeño). TERNEROS: 201 de 238 terneros encontrados.
 
+## PESAJES (decisiones del 20/10/2026; en la app desde la v0.4.1)
+- Pesos, condición corporal (1 a 5 con decimales, se escribe a mano), calificación para el servicio del Día 0 (Buena y
+  Regular entran al pre-servicio; Refugo y Preñada no; la nota del Excel se guarda) y asistencias (Vino, Vino sin
+  pesarse, Se pasó). Tabla `eventos_trabajo` (migración 0006; en `TABLAS`: una importación nueva los anula y se vuelven a
+  pasar, igual que lo sanitario, hasta la 0.5). Comando `guardar_trabajos` (respalda con `anular_origen`, guarda
+  `config.pesos_pasar`, audita `pasar_pesos`).
+- **Fechas que no están en el Excel**: Día 0 de las L.A. = **19/10/2026**; peso de ingreso de las donantes = **14/08/2026**
+  (la pantalla las propone; el dueño puede cambiarlas). Las columnas del Día 0 (EVALUACIÓN REPROD., PESO, CC) comparten
+  la fecha. La hoja PESAJES del INVENTARIO no se usa. De PESAJES_DESTETES **no se guardan HABILIDAD MATERNA ni LOTE
+  ASIGNADO**; la CC toma la fecha del último pesaje del archivo (aprox.). Un peso fuera de 20–1.300 kg (CC 1–5, peso al
+  nacimiento 10–80) no se pasa: se muestra para revisarlo en el Excel.
+- Cómo se lee (`packages/reglas/src/pesajes.ts`): columnas por título normalizado (`PESO`, `CC`/`CONDICIONCORPORAL`,
+  `EVALUACIONREPROD…`, `PESOALNAC…` (fecha = nacimiento), `PESODEINGRESO`, `PESAJE dd/mm/aa` / `ASIST. Y PESAJE …` /
+  `PESAJE COMERC. …`, `DESTETES dd/mm/aa` = solo asistencia); celdas: número = peso o CC; ASISTENCIA / ✔ / SI = vino sin
+  dato; SE PASÓ; PENDIENTE / FALTÓ / NO / «-» = no vino (no se guarda nada); BUENA / REGULAR (con nota entre paréntesis
+  o después), REFUGO / MALA, PREÑADA. Trabajos: «Pesaje · 20/08/2026», «Pesaje comerciales · 02/10/2026», «Día 0 L.A. ·
+  19/10/2026», «Peso de ingreso · 14/08/2026», «Peso al nacimiento», «Destete · 05/10/2026», «Pesaje de destetes · …».
+  Ganancia diaria = (peso − anterior) / días (`gananciaDiaria`); «Último peso» (`ultimoPeso`) va en la ficha y en la hoja
+  de pesos, y es lo que mostrará la manga.
+- Con el Excel real del 20/10/2026 (copia local): 3.014 datos (2.175 pesos) de 1.259 animales, 12 trabajos; Día 0 L.A.:
+  116 calificadas (Buena 67, Regular 33, Refugo 6, Preñada 10), 117 pesos (promedio 367,4 kg), 115 CC; PESAJES_DESTETES:
+  197 de 257 terneros enlazados (57 con N.º de ternero que no está en la base, 3 sin número).
+
 ## Arquitectura
 - `packages/reglas/src`: TypeScript puro (sin dependencias). `importador.ts` aplica las mismas reglas que
   `herramientas/referencia-python/importador_v03.py`; la única diferencia es que busca las columnas por título
@@ -175,6 +198,7 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
 - Migración 0004: `eventos_repro.datos` (JSON: ovocitos aspirados y viables, RGD de un toro anotado a mano).
 - Migración 0005: `productos_sanitarios` (una importación nueva no los anula: `OTRAS_TABLAS`) y `eventos_sanidad`
   (están en `TABLAS`: una importación nueva los anula porque los animales cambian de id; se vuelven a pasar).
+- Migración 0006: `eventos_trabajo` (pesos, CC, calificación del Día 0, asistencias; en `TABLAS`). Comando `guardar_trabajos`.
 - Tabla `eventos_repro` (migración 0003): cada evento con `origen` (de qué columna del Excel salió), `viene_de` (el
   servicio de un diagnóstico) y `fecha_aprox`. La importación los calcula y guarda; para una base ya importada,
   REPRODUCCIÓN → «Pasar el historial» los calcula con las celdas originales guardadas (`origen`, `encabezados` y `mapa`)
@@ -196,7 +220,8 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
   tipos mínimos de React, y Rust queda para la CI.
 - Vista sin npm: `herramientas/sin-npm/` (ver su LEEME): tipos con `tsc -p herramientas/sin-npm/tsconfig.json`,
   interfaz con `construir-vista.sh` (esbuild de `/opt/npm-tools`, alias de `@tauri-apps/api/core` a un stub, base
-  simulada) y recorrido con Playwright de Python (`recorrido-sanidad.py`, con una copia del Excel fuera del repo).
+  simulada) y recorridos con Playwright de Python (`recorrido-sanidad.py`, `recorrido-pesajes.py`, con una copia del
+  Excel fuera del repo).
 - Estado de la CI y de Releases: `gh api repos/jparteaga03-sudo/gestion-ganadera/actions/runs?per_page=3` (el proxy pone
   las credenciales aunque GH_TOKEN parezca inválido).
 - El instalador se compila en GitHub Actions (`instalador.yml`). Se publica en Releases la primera vez que

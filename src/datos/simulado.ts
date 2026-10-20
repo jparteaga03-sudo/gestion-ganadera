@@ -3,7 +3,7 @@
 type Fila = Record<string, unknown>;
 
 const tablas: Record<string, Fila[]> = {
-  importaciones: [], animales: [], funciones: [], registros_asocebu: [], toros: [], eventos_repro: [], eventos_sanidad: [], productos_sanitarios: [],
+  importaciones: [], animales: [], funciones: [], registros_asocebu: [], toros: [], eventos_repro: [], eventos_sanidad: [], productos_sanitarios: [], eventos_trabajo: [],
 };
 /** Una importación nueva no anula los productos sanitarios (como en lib.rs). */
 const NO_SE_ANULAN = new Set(['productos_sanitarios']);
@@ -26,7 +26,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
     case 'info': {
       const imps = vivos('importaciones');
       return {
-        version: '0.4.0 (simulada)',
+        version: '0.4.1 (simulada)',
         rutaBd: 'C:\\Usuarios\\(simulado)\\ganadera.db',
         rutaRespaldos: 'C:\\Usuarios\\(simulado)\\respaldos',
         activos: vivos('animales').filter((a) => a.estado === 'Activo').length,
@@ -37,6 +37,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
         dispositivoId: 'navegador',
         cabanaId: 'el-reino',
         preferenciasSanidad: config.sanidad_pasar ?? null,
+        preferenciasPesos: config.pesos_pasar ?? null,
       };
     }
     case 'listar': {
@@ -129,6 +130,20 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       tablas.eventos_sanidad.push(...d.eventos.map((f) => ({ ...f, producto_id: usar.get(String(f.producto_id)) ?? f.producto_id })));
       if (typeof d.preferencias === 'string') config.sanidad_pasar = d.preferencias;
       return { insertados: d.eventos.length, anulados, productosNuevos, respaldo };
+    }
+    case 'guardar_trabajos': {
+      const d = args.datos as { importacion_id: string; eventos: Fila[]; anular_origen: string; preferencias?: string };
+      const respaldo = d.anular_origen ? respaldar('antes-de-pasar-pesos') : null;
+      if (d.eventos.some((ev) => !vivos('animales').some((a) => a.id === ev.animal_id))) throw new Error('FOREIGN KEY constraint failed');
+      let anulados = 0;
+      if (d.anular_origen) {
+        for (const f of vivos('eventos_trabajo')) {
+          if (f.importacion_id === d.importacion_id && String(f.origen ?? '').startsWith(d.anular_origen)) { f.anulado = 1; anulados++; }
+        }
+      }
+      tablas.eventos_trabajo.push(...d.eventos.map((f) => ({ ...f })));
+      if (typeof d.preferencias === 'string') config.pesos_pasar = d.preferencias;
+      return { insertados: d.eventos.length, anulados, respaldo };
     }
     case 'guardar_productos': {
       const d = args.datos as { nuevos: Fila[]; cambios: { id: string; despues: Fila }[] };

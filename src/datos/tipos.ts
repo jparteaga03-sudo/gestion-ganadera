@@ -118,6 +118,26 @@ export interface EventoSanidad {
   origen: string;
 }
 
+/** Un dato de un trabajo de manga que no es reproductivo ni sanitario: peso, condición corporal, calificación o asistencia. */
+export interface EventoTrabajo {
+  id: string;
+  animalId: string;
+  importacionId: string;
+  fecha: string | null;
+  fechaAprox: boolean;
+  /** peso, cc, calificacion o asistencia. */
+  tipo: string;
+  trabajo: string;
+  /** Peso en kg o condición corporal. */
+  valor: number | null;
+  /** Calificación: Buena, Regular, Refugo o Preñada. */
+  texto: string;
+  nota: string;
+  /** Asistencia: Vino, Vino sin pesarse, Se pasó. Calificación: Entra al servicio, Refugada. */
+  resultado: string;
+  origen: string;
+}
+
 export interface ResultadoHistorialGuardado {
   insertados: number;
   anulados: number;
@@ -149,6 +169,8 @@ export interface Info {
   cabanaId: string;
   /** Lo elegido para cada columna sanitaria del Excel la última vez (JSON). */
   preferenciasSanidad: string | null;
+  /** Lo elegido para cada columna de pesos del Excel la última vez (JSON). */
+  preferenciasPesos: string | null;
 }
 
 export interface ResultadoGuardar {

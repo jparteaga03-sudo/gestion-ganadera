@@ -9,4 +9,6 @@ se arma la interfaz y se recorre en un navegador igual:
   app abre en el navegador con la base simulada (`src/datos/simulado.ts`).
 - `recorrido-sanidad.py /carpeta/`: recorrido con Playwright (importar una copia del Excel, pasar lo sanitario,
   pestañas, capturas). Los Excel reales van siempre fuera del repositorio.
+- `recorrido-pesajes.py /carpeta/`: lo mismo para PESAJES (importar, pasar los pesos con `datos/destetes.xlsx`, pestañas,
+  hoja de pesos, ficha, capturas).
 - Pruebas: `ln -sfn ../vendor/xlsx node_modules/xlsx && npm test`.

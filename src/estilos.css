@@ -300,6 +300,8 @@ td.resultado.gris { color: var(--texto-3); }
 }
 .pestanas button:hover { color: var(--texto); }
 .pestanas button.activa { color: var(--primario); border-bottom-color: var(--primario); font-weight: 600; }
+.pestanas.chicas { border-bottom: 0; gap: 2px; }
+.pestanas.chicas button { padding: 4px 10px; font-size: 13px; border-bottom-width: 2px; margin-bottom: 0; }
 .repro-hoja { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 16px; align-items: start; }
 @media (max-width: 860px) { .repro-hoja { grid-template-columns: 1fr; } }
 .repro-lista { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 0; }
@@ -338,6 +340,7 @@ td.resultado.falta { color: var(--ambar); }
   background: var(--primario-suave); border: 2px solid var(--primario); color: #14402c;
 }
 .tarjeta-servicio.neutra { background: var(--superficie-2); border-color: var(--borde-fuerte); color: var(--texto); flex: 1 1 260px; }
+.tarjeta-servicio.mala { background: var(--rojo-suave); border-color: var(--rojo); color: #7a1a12; flex: 1 1 260px; }
 .tarjeta-servicio .etiqueta { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
 .valor-grande { font-size: 40px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .valor-grande.pendiente { font-size: 22px; font-weight: 600; color: var(--texto-2); }

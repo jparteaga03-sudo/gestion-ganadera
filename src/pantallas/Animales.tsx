@@ -252,6 +252,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
   const fichaAnimal = fichaId ? filas.find((a) => a.id === fichaId) ?? null : null;
   const eventosFicha = fichaAnimal ? datos.eventos.filter((e) => e.animalId === fichaAnimal.id) : [];
   const sanidadFicha = fichaAnimal ? datos.sanidad.filter((e) => e.animalId === fichaAnimal.id) : [];
+  const trabajosFicha = fichaAnimal ? datos.trabajos.filter((e) => e.animalId === fichaAnimal.id) : [];
   const indiceTorosFicha = indiceToros(datos.toros);
   const selAnular = seleccion.filter((id) => !ed.anulados.has(id));
   const selRecuperar = seleccion.filter((id) => ed.anulados.has(id));
@@ -362,6 +363,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
           toros={indiceTorosFicha}
           sanidad={sanidadFicha}
           productos={datos.productos}
+          trabajos={trabajosFicha}
         />
       )}
       {dialogo === 'guardar' && (

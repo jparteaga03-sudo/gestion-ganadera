@@ -100,6 +100,16 @@ export default function Inicio({ datos, ir, recargar }: Props) {
           <div><button className="boton chico primario" onClick={() => ir('sanidad')}>Pasar lo sanitario</button></div>
         </div>
       )}
+      {impEnUso && impEnUso.versionApp && datos.sanidad.length > 0 && datos.trabajos.length === 0 && (
+        <div className="aviso info">
+          <strong>Nuevo: PESAJES.</strong>
+          <span>
+            La app puede leer los pesajes, el peso de ingreso de las donantes y el Día 0 de las L.A. (peso, condición corporal y calificación) del
+            Excel que ya importaste, y sumar el archivo de pesajes de destetes. No hace falta volver a importar.
+          </span>
+          <div><button className="boton chico primario" onClick={() => ir('pesajes')}>Pasar los pesos</button></div>
+        </div>
+      )}
       {historialViejo(datos.eventos) && (
         <div className="aviso atencion">
           <strong>Vuelve a pasar el historial reproductivo.</strong>

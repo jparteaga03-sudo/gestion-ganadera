@@ -2,14 +2,15 @@
 import type { ResultadoImportacion } from '../../packages/reglas/src/importador.ts';
 import type { AnimalHistorial, EventoExcel, ResultadoHistorial } from '../../packages/reglas/src/historial.ts';
 import { historialDelExcel } from '../../packages/reglas/src/historial.ts';
+import type { EventoTrabajo as EventoTrabajoExcel } from '../../packages/reglas/src/pesajes.ts';
 import type { EventoSanitario } from '../../packages/reglas/src/sanidad.ts';
 import { PRODUCTOS_BASE, productoBase } from '../../packages/reglas/src/sanidad.ts';
-import type { Animal, EventoRepro, EventoSanidad, Importacion, ProductoSanitario, RegistroAsocebuBD, Toro } from './tipos.ts';
+import type { Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, ProductoSanitario, RegistroAsocebuBD, Toro } from './tipos.ts';
 
 type Fila = Record<string, unknown>;
 
 /** Versión de la app que hizo la importación (las de la 0.1 leían columnas fijas). */
-export const VERSION_APP = '0.4.0';
+export const VERSION_APP = '0.4.1';
 
 /** Identificador único (UUID v4) con crypto.getRandomValues. */
 export function nuevoId(): string {
@@ -159,6 +160,36 @@ export function datosSanidad(
     };
   });
   return { cuando, usuario: '', importacion_id: imp.id, productos: nuevos, eventos: filas, anular_origen: 'Excel', accion: 'pasar_sanidad', preferencias };
+}
+
+export interface DatosTrabajos {
+  cuando: string;
+  usuario: string;
+  importacion_id: string;
+  eventos: Fila[];
+  /** «Excel»: reemplaza lo pasado antes de esa importación; vacío: solo agrega. */
+  anular_origen: string;
+  accion: string;
+  /** Lo elegido para cada columna (JSON), para la próxima vez. */
+  preferencias?: string;
+}
+
+/** Los pesos, condiciones, calificaciones y asistencias leídos del Excel → filas de eventos_trabajo. */
+export function datosTrabajos(eventos: EventoTrabajoExcel[], imp: Importacion, equipo: Equipo, preferencias: string): DatosTrabajos {
+  const cuando = ahoraLocal();
+  const comun = comunDe(equipo, cuando);
+  const filas: Fila[] = eventos.map((ev) => ({
+    ...comun, id: nuevoId(), animal_id: ev.animal, importacion_id: imp.id, fecha: ev.fecha, fecha_aprox: ev.fechaAprox ? 1 : 0,
+    tipo: ev.tipo, trabajo: ev.trabajo, valor: ev.valor, texto: ev.texto, nota: ev.nota, resultado: ev.resultado, origen: ev.origen,
+  }));
+  return { cuando, usuario: '', importacion_id: imp.id, eventos: filas, anular_origen: 'Excel', accion: 'pasar_pesos', preferencias };
+}
+
+export function eventoTrabajoDeFila(f: Fila): EventoTrabajo {
+  return {
+    id: txt(f.id), animalId: txt(f.animal_id), importacionId: txt(f.importacion_id), fecha: fecha(f.fecha), fechaAprox: Number(f.fecha_aprox) === 1,
+    tipo: txt(f.tipo), trabajo: txt(f.trabajo), valor: numONull(f.valor), texto: txt(f.texto), nota: txt(f.nota), resultado: txt(f.resultado), origen: txt(f.origen),
+  };
 }
 
 /** Productos de la base, o los conocidos del Excel si todavía no hay ninguno guardado (para elegir en las listas). */

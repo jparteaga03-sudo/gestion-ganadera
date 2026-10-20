@@ -2,7 +2,8 @@ import type { Celda } from '../../packages/reglas/src/texto.ts';
 import { esFechaCelda, fmt } from '../../packages/reglas/src/texto.ts';
 import { noAsistio, ordenarEventos, textoResultado } from '../../packages/reglas/src/historial.ts';
 import type { IndiceToros } from '../datos/toros.ts';
-import type { Animal, EventoRepro, EventoSanidad, Importacion, ProductoSanitario, RegistroAsocebuBD } from '../datos/tipos.ts';
+import type { Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, ProductoSanitario, RegistroAsocebuBD } from '../datos/tipos.ts';
+import { HojaPesos, textoUltimoPeso } from './pesajes/comun.tsx';
 import { HojaSanitaria } from './sanidad/comun.tsx';
 import { ChipAnimal } from './Identidad.tsx';
 
@@ -37,6 +38,8 @@ interface Props {
   /** Vacunas, tratamientos y pruebas de este animal (SANIDAD). */
   sanidad?: EventoSanidad[];
   productos?: ProductoSanitario[];
+  /** Pesos, condición corporal y calificaciones de este animal (PESAJES). */
+  trabajos?: EventoTrabajo[];
 }
 
 const NOMBRE_TIPO: Record<string, string> = {
@@ -94,7 +97,7 @@ export function HojaDeVida({ eventos, toros }: { eventos: EventoRepro[]; toros?:
   );
 }
 
-export default function Ficha({ animal: a, alertas, asocebu, importaciones, madre, pendiente, cerrar, eventos = [], toros, sanidad = [], productos = [] }: Props) {
+export default function Ficha({ animal: a, alertas, asocebu, importaciones, madre, pendiente, cerrar, eventos = [], toros, sanidad = [], productos = [], trabajos = [] }: Props) {
   const regs = asocebu.filter((r) => r.animalId === a.id);
   const imp = importaciones.find((i) => i.id === a.importacionId);
   const titulos = imp?.encabezados.titulos ?? [];
@@ -185,6 +188,11 @@ export default function Ficha({ animal: a, alertas, asocebu, importaciones, madr
         <section>
           <h3>Hoja de vida sanitaria</h3>
           <HojaSanitaria eventos={sanidad} nombre={(id, r = '') => productos.find((p) => p.id === id)?.nombre ?? (r || id)} />
+        </section>
+        <section>
+          <h3>Pesos y condición corporal</h3>
+          {textoUltimoPeso(trabajos) && <p className="muted" style={{ margin: '0 0 8px' }}>Último peso: {textoUltimoPeso(trabajos)}</p>}
+          <HojaPesos eventos={trabajos} />
         </section>
         {regs.map((r) => (
           <section key={r.id}>

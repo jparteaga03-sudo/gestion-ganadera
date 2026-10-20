@@ -1,10 +1,10 @@
 // Acceso a la base. Dentro de la app de escritorio usa los comandos de Tauri (SQLite local);
 // en un navegador común usa una base simulada en memoria, solo para probar pantallas.
 import { invoke } from '@tauri-apps/api/core';
-import type { DatosCambios, DatosGuardar, DatosHistorial, DatosProductos, DatosRefuerzo, DatosSanidad, DatosToros } from './convertir.ts';
-import { animalDeFila, asocebuDeFila, eventoDeFila, eventoSanidadDeFila, importacionDeFila, productoDeFila, toroDeFila } from './convertir.ts';
+import type { DatosCambios, DatosGuardar, DatosHistorial, DatosProductos, DatosRefuerzo, DatosSanidad, DatosToros, DatosTrabajos } from './convertir.ts';
+import { animalDeFila, asocebuDeFila, eventoDeFila, eventoSanidadDeFila, eventoTrabajoDeFila, importacionDeFila, productoDeFila, toroDeFila } from './convertir.ts';
 import type {
-  Animal, EventoRepro, EventoSanidad, Importacion, Info, ProductoSanitario, RegistroAsocebuBD, Respaldo, ResultadoCambios, ResultadoGuardar,
+  Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, Info, ProductoSanitario, RegistroAsocebuBD, Respaldo, ResultadoCambios, ResultadoGuardar,
   ResultadoHistorialGuardado, Toro,
 } from './tipos.ts';
 import { simulado } from './simulado.ts';
@@ -49,6 +49,14 @@ export async function productosSanitarios(): Promise<ProductoSanitario[]> {
 
 export async function eventosSanidad(): Promise<EventoSanidad[]> {
   return (await llamar<Fila[]>('listar', { tabla: 'eventos_sanidad' })).map(eventoSanidadDeFila);
+}
+
+export async function eventosTrabajo(): Promise<EventoTrabajo[]> {
+  return (await llamar<Fila[]>('listar', { tabla: 'eventos_trabajo' })).map(eventoTrabajoDeFila);
+}
+
+export function guardarTrabajos(datos: DatosTrabajos): Promise<{ insertados: number; anulados: number; respaldo?: string | null }> {
+  return llamar('guardar_trabajos', { datos });
 }
 
 export function guardarSanidad(datos: DatosSanidad): Promise<{ insertados: number; anulados: number; productosNuevos: number; respaldo?: string | null }> {

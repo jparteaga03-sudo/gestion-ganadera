@@ -1,0 +1,263 @@
+// Pasar los pesos del Excel: cada columna de pesajes del INVENTARIO GENERAL ya importado (pesajes por fecha, peso de
+// ingreso, peso al nacimiento, el Día 0 de las L.A. con su calificación y condición corporal, asistencias al destete) y,
+// si se elige el archivo, PESAJES_DESTETES. Cuando el título no trae la fecha, el dueño la escribe y la app la recuerda.
+import { useMemo, useState } from 'react';
+import type { ComoPeso, EleccionPeso, EleccionesPesos, PlanillaDestetes } from '../../../packages/reglas/src/pesajes.ts';
+import { TEXTO_COMO, enlazarDestetes, leerDestetes, pesosDelExcel, resumirTrabajosPesos } from '../../../packages/reglas/src/pesajes.ts';
+import { fmt, toDate } from '../../../packages/reglas/src/texto.ts';
+import type { Datos } from '../../App.tsx';
+import * as api from '../../datos/api.ts';
+import { datosTrabajos } from '../../datos/convertir.ts';
+import type { Importacion } from '../../datos/tipos.ts';
+import { leerLibro } from '../../importar/leerExcel.ts';
+import { num } from '../../util.ts';
+import { rango } from '../repro/comun.tsx';
+
+interface Props {
+  datos: Datos;
+  imp: Importacion;
+  hayDatos: boolean;
+  volver?: () => void;
+  listo: (r: { insertados: number; anulados: number; respaldo?: string | null }) => Promise<void>;
+  fallo: (t: string) => void;
+}
+
+const COMOS: ComoPeso[] = ['PESO', 'CC', 'CALIF', 'ASIST', 'NAC', 'NO'];
+
+/** Decisiones del 20/10/2026: el Día 0 de las L.A. fue el 19/10/2026 y el peso de ingreso de las donantes es del 14/08/2026. */
+const FECHAS_SABIDAS: Record<string, string> = { dia0: '2026-10-19', ingreso: '2026-08-14' };
+
+function leerPreferencias(txt: string | null | undefined): EleccionesPesos {
+  if (!txt) return {};
+  try {
+    const x = JSON.parse(txt) as EleccionesPesos;
+    return x && typeof x === 'object' ? x : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Casilla de fecha dd/mm/aaaa que guarda aaaa-mm-dd (o nada mientras esté incompleta). */
+function CasillaFecha({ valor, cambiar, etiqueta }: { valor: string | null; cambiar: (f: string | null) => void; etiqueta: string }) {
+  const [txt, setTxt] = useState(valor ? fmt(valor) : '');
+  const ok = !txt.trim() || !!toDate(txt.trim());
+  return (
+    <input
+      type="text" value={txt} placeholder="dd/mm/aaaa" aria-label={etiqueta} className={ok ? '' : 'invalido'} style={{ width: 110 }}
+      onChange={(e) => { const t = e.currentTarget.value; setTxt(t); cambiar(toDate(t.trim())); }}
+    />
+  );
+}
+
+export function PasarPesos({ datos, imp, hayDatos, volver, listo, fallo }: Props) {
+  const animales = useMemo(
+    () => datos.animales.filter((a) => a.importacionId === imp.id && a.origen.length).map((a) => ({ clave: a.id, origen: a.origen, nacimiento: a.nacimiento })),
+    [datos.animales, imp.id],
+  );
+  const titulos = imp.encabezados.titulos;
+  const [elecciones, setElecciones] = useState<EleccionesPesos>(() => {
+    const pref = leerPreferencias(datos.info?.preferenciasPesos);
+    // las fechas que ya sabemos, por si no se eligieron nunca
+    const base = pesosDelExcel(titulos, [], { hoy: imp.fecha });
+    for (const c of base.columnas) {
+      if (!c.necesitaFecha || pref[c.clave]?.fecha) continue;
+      const f = FECHAS_SABIDAS[c.grupo];
+      if (f) pref[c.clave] = { como: pref[c.clave]?.como ?? c.sugerido, fecha: f };
+    }
+    return pref;
+  });
+  const [destetes, setDestetes] = useState<{ archivo: string; p: PlanillaDestetes | null; error: string } | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const enlace = useMemo(() => {
+    if (!destetes?.p) return null;
+    return enlazarDestetes(destetes.p, datos.animales.map((a) => ({ clave: a.id, ternero: a.ternero, areteA: a.areteA, estado: a.estado, lote: a.lote })));
+  }, [destetes, datos.animales]);
+
+  const leido = useMemo(() => {
+    try {
+      const r = pesosDelExcel(titulos, animales, { hoy: imp.fecha, elecciones, destetes: destetes?.p && enlace ? { p: destetes.p, enlace } : undefined });
+      return { r, error: '' };
+    } catch (err) {
+      return { r: null, error: api.textoError(err) };
+    }
+  }, [animales, titulos, imp.fecha, elecciones, destetes, enlace]);
+  const r = leido.r;
+  const trabajos = useMemo(() => (r ? resumirTrabajosPesos(r.eventos.map((e, i) => ({ ...e, id: String(i) }))) : []), [r]);
+
+  const elegir = (clave: string, x: Partial<EleccionPeso>, actual: EleccionPeso) => setElecciones((el) => ({ ...el, [clave]: { ...actual, ...x } }));
+
+  async function elegirDestetes(f: File | undefined) {
+    if (!f) return;
+    try {
+      const p = leerDestetes(leerLibro(await f.arrayBuffer()), imp.fecha);
+      setDestetes({ archivo: f.name, p, error: p ? '' : 'Ese archivo no tiene una hoja con N° TERNERO y columnas PESO (dd/mm/aa).' });
+    } catch (err) {
+      setDestetes({ archivo: f.name, p: null, error: 'No se pudo leer el archivo: ' + api.textoError(err) });
+    }
+  }
+
+  async function guardar() {
+    if (!r) return;
+    setGuardando(true);
+    try {
+      const res = await api.guardarTrabajos(datosTrabajos(r.eventos, imp, { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' }, JSON.stringify(elecciones)));
+      await listo(res);
+    } catch (err) {
+      fallo(api.textoError(err));
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  const info = r?.info ?? {};
+  const animalesCon = r ? new Set(r.eventos.map((e) => e.animal)).size : 0;
+  const nPesos = r ? r.eventos.filter((e) => e.tipo === 'peso').length : 0;
+  const nCalif = r ? r.eventos.filter((e) => e.tipo === 'calificacion').length : 0;
+  const faltanFechas = r ? r.columnas.filter((c) => info[c.clave] && info[c.clave].como !== 'NO' && info[c.clave].como !== 'NAC' && info[c.clave].n > 0 && /escríbela/.test(info[c.clave].fechaTxt)).length : 0;
+  const nEnlazados = enlace ? [...enlace.values()].filter((x) => x.clave).length : 0;
+  const motivos = enlace ? [...enlace.values()].filter((x) => !x.clave).reduce((m, x) => m.set(x.como, (m.get(x.como) ?? 0) + 1), new Map<string, number>()) : null;
+  const sinEnlazar = enlace && destetes?.p ? destetes.p.filas.filter((f) => !enlace.get(f.fila)?.clave).map((f) => f.ternero) : [];
+
+  return (
+    <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <h1>{hayDatos ? 'Volver a pasar los pesos de tu Excel' : 'Pasar los pesos de tu Excel'}</h1>
+        <p className="muted" style={{ margin: 0, maxWidth: 900 }}>
+          La app lee los pesajes de tu INVENTARIO GENERAL (importado el {fmt(imp.fecha)}): cada columna PESAJE con su fecha, el peso de ingreso de las
+          donantes, el peso al nacimiento y el <strong>Día 0 de las L.A.</strong> (peso, condición corporal y calificación para el servicio, con sus notas).
+          No hace falta volver a importar. Revisa cada columna y escribe la fecha donde el título no la trae. Tu Excel no se toca.
+        </p>
+      </div>
+      {leido.error && <div className="aviso error"><strong>No se pudieron leer los pesos</strong><span>{leido.error}</span></div>}
+      {r && (
+        <>
+          <div className="rejilla">
+            <div className="tarjeta dato"><span className="etiqueta">Pesos</span><span className="valor">{num(nPesos)}</span>
+              <span className="detalle">de {num(animalesCon)} animales</span></div>
+            <div className="tarjeta dato"><span className="etiqueta">Calificaciones del Día 0</span><span className="valor">{num(nCalif)}</span>
+              <span className="detalle">Buena, Regular, Refugo o Preñada</span></div>
+            <div className="tarjeta dato"><span className="etiqueta">Trabajos</span><span className="valor">{num(trabajos.length)}</span>
+              <span className="detalle">pesajes, Día 0, destetes…</span></div>
+            <div className="tarjeta dato"><span className="etiqueta">Columnas sin fecha</span><span className="valor">{num(faltanFechas)}</span>
+              <span className="detalle">{faltanFechas ? 'escribe la fecha para pasarlas' : 'todas tienen fecha'}</span></div>
+          </div>
+
+          <div className="caja-formulario">
+            <strong>Archivo PESAJES_DESTETES (opcional)</strong>
+            <span className="muted">
+              Un ternero por fila, con sus pesos por fecha y su condición corporal. Cada ternero se une por su N.º de ternero o su arete ASOCEBÚ
+              (7321-A). La habilidad materna y el lote asignado no se guardan (decisión del 20/10/2026).
+            </span>
+            <label className="archivo">
+              <input type="file" accept=".xlsx,.xls" onChange={(e) => elegirDestetes(e.currentTarget.files?.[0])} />
+              <span className="boton">Elegir el archivo de pesajes de destetes…</span>
+              <span className="nombre">{destetes?.archivo || 'Ningún archivo elegido'}</span>
+            </label>
+            {destetes?.error && <div className="aviso error"><span>{destetes.error}</span></div>}
+            {destetes?.p && enlace && (
+              <span>
+                <strong>{num(nEnlazados)}</strong> de {num(destetes.p.filas.length)} terneros encontrados en tu base.
+                {motivos && [...motivos.entries()].map(([t, n]) => <span key={t}> {num(n)}: {t}.</span>)}
+                {sinEnlazar.length > 0 && <div className="suave">Sin enlazar: {sinEnlazar.slice(0, 40).join(', ')}{sinEnlazar.length > 40 ? '…' : ''}</div>}
+              </span>
+            )}
+          </div>
+
+          <div>
+            <h3 className="titulo-seccion">Columnas de tu Excel</h3>
+            <div className="tabla-caja" style={{ flex: 'none' }}>
+              <table className="tabla compacta tabla-pasar">
+                <thead>
+                  <tr><th>Columna</th><th>Título en tu Excel</th><th>Se guarda como</th><th>Fecha</th><th className="num">Animales</th><th>Qué revisar</th></tr>
+                </thead>
+                <tbody>
+                  {r.columnas.map((c) => {
+                    const x = info[c.clave];
+                    if (!x) return null;
+                    const actual: EleccionPeso = { como: x.como, fecha: elecciones[c.clave]?.fecha ?? null };
+                    const pasa = x.guardados + x.asistencias > 0;
+                    const pideFecha = x.como !== 'NO' && x.como !== 'NAC' && (c.necesitaFecha || !c.fechaTitulo);
+                    const revisar = [
+                      x.asistencias ? `${num(x.asistencias)} ${x.como === 'ASIST' ? 'asistencias' : 'vinieron sin dato («ASISTENCIA», «SE PASÓ»): queda la asistencia'}` : '',
+                      x.sinVenir ? `${num(x.sinVenir)} «PENDIENTE», «FALTÓ» o «-»: no vinieron, no se guarda nada` : '',
+                      x.sinAnimal ? `${num(x.sinAnimal)} terneros no se encontraron en la base` : '',
+                      ...x.raros.map((y) => `«${y.valor}» (${num(y.n)}): fuera de rango o no se entiende, no se pasa`),
+                      x.min !== null ? `De ${num(x.min, 1).replace(',0', '')} a ${num(x.max ?? 0, 1).replace(',0', '')} · promedio ${num(x.promedio ?? 0, 1)}` : '',
+                      Object.keys(x.calificaciones).length ? Object.entries(x.calificaciones).map(([k, n]) => `${k}: ${num(n)}`).join(' · ') : '',
+                    ].filter(Boolean);
+                    return (
+                      <tr key={c.clave} className={!pasa && x.n > 0 && x.como === 'NO' ? 'fila-no-pasa' : ''}>
+                        <td className="ident">{c.hoja !== 'INVENTARIO GENERAL' ? 'DESTETES · ' : ''}{c.letra}</td>
+                        <td>{c.titulo}{x.ejemplos.length > 0 && <div className="suave">ej.: {x.ejemplos.join(' · ')}</div>}</td>
+                        <td>
+                          <select value={x.como} onChange={(e) => elegir(c.clave, { como: e.currentTarget.value as ComoPeso }, actual)} aria-label={`Se guarda como (columna ${c.letra})`}>
+                            {COMOS.map((k) => <option key={k} value={k}>{TEXTO_COMO[k]}</option>)}
+                          </select>
+                        </td>
+                        <td>
+                          {x.como === 'NO' ? <span className="suave">—</span> : pideFecha ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                              <CasillaFecha key={c.clave} valor={actual.fecha} cambiar={(f) => elegir(c.clave, { fecha: f }, actual)} etiqueta={`Fecha (columna ${c.letra})`} />
+                              <span className="suave">{x.fechaTxt}</span>
+                            </div>
+                          ) : <span className="suave">{x.fechaTxt}</span>}
+                        </td>
+                        <td className="num">
+                          <strong>{num(x.guardados + x.asistencias)}</strong>
+                          {x.n !== x.guardados + x.asistencias && <div className="suave">de {num(x.n)} celdas</div>}
+                        </td>
+                        <td className="revisar">
+                          {revisar.map((t) => <div key={t} className="suave">{t}</div>)}
+                          {pasa && x.trabajo && <div className="trabajo">→ {x.trabajo}</div>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="suave" style={{ margin: '8px 0 0' }}>
+              La hoja PESAJES del INVENTARIO GENERAL no se usa (decisión del 20/10/2026). Un peso fuera de rango (menos de 20 kg o más de 1.300) no se pasa:
+              se muestra para que lo revises en tu Excel. Las columnas del Día 0 (PESO, CC y EVALUACIÓN REPROD.) comparten la fecha: basta escribirla en una.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="titulo-seccion">Así quedan los trabajos</h3>
+            <table className="tabla compacta">
+              <thead><tr><th>Trabajo</th><th>Fechas</th><th className="num">Animales</th><th>Qué tiene</th></tr></thead>
+              <tbody>
+                {[...trabajos].reverse().map((t) => (
+                  <tr key={t.nombre}>
+                    <td><strong>{t.nombre}</strong></td>
+                    <td>{rango(t.desde, t.hasta)}{t.aprox ? <div className="suave">{num(t.aprox)} con fecha aproximada</div> : null}</td>
+                    <td className="num">{num(t.animales)}</td>
+                    <td>
+                      {[
+                        t.pesados ? `${num(t.pesados)} pesos (promedio ${num(t.promedio ?? 0, 1)} kg)` : '',
+                        t.conCc ? `${num(t.conCc)} condición corporal (promedio ${num(t.promedioCc ?? 0, 1)})` : '',
+                        Object.keys(t.calificaciones).length ? Object.entries(t.calificaciones).map(([k, n]) => `${k} ${num(n)}`).join(' · ') : '',
+                        Object.keys(t.asistencias).length ? Object.entries(t.asistencias).map(([k, n]) => `${k.toLowerCase()} ${num(n)}`).join(' · ') : '',
+                      ].filter(Boolean).join(' · ')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <span className="suave">
+            Antes de guardar se crea un respaldo.{hayDatos ? ' Lo que ya se pasó de este Excel se anula (no se borra) y se reemplaza por esto.' : ''} Cada peso queda en la
+            hoja de vida del animal y alimenta «Último peso» y la ganancia diaria.
+          </span>
+          <div className="fila" style={{ gap: 8 }}>
+            <button className="boton primario" onClick={guardar} disabled={guardando || !r.eventos.length}>
+              {guardando ? 'Guardando…' : `Guardar los pesos en la app (${num(r.eventos.length)})`}
+            </button>
+            {volver && <button className="boton" onClick={volver} disabled={guardando}>Volver</button>}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
