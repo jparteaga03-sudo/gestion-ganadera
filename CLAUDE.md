@@ -172,6 +172,33 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
 - Con el Excel real del 20/10/2026: 52 animales de MUERTES-VENTAS agregados (48 muertes, 4 descartes); 30 muertes en 2026
   (16 terneros); causa principal hipotermia (7), 25 con causa desconocida y 18 sin fecha.
 
+## JORNADA DE TRABAJO, la manga (20/10/2026; en la app desde la v0.5.0; diseño = prototipo revisión 9)
+- Tablas `jornadas` y `pasadas` (migración 0008; en `OTRAS_TABLAS`: una importación no las anula). Lo que deja cada pasada
+  va a `eventos_trabajo` con `pasada_id` y `origen` «Manga · <jornada> · hh:mm» (asistencia siempre; peso, CC y
+  calificación si se cargaron), así PESAJES y la ficha lo muestran sin nada más. Comandos `guardar_jornada` (nueva o
+  cambios de `EDITABLES_JORNADA`), `guardar_pasada` (nueva o corregida: anula los eventos anteriores de esa pasada e
+  inserta los nuevos, en una transacción) y `anular_pasada`.
+- **Una importación nueva no anula lo de la manga**: la interfaz manda `reenlaces` (animal anterior → animal nuevo por
+  chip, arete del chip perdido + lomo, N.º de ternero, registro o arete -A: `reenlacesDeImportacion`) y `importar`
+  cambia el `animal_id` de los eventos «Manga…» y de las pasadas; lo que queda sin animal se anula y se informa
+  (`mangaReenlazados`, `mangaSinAnimal`). Lo del Excel sí se anula y se vuelve a pasar, como antes.
+- Reglas (`packages/reglas/src/jornada.ts`): tipos de jornada con lo que se hace (Día 0 = calificación + peso + CC;
+  Pesaje = peso + CC; Asistencia), la lista = activos de los lotes elegidos (sin lotes = todos), `leerLectura` (lo que
+  escribe el bastón: chip de 15, 4 números, lomo, ternero, registro; con un lomo repetido elige el activo; «1/2/3» es
+  la calificación del animal en la manga), `leerNumero` (coma decimal; un chip en la casilla de peso es una lectura
+  nueva), `pesoRaro` (más del 15 % contra el último peso: se pide un segundo Enter), `eventosDePasada`,
+  `resumirJornada` (en lista, vinieron, faltan, trabajadas, refugadas, por calificación, por lote).
+- Calificación: Buena / Regular entran al servicio; **Mala = Refugo con motivo** (`MOTIVOS_REFUGO`; «Preñada» queda como
+  calificación Preñada); el peso y la CC de una refugada se guardan igual. «No trabajar» con motivo
+  (`MOTIVOS_NO_TRABAJAR`): queda solo la asistencia («Vino sin aplicar»; «Se escapó de la manga» = «Se pasó», y si vuelve
+  a pasar se trabaja). Leer de nuevo un animal que ya pasó hoy corrige esa pasada (no crea otra). Cada pasada se
+  guarda sola al momento (la asistencia al leer, el resto a medida que se carga); «Anular esta pasada» la anula con
+  sus eventos. Un animal de otro lote se trabaja igual y queda «fuera de lista»; un animal con baja, positivo a
+  brucelosis o con retiro vigente se avisa en rojo.
+- Queda para las próximas versiones (del prototipo revisión 9): protocolos con varios días (pre-servicio, Día 8, Día 10)
+  y su calendario, grupos por potrero con color y «mover al grupo», «cambiar lo que se hace desde ahora» (solo
+  asistencia), lo sanitario y reproductivo en la manga, dar de baja desde la app, las pasadas del bastón sin PC.
+
 ## Arquitectura
 - `packages/reglas/src`: TypeScript puro (sin dependencias). `importador.ts` aplica las mismas reglas que
   `herramientas/referencia-python/importador_v03.py`; la única diferencia es que busca las columnas por título
@@ -216,12 +243,14 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
   (están en `TABLAS`: una importación nueva los anula porque los animales cambian de id; se vuelven a pasar).
 - Migración 0006: `eventos_trabajo` (pesos, CC, calificación del Día 0, asistencias; en `TABLAS`). Comando `guardar_trabajos`.
 - Migración 0007: `animales.baja_fecha`, `baja_fecha_aprox`, `baja_causa`.
+- Migración 0008: `jornadas`, `pasadas` y `eventos_trabajo.pasada_id` (JORNADA DE TRABAJO). Desde la 0.5.0 `importar` conserva
+  lo de la manga (ver JORNADA DE TRABAJO).
 - Tabla `eventos_repro` (migración 0003): cada evento con `origen` (de qué columna del Excel salió), `viene_de` (el
   servicio de un diagnóstico) y `fecha_aprox`. La importación los calcula y guarda; para una base ya importada,
   REPRODUCCIÓN → «Pasar el historial» los calcula con las celdas originales guardadas (`origen`, `encabezados` y `mapa`)
   sin volver a importar (`historialDeLaBase`). `guardar_historial` respalda, anula los eventos del Excel de esa
-  importación y guarda los nuevos. Pendiente para la v0.5: `importar` anula todos los eventos (reproductivos y sanitarios);
-  cuando existan los de la jornada de trabajo, una importación nueva no debe anularlos.
+  importación y guarda los nuevos. `importar` anula los eventos del Excel (reproductivos, sanitarios y de pesos) y los
+  de la manga (origen «Manga…») los conserva y vuelve a enlazar (desde la 0.5.0).
 - Las alertas se calculan siempre con los datos actuales (`alertas.ts`); `alertas_importacion` guarda las del momento de importar.
 
 ## Cómo probar
@@ -237,8 +266,8 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
   tipos mínimos de React, y Rust queda para la CI.
 - Vista sin npm: `herramientas/sin-npm/` (ver su LEEME): tipos con `tsc -p herramientas/sin-npm/tsconfig.json`,
   interfaz con `construir-vista.sh` (esbuild de `/opt/npm-tools`, alias de `@tauri-apps/api/core` a un stub, base
-  simulada) y recorridos con Playwright de Python (`recorrido-sanidad.py`, `recorrido-pesajes.py`, con una copia del
-  Excel fuera del repo).
+  simulada) y recorridos con Playwright de Python (`recorrido-sanidad.py`, `recorrido-pesajes.py`, `recorrido-jornada.py`,
+  con una copia del Excel fuera del repo).
 - Estado de la CI y de Releases: `gh api repos/jparteaga03-sudo/gestion-ganadera/actions/runs?per_page=3` (el proxy pone
   las credenciales aunque GH_TOKEN parezca inválido).
 - El instalador se compila en GitHub Actions (`instalador.yml`). Se publica en Releases la primera vez que

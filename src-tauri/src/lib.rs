@@ -23,6 +23,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0005_sanidad.sql"),
     include_str!("../migraciones/0006_trabajos.sql"),
     include_str!("../migraciones/0007_bajas.sql"),
+    include_str!("../migraciones/0008_jornadas.sql"),
 ];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.
@@ -39,7 +40,13 @@ const TABLAS: &[&str] = &[
 ];
 
 /// Otras tablas que se llenan desde la app y que una importación no anula.
-const OTRAS_TABLAS: &[&str] = &["productos_sanitarios"];
+const OTRAS_TABLAS: &[&str] = &["productos_sanitarios", "jornadas", "pasadas"];
+
+/// Lo que carga la manga (origen «Manga …») sobrevive a una importación nueva: se vuelve a enlazar con el animal nuevo.
+const ORIGEN_MANGA: &str = "Manga";
+
+/// Datos de una jornada que se pueden cambiar después de crearla.
+const EDITABLES_JORNADA: &[&str] = &["nombre", "tipo", "fecha", "actividades", "alcance", "nota", "estado", "cerrada_en"];
 
 /// Datos de un producto sanitario que se pueden cambiar en SANIDAD › Productos.
 const EDITABLES_PRODUCTO: &[&str] = &["nombre", "tipo", "laboratorio", "dosis", "retiro_leche", "retiro_carne", "nota"];
@@ -297,6 +304,8 @@ fn listar(estado: State<'_, Estado>, tabla: String) -> Result<Vec<Value>, String
         "productos_sanitarios" => "SELECT * FROM productos_sanitarios WHERE anulado = 0 ORDER BY tipo, nombre",
         "eventos_sanidad" => "SELECT * FROM eventos_sanidad WHERE anulado = 0 ORDER BY animal_id, fecha",
         "eventos_trabajo" => "SELECT * FROM eventos_trabajo WHERE anulado = 0 ORDER BY animal_id, fecha",
+        "jornadas" => "SELECT * FROM jornadas WHERE anulado = 0 ORDER BY fecha DESC, creado_en DESC",
+        "pasadas" => "SELECT * FROM pasadas WHERE anulado = 0 ORDER BY jornada_id, orden",
         _ => return Err(format!("Tabla desconocida: {tabla}")),
     };
     filas(&con, sql, [])
@@ -308,7 +317,6 @@ fn listar(estado: State<'_, Estado>, tabla: String) -> Result<Vec<Value>, String
 async fn importar(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
     let mut con = estado.bd.lock().map_err(e)?;
     let cuando = datos.get("cuando").and_then(Value::as_str).unwrap_or("").to_string();
-    let usuario = datos.get("usuario").and_then(Value::as_str).unwrap_or("").to_string();
     let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
     let previos = contar(&con, "SELECT COUNT(*) FROM animales WHERE anulado = 0")?;
     let respaldo = if previos > 0 {
@@ -316,17 +324,24 @@ async fn importar(estado: State<'_, Estado>, datos: Value) -> Result<Value, Stri
     } else {
         None
     };
+    aplicar_importacion(&mut con, &datos, &dispositivo, respaldo)
+}
 
+fn aplicar_importacion(con: &mut Connection, datos: &Value, dispositivo: &str, respaldo: Option<String>) -> Result<Value, String> {
+    let cuando = datos.get("cuando").and_then(Value::as_str).unwrap_or("").to_string();
+    let usuario = datos.get("usuario").and_then(Value::as_str).unwrap_or("").to_string();
+    let previos = contar(con, "SELECT COUNT(*) FROM animales WHERE anulado = 0")?;
     let tx = con.transaction().map_err(e)?;
     let mut anulados = 0usize;
     if previos > 0 {
         for t in TABLAS {
-            anulados += tx
-                .execute(
-                    &format!("UPDATE {t} SET anulado = 1, modificado_en = ?1 WHERE anulado = 0"),
-                    params![cuando],
-                )
-                .map_err(e)?;
+            // lo que cargó la manga no se anula: más abajo se vuelve a enlazar con el animal nuevo
+            let sql = if *t == "eventos_trabajo" || *t == "eventos_sanidad" {
+                format!("UPDATE {t} SET anulado = 1, modificado_en = ?1 WHERE anulado = 0 AND COALESCE(origen, '') NOT LIKE '{ORIGEN_MANGA}%'")
+            } else {
+                format!("UPDATE {t} SET anulado = 1, modificado_en = ?1 WHERE anulado = 0")
+            };
+            anulados += tx.execute(&sql, params![cuando]).map_err(e)?;
         }
     }
     let mut insertados = Map::new();
@@ -337,6 +352,39 @@ async fn importar(estado: State<'_, Estado>, datos: Value) -> Result<Value, Stri
             insertar(&tx, t, obj)?;
         }
         insertados.insert(t.to_string(), json!(lista.len()));
+    }
+    // lo de la manga sigue al animal: mismo chip, lomo, N.º de ternero o registro en el Excel nuevo (`reenlaces`,
+    // calculados por la interfaz); lo que queda sin animal se anula y se informa
+    let mut reenlazados = 0usize;
+    for r in lista_de(datos, "reenlaces") {
+        let antes = r.get("antes").and_then(Value::as_str).unwrap_or("");
+        let despues = r.get("despues").and_then(Value::as_str).unwrap_or("");
+        if antes.is_empty() || despues.is_empty() {
+            continue;
+        }
+        for t in ["eventos_trabajo", "eventos_sanidad"] {
+            reenlazados += tx
+                .execute(
+                    &format!("UPDATE {t} SET animal_id = ?2 WHERE animal_id = ?1 AND anulado = 0 AND COALESCE(origen, '') LIKE '{ORIGEN_MANGA}%'"),
+                    params![antes, despues],
+                )
+                .map_err(e)?;
+        }
+        tx.execute("UPDATE pasadas SET animal_id = ?2 WHERE animal_id = ?1 AND anulado = 0", params![antes, despues])
+            .map_err(e)?;
+    }
+    let mut sin_animal = 0usize;
+    for t in ["eventos_trabajo", "eventos_sanidad", "pasadas"] {
+        sin_animal += tx
+            .execute(
+                &format!(
+                    "UPDATE {t} SET anulado = 1, modificado_en = ?1 WHERE anulado = 0 \
+                     AND animal_id IN (SELECT id FROM animales WHERE anulado = 1) \
+                     AND animal_id NOT IN (SELECT id FROM animales WHERE anulado = 0)"
+                ),
+                params![cuando],
+            )
+            .map_err(e)?;
     }
     // el RGD de cada toro se anota en la app: una importación nueva lo conserva
     tx.execute(
@@ -354,7 +402,7 @@ async fn importar(estado: State<'_, Estado>, datos: Value) -> Result<Value, Stri
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    let detalle = json!({ "insertados": insertados, "anulados": anulados, "respaldo": respaldo }).to_string();
+    let detalle = json!({ "insertados": insertados, "anulados": anulados, "respaldo": respaldo, "mangaReenlazados": reenlazados, "mangaSinAnimal": sin_animal }).to_string();
     tx.execute(
         "INSERT INTO auditoria (fecha, usuario, dispositivo_id, accion, tabla, registro_id, detalle) \
          VALUES (?1, ?2, ?3, 'importar', 'importaciones', ?4, ?5)",
@@ -362,7 +410,7 @@ async fn importar(estado: State<'_, Estado>, datos: Value) -> Result<Value, Stri
     )
     .map_err(e)?;
     tx.commit().map_err(e)?;
-    Ok(json!({ "insertados": insertados, "anulados": anulados, "respaldo": respaldo }))
+    Ok(json!({ "insertados": insertados, "anulados": anulados, "respaldo": respaldo, "mangaReenlazados": reenlazados, "mangaSinAnimal": sin_animal }))
 }
 
 fn texto_de(datos: &Value, clave: &str) -> String {
@@ -716,6 +764,116 @@ async fn guardar_trabajos(estado: State<'_, Estado>, datos: Value) -> Result<Val
     Ok(r)
 }
 
+/// Una jornada de trabajo: nueva, o cambios a una que existe (nombre, fecha, lo que se hace, la lista, cerrarla).
+fn aplicar_jornada(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let j = datos.get("jornada").and_then(Value::as_object).ok_or("Falta la jornada")?;
+    let id = j.get("id").and_then(Value::as_str).ok_or("Jornada sin id")?.to_string();
+    let tx = con.transaction().map_err(e)?;
+    let ya = contar(&tx, &format!("SELECT COUNT(*) FROM jornadas WHERE id = '{}'", id.replace('\'', "''")))?;
+    if ya == 0 {
+        insertar(&tx, "jornadas", j)?;
+        auditar(&tx, &q, "jornada_nueva", "jornadas", &id, &json!({ "nombre": j.get("nombre"), "fecha": j.get("fecha") }))?;
+    } else {
+        let cols: Vec<&str> = j.keys().map(|k| k.as_str()).filter(|k| EDITABLES_JORNADA.contains(k)).collect();
+        if cols.is_empty() {
+            return Err("Nada que cambiar".into());
+        }
+        let antes = filas(&tx, &format!("SELECT {} FROM jornadas WHERE id = ?1", cols.join(", ")), params![id])?
+            .into_iter()
+            .next()
+            .ok_or("No se encontró la jornada")?;
+        let sets: Vec<String> = cols.iter().map(|k| format!("{k} = ?")).collect();
+        let sql = format!("UPDATE jornadas SET {}, modificado_en = ? WHERE id = ?", sets.join(", "));
+        let mut vals: Vec<SqlValor> = cols.iter().map(|k| a_sql(&j[*k])).collect();
+        vals.push(SqlValor::Text(cuando.clone()));
+        vals.push(SqlValor::Text(id.clone()));
+        tx.execute(&sql, rusqlite::params_from_iter(vals.iter())).map_err(e)?;
+        let despues: Map<String, Value> = cols.iter().map(|k| (k.to_string(), j[*k].clone())).collect();
+        auditar(&tx, &q, "jornada_cambio", "jornadas", &id, &json!({ "antes": antes, "despues": despues }))?;
+    }
+    tx.commit().map_err(e)?;
+    Ok(json!({ "id": id, "nueva": ya == 0 }))
+}
+
+#[tauri::command]
+async fn guardar_jornada(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    aplicar_jornada(&mut con, &datos, &dispositivo)
+}
+
+/// Una pasada por la manga (nueva o corregida) con lo que deja en la hoja de vida: los eventos anteriores de esa
+/// pasada se anulan y entran los nuevos, todo en una transacción.
+fn aplicar_pasada(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let p = datos.get("pasada").and_then(Value::as_object).ok_or("Falta la pasada")?;
+    let id = p.get("id").and_then(Value::as_str).ok_or("Pasada sin id")?.to_string();
+    let tx = con.transaction().map_err(e)?;
+    let ya = contar(&tx, &format!("SELECT COUNT(*) FROM pasadas WHERE id = '{}'", id.replace('\'', "''")))?;
+    if ya == 0 {
+        insertar(&tx, "pasadas", p)?;
+    } else {
+        tx.execute(
+            "UPDATE pasadas SET animal_id = ?2, hora = ?3, datos = ?4, modificado_en = ?5, anulado = 0 WHERE id = ?1",
+            params![id, texto_de(&Value::Object(p.clone()), "animal_id"), texto_de(&Value::Object(p.clone()), "hora"), texto_de(&Value::Object(p.clone()), "datos"), cuando],
+        )
+        .map_err(e)?;
+    }
+    let anulados = tx
+        .execute("UPDATE eventos_trabajo SET anulado = 1, modificado_en = ?2 WHERE anulado = 0 AND pasada_id = ?1", params![id, cuando])
+        .map_err(e)?;
+    let mut insertados = 0usize;
+    for ev in lista_de(datos, "eventos") {
+        let obj = ev.as_object().ok_or("Dato no válido")?;
+        insertar(&tx, "eventos_trabajo", obj)?;
+        insertados += 1;
+    }
+    auditar(&tx, &q, if ya == 0 { "pasada" } else { "pasada_cambio" }, "pasadas", &id, &json!({ "eventos": insertados, "anulados": anulados }))?;
+    tx.commit().map_err(e)?;
+    Ok(json!({ "id": id, "eventos": insertados, "anulados": anulados }))
+}
+
+#[tauri::command]
+async fn guardar_pasada(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    aplicar_pasada(&mut con, &datos, &dispositivo)
+}
+
+/// Anula una pasada (no se borra) y lo que había dejado en la hoja de vida.
+fn aplicar_anular_pasada(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let id = texto_de(datos, "id");
+    let motivo = texto_de(datos, "motivo");
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let tx = con.transaction().map_err(e)?;
+    let n = tx
+        .execute("UPDATE pasadas SET anulado = 1, modificado_en = ?2 WHERE id = ?1 AND anulado = 0", params![id, cuando])
+        .map_err(e)?;
+    if n == 0 {
+        return Err("No se encontró la pasada".into());
+    }
+    let anulados = tx
+        .execute("UPDATE eventos_trabajo SET anulado = 1, modificado_en = ?2 WHERE anulado = 0 AND pasada_id = ?1", params![id, cuando])
+        .map_err(e)?;
+    auditar(&tx, &q, "pasada_anulada", "pasadas", &id, &json!({ "eventos": anulados, "motivo": motivo }))?;
+    tx.commit().map_err(e)?;
+    Ok(json!({ "id": id, "anulados": anulados }))
+}
+
+#[tauri::command]
+async fn anular_pasada(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    aplicar_anular_pasada(&mut con, &datos, &dispositivo)
+}
+
 /// Productos sanitarios: nuevos y cambios (dosis, retiro de leche y de carne…). Cada cambio queda en la auditoría con
 /// su valor anterior; solo se aceptan los campos de EDITABLES_PRODUCTO.
 fn aplicar_productos(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
@@ -941,6 +1099,9 @@ pub fn run() {
             guardar_toros,
             guardar_sanidad,
             guardar_trabajos,
+            guardar_jornada,
+            guardar_pasada,
+            anular_pasada,
             guardar_productos,
             guardar_refuerzo,
             respaldo_crear,
@@ -1234,7 +1395,85 @@ mod pruebas {
         let suelto = json!({ "cuando": "y", "importacion_id": "i1", "anular_origen": "", "eventos": [ev_trabajo("t5", "a2", "asistencia", Value::Null)] });
         assert_eq!(aplicar_trabajos(&mut con, &suelto, "eq").unwrap()["anulados"], 0);
         assert_eq!(contar(&con, "SELECT COUNT(*) FROM eventos_trabajo WHERE anulado = 0").unwrap(), 2);
-        assert!(TABLAS.contains(&"eventos_trabajo"), "hasta la 0.5, una importación nueva los anula");
+        assert!(TABLAS.contains(&"eventos_trabajo"), "una importación nueva anula los del Excel (los de la manga se conservan)");
+    }
+
+    fn jornada(id: &str) -> Value {
+        json!({ "id": id, "cabana_id": "el-reino", "nombre": "Día 0 L.A. VACIAS · 20/10/2026", "tipo": "Día 0", "fecha": "2026-10-20",
+                "actividades": "{\"calif\":true,\"peso\":true,\"cc\":true}", "alcance": "{\"lotes\":[\"L.A. VACIAS\"],\"animales\":[]}",
+                "nota": "", "estado": "abierta", "creado_en": "2026-10-20T08:00:00" })
+    }
+
+    fn pasada(id: &str, animal: &str, orden: i64) -> Value {
+        json!({ "id": id, "cabana_id": "el-reino", "jornada_id": "j1", "animal_id": animal, "hora": "10:05:00", "orden": orden,
+                "datos": "{\"peso\":412}", "creado_en": "2026-10-20T10:05:00" })
+    }
+
+    fn ev_manga(id: &str, animal: &str, pasada: &str, tipo: &str, valor: Value) -> Value {
+        json!({ "id": id, "cabana_id": "el-reino", "animal_id": animal, "pasada_id": pasada, "fecha": "2026-10-20", "fecha_aprox": 0,
+                "tipo": tipo, "trabajo": "Día 0 L.A. VACIAS · 20/10/2026", "valor": valor, "texto": "", "nota": "", "resultado": "Vino",
+                "origen": "Manga · Día 0 L.A. VACIAS · 20/10/2026 · 10:05", "creado_en": "2026-10-20T10:05:00" })
+    }
+
+    #[test]
+    fn jornada_pasadas_y_lo_de_la_manga_sobrevive_a_una_importacion() {
+        let mut con = base_en_memoria();
+        con.pragma_update(None, "foreign_keys", 1).unwrap();
+        importacion_i1(&con);
+        let mut a1 = animal("a1", "Nelore");
+        a1["eid"] = json!("982000456570419");
+        a1["importacion_id"] = json!("i1");
+        insertar(&con, "animales", a1.as_object().unwrap()).unwrap();
+        insertar(&con, "animales", animal("a2", "Gyr").as_object().unwrap()).unwrap();
+        // jornada nueva y un cambio
+        let r = aplicar_jornada(&mut con, &json!({ "cuando": "c", "jornada": jornada("j1") }), "eq").unwrap();
+        assert_eq!(r["nueva"], true);
+        let r = aplicar_jornada(&mut con, &json!({ "cuando": "c2", "jornada": { "id": "j1", "estado": "cerrada", "cerrada_en": "c2" } }), "eq").unwrap();
+        assert_eq!(r["nueva"], false);
+        assert_eq!(filas(&con, "SELECT estado FROM jornadas WHERE id = 'j1'", []).unwrap()[0]["estado"], "cerrada");
+        assert!(aplicar_jornada(&mut con, &json!({ "cuando": "c3", "jornada": { "id": "j1", "anulado": 1 } }), "eq").is_err(), "solo los campos editables");
+        // una pasada con su peso y su asistencia; corregida, lo anterior se anula
+        let r = aplicar_pasada(&mut con, &json!({ "cuando": "c4", "pasada": pasada("p1", "a1", 1),
+            "eventos": [ev_manga("m1", "a1", "p1", "asistencia", Value::Null), ev_manga("m2", "a1", "p1", "peso", json!(412.0))] }), "eq").unwrap();
+        assert_eq!(r["eventos"], 2);
+        let r = aplicar_pasada(&mut con, &json!({ "cuando": "c5", "pasada": pasada("p1", "a1", 1),
+            "eventos": [ev_manga("m3", "a1", "p1", "asistencia", Value::Null), ev_manga("m4", "a1", "p1", "peso", json!(415.0))] }), "eq").unwrap();
+        assert_eq!(r["anulados"], 2);
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM pasadas WHERE anulado = 0").unwrap(), 1);
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM eventos_trabajo WHERE anulado = 0").unwrap(), 2);
+        // otra pasada de a2, anulada
+        aplicar_pasada(&mut con, &json!({ "cuando": "c6", "pasada": pasada("p2", "a2", 2), "eventos": [ev_manga("m5", "a2", "p2", "asistencia", Value::Null)] }), "eq").unwrap();
+        let r = aplicar_anular_pasada(&mut con, &json!({ "cuando": "c7", "id": "p2", "motivo": "leído dos veces" }), "eq").unwrap();
+        assert_eq!(r["anulados"], 1);
+        assert!(aplicar_anular_pasada(&mut con, &json!({ "cuando": "c8", "id": "p2" }), "eq").is_err(), "ya estaba anulada");
+        // un peso del Excel, para ver que sí se anula al importar
+        aplicar_trabajos(&mut con, &json!({ "cuando": "c9", "importacion_id": "i1", "anular_origen": "", "eventos": [ev_trabajo("t1", "a1", "peso", json!(400.0))] }), "eq").unwrap();
+        // importación nueva: a1 vuelve con otro id (b1) y a2 no está más
+        let mut b1 = animal("b1", "Nelore");
+        b1["eid"] = json!("982000456570419");
+        b1["importacion_id"] = json!("i2");
+        let datos = json!({ "cuando": "2026-10-21T08:00:00", "usuario": "", "reenlaces": [{ "antes": "a1", "despues": "b1" }],
+            "importaciones": [{ "id": "i2", "cabana_id": "el-reino", "fecha": "2026-10-21", "resumen": "{}", "avisos": "[]", "encabezados": "{}", "creado_en": "2026-10-21" }],
+            "animales": [b1] });
+        let r = aplicar_importacion(&mut con, &datos, "eq", None).unwrap();
+        assert_eq!(r["mangaReenlazados"], 2, "la asistencia y el peso de la manga siguen a b1");
+        assert_eq!(r["mangaSinAnimal"], 0);
+        let l = filas(&con, "SELECT id, animal_id FROM eventos_trabajo WHERE anulado = 0 ORDER BY id", []).unwrap();
+        assert_eq!(l.len(), 2);
+        assert!(l.iter().all(|x| x["animal_id"] == "b1"));
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM eventos_trabajo WHERE id = 't1' AND anulado = 1").unwrap(), 1, "lo del Excel sí se anula");
+        assert_eq!(filas(&con, "SELECT animal_id FROM pasadas WHERE id = 'p1'", []).unwrap()[0]["animal_id"], "b1");
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM jornadas WHERE anulado = 0").unwrap(), 1, "las jornadas no se anulan");
+        // una pasada de un animal que no volvió a enlazarse queda anulada
+        let mut c1 = animal("c1", "Gyr");
+        c1["importacion_id"] = json!("i3");
+        aplicar_pasada(&mut con, &json!({ "cuando": "d1", "pasada": pasada("p3", "b1", 3), "eventos": [ev_manga("m6", "b1", "p3", "asistencia", Value::Null)] }), "eq").unwrap();
+        let datos = json!({ "cuando": "2026-10-22T08:00:00", "usuario": "", "reenlaces": [],
+            "importaciones": [{ "id": "i3", "cabana_id": "el-reino", "fecha": "2026-10-22", "resumen": "{}", "avisos": "[]", "encabezados": "{}", "creado_en": "2026-10-22" }],
+            "animales": [c1] });
+        let r = aplicar_importacion(&mut con, &datos, "eq", None).unwrap();
+        assert_eq!(r["mangaSinAnimal"], 5, "2 pasadas y 3 eventos sin animal en el Excel nuevo");
+        assert!(OTRAS_TABLAS.contains(&"jornadas") && OTRAS_TABLAS.contains(&"pasadas"));
     }
 
     #[test]

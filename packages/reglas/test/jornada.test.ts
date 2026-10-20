@@ -1,0 +1,86 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { AnimalJornada, Jornada, Pasada } from '../src/jornada.ts';
+import { califDeTecla, enLista, eventosDePasada, leerLectura, leerNumero, nombreJornada, pesoRaro, resumirJornada } from '../src/jornada.ts';
+
+const an = (id: string, extra: Partial<AnimalJornada> = {}): AnimalJornada => ({ id, eid: '98200045657' + id.padStart(4, '0'), eid4: '', lomo: '', ternero: '', numRegistro: '', areteA: '', estado: 'Activo', lote: 'L.A. VACIAS', ...extra });
+const animales = [an('0419'), an('0427', { lomo: '2-100' }), an('0437', { lote: 'COMERCIALES VACIAS' }), an('0444', { estado: 'Muerto', lomo: '2-100' }), an('0455', { eid: '', eid4: '0455', ternero: '188' })];
+const j: Jornada = { id: 'j1', nombre: 'Día 0 L.A. VACIAS · 20/10/2026', tipo: 'Día 0', fecha: '2026-10-20', actividades: { calif: true, peso: true, cc: true }, alcance: { lotes: ['L.A. VACIAS'], animales: [] }, nota: '', estado: 'abierta', cerradaEn: null };
+const pasada = (id: string, animalId: string, orden: number, datos: Partial<Pasada['datos']> = {}): Pasada => ({
+  id, jornadaId: 'j1', animalId, hora: '10:0' + orden + ':00', orden,
+  datos: { leido: '', por: 'chip', peso: null, cc: null, calif: null, nota: '', noTrab: null, fueraDeLista: false, ...datos },
+});
+
+test('la lista de la jornada: activos del lote (o elegidos a mano)', () => {
+  assert.equal(enLista(j, animales[0]), true);
+  assert.equal(enLista(j, animales[2]), false, 'otro lote');
+  assert.equal(enLista(j, animales[3]), false, 'muerto');
+  assert.equal(enLista({ alcance: { lotes: [], animales: ['0437'] } }, animales[2]), true);
+  assert.equal(enLista({ alcance: { lotes: [], animales: [] } }, animales[2]), true, 'sin alcance = todos los activos');
+  assert.equal(nombreJornada('Día 0', '2026-10-20', ['L.A. VACIAS']), 'Día 0 L.A. VACIAS · 20/10/2026');
+  assert.equal(nombreJornada('Pesaje', '2026-10-20', ['A', 'B']), 'Pesaje · 20/10/2026');
+});
+
+test('lo que llega por la casilla: chip del bastón, 4 números, lomo, calificación', () => {
+  const l1 = leerLectura('982000456570419', animales, { calif: true });
+  assert.equal(l1.tipo, 'animal');
+  if (l1.tipo === 'animal') assert.deepEqual([l1.animal.id, l1.por], ['0419', 'chip']);
+  const l2 = leerLectura('0455', animales, { calif: true });
+  assert.equal(l2.tipo === 'animal' && l2.animal.id, '0455', 'arete del chip perdido');
+  const l3 = leerLectura('2-100', animales, { calif: true });
+  assert.equal(l3.tipo === 'animal' && l3.animal.id, '0427', 'lomo repetido con un muerto: el activo');
+  assert.deepEqual(leerLectura('2', animales, { calif: true }), { tipo: 'calif', calif: 'Regular' });
+  assert.equal(leerLectura('2', animales, { calif: false }).tipo, 'ninguno', 'sin calificación, «2» es una búsqueda');
+  assert.equal(leerLectura('999999999999999', animales, { calif: true }).tipo, 'ninguno');
+  assert.equal(leerLectura('  ', animales, { calif: true }).tipo, 'vacio');
+});
+
+test('números escritos a mano y el aviso del 15 %', () => {
+  assert.deepEqual(leerNumero('412', [20, 1300]), { ok: true, v: 412 });
+  assert.deepEqual(leerNumero('3,5', [1, 5]), { ok: true, v: 3.5 });
+  assert.deepEqual(leerNumero('3.25', [1, 5]), { ok: true, v: 3.3 });
+  assert.deepEqual(leerNumero('', [1, 5]), { ok: true, v: null });
+  assert.equal(leerNumero('982000456570419', [20, 1300]).ok, false);
+  assert.equal((leerNumero('982000456570419', [20, 1300]) as { chip: boolean }).chip, true);
+  assert.equal(leerNumero('7', [20, 1300]).ok, false);
+  assert.equal(leerNumero('abc', [20, 1300]).ok, false);
+  assert.equal(pesoRaro({ fecha: '2026-10-01', valor: 400, trabajo: '', aprox: false }, 470), true);
+  assert.equal(pesoRaro({ fecha: '2026-10-01', valor: 400, trabajo: '', aprox: false }, 440), false);
+  assert.equal(pesoRaro(null, 440), false);
+});
+
+test('lo que deja cada pasada en la hoja de vida', () => {
+  const buena = eventosDePasada(j, pasada('p1', '0419', 1, { peso: 412, cc: 3.5, calif: 'Buena' }));
+  assert.deepEqual(buena.map((e) => [e.tipo, e.valor, e.texto, e.resultado]), [['asistencia', null, '', 'Vino'], ['peso', 412, '', ''], ['cc', 3.5, '', ''], ['calificacion', null, 'Buena', 'Entra al servicio']]);
+  assert.equal(buena[0].origen, 'Manga · Día 0 L.A. VACIAS · 20/10/2026 · 10:01');
+  assert.equal(buena[0].trabajo, j.nombre);
+  const refugo = eventosDePasada(j, pasada('p2', '0427', 2, { peso: 380, calif: 'Refugo', noTrab: { motivo: 'Sin cuerpo lúteo', refugo: true } }));
+  assert.deepEqual(refugo.map((e) => [e.tipo, e.resultado, e.nota]), [['asistencia', 'Vino', ''], ['peso', '', ''], ['calificacion', 'Refugada', 'Sin cuerpo lúteo']]);
+  const escapo = eventosDePasada(j, pasada('p3', '0437', 3, { noTrab: { motivo: 'Se escapó de la manga', escapo: true } }));
+  assert.deepEqual(escapo.map((e) => [e.tipo, e.resultado, e.nota]), [['asistencia', 'Se pasó', 'Se escapó de la manga']]);
+  const enferma = eventosDePasada(j, pasada('p4', '0455', 4, { peso: 300, noTrab: { motivo: 'Enferma o en tratamiento' } }));
+  assert.deepEqual(enferma.map((e) => [e.tipo, e.resultado]), [['asistencia', 'Vino sin aplicar']], 'no trabajada: no se guarda el peso');
+  assert.equal(califDeTecla('Buena'), 'Buena');
+  assert.equal(califDeTecla('Mala', 'Sin cuerpo lúteo'), 'Refugo');
+  assert.equal(califDeTecla('Mala', 'Preñada'), 'Preñada');
+});
+
+test('resumen en tiempo real: en lista, vinieron, faltan, por calificación y por lote', () => {
+  const ps = [
+    pasada('p1', '0419', 1, { peso: 412, cc: 3.5, calif: 'Buena' }),
+    pasada('p2', '0427', 2, { noTrab: { motivo: 'Se escapó de la manga', escapo: true } }),
+    pasada('p3', '0427', 3, { peso: 380, calif: 'Regular' }),
+    pasada('p4', '0437', 4, { peso: 300, calif: 'Refugo', noTrab: { motivo: 'Preñada', refugo: true }, fueraDeLista: true }),
+  ];
+  const r = resumirJornada(j, ps, animales);
+  assert.equal(r.enLista, 3, '0419, 0427 y 0455 (el muerto y el de otro lote no)');
+  assert.equal(r.vinieron, 3);
+  assert.deepEqual(r.faltan, ['0455']);
+  assert.equal(r.trabajadas, 3, 'la última pasada de 0427 fue trabajada');
+  assert.equal(r.noTrabajadas, 0);
+  assert.equal(r.refugadas, 1);
+  assert.equal(r.fueraDeLista, 1);
+  assert.deepEqual(r.porCalif, { Buena: 1, Regular: 1, Refugo: 1 });
+  assert.deepEqual([r.pesados, r.promedio], [3, 364]);
+  assert.deepEqual(r.porLote, [{ lote: 'L.A. VACIAS', enLista: 3, vinieron: 2 }]);
+});

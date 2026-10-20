@@ -1,10 +1,12 @@
 // Acceso a la base. Dentro de la app de escritorio usa los comandos de Tauri (SQLite local);
 // en un navegador común usa una base simulada en memoria, solo para probar pantallas.
 import { invoke } from '@tauri-apps/api/core';
-import type { DatosCambios, DatosGuardar, DatosHistorial, DatosProductos, DatosRefuerzo, DatosSanidad, DatosToros, DatosTrabajos } from './convertir.ts';
-import { animalDeFila, asocebuDeFila, eventoDeFila, eventoSanidadDeFila, eventoTrabajoDeFila, importacionDeFila, productoDeFila, toroDeFila } from './convertir.ts';
+import type { DatosCambios, DatosGuardar, DatosHistorial, DatosJornada, DatosPasadaGuardar, DatosProductos, DatosRefuerzo, DatosSanidad, DatosToros, DatosTrabajos } from './convertir.ts';
+import {
+  ahoraLocal, animalDeFila, asocebuDeFila, eventoDeFila, eventoSanidadDeFila, eventoTrabajoDeFila, importacionDeFila, jornadaDeFila, pasadaDeFila, productoDeFila, toroDeFila,
+} from './convertir.ts';
 import type {
-  Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, Info, ProductoSanitario, RegistroAsocebuBD, Respaldo, ResultadoCambios, ResultadoGuardar,
+  Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, Info, Jornada, Pasada, ProductoSanitario, RegistroAsocebuBD, Respaldo, ResultadoCambios, ResultadoGuardar,
   ResultadoHistorialGuardado, Toro,
 } from './tipos.ts';
 import { simulado } from './simulado.ts';
@@ -57,6 +59,26 @@ export async function eventosTrabajo(): Promise<EventoTrabajo[]> {
 
 export function guardarTrabajos(datos: DatosTrabajos): Promise<{ insertados: number; anulados: number; respaldo?: string | null }> {
   return llamar('guardar_trabajos', { datos });
+}
+
+export async function jornadas(): Promise<Jornada[]> {
+  return (await llamar<Fila[]>('listar', { tabla: 'jornadas' })).map(jornadaDeFila);
+}
+
+export async function pasadas(): Promise<Pasada[]> {
+  return (await llamar<Fila[]>('listar', { tabla: 'pasadas' })).map(pasadaDeFila);
+}
+
+export function guardarJornada(datos: DatosJornada): Promise<{ id: string; nueva: boolean }> {
+  return llamar('guardar_jornada', { datos });
+}
+
+export function guardarPasada(datos: DatosPasadaGuardar): Promise<{ id: string; eventos: number; anulados: number }> {
+  return llamar('guardar_pasada', { datos });
+}
+
+export function anularPasada(id: string, motivo = ''): Promise<{ id: string; anulados: number }> {
+  return llamar('anular_pasada', { datos: { cuando: ahoraLocal(), usuario: '', id, motivo } });
 }
 
 export function guardarSanidad(datos: DatosSanidad): Promise<{ insertados: number; anulados: number; productosNuevos: number; respaldo?: string | null }> {

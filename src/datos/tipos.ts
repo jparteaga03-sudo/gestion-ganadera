@@ -123,6 +123,8 @@ export interface EventoTrabajo {
   id: string;
   animalId: string;
   importacionId: string;
+  /** Pasada por la manga que lo cargó (JORNADA DE TRABAJO); vacío si vino del Excel. */
+  pasadaId: string;
   fecha: string | null;
   fechaAprox: boolean;
   /** peso, cc, calificacion o asistencia. */
@@ -177,4 +179,10 @@ export interface ResultadoGuardar {
   insertados: Record<string, number>;
   anulados: number;
   respaldo: string | null;
+  /** Datos de la manga que siguieron a su animal en la importación nueva, y los que quedaron sin animal (anulados). */
+  mangaReenlazados?: number;
+  mangaSinAnimal?: number;
 }
+
+/** Jornada de trabajo (la manga) tal como la usa la app. */
+export type { Jornada, Pasada } from '../../packages/reglas/src/jornada.ts';

@@ -1,6 +1,6 @@
 // PESAJES: los pesos de cada animal (con la ganancia diaria), la condición corporal y la calificación para el servicio
 // del Día 0 (Buena, Regular, Refugo, Preñada). En la versión 0.4.1 salen de tu Excel (se pasan una vez, columna por
-// columna, con la fecha de cada pesaje); con JORNADA DE TRABAJO (0.5) se agregarán desde la manga.
+// columna, con la fecha de cada pesaje) y de la manga (JORNADA DE TRABAJO, desde la 0.5.0).
 import { useMemo, useState } from 'react';
 import { fmt } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';

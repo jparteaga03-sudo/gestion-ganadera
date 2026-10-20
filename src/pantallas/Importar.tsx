@@ -77,6 +77,7 @@ export default function Importar({ datos, ir, recargar, hayCambiosSinGuardar }: 
         res,
         { inventario: inv.name, asocebu: aso?.name ?? '' },
         { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' },
+        datos.animales,
       );
       setGuardado(await api.guardarImportacion(filas));
       try {
@@ -168,6 +169,8 @@ export default function Importar({ datos, ir, recargar, hayCambiosSinGuardar }: 
               {num(guardado.insertados.registros_asocebu ?? 0)} registros de ASOCEBÚ, {num(guardado.insertados.toros ?? 0)} toros en el catálogo y{' '}
               {num(guardado.insertados.eventos_repro ?? 0)} eventos en la hoja de vida reproductiva.
               {guardado.anulados > 0 && ` Los ${num(guardado.anulados)} registros anteriores quedaron anulados.`}
+              {(guardado.mangaReenlazados ?? 0) > 0 && ` Lo cargado en la manga (${num(guardado.mangaReenlazados ?? 0)} datos) siguió a sus animales.`}
+              {(guardado.mangaSinAnimal ?? 0) > 0 && ` ${num(guardado.mangaSinAnimal ?? 0)} datos de la manga quedaron sin animal en este Excel y se anularon.`}
             </span>
             {guardado.respaldo && <span className="ruta">Respaldo previo: {guardado.respaldo}</span>}
           </div>

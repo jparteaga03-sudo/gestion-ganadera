@@ -4,9 +4,11 @@ type Fila = Record<string, unknown>;
 
 const tablas: Record<string, Fila[]> = {
   importaciones: [], animales: [], funciones: [], registros_asocebu: [], toros: [], eventos_repro: [], eventos_sanidad: [], productos_sanitarios: [], eventos_trabajo: [],
+  jornadas: [], pasadas: [],
 };
-/** Una importación nueva no anula los productos sanitarios (como en lib.rs). */
-const NO_SE_ANULAN = new Set(['productos_sanitarios']);
+/** Una importación nueva no anula los productos sanitarios ni las jornadas y pasadas (como en lib.rs). */
+const NO_SE_ANULAN = new Set(['productos_sanitarios', 'jornadas', 'pasadas']);
+const esManga = (f: Fila) => String(f.origen ?? '').startsWith('Manga');
 const config: Record<string, string> = {};
 const archivosRespaldo: { nombre: string; bytes: number; modificado: number }[] = [];
 
@@ -26,7 +28,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
     case 'info': {
       const imps = vivos('importaciones');
       return {
-        version: '0.4.2 (simulada)',
+        version: '0.5.0 (simulada)',
         rutaBd: 'C:\\Usuarios\\(simulado)\\ganadera.db',
         rutaRespaldos: 'C:\\Usuarios\\(simulado)\\respaldos',
         activos: vivos('animales').filter((a) => a.estado === 'Activo').length,
@@ -56,7 +58,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       const previos = vivos('animales').length;
       const respaldo = previos ? respaldar('antes-de-importar') : null;
       let anulados = 0;
-      if (previos) for (const t of Object.keys(tablas)) if (!NO_SE_ANULAN.has(t)) for (const f of vivos(t)) { f.anulado = 1; anulados++; }
+      if (previos) for (const t of Object.keys(tablas)) if (!NO_SE_ANULAN.has(t)) for (const f of vivos(t)) { if ((t === 'eventos_trabajo' || t === 'eventos_sanidad') && esManga(f)) continue; f.anulado = 1; anulados++; }
       const insertados: Record<string, number> = {};
       for (const t of Object.keys(tablas)) {
         if (NO_SE_ANULAN.has(t)) continue;
@@ -64,7 +66,15 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
         tablas[t].push(...l.map((f) => ({ ...f })));
         insertados[t] = l.length;
       }
-      return { insertados, anulados, respaldo };
+      // lo de la manga sigue al animal nuevo; lo que queda sin animal se anula
+      let mangaReenlazados = 0, mangaSinAnimal = 0;
+      for (const r of (d.reenlaces as { antes: string; despues: string }[]) ?? []) {
+        for (const t of ['eventos_trabajo', 'eventos_sanidad']) for (const f of vivos(t)) if (f.animal_id === r.antes && esManga(f)) { f.animal_id = r.despues; mangaReenlazados++; }
+        for (const f of vivos('pasadas')) if (f.animal_id === r.antes) f.animal_id = r.despues;
+      }
+      const activos = new Set(vivos('animales').map((a) => a.id));
+      for (const t of ['eventos_trabajo', 'eventos_sanidad', 'pasadas']) for (const f of vivos(t)) if (!activos.has(f.animal_id)) { f.anulado = 1; mangaSinAnimal++; }
+      return { insertados, anulados, respaldo, mangaReenlazados, mangaSinAnimal };
     }
     case 'guardar_cambios': {
       const d = args.datos as Record<string, unknown>;
@@ -144,6 +154,36 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       tablas.eventos_trabajo.push(...d.eventos.map((f) => ({ ...f })));
       if (typeof d.preferencias === 'string') config.pesos_pasar = d.preferencias;
       return { insertados: d.eventos.length, anulados, respaldo };
+    }
+    case 'guardar_jornada': {
+      const d = args.datos as { cuando: string; jornada: Fila };
+      const ya = tablas.jornadas.find((j) => j.id === d.jornada.id);
+      if (!ya) { tablas.jornadas.push({ ...d.jornada }); return { id: d.jornada.id, nueva: true }; }
+      const EDIT = ['nombre', 'tipo', 'fecha', 'actividades', 'alcance', 'nota', 'estado', 'cerrada_en'];
+      for (const k of Object.keys(d.jornada)) { if (k === 'id') continue; if (!EDIT.includes(k)) throw new Error(`El campo ${k} no se puede cambiar`); ya[k] = d.jornada[k]; }
+      ya.modificado_en = d.cuando;
+      return { id: d.jornada.id, nueva: false };
+    }
+    case 'guardar_pasada': {
+      const d = args.datos as { cuando: string; pasada: Fila; eventos: Fila[] };
+      if (!vivos('animales').some((a) => a.id === d.pasada.animal_id)) throw new Error('FOREIGN KEY constraint failed');
+      if (!vivos('jornadas').some((j) => j.id === d.pasada.jornada_id)) throw new Error('FOREIGN KEY constraint failed');
+      const ya = tablas.pasadas.find((p) => p.id === d.pasada.id);
+      if (!ya) tablas.pasadas.push({ ...d.pasada });
+      else Object.assign(ya, { animal_id: d.pasada.animal_id, hora: d.pasada.hora, datos: d.pasada.datos, modificado_en: d.cuando, anulado: 0 });
+      let anulados = 0;
+      for (const f of vivos('eventos_trabajo')) if (f.pasada_id === d.pasada.id) { f.anulado = 1; anulados++; }
+      tablas.eventos_trabajo.push(...d.eventos.map((f) => ({ ...f })));
+      return { id: d.pasada.id, eventos: d.eventos.length, anulados };
+    }
+    case 'anular_pasada': {
+      const d = args.datos as { cuando: string; id: string };
+      const p = vivos('pasadas').find((x) => x.id === d.id);
+      if (!p) throw new Error('No se encontró la pasada');
+      p.anulado = 1;
+      let anulados = 0;
+      for (const f of vivos('eventos_trabajo')) if (f.pasada_id === d.id) { f.anulado = 1; anulados++; }
+      return { id: d.id, anulados };
     }
     case 'guardar_productos': {
       const d = args.datos as { nuevos: Fila[]; cambios: { id: string; despues: Fila }[] };

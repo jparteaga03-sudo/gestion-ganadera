@@ -3,14 +3,17 @@ import type { ResultadoImportacion } from '../../packages/reglas/src/importador.
 import type { AnimalHistorial, EventoExcel, ResultadoHistorial } from '../../packages/reglas/src/historial.ts';
 import { historialDelExcel } from '../../packages/reglas/src/historial.ts';
 import type { EventoTrabajo as EventoTrabajoExcel } from '../../packages/reglas/src/pesajes.ts';
+import type { Jornada, Pasada } from '../../packages/reglas/src/jornada.ts';
+import { eventosDePasada } from '../../packages/reglas/src/jornada.ts';
 import type { EventoSanitario } from '../../packages/reglas/src/sanidad.ts';
+import { numNorm, regNorm } from '../../packages/reglas/src/texto.ts';
 import { PRODUCTOS_BASE, productoBase } from '../../packages/reglas/src/sanidad.ts';
 import type { Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, ProductoSanitario, RegistroAsocebuBD, Toro } from './tipos.ts';
 
 type Fila = Record<string, unknown>;
 
 /** Versión de la app que hizo la importación (las de la 0.1 leían columnas fijas). */
-export const VERSION_APP = '0.4.2';
+export const VERSION_APP = '0.5.0';
 
 /** Identificador único (UUID v4) con crypto.getRandomValues. */
 export function nuevoId(): string {
@@ -38,6 +41,8 @@ export interface DatosGuardar {
   registros_asocebu: Fila[];
   toros: Fila[];
   eventos_repro: Fila[];
+  /** Qué animal nuevo sigue a cada animal anterior (lo cargado en la manga lo sigue). */
+  reenlaces: { antes: string; despues: string }[];
 }
 
 type Comun = { cabana_id: string; creado_en: string; creado_por: string; dispositivo_id: string; anulado: number };
@@ -187,7 +192,7 @@ export function datosTrabajos(eventos: EventoTrabajoExcel[], imp: Importacion, e
 
 export function eventoTrabajoDeFila(f: Fila): EventoTrabajo {
   return {
-    id: txt(f.id), animalId: txt(f.animal_id), importacionId: txt(f.importacion_id), fecha: fecha(f.fecha), fechaAprox: Number(f.fecha_aprox) === 1,
+    id: txt(f.id), animalId: txt(f.animal_id), importacionId: txt(f.importacion_id), pasadaId: txt(f.pasada_id), fecha: fecha(f.fecha), fechaAprox: Number(f.fecha_aprox) === 1,
     tipo: txt(f.tipo), trabajo: txt(f.trabajo), valor: numONull(f.valor), texto: txt(f.texto), nota: txt(f.nota), resultado: txt(f.resultado), origen: txt(f.origen),
   };
 }
@@ -242,6 +247,7 @@ export function filasParaGuardar(
   r: ResultadoImportacion,
   archivos: { inventario: string; asocebu: string },
   equipo: { cabanaId: string; dispositivoId: string },
+  anteriores: Animal[] = [],
 ): DatosGuardar {
   const cuando = ahoraLocal();
   const comun = { cabana_id: equipo.cabanaId, creado_en: cuando, creado_por: '', dispositivo_id: equipo.dispositivoId, anulado: 0 };
@@ -290,7 +296,10 @@ export function filasParaGuardar(
     { hoy: r.hoy, inicio: inicioTrabajos(r.columnas.mapa), toros: Object.fromEntries(r.toros.map((t) => [t.clave, t.nombre])) },
   );
   const eventos_repro = filasHistorial(historial, (clave) => idPorFila.get(Number(clave)), impId, comun);
-  return { cuando, usuario: '', importaciones, animales, funciones, registros_asocebu, toros, eventos_repro };
+  const reenlaces = reenlacesDeImportacion(anteriores, r.animales.map((a) => ({
+    id: idPorFila.get(a.fila)!, eid: a.eid, eid4: a.eid4, lomo: a.lomo, ternero: a.ternero, numRegistro: a.numRegistro, areteA: a.areteA,
+  })));
+  return { cuando, usuario: '', importaciones, animales, funciones, registros_asocebu, toros, eventos_repro, reenlaces };
 }
 
 const txt = (v: unknown) => (v === null || v === undefined ? '' : String(v));
@@ -425,4 +434,103 @@ export function cambiosParaGuardar(
     return f;
   });
   return { cuando, usuario: '', hoy, nuevos: filasNuevas, cambios: salida, funcionesNuevas, funcionesCerrar, anular: [...anulados] };
+}
+
+// ---------------------------------------------------------------- JORNADA DE TRABAJO (la manga)
+
+export interface DatosJornada {
+  cuando: string;
+  usuario: string;
+  jornada: Fila;
+}
+
+/** Una jornada nueva, lista para `guardar_jornada`. */
+export function datosJornadaNueva(j: Jornada, equipo: Equipo): DatosJornada {
+  const cuando = ahoraLocal();
+  return {
+    cuando, usuario: '',
+    jornada: {
+      ...comunDe(equipo, cuando), id: j.id, nombre: j.nombre, tipo: j.tipo, fecha: j.fecha, actividades: JSON.stringify(j.actividades),
+      alcance: JSON.stringify(j.alcance), nota: j.nota, estado: j.estado, cerrada_en: j.cerradaEn,
+    },
+  };
+}
+
+/** Cambios a una jornada que existe (solo lo que se manda). */
+export function datosJornadaCambio(id: string, cambios: Partial<Pick<Jornada, 'nombre' | 'tipo' | 'fecha' | 'actividades' | 'alcance' | 'nota' | 'estado' | 'cerradaEn'>>): DatosJornada {
+  const j: Fila = { id };
+  if (cambios.nombre !== undefined) j.nombre = cambios.nombre;
+  if (cambios.tipo !== undefined) j.tipo = cambios.tipo;
+  if (cambios.fecha !== undefined) j.fecha = cambios.fecha;
+  if (cambios.actividades !== undefined) j.actividades = JSON.stringify(cambios.actividades);
+  if (cambios.alcance !== undefined) j.alcance = JSON.stringify(cambios.alcance);
+  if (cambios.nota !== undefined) j.nota = cambios.nota;
+  if (cambios.estado !== undefined) j.estado = cambios.estado;
+  if (cambios.cerradaEn !== undefined) j.cerrada_en = cambios.cerradaEn;
+  return { cuando: ahoraLocal(), usuario: '', jornada: j };
+}
+
+export function jornadaDeFila(f: Fila): Jornada {
+  return {
+    id: txt(f.id), nombre: txt(f.nombre), tipo: txt(f.tipo), fecha: txt(f.fecha),
+    actividades: { calif: false, peso: false, cc: false, ...json<Partial<Jornada['actividades']>>(f.actividades, {}) },
+    alcance: { lotes: [], animales: [], ...json<Partial<Jornada['alcance']>>(f.alcance, {}) },
+    nota: txt(f.nota), estado: txt(f.estado) === 'cerrada' ? 'cerrada' : 'abierta', cerradaEn: f.cerrada_en ? txt(f.cerrada_en) : null,
+  };
+}
+
+export interface DatosPasadaGuardar {
+  cuando: string;
+  usuario: string;
+  pasada: Fila;
+  eventos: Fila[];
+}
+
+/** Una pasada (nueva o corregida) con lo que deja en la hoja de vida, lista para `guardar_pasada`. */
+export function datosPasada(j: Jornada, p: Pasada, equipo: Equipo): DatosPasadaGuardar {
+  const cuando = ahoraLocal();
+  const comun = comunDe(equipo, cuando);
+  const eventos: Fila[] = eventosDePasada(j, p).map((ev) => ({
+    ...comun, id: nuevoId(), animal_id: ev.animal, importacion_id: null, pasada_id: p.id, fecha: ev.fecha, fecha_aprox: 0,
+    tipo: ev.tipo, trabajo: ev.trabajo, valor: ev.valor, texto: ev.texto, nota: ev.nota, resultado: ev.resultado, origen: ev.origen,
+  }));
+  return {
+    cuando, usuario: '',
+    pasada: { ...comun, id: p.id, jornada_id: p.jornadaId, animal_id: p.animalId, hora: p.hora, orden: p.orden, datos: JSON.stringify(p.datos) },
+    eventos,
+  };
+}
+
+export function pasadaDeFila(f: Fila): Pasada {
+  const d = json<Partial<Pasada['datos']>>(f.datos, {});
+  return {
+    id: txt(f.id), jornadaId: txt(f.jornada_id), animalId: txt(f.animal_id), hora: txt(f.hora), orden: Number(f.orden ?? 0),
+    datos: { leido: '', por: '', peso: null, cc: null, calif: null, nota: '', noTrab: null, fueraDeLista: false, ...d },
+  };
+}
+
+/** Qué animal nuevo corresponde a cada animal de la importación anterior (mismo chip, arete del chip perdido y lomo,
+ *  N.º de ternero o registro), para que lo cargado en la manga lo siga. */
+export function reenlacesDeImportacion(anteriores: Animal[], nuevos: { id: string; eid: string; eid4: string; lomo: string; ternero: string; numRegistro: string; areteA: string }[]): { antes: string; despues: string }[] {
+  const porEid = new Map<string, string[]>();
+  const porEid4Lomo = new Map<string, string[]>();
+  const porTernero = new Map<string, string[]>();
+  const porReg = new Map<string, string[]>();
+  const porArete = new Map<string, string[]>();
+  const poner = (m: Map<string, string[]>, k: string, id: string) => { if (k) m.set(k, [...(m.get(k) ?? []), id]); };
+  for (const n of nuevos) {
+    if (n.eid.length === 15) poner(porEid, n.eid, n.id);
+    if (n.eid4 && n.lomo) poner(porEid4Lomo, n.eid4 + '|' + n.lomo, n.id);
+    poner(porTernero, numNorm(n.ternero), n.id);
+    poner(porReg, regNorm(n.numRegistro), n.id);
+    poner(porArete, n.areteA.replace(/-?A$/, ''), n.id);
+  }
+  const unico = (m: Map<string, string[]>, k: string) => { const l = k ? m.get(k) : undefined; return l && l.length === 1 ? l[0] : null; };
+  const r: { antes: string; despues: string }[] = [];
+  for (const a of anteriores) {
+    const despues = (a.eid.length === 15 ? unico(porEid, a.eid) : null) ?? (a.eid4 && a.lomo ? unico(porEid4Lomo, a.eid4 + '|' + a.lomo) : null)
+      ?? unico(porTernero, numNorm(a.ternero)) ?? unico(porReg, regNorm(a.numRegistro)) ?? (a.areteA ? unico(porArete, a.areteA.replace(/-?A$/, '')) : null);
+    if (despues && despues !== a.id) r.push({ antes: a.id, despues });
+  }
+  return r;
 }

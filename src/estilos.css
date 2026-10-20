@@ -391,3 +391,57 @@ td.resultado.falta { color: var(--ambar); }
 .tabla-pasar select { max-width: 250px; }
 .pagina.ancha { max-width: 1520px; }
 .tabla-productos .entrada-tabla { max-width: 100%; }
+
+/* ---------------------------------------------------------------- JORNADA DE TRABAJO (la manga) */
+.manga { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .manga { grid-template-columns: 1fr; } }
+.manga-contadores { display: flex; gap: 10px; flex-wrap: wrap; }
+.manga-contadores .cont { display: flex; flex-direction: column; gap: 0; min-width: 92px; padding: 8px 12px; border-radius: 10px; background: var(--superficie-2); border: 1px solid var(--borde); }
+.manga-contadores .cont .n { font-size: 24px; font-weight: 700; line-height: 1.1; }
+.manga-contadores .cont .t { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--texto-2); }
+.manga-contadores .cont.rojo .n { color: var(--rojo); }
+.manga-contadores .cont.ok { background: var(--primario-suave); border-color: #b9d9c8; }
+.lectura { display: flex; flex-direction: column; gap: 6px; }
+.lectura input, .campos-manga input, .form-jornada input[type='text'], .form-jornada input[type='date'] { border-radius: 8px; border: 1px solid var(--borde-fuerte); background: var(--superficie); padding: 0 12px; font-family: inherit; }
+.lectura input:focus, .campos-manga input:focus { outline: 2px solid #9cc9b2; outline-offset: 0; border-color: var(--primario); }
+.lectura input { height: 56px; font-size: 26px; font-weight: 600; letter-spacing: 0.04em; padding: 0 16px; max-width: none; }
+.lectura input.error { border-color: var(--rojo); box-shadow: 0 0 0 3px var(--rojo-suave); }
+.ctx { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 14px; }
+.ctx .k { color: var(--texto-2); font-weight: 600; white-space: nowrap; }
+.ctx .v { padding: 1px 6px; border-radius: 6px; }
+.ctx .v.rojo { background: var(--rojo-suave); color: #7a1a12; font-weight: 600; }
+.ctx .v.ambar { background: var(--ambar-suave); color: #6b4705; }
+.ctx .v.ok { background: var(--primario-suave); color: #154a33; }
+.calif-botones { display: flex; gap: 8px; flex-wrap: wrap; }
+.calif-botones button {
+  flex: 1 1 120px; height: 56px; font-size: 18px; font-weight: 700; border-radius: 10px; border: 2px solid var(--borde-fuerte); background: #fff; cursor: pointer; font-family: inherit;
+}
+.calif-botones button.buena { border-color: #1e7a4c; color: #14532d; }
+.calif-botones button.buena.on { background: #1e7a4c; color: #fff; }
+.calif-botones button.regular { border-color: #c98a12; color: #5c3b00; }
+.calif-botones button.regular.on { background: #c98a12; color: #fff; }
+.calif-botones button.mala { border-color: var(--rojo); color: #7a1a12; }
+.calif-botones button.mala.on { background: var(--rojo); color: #fff; }
+.calif-botones button small { display: block; font-size: 11px; font-weight: 500; opacity: 0.8; }
+.campos-manga { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+.campos-manga label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--texto-2); }
+.campos-manga input { height: 48px; font-size: 22px; font-weight: 600; width: 150px; text-transform: none; letter-spacing: 0; color: var(--texto); }
+.campos-manga input.invalido { border-color: var(--rojo); }
+.chips-motivo { display: flex; gap: 6px; flex-wrap: wrap; }
+.chips-motivo button { border-radius: 999px; border: 1px solid #e0a7a2; background: #fff; color: #7a1a12; padding: 5px 12px; cursor: pointer; font-family: inherit; font-size: 13px; }
+.chips-motivo button.on { background: #7a1a12; color: #fff; border-color: #7a1a12; }
+.pasadas-hoy { display: flex; flex-direction: column; max-height: 70vh; overflow: auto; }
+.pasadas-hoy button { display: flex; justify-content: space-between; gap: 8px; align-items: center; text-align: left; border: 0; border-bottom: 1px solid var(--borde); background: transparent; padding: 7px 8px; cursor: pointer; font: inherit; color: inherit; }
+.pasadas-hoy button:hover { background: var(--superficie-2); }
+.pasadas-hoy button.sel { background: var(--primario-suave); }
+.pasadas-hoy button.anulada { opacity: 0.5; text-decoration: line-through; }
+.pasadas-hoy .hora { font-variant-numeric: tabular-nums; color: var(--texto-2); font-size: 12px; min-width: 40px; }
+.pasadas-hoy .res { font-size: 12px; color: var(--texto-2); text-align: right; }
+.estado-pasada { font-size: 13px; color: var(--texto-2); }
+.estado-pasada.error { color: var(--rojo); font-weight: 600; }
+.form-jornada { display: flex; flex-direction: column; gap: 14px; max-width: 860px; }
+.form-jornada label.campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--texto-2); }
+.form-jornada label.campo input, .form-jornada label.campo select { height: 40px; font-size: 15px; text-transform: none; letter-spacing: 0; color: var(--texto); font-weight: 500; max-width: 420px; }
+.lotes-elegir { display: flex; flex-wrap: wrap; gap: 6px; }
+.lotes-elegir button { border-radius: 999px; border: 1px solid var(--borde-fuerte); background: #fff; padding: 6px 12px; cursor: pointer; font-family: inherit; font-size: 13px; color: var(--texto); }
+.lotes-elegir button.on { background: var(--primario); border-color: var(--primario); color: #fff; }

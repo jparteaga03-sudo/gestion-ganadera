@@ -110,6 +110,16 @@ export default function Inicio({ datos, ir, recargar }: Props) {
           <div><button className="boton chico primario" onClick={() => ir('pesajes')}>Pasar los pesos</button></div>
         </div>
       )}
+      {impEnUso && impEnUso.versionApp && datos.trabajos.length > 0 && datos.jornadas.length === 0 && (
+        <div className="aviso info">
+          <strong>Nuevo: JORNADA DE TRABAJO (la manga).</strong>
+          <span>
+            Crea una jornada (Día 0, pesaje o asistencia), elige los lotes y lee cada animal con el bastón: calificación con 1/2/3, peso y
+            condición corporal. Cada pasada se guarda sola y queda en la hoja de vida.
+          </span>
+          <div><button className="boton chico primario" onClick={() => ir('jornada')}>Ir a JORNADA</button></div>
+        </div>
+      )}
       {historialViejo(datos.eventos) && (
         <div className="aviso atencion">
           <strong>Vuelve a pasar el historial reproductivo.</strong>

@@ -11,4 +11,6 @@ se arma la interfaz y se recorre en un navegador igual:
   pestañas, capturas). Los Excel reales van siempre fuera del repositorio.
 - `recorrido-pesajes.py /carpeta/`: lo mismo para PESAJES (importar, pasar los pesos con `datos/destetes.xlsx`, pestañas,
   hoja de pesos, ficha, capturas).
+- `recorrido-jornada.py /carpeta/`: lo mismo para JORNADA DE TRABAJO (crear una jornada, leer animales como el bastón,
+  calificar con 1/2/3, peso con el aviso del 15 %, condición, no trabajar, anular, avance, PESAJES y ficha).
 - Pruebas: `ln -sfn ../vendor/xlsx node_modules/xlsx && npm test`.

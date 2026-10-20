@@ -41,7 +41,7 @@ test('las filas llevan valor, texto, nota y resultado, y vuelven iguales a la ap
 test('Excel de un pesaje: resumen con promedio y una fila por animal con peso, CC, calificación y nota', () => {
   const a = (id: string, eid: string): Animal => ({ id, eid, eid4: '', lomo: '', ternero: '', la: '', rgd: 'PRBD-0' + id, rgn: '', identificacion: '', raza: 'Girolando', grado: '', categoria: 'Multípara', lote: 'L1', estado: 'Activo', baja: '' } as Animal);
   const porId = new Map([['a1', a('a1', '982000000000001')], ['a2', { ...a('a2', '982000000000002'), estado: 'Vendido' }]]);
-  const base = { importacionId: 'i1', fechaAprox: false, trabajo: 'Día 0 L.A. · 19/10/2026', nota: '', resultado: '', origen: 'Excel · DA', fecha: '2026-10-19' };
+  const base = { importacionId: 'i1', pasadaId: '', fechaAprox: false, trabajo: 'Día 0 L.A. · 19/10/2026', nota: '', resultado: '', origen: 'Excel · DA', fecha: '2026-10-19' };
   const evs: EventoTrabajo[] = [
     { ...base, id: 'e1', animalId: 'a1', tipo: 'peso', valor: 412, texto: '' },
     { ...base, id: 'e2', animalId: 'a1', tipo: 'cc', valor: 3.5, texto: '' },
