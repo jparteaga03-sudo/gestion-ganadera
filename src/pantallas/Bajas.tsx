@@ -97,7 +97,7 @@ export default function Bajas({ datos, ir }: Props) {
           <h2>Por causa</h2>
           <table className="tabla compacta">
             <thead><tr><th>Causa</th><th className="num">Animales</th><th className="num">%</th></tr></thead>
-            <tbody>{c.porCausa.map(([k, n]) => <tr key={k}><td>{k}</td><td className="num">{num(n)}</td><td className="num">{pct(n, bajas.length)}</td></tr>)}</tbody>
+            <tbody>{c.porCausa.map(([k, n]) => <tr key={k}><td>{k}</td><td className="num">{num(n)}</td><td className="num" style={{ whiteSpace: 'nowrap' }}>{pct(n, bajas.length)}</td></tr>)}</tbody>
           </table>
         </div>
         <div className="tarjeta" style={{ flex: '1 1 320px', display: 'flex', flexDirection: 'column', gap: 8 }}>
