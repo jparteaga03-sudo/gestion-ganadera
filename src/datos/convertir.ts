@@ -8,12 +8,12 @@ import { eventosDePasada } from '../../packages/reglas/src/jornada.ts';
 import type { EventoSanitario } from '../../packages/reglas/src/sanidad.ts';
 import { numNorm, regNorm } from '../../packages/reglas/src/texto.ts';
 import { PRODUCTOS_BASE, productoBase } from '../../packages/reglas/src/sanidad.ts';
-import type { Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, ProductoSanitario, RegistroAsocebuBD, Toro } from './tipos.ts';
+import type { AlertaSilenciada, Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, ProductoSanitario, RegistroAsocebuBD, Toro } from './tipos.ts';
 
 type Fila = Record<string, unknown>;
 
 /** Versión de la app que hizo la importación (las de la 0.1 leían columnas fijas). */
-export const VERSION_APP = '0.5.1';
+export const VERSION_APP = '0.5.2';
 
 /** Identificador único (UUID v4) con crypto.getRandomValues. */
 export function nuevoId(): string {
@@ -533,4 +533,15 @@ export function reenlacesDeImportacion(anteriores: Animal[], nuevos: { id: strin
     if (despues && despues !== a.id) r.push({ antes: a.id, despues });
   }
   return r;
+}
+
+// ---------------------------------------------------------------- alertas desactivadas
+
+export function alertaSilenciadaDeFila(f: Fila): AlertaSilenciada {
+  return { id: txt(f.id), animalId: txt(f.animal_id), tipo: txt(f.tipo), texto: txt(f.texto), motivo: txt(f.motivo), creadoEn: txt(f.creado_en) };
+}
+
+export function datosSilenciar(animalId: string, tipo: string, texto: string, motivo: string, equipo: Equipo) {
+  const cuando = ahoraLocal();
+  return { cuando, usuario: '', silenciar: { ...comunDe(equipo, cuando), id: nuevoId(), animal_id: animalId, tipo, texto, motivo } };
 }

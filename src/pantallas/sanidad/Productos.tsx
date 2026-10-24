@@ -8,6 +8,7 @@ import * as api from '../../datos/api.ts';
 import { ahoraLocal, nuevoId } from '../../datos/convertir.ts';
 import type { ProductoSanitario } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
+import TablaDatos from '../../componentes/TablaDatos.tsx';
 
 type Editable = Pick<ProductoSanitario, 'nombre' | 'tipo' | 'laboratorio' | 'dosis' | 'nota'> & { retiroLeche: string; retiroCarne: string };
 const COL: Record<keyof Editable, string> = {
@@ -105,31 +106,27 @@ export function PestanaProductos({ datos, recargar }: { datos: Datos; recargar: 
         </span>
       </div>
       {msg && <div className={'aviso ' + (msg.ok ? 'ok' : 'error')} onClick={() => setMsg(null)}><span>{msg.t}</span></div>}
-      <div className="tabla-caja" style={{ flex: 'none' }}>
-        <table className="tabla compacta tabla-productos">
-          <thead>
-            <tr><th>Producto</th><th>Tipo</th><th>Laboratorio</th><th>Dosis · vía</th><th>Retiro leche<br />(días)</th><th>Retiro carne<br />(días)</th><th>Nota</th><th className="num">Usado</th></tr>
-          </thead>
-          <tbody>
-            {productos.map((p) => (
-              <tr key={p.id}>
-                <td>{celda(p, 'nombre', 190)}</td>
-                <td>
-                  <select value={valor(p, 'tipo')} onChange={(e) => poner(p.id, 'tipo', e.currentTarget.value)} aria-label={`Tipo de ${p.nombre}`}>
-                    {TIPOS_PRODUCTO.map((t) => <option key={t} value={t}>{t}</option>)}
-                  </select>
-                </td>
-                <td>{celda(p, 'laboratorio', 110)}</td>
-                <td>{celda(p, 'dosis', 130)}</td>
-                <td>{celda(p, 'retiroLeche', 70, 'number')}</td>
-                <td>{celda(p, 'retiroCarne', 70, 'number')}</td>
-                <td>{celda(p, 'nota', 150)}</td>
-                <td className="num">{num(usos.get(p.id) ?? 0)}</td>
-              </tr>
-            ))}
-            {!productos.length && <tr><td colSpan={8} className="muted">Los productos aparecen al pasar lo sanitario de tu Excel.</td></tr>}
-          </tbody>
-        </table>
+      <div className="tabla-productos">
+        <TablaDatos
+          filas={productos} clave={(p) => p.id} vacio="Los productos aparecen al pasar lo sanitario de tu Excel."
+          columnas={[
+            { titulo: 'Producto', valor: (p) => valor(p, 'nombre'), celda: (p) => celda(p, 'nombre', 190) },
+            {
+              titulo: 'Tipo', valor: (p) => valor(p, 'tipo'),
+              celda: (p) => (
+                <select value={valor(p, 'tipo')} onChange={(e) => poner(p.id, 'tipo', e.currentTarget.value)} aria-label={`Tipo de ${p.nombre}`}>
+                  {TIPOS_PRODUCTO.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              ),
+            },
+            { titulo: 'Laboratorio', valor: (p) => valor(p, 'laboratorio'), celda: (p) => celda(p, 'laboratorio', 110) },
+            { titulo: 'Dosis · vía', valor: (p) => valor(p, 'dosis'), celda: (p) => celda(p, 'dosis', 130) },
+            { titulo: 'Retiro leche (días)', valor: (p) => valor(p, 'retiroLeche'), celda: (p) => celda(p, 'retiroLeche', 70, 'number') },
+            { titulo: 'Retiro carne (días)', valor: (p) => valor(p, 'retiroCarne'), celda: (p) => celda(p, 'retiroCarne', 70, 'number') },
+            { titulo: 'Nota', valor: (p) => valor(p, 'nota'), celda: (p) => celda(p, 'nota', 150) },
+            { titulo: 'Usado', valor: (p) => usos.get(p.id) ?? 0, celda: (p) => num(usos.get(p.id) ?? 0), num: true },
+          ]}
+        />
       </div>
       <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
         <button className="boton primario" onClick={guardar} disabled={!nCambios || guardando || invalido}>

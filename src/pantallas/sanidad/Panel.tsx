@@ -6,6 +6,7 @@ import { diasEntre, fmt } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import { num } from '../../util.ts';
 import { rango } from '../repro/comun.tsx';
+import TablaDatos from '../../componentes/TablaDatos.tsx';
 import type { IndiceSanidad } from './comun.tsx';
 import { enOrdeno, esLoteAislado, esPruebaBrucelosis, relativo, retirosHoy, ternerasSinCepa19 } from './comun.tsx';
 
@@ -58,19 +59,15 @@ export function PestanaPanel({ datos, ix, ir }: { datos: Datos; ix: IndiceSanida
         <h2>Lo que toca volver a aplicar</h2>
         {!proximos.length && <p className="muted" style={{ margin: 0 }}>Nada en los próximos 30 días.</p>}
         {proximos.length > 0 && (
-          <table className="tabla compacta">
-            <thead><tr><th>Producto</th><th>Trabajo en que se aplicó</th><th>Desde cuándo toca</th><th className="num">Animales</th></tr></thead>
-            <tbody>
-              {proximos.map((g) => (
-                <tr key={g.trabajo + g.producto} onClick={() => ir('refuerzos')}>
-                  <td><strong>{ix.nombre(g.producto)}</strong><div className="suave">{textoRepetir(g.dias)}</div></td>
-                  <td>{g.trabajo}<div className="suave">{rango(g.desde, g.hasta)}</div></td>
-                  <td className={g.toca && g.toca <= hoy ? 'resultado mal' : ''}>{fmt(g.toca)} <span className="suave">({relativo(g.toca, hoy)})</span></td>
-                  <td className="num">{num(g.pendientes.length)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <TablaDatos
+            filas={proximos} clave={(g) => g.trabajo + g.producto} alto="50vh" alFila={() => ir('refuerzos')}
+            columnas={[
+              { titulo: 'Producto', valor: (g) => ix.nombre(g.producto), celda: (g) => <><strong>{ix.nombre(g.producto)}</strong><div className="suave">{textoRepetir(g.dias)}</div></> },
+              { titulo: 'Trabajo en que se aplicó', valor: (g) => g.trabajo, celda: (g) => <>{g.trabajo}<div className="suave">{rango(g.desde, g.hasta)}</div></> },
+              { titulo: 'Desde cuándo toca', valor: (g) => g.toca ?? '', celda: (g) => <>{fmt(g.toca)} <span className="suave">({relativo(g.toca, hoy)})</span></>, clase: (g) => (g.toca && g.toca <= hoy ? 'resultado mal' : '') },
+              { titulo: 'Animales', valor: (g) => g.pendientes.length, celda: (g) => num(g.pendientes.length), num: true },
+            ]}
+          />
         )}
         {c.sinRec.length > 0 && (
           <div className="aviso info">

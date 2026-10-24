@@ -8,7 +8,8 @@ import type { Datos } from '../../App.tsx';
 import * as api from '../../datos/api.ts';
 import { excelLista, nombreArchivo } from '../../datos/exportarSanidad.ts';
 import { num } from '../../util.ts';
-import { ChipAnimal, coincideAnimal } from '../Identidad.tsx';
+import TablaDatos from '../../componentes/TablaDatos.tsx';
+import { ChipAnimal, coincideAnimal, textoAnimal } from '../Identidad.tsx';
 import { Buscador, pct } from '../repro/comun.tsx';
 import { BotonExcel } from '../sanidad/comun.tsx';
 import { resumenPasada } from './Manga.tsx';
@@ -80,13 +81,12 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
       <div className="fila" style={{ alignItems: 'stretch' }}>
         <div className="panel" style={{ flex: '1 1 320px' }}>
           <span className="etiqueta-seccion">Por lote</span>
-          <table className="tabla compacta">
-            <thead><tr><th>Lote</th><th className="num">En lista</th><th className="num">Vinieron</th><th className="num">Faltan</th></tr></thead>
-            <tbody>
-              {r.porLote.map((l) => <tr key={l.lote}><td>{l.lote || 'Sin lote'}</td><td className="num">{num(l.enLista)}</td><td className="num">{num(l.vinieron)}</td><td className={'num' + (l.enLista - l.vinieron ? ' resultado mal' : '')}>{num(l.enLista - l.vinieron)}</td></tr>)}
-              {!r.porLote.length && <tr><td colSpan={4} className="muted">La lista está vacía.</td></tr>}
-            </tbody>
-          </table>
+          <TablaDatos sinCuenta alto="420px" filas={r.porLote} clave={(l) => l.lote} vacio="La lista está vacía." columnas={[
+            { titulo: 'Lote', valor: (l) => l.lote || 'Sin lote' },
+            { titulo: 'En lista', num: true, valor: (l) => l.enLista, celda: (l) => num(l.enLista) },
+            { titulo: 'Vinieron', num: true, valor: (l) => l.vinieron, celda: (l) => num(l.vinieron) },
+            { titulo: 'Faltan', num: true, valor: (l) => l.enLista - l.vinieron, celda: (l) => num(l.enLista - l.vinieron), clase: (l) => (l.enLista - l.vinieron ? 'resultado mal' : '') },
+          ]} />
         </div>
         <div className="panel" style={{ flex: '2 1 420px' }}>
           <div className="fila" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
@@ -96,11 +96,12 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
           {verFaltan && (
             <>
               <div style={{ maxWidth: 420 }}><Buscador q={q} setQ={setQ} /></div>
-              <div className="chips-animales">
-                {faltan.slice(0, 300).map((a) => <span key={a.id}><ChipAnimal a={a} sub={a.lote} /></span>)}
-                {faltan.length > 300 && <span className="suave">… y {num(faltan.length - 300)} más</span>}
-                {!faltan.length && <span className="suave">Ninguno.</span>}
-              </div>
+              <TablaDatos filas={faltan} clave={(a) => a.id} vacio="Ninguno." columnas={[
+                { titulo: 'Animal', valor: (a) => textoAnimal(a), celda: (a) => <ChipAnimal a={a} /> },
+                { titulo: 'Lote', valor: (a) => a.lote },
+                { titulo: 'Categoría', valor: (a) => a.categoria },
+                { titulo: 'Raza', valor: (a) => a.raza },
+              ]} />
             </>
           )}
         </div>
@@ -108,28 +109,19 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
 
       <div className="panel">
         <span className="etiqueta-seccion">Pasadas ({num(suyas.length)})</span>
-        <div className="tabla-caja" style={{ flex: 'none', maxHeight: '60vh' }}>
-          <table className="tabla compacta">
-            <thead><tr><th>N.º</th><th>Hora</th><th>Animal</th><th>Lote</th><th>Qué se cargó</th><th>Nota</th><th /></tr></thead>
-            <tbody>
-              {[...suyas].reverse().map((p) => {
-                const a = porId.get(p.animalId);
-                return (
-                  <tr key={p.id}>
-                    <td className="num">{num(p.orden)}</td>
-                    <td>{p.hora.slice(0, 5)}</td>
-                    <td>{a ? <ChipAnimal a={a} /> : '—'}</td>
-                    <td>{a?.lote ?? ''}{a && !enLista(j, a) ? <span className="suave"> · fuera de lista</span> : ''}</td>
-                    <td className={p.datos.calif === 'Refugo' || p.datos.calif === 'Preñada' ? 'resultado mal' : ''}>{resumenPasada(p.datos)}</td>
-                    <td>{p.datos.nota}</td>
-                    <td><button className="boton chico" onClick={() => anular(p.id)}>Anular</button></td>
-                  </tr>
-                );
-              })}
-              {!suyas.length && <tr><td colSpan={7} className="muted">Todavía no pasó ningún animal.</td></tr>}
-            </tbody>
-          </table>
-        </div>
+        <TablaDatos filas={[...suyas].reverse()} clave={(p) => p.id} vacio="Todavía no pasó ningún animal." columnas={[
+          { titulo: 'N.º', num: true, valor: (p) => p.orden, celda: (p) => num(p.orden) },
+          { titulo: 'Hora', valor: (p) => p.hora.slice(0, 5) },
+          { titulo: 'Animal', valor: (p) => { const a = porId.get(p.animalId); return a ? textoAnimal(a) : ''; }, celda: (p) => { const a = porId.get(p.animalId); return a ? <ChipAnimal a={a} /> : '—'; } },
+          { titulo: 'Lote', valor: (p) => porId.get(p.animalId)?.lote ?? '' },
+          { titulo: 'Fuera de lista', valor: (p) => { const a = porId.get(p.animalId); return a && !enLista(j, a) ? 'Sí' : ''; } },
+          { titulo: 'Calificación', valor: (p) => p.datos.calif ?? '', clase: (p) => (p.datos.calif === 'Refugo' || p.datos.calif === 'Preñada' ? 'resultado mal' : '') },
+          { titulo: 'Peso', num: true, valor: (p) => p.datos.peso, celda: (p) => (p.datos.peso === null ? '' : num(p.datos.peso, 1).replace(',0', '') + ' kg') },
+          { titulo: 'CC', num: true, valor: (p) => p.datos.cc, celda: (p) => (p.datos.cc === null ? '' : num(p.datos.cc, 1).replace(',0', '')) },
+          { titulo: 'Qué se cargó', valor: (p) => resumenPasada(p.datos) },
+          { titulo: 'Nota', valor: (p) => p.datos.nota },
+          { titulo: '', sinFiltro: true, valor: () => '', celda: (p) => <button className="boton chico" onClick={() => anular(p.id)}>Anular</button> },
+        ]} />
       </div>
     </div>
   );

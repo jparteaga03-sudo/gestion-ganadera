@@ -42,7 +42,7 @@ export function PestanaHoja({ datos, ix }: { datos: Datos; ix: IndiceSanidad }) 
             const n = ix.porAnimal.get(a.id)?.length ?? 0;
             return (
               <button key={a.id} className={elegido?.id === a.id ? 'sel' : ''} onClick={() => setSel(a.id)}>
-                <ChipAnimal a={a} />
+                <ChipAnimal a={a} sinLapiz />
                 <span className="suave" style={{ textAlign: 'right' }}>{a.categoria}<br />{n ? `${num(n)} ${n === 1 ? 'registro' : 'registros'}` : 'sin registros'}</span>
               </button>
             );

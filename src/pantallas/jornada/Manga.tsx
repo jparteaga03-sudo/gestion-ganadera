@@ -339,7 +339,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
       <section className="barra-jornada">
         <span className="etiqueta-seccion">Jornada</span>
         <span className="nombre">{j.nombre}</span>
-        <span className="estado" style={j.estado === 'abierta' ? { background: '#D1F0DF', color: '#0F5132' } : { background: '#EEF1EF', color: '#4B5752' }}>{j.estado === 'abierta' ? 'En curso' : 'Cerrada'}</span>
+        <span className="estado" style={j.estado === 'abierta' ? { background: '#D1F0DF', color: '#0F5132' } : { background: '#e8edf2', color: '#4a5868' }}>{j.estado === 'abierta' ? 'En curso' : 'Cerrada'}</span>
         <span className="sub">
           {fmt(j.fecha)} · {[act.calif && 'calificación', act.peso && 'peso', act.cc && 'condición corporal', 'asistencia'].filter(Boolean).join(' + ')}
           {j.alcance.lotes.length ? ` · ${j.alcance.lotes.join(', ')}` : j.alcance.animales.length ? ` · ${num(j.alcance.animales.length)} animales elegidos` : ' · todos los activos'}

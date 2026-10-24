@@ -24,6 +24,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0006_trabajos.sql"),
     include_str!("../migraciones/0007_bajas.sql"),
     include_str!("../migraciones/0008_jornadas.sql"),
+    include_str!("../migraciones/0009_alertas_silenciadas.sql"),
 ];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.
@@ -40,7 +41,7 @@ const TABLAS: &[&str] = &[
 ];
 
 /// Otras tablas que se llenan desde la app y que una importación no anula.
-const OTRAS_TABLAS: &[&str] = &["productos_sanitarios", "jornadas", "pasadas"];
+const OTRAS_TABLAS: &[&str] = &["productos_sanitarios", "jornadas", "pasadas", "alertas_silenciadas"];
 
 /// Lo que carga la manga (origen «Manga …») sobrevive a una importación nueva: se vuelve a enlazar con el animal nuevo.
 const ORIGEN_MANGA: &str = "Manga";
@@ -306,6 +307,7 @@ fn listar(estado: State<'_, Estado>, tabla: String) -> Result<Vec<Value>, String
         "eventos_trabajo" => "SELECT * FROM eventos_trabajo WHERE anulado = 0 ORDER BY animal_id, fecha",
         "jornadas" => "SELECT * FROM jornadas WHERE anulado = 0 ORDER BY fecha DESC, creado_en DESC",
         "pasadas" => "SELECT * FROM pasadas WHERE anulado = 0 ORDER BY jornada_id, orden",
+        "alertas_silenciadas" => "SELECT * FROM alertas_silenciadas WHERE anulado = 0 ORDER BY animal_id",
         _ => return Err(format!("Tabla desconocida: {tabla}")),
     };
     filas(&con, sql, [])
@@ -372,9 +374,11 @@ fn aplicar_importacion(con: &mut Connection, datos: &Value, dispositivo: &str, r
         }
         tx.execute("UPDATE pasadas SET animal_id = ?2 WHERE animal_id = ?1 AND anulado = 0", params![antes, despues])
             .map_err(e)?;
+        tx.execute("UPDATE alertas_silenciadas SET animal_id = ?2 WHERE animal_id = ?1 AND anulado = 0", params![antes, despues])
+            .map_err(e)?;
     }
     let mut sin_animal = 0usize;
-    for t in ["eventos_trabajo", "eventos_sanidad", "pasadas"] {
+    for t in ["eventos_trabajo", "eventos_sanidad", "pasadas", "alertas_silenciadas"] {
         sin_animal += tx
             .execute(
                 &format!(
@@ -874,6 +878,39 @@ async fn anular_pasada(estado: State<'_, Estado>, datos: Value) -> Result<Value,
     aplicar_anular_pasada(&mut con, &datos, &dispositivo)
 }
 
+/// Desactivar una alerta que no corresponde (con motivo) o volver a activarla (anula la desactivación).
+fn aplicar_alerta(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let tx = con.transaction().map_err(e)?;
+    let r = if let Some(f) = datos.get("silenciar").and_then(Value::as_object) {
+        insertar(&tx, "alertas_silenciadas", f)?;
+        let id = f.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        auditar(&tx, &q, "alerta_desactivada", "alertas_silenciadas", &id, &json!({ "animal": f.get("animal_id"), "tipo": f.get("tipo"), "motivo": f.get("motivo") }))?;
+        json!({ "id": id })
+    } else {
+        let id = texto_de(datos, "reactivar");
+        let n = tx
+            .execute("UPDATE alertas_silenciadas SET anulado = 1, modificado_en = ?2 WHERE id = ?1 AND anulado = 0", params![id, cuando])
+            .map_err(e)?;
+        if n == 0 {
+            return Err("No se encontró la alerta desactivada".into());
+        }
+        auditar(&tx, &q, "alerta_reactivada", "alertas_silenciadas", &id, &json!({}))?;
+        json!({ "id": id })
+    };
+    tx.commit().map_err(e)?;
+    Ok(r)
+}
+
+#[tauri::command]
+async fn guardar_alerta(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    aplicar_alerta(&mut con, &datos, &dispositivo)
+}
+
 /// Productos sanitarios: nuevos y cambios (dosis, retiro de leche y de carne…). Cada cambio queda en la auditoría con
 /// su valor anterior; solo se aceptan los campos de EDITABLES_PRODUCTO.
 fn aplicar_productos(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
@@ -1102,6 +1139,7 @@ pub fn run() {
             guardar_jornada,
             guardar_pasada,
             anular_pasada,
+            guardar_alerta,
             guardar_productos,
             guardar_refuerzo,
             respaldo_crear,
@@ -1474,6 +1512,21 @@ mod pruebas {
         let r = aplicar_importacion(&mut con, &datos, "eq", None).unwrap();
         assert_eq!(r["mangaSinAnimal"], 5, "2 pasadas y 3 eventos sin animal en el Excel nuevo");
         assert!(OTRAS_TABLAS.contains(&"jornadas") && OTRAS_TABLAS.contains(&"pasadas"));
+    }
+
+    #[test]
+    fn desactiva_y_reactiva_una_alerta() {
+        let mut con = base_en_memoria();
+        con.pragma_update(None, "foreign_keys", 1).unwrap();
+        insertar(&con, "animales", animal("a1", "Nelore").as_object().unwrap()).unwrap();
+        let f = json!({ "id": "s1", "cabana_id": "el-reino", "animal_id": "a1", "tipo": "Parto atrasado", "texto": "Parto atrasado", "motivo": "ya parió", "creado_en": "c" });
+        aplicar_alerta(&mut con, &json!({ "cuando": "c", "silenciar": f }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM alertas_silenciadas WHERE anulado = 0").unwrap(), 1);
+        aplicar_alerta(&mut con, &json!({ "cuando": "c2", "reactivar": "s1" }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM alertas_silenciadas WHERE anulado = 0").unwrap(), 0);
+        assert!(aplicar_alerta(&mut con, &json!({ "cuando": "c3", "reactivar": "s1" }), "eq").is_err());
+        let malo = json!({ "id": "s2", "cabana_id": "el-reino", "animal_id": "no-existe", "tipo": "x", "creado_en": "c" });
+        assert!(aplicar_alerta(&mut con, &json!({ "cuando": "c", "silenciar": malo }), "eq").is_err());
     }
 
     #[test]

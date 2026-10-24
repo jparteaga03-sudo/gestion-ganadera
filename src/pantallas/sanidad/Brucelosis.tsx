@@ -6,7 +6,8 @@ import { diasEntre, fmt } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import { excelLista, nombreArchivo } from '../../datos/exportarSanidad.ts';
 import { num } from '../../util.ts';
-import { ChipAnimal, coincideAnimal } from '../Identidad.tsx';
+import { ChipAnimal, coincideAnimal, textoAnimal } from '../Identidad.tsx';
+import TablaDatos from '../../componentes/TablaDatos.tsx';
 import { Buscador, rango } from '../repro/comun.tsx';
 
 const pct = (n: number, d: number) => (d ? num((100 * n) / d, 1) + ' %' : '—');
@@ -48,7 +49,7 @@ export function PestanaBrucelosis({ datos, ix }: { datos: Datos; ix: IndiceSanid
         <div className="tarjeta dato"><span className="etiqueta">En el lote aislado</span><span className="valor">{num(aisladas)} de {num(porSalir.length)}</span>
           <span className="detalle">{porSalir.length - aisladas ? `${num(porSalir.length - aisladas)} fuera del lote: moverlas` : 'todas separadas'}</span></div>
         <div className="tarjeta dato rojo"><span className="etiqueta">Positivas en ordeño</span><span className="valor">{num(ordeno)}</span>
-          <span className="detalle">en tu Excel, EN PRODUCCIÓN</span></div>
+          <span className="detalle">con la función Ordeño · corrígela con el lápiz ✎</span></div>
       </div>
 
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -69,21 +70,17 @@ export function PestanaBrucelosis({ datos, ix }: { datos: Datos; ix: IndiceSanid
           })} />
         </div>
         <div className="aviso info"><span>Toda positiva se separa en un lote aislado y se vende o sacrifica cuanto antes (decisión del 16/10/2026). La baja (venta o sacrificio) se registra en JORNADA DE TRABAJO; mientras tanto, en la planilla de Animales (Estado).</span></div>
-        <table className="tabla compacta">
-          <thead><tr><th>Animal</th><th>Categoría</th><th>Lote</th><th>Positiva desde</th><th>Situación</th></tr></thead>
-          <tbody>
-            {c.positivas.map((p) => (
-              <tr key={p.e.id}>
-                <td>{p.a ? <ChipAnimal a={p.a} /> : '—'}</td>
-                <td>{p.a?.categoria}{enOrdeno(p.a) && <div><span className="pill rojo">EN ORDEÑO: revisa su leche</span></div>}</td>
-                <td>{p.a?.lote}<div className={esLoteAislado(p.a?.lote ?? '') ? 'ok-txt' : 'error-txt'}>{esLoteAislado(p.a?.lote ?? '') ? '✔ aislada' : '✘ fuera del lote aislado: moverla'}</div></td>
-                <td>{fmt(p.e.fecha)}{p.dias !== null && <div className={p.actual && p.dias > 60 ? 'error-txt' : 'suave'}>hace {num(p.dias)} días</div>}</td>
-                <td className={'resultado ' + (p.actual ? 'mal' : 'gris')}>{p.actual ? 'Por salir' : `Salió (${p.a?.estado ?? ''})`}</td>
-              </tr>
-            ))}
-            {!c.positivas.length && <tr><td colSpan={5} className="muted">Ninguna positiva en la última prueba de cada animal.</td></tr>}
-          </tbody>
-        </table>
+        <TablaDatos
+          filas={c.positivas} clave={(p) => p.e.id} vacio="Ninguna positiva en la última prueba de cada animal." alto="60vh"
+          columnas={[
+            { titulo: 'Animal', valor: (p) => (p.a ? textoAnimal(p.a) : ''), celda: (p) => (p.a ? <ChipAnimal a={p.a} /> : '—') },
+            { titulo: 'Categoría', valor: (p) => p.a?.categoria ?? '', celda: (p) => <>{p.a?.categoria}{enOrdeno(p.a) && <div><span className="pill rojo">EN ORDEÑO: revisa su leche</span></div>}</> },
+            { titulo: 'En ordeño', valor: (p) => (enOrdeno(p.a) ? 'Sí' : 'No') },
+            { titulo: 'Lote', valor: (p) => p.a?.lote ?? '', celda: (p) => <>{p.a?.lote}<div className={esLoteAislado(p.a?.lote ?? '') ? 'ok-txt' : 'error-txt'}>{esLoteAislado(p.a?.lote ?? '') ? '✔ aislada' : '✘ fuera del lote aislado: moverla'}</div></> },
+            { titulo: 'Positiva desde', valor: (p) => p.e.fecha ?? '', celda: (p) => <>{fmt(p.e.fecha)}{p.dias !== null && <div className={p.actual && p.dias > 60 ? 'error-txt' : 'suave'}>hace {num(p.dias)} días</div>}</> },
+            { titulo: 'Situación', valor: (p) => (p.actual ? 'Por salir' : `Salió (${p.a?.estado ?? ''})`), clase: (p) => 'resultado ' + (p.actual ? 'mal' : 'gris') },
+          ]}
+        />
       </div>
 
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -101,36 +98,32 @@ export function PestanaBrucelosis({ datos, ix }: { datos: Datos; ix: IndiceSanid
           ))}
         </div>
         <div style={{ maxWidth: 460 }}><Buscador q={q} setQ={setQ} /></div>
-        <table className="tabla compacta">
-          <thead><tr><th>Animal</th><th>Raza</th><th>Nacimiento</th><th className="num">Meses</th><th>Lote</th></tr></thead>
-          <tbody>
-            {ter.map((x) => (
-              <tr key={x.a.id}>
-                <td><ChipAnimal a={x.a} /></td><td>{x.a.raza}{x.a.grado ? ' ' + x.a.grado : ''}</td><td>{fmt(x.a.nacimiento)}</td>
-                <td className="num">{x.meses ?? '—'}</td><td>{x.a.lote}</td>
-              </tr>
-            ))}
-            {!ter.length && <tr><td colSpan={5} className="muted">Ninguna.</td></tr>}
-          </tbody>
-        </table>
+        <TablaDatos
+          filas={ter} clave={(x) => x.a.id} vacio="Ninguna." alto="60vh"
+          columnas={[
+            { titulo: 'Animal', valor: (x) => textoAnimal(x.a), celda: (x) => <ChipAnimal a={x.a} /> },
+            { titulo: 'Raza', valor: (x) => x.a.raza + (x.a.grado ? ' ' + x.a.grado : '') },
+            { titulo: 'Nacimiento', valor: (x) => x.a.nacimiento ?? '', celda: (x) => fmt(x.a.nacimiento) },
+            { titulo: 'Meses', valor: (x) => x.meses ?? null, celda: (x) => x.meses ?? '—', num: true },
+            { titulo: 'Lote', valor: (x) => x.a.lote },
+          ]}
+        />
       </div>
 
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <h2>Muestreos</h2>
-        <table className="tabla compacta">
-          <thead><tr><th>Muestreo</th><th>Fechas</th><th className="num">Muestras</th><th>Resultados</th></tr></thead>
-          <tbody>
-            {c.muestreos.map((m) => {
-              const tot = m.pruebas ? Object.values(m.pruebas).reduce((a, b) => a + b, 0) : 0;
-              return (
-                <tr key={m.nombre}>
-                  <td><strong>{m.nombre}</strong></td><td>{rango(m.desde, m.hasta)}</td><td className="num">{num(tot)}</td>
-                  <td>{m.pruebas ? Object.entries(m.pruebas).map(([k, n]) => `${k} ${num(n)} (${pct(n, tot)})`).join(' · ') : ''}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <TablaDatos
+          filas={c.muestreos} clave={(m) => m.nombre} sinCuenta alto="40vh"
+          columnas={[
+            { titulo: 'Muestreo', valor: (m) => m.nombre, celda: (m) => <strong>{m.nombre}</strong> },
+            { titulo: 'Fechas', valor: (m) => m.desde ?? '', celda: (m) => rango(m.desde, m.hasta) },
+            { titulo: 'Muestras', valor: (m) => (m.pruebas ? Object.values(m.pruebas).reduce((a, b) => a + b, 0) : 0), celda: (m) => num(m.pruebas ? Object.values(m.pruebas).reduce((a, b) => a + b, 0) : 0), num: true },
+            {
+              titulo: 'Resultados',
+              valor: (m) => { const tot = m.pruebas ? Object.values(m.pruebas).reduce((a, b) => a + b, 0) : 0; return m.pruebas ? Object.entries(m.pruebas).map(([k, n]) => `${k} ${num(n)} (${pct(n, tot)})`).join(' · ') : ''; },
+            },
+          ]}
+        />
         <span className="suave">El próximo muestreo se programa en JORNADA DE TRABAJO («toma de muestra»); el resultado del laboratorio se carga cuando llega.</span>
       </div>
     </div>

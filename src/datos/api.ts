@@ -3,10 +3,10 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { DatosCambios, DatosGuardar, DatosHistorial, DatosJornada, DatosPasadaGuardar, DatosProductos, DatosRefuerzo, DatosSanidad, DatosToros, DatosTrabajos } from './convertir.ts';
 import {
-  ahoraLocal, animalDeFila, asocebuDeFila, eventoDeFila, eventoSanidadDeFila, eventoTrabajoDeFila, importacionDeFila, jornadaDeFila, pasadaDeFila, productoDeFila, toroDeFila,
+  ahoraLocal, alertaSilenciadaDeFila, animalDeFila, asocebuDeFila, eventoDeFila, eventoSanidadDeFila, eventoTrabajoDeFila, importacionDeFila, jornadaDeFila, pasadaDeFila, productoDeFila, toroDeFila,
 } from './convertir.ts';
 import type {
-  Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, Info, Jornada, Pasada, ProductoSanitario, RegistroAsocebuBD, Respaldo, ResultadoCambios, ResultadoGuardar,
+  AlertaSilenciada, Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, Info, Jornada, Pasada, ProductoSanitario, RegistroAsocebuBD, Respaldo, ResultadoCambios, ResultadoGuardar,
   ResultadoHistorialGuardado, Toro,
 } from './tipos.ts';
 import { simulado } from './simulado.ts';
@@ -59,6 +59,18 @@ export async function eventosTrabajo(): Promise<EventoTrabajo[]> {
 
 export function guardarTrabajos(datos: DatosTrabajos): Promise<{ insertados: number; anulados: number; respaldo?: string | null }> {
   return llamar('guardar_trabajos', { datos });
+}
+
+export async function alertasSilenciadas(): Promise<AlertaSilenciada[]> {
+  return (await llamar<Fila[]>('listar', { tabla: 'alertas_silenciadas' })).map(alertaSilenciadaDeFila);
+}
+
+export function silenciarAlerta(datos: { cuando: string; usuario: string; silenciar: Fila }): Promise<{ id: string }> {
+  return llamar('guardar_alerta', { datos });
+}
+
+export function reactivarAlerta(id: string): Promise<{ id: string }> {
+  return llamar('guardar_alerta', { datos: { cuando: ahoraLocal(), usuario: '', reactivar: id } });
 }
 
 export async function jornadas(): Promise<Jornada[]> {

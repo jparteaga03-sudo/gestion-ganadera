@@ -7,7 +7,8 @@ import type { Datos, Pantalla } from '../App.tsx';
 import { excelLista, nombreArchivo } from '../datos/exportarSanidad.ts';
 import type { Animal } from '../datos/tipos.ts';
 import { num, ordenarConteo } from '../util.ts';
-import { ChipAnimal, coincideAnimal } from './Identidad.tsx';
+import TablaDatos from '../componentes/TablaDatos.tsx';
+import { ChipAnimal, coincideAnimal, textoAnimal } from './Identidad.tsx';
 import { Buscador, pct } from './repro/comun.tsx';
 import { BotonExcel } from './sanidad/comun.tsx';
 
@@ -60,7 +61,6 @@ export default function Bajas({ datos, ir }: Props) {
 
   const vis = bajas.filter((a) => (!filtro || a.estado === filtro) && (!q.trim() || coincideAnimal(a, q)));
   const mesTxt = (k: string) => (k === 'sin fecha' ? 'Sin fecha' : `${MES[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`);
-  const MAX = 400;
   return (
     <div className="pagina">
       <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
@@ -95,24 +95,27 @@ export default function Bajas({ datos, ir }: Props) {
       <div className="fila" style={{ alignItems: 'stretch' }}>
         <div className="tarjeta" style={{ flex: '1 1 320px', display: 'flex', flexDirection: 'column', gap: 8 }}>
           <h2>Por causa</h2>
-          <table className="tabla compacta">
-            <thead><tr><th>Causa</th><th className="num">Animales</th><th className="num">%</th></tr></thead>
-            <tbody>{c.porCausa.map(([k, n]) => <tr key={k}><td>{k}</td><td className="num">{num(n)}</td><td className="num" style={{ whiteSpace: 'nowrap' }}>{pct(n, bajas.length)}</td></tr>)}</tbody>
-          </table>
+          <TablaDatos sinCuenta alto="420px" filas={c.porCausa} clave={(x) => x[0]} columnas={[
+            { titulo: 'Causa', valor: (x) => x[0] },
+            { titulo: 'Animales', num: true, valor: (x) => x[1], celda: (x) => num(x[1]) },
+            { titulo: '%', num: true, valor: (x) => x[1], celda: (x) => <span style={{ whiteSpace: 'nowrap' }}>{pct(x[1], bajas.length)}</span> },
+          ]} />
         </div>
         <div className="tarjeta" style={{ flex: '1 1 320px', display: 'flex', flexDirection: 'column', gap: 8 }}>
           <h2>Por mes</h2>
-          <table className="tabla compacta">
-            <thead><tr><th>Mes</th><th className="num">Muertes</th><th className="num">Descartes</th><th className="num">Ventas</th></tr></thead>
-            <tbody>{c.meses.map(([k, r]) => <tr key={k}><td>{mesTxt(k)}</td><td className="num">{num(r.Muerto ?? 0)}</td><td className="num">{num(r.Descarte ?? 0)}</td><td className="num">{num(r.Vendido ?? 0)}</td></tr>)}</tbody>
-          </table>
+          <TablaDatos sinCuenta alto="420px" filas={c.meses} clave={(x) => x[0]} columnas={[
+            { titulo: 'Mes', valor: (x) => (x[0] === 'sin fecha' ? '' : x[0]), celda: (x) => mesTxt(x[0]) },
+            { titulo: 'Muertes', num: true, valor: (x) => x[1].Muerto ?? 0, celda: (x) => num(x[1].Muerto ?? 0) },
+            { titulo: 'Descartes', num: true, valor: (x) => x[1].Descarte ?? 0, celda: (x) => num(x[1].Descarte ?? 0) },
+            { titulo: 'Ventas', num: true, valor: (x) => x[1].Vendido ?? 0, celda: (x) => num(x[1].Vendido ?? 0) },
+          ]} />
         </div>
         <div className="tarjeta" style={{ flex: '1 1 260px', display: 'flex', flexDirection: 'column', gap: 8 }}>
           <h2>Por categoría</h2>
-          <table className="tabla compacta">
-            <thead><tr><th>Categoría</th><th className="num">Animales</th></tr></thead>
-            <tbody>{c.porCategoria.map(([k, n]) => <tr key={k}><td>{k}</td><td className="num">{num(n)}</td></tr>)}</tbody>
-          </table>
+          <TablaDatos sinCuenta alto="420px" filas={c.porCategoria} clave={(x) => x[0]} columnas={[
+            { titulo: 'Categoría', valor: (x) => x[0] },
+            { titulo: 'Animales', num: true, valor: (x) => x[1], celda: (x) => num(x[1]) },
+          ]} />
         </div>
       </div>
 
@@ -128,25 +131,16 @@ export default function Bajas({ datos, ir }: Props) {
           </div>
           <div style={{ flex: '1 1 260px', maxWidth: 420 }}><Buscador q={q} setQ={setQ} /></div>
         </div>
-        <div className="tabla-caja" style={{ flex: 'none', maxHeight: '70vh' }}>
-          <table className="tabla compacta">
-            <thead><tr><th>Animal</th><th>Raza · categoría</th><th>Lote</th><th>Tipo</th><th>Fecha</th><th>Causa</th></tr></thead>
-            <tbody>
-              {vis.slice(0, MAX).map((a: Animal) => (
-                <tr key={a.id}>
-                  <td><ChipAnimal a={a} /></td>
-                  <td>{[a.raza, a.categoria].filter(Boolean).join(' · ')}</td>
-                  <td>{a.lote}</td>
-                  <td className={'resultado ' + (a.estado === 'Muerto' ? 'mal' : '')}>{TIPO_TXT[a.estado] ?? a.estado}</td>
-                  <td>{a.bajaFecha ? fmt(a.bajaFecha) + (a.bajaFechaAprox ? ' aprox.' : '') : <span className="suave">sin fecha</span>}</td>
-                  <td>{a.bajaCausa || <span className="suave">sin dato</span>}</td>
-                </tr>
-              ))}
-              {!vis.length && <tr><td colSpan={6} className="muted">Ningún animal coincide.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-        {vis.length > MAX && <span className="suave">Se muestran los primeros {num(MAX)} de {num(vis.length)}.</span>}
+        <TablaDatos filas={vis} clave={(a: Animal) => a.id} vacio="Ningún animal coincide." columnas={[
+          { titulo: 'Animal', valor: (a: Animal) => textoAnimal(a), celda: (a: Animal) => <ChipAnimal a={a} /> },
+          { titulo: 'Raza', valor: (a: Animal) => a.raza },
+          { titulo: 'Categoría', valor: (a: Animal) => a.categoria },
+          { titulo: 'Lote', valor: (a: Animal) => a.lote },
+          { titulo: 'Tipo', valor: (a: Animal) => TIPO_TXT[a.estado] ?? a.estado, clase: (a: Animal) => 'resultado ' + (a.estado === 'Muerto' ? 'mal' : '') },
+          { titulo: 'Fecha', valor: (a: Animal) => a.bajaFecha, celda: (a: Animal) => (a.bajaFecha ? fmt(a.bajaFecha) + (a.bajaFechaAprox ? ' aprox.' : '') : <span className="suave">sin fecha</span>) },
+          { titulo: 'Causa', valor: (a: Animal) => a.bajaCausa, celda: (a: Animal) => a.bajaCausa || <span className="suave">sin dato</span> },
+          { titulo: 'Causa resumida', valor: (a: Animal) => causaCorta(a.bajaCausa) },
+        ]} />
         <span className="suave">Los animales con baja no cuentan en el hato ni en las alertas; conservan su ficha y su hoja de vida en ANIMALES.</span>
       </div>
     </div>

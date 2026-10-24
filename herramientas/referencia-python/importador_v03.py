@@ -579,7 +579,7 @@ for a in A:
     adulta_h = a['sexo_app'] == 'Hembra' and a['cat_app'] in ('Nulípara', 'Primípara', 'Multípara')
     if a['cat'] == 'DONANTE':
         fun.append('Donante')
-    if a['estado'] == 'ENPRODUCCIÓN' or lote == 'LECHERIA':
+    if lote == 'LECHERIA':  # ESTADO ya no marca el ordeño (24/10/2026)
         fun.append('Ordeño')
     if 'RECEPTORAS' in lote:
         fun.append('Receptora')

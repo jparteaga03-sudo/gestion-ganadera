@@ -7,7 +7,8 @@ import { excelLista, nombreArchivo } from '../../datos/exportarSanidad.ts';
 import { conBaja } from '../../datos/identidad.ts';
 import type { EventoTrabajo } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
-import { ChipAnimal, coincideAnimal } from '../Identidad.tsx';
+import TablaDatos from '../../componentes/TablaDatos.tsx';
+import { ChipAnimal, coincideAnimal, textoAnimal } from '../Identidad.tsx';
 import { Buscador, pct, rango } from '../repro/comun.tsx';
 import { BotonExcel } from '../sanidad/comun.tsx';
 import type { IndicePesos } from './comun.tsx';
@@ -50,7 +51,6 @@ export function PestanaDia0({ datos, ix }: { datos: Datos; ix: IndicePesos }) {
   };
   const vis = ids.map(fila).filter((f) => (!filtro || f.calif?.texto === filtro) && (!q.trim() || (!!f.a && coincideAnimal(f.a, q))));
   vis.sort((x, y) => orden(x.calif?.texto ?? '') - orden(y.calif?.texto ?? '') || (x.a?.eid ?? '').localeCompare(y.a?.eid ?? ''));
-  const MAX = 400;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div className="tarjeta selector-trabajo">
@@ -119,28 +119,16 @@ export function PestanaDia0({ datos, ix }: { datos: Datos; ix: IndicePesos }) {
           </div>
           <div style={{ flex: '1 1 260px', maxWidth: 420 }}><Buscador q={q} setQ={setQ} /></div>
         </div>
-        <div className="tabla-caja" style={{ flex: 'none', maxHeight: '70vh' }}>
-          <table className="tabla compacta">
-            <thead>
-              <tr><th>Animal</th><th>Categoría · lote</th><th>Fecha</th><th>Calificación</th><th>Nota</th><th className="num">Peso</th><th className="num">CC</th></tr>
-            </thead>
-            <tbody>
-              {vis.slice(0, MAX).map((f) => (
-                <tr key={f.calif?.id ?? f.a?.id}>
-                  <td>{f.a ? <ChipAnimal a={f.a} /> : '—'}</td>
-                  <td>{f.a ? [f.a.categoria, f.a.lote].filter(Boolean).join(' · ') : ''}</td>
-                  <td>{fechaTxt(f.calif?.fecha ?? null, !!f.calif?.fechaAprox)}</td>
-                  <td className={'resultado ' + (f.calif?.resultado === 'Refugada' ? 'mal' : 'ok')}>{f.calif?.texto}</td>
-                  <td>{f.calif?.nota ?? ''}</td>
-                  <td className="num">{f.peso ? valorTxt(f.peso) : ''}</td>
-                  <td className="num">{f.cc ? valorTxt(f.cc) : ''}</td>
-                </tr>
-              ))}
-              {!vis.length && <tr><td colSpan={7} className="muted">Ninguna vaca coincide.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-        {vis.length > MAX && <span className="suave">Se muestran las primeras {num(MAX)} de {num(vis.length)}: busca un animal o descarga el Excel para verlas todas.</span>}
+        <TablaDatos filas={vis} clave={(f) => f.calif?.id ?? f.a?.id ?? ''} vacio="Ninguna vaca coincide." columnas={[
+          { titulo: 'Animal', valor: (f) => (f.a ? textoAnimal(f.a) : ''), celda: (f) => (f.a ? <ChipAnimal a={f.a} /> : '—') },
+          { titulo: 'Categoría', valor: (f) => f.a?.categoria ?? '' },
+          { titulo: 'Lote', valor: (f) => f.a?.lote ?? '' },
+          { titulo: 'Fecha', valor: (f) => f.calif?.fecha ?? null, celda: (f) => fechaTxt(f.calif?.fecha ?? null, !!f.calif?.fechaAprox) },
+          { titulo: 'Calificación', valor: (f) => f.calif?.texto ?? '', clase: (f) => 'resultado ' + (f.calif?.resultado === 'Refugada' ? 'mal' : 'ok') },
+          { titulo: 'Nota', valor: (f) => f.calif?.nota ?? '' },
+          { titulo: 'Peso', num: true, valor: (f) => f.peso?.valor ?? null, celda: (f) => (f.peso ? valorTxt(f.peso) : '') },
+          { titulo: 'CC', num: true, valor: (f) => f.cc?.valor ?? null, celda: (f) => (f.cc ? valorTxt(f.cc) : '') },
+        ]} />
       </div>
     </div>
   );

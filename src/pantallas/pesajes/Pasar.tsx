@@ -11,6 +11,7 @@ import { datosTrabajos } from '../../datos/convertir.ts';
 import type { Importacion } from '../../datos/tipos.ts';
 import { leerLibro } from '../../importar/leerExcel.ts';
 import { num } from '../../util.ts';
+import TablaDatos from '../../componentes/TablaDatos.tsx';
 import { rango } from '../repro/comun.tsx';
 
 interface Props {
@@ -110,6 +111,18 @@ export function PasarPesos({ datos, imp, hayDatos, volver, listo, fallo }: Props
   }
 
   const info = r?.info ?? {};
+  const revisarDe = (clave: string): string[] => {
+    const x = info[clave];
+    if (!x) return [];
+    return [
+      x.asistencias ? `${num(x.asistencias)} ${x.como === 'ASIST' ? 'asistencias' : 'vinieron sin dato («ASISTENCIA», «SE PASÓ»): queda la asistencia'}` : '',
+      x.sinVenir ? `${num(x.sinVenir)} «PENDIENTE», «FALTÓ» o «-»: no vinieron, no se guarda nada` : '',
+      x.sinAnimal ? `${num(x.sinAnimal)} terneros no se encontraron en la base` : '',
+      ...x.raros.map((y) => `«${y.valor}» (${num(y.n)}): fuera de rango o no se entiende, no se pasa`),
+      x.min !== null ? `De ${num(x.min, 1).replace(',0', '')} a ${num(x.max ?? 0, 1).replace(',0', '')} · promedio ${num(x.promedio ?? 0, 1)}` : '',
+      Object.keys(x.calificaciones).length ? Object.entries(x.calificaciones).map(([k, n]) => `${k}: ${num(n)}`).join(' · ') : '',
+    ].filter(Boolean);
+  };
   const animalesCon = r ? new Set(r.eventos.map((e) => e.animal)).size : 0;
   const nPesos = r ? r.eventos.filter((e) => e.tipo === 'peso').length : 0;
   const nCalif = r ? r.eventos.filter((e) => e.tipo === 'calificacion').length : 0;
@@ -165,57 +178,48 @@ export function PasarPesos({ datos, imp, hayDatos, volver, listo, fallo }: Props
 
           <div>
             <h3 className="titulo-seccion">Columnas de tu Excel</h3>
-            <div className="tabla-caja" style={{ flex: 'none' }}>
-              <table className="tabla compacta tabla-pasar">
-                <thead>
-                  <tr><th>Columna</th><th>Título en tu Excel</th><th>Se guarda como</th><th>Fecha</th><th className="num">Animales</th><th>Qué revisar</th></tr>
-                </thead>
-                <tbody>
-                  {r.columnas.map((c) => {
+            <TablaDatos alto="min(75vh, 900px)" porPagina={500} filas={r.columnas.filter((c) => info[c.clave])} clave={(c) => c.clave}
+              filaClase={(c) => { const x = info[c.clave]; return x.guardados + x.asistencias === 0 && x.n > 0 && x.como === 'NO' ? 'fila-no-pasa' : ''; }}
+              columnas={[
+                { titulo: 'Columna', valor: (c) => (c.hoja !== 'INVENTARIO GENERAL' ? 'DESTETES · ' : '') + c.letra, clase: () => 'ident' },
+                { titulo: 'Título en tu Excel', valor: (c) => c.titulo, celda: (c) => <>{c.titulo}{info[c.clave].ejemplos.length > 0 && <div className="suave">ej.: {info[c.clave].ejemplos.join(' · ')}</div>}</> },
+                {
+                  titulo: 'Se guarda como', valor: (c) => TEXTO_COMO[info[c.clave].como], celda: (c) => {
                     const x = info[c.clave];
-                    if (!x) return null;
                     const actual: EleccionPeso = { como: x.como, fecha: elecciones[c.clave]?.fecha ?? null };
-                    const pasa = x.guardados + x.asistencias > 0;
-                    const pideFecha = x.como !== 'NO' && x.como !== 'NAC' && (c.necesitaFecha || !c.fechaTitulo);
-                    const revisar = [
-                      x.asistencias ? `${num(x.asistencias)} ${x.como === 'ASIST' ? 'asistencias' : 'vinieron sin dato («ASISTENCIA», «SE PASÓ»): queda la asistencia'}` : '',
-                      x.sinVenir ? `${num(x.sinVenir)} «PENDIENTE», «FALTÓ» o «-»: no vinieron, no se guarda nada` : '',
-                      x.sinAnimal ? `${num(x.sinAnimal)} terneros no se encontraron en la base` : '',
-                      ...x.raros.map((y) => `«${y.valor}» (${num(y.n)}): fuera de rango o no se entiende, no se pasa`),
-                      x.min !== null ? `De ${num(x.min, 1).replace(',0', '')} a ${num(x.max ?? 0, 1).replace(',0', '')} · promedio ${num(x.promedio ?? 0, 1)}` : '',
-                      Object.keys(x.calificaciones).length ? Object.entries(x.calificaciones).map(([k, n]) => `${k}: ${num(n)}`).join(' · ') : '',
-                    ].filter(Boolean);
                     return (
-                      <tr key={c.clave} className={!pasa && x.n > 0 && x.como === 'NO' ? 'fila-no-pasa' : ''}>
-                        <td className="ident">{c.hoja !== 'INVENTARIO GENERAL' ? 'DESTETES · ' : ''}{c.letra}</td>
-                        <td>{c.titulo}{x.ejemplos.length > 0 && <div className="suave">ej.: {x.ejemplos.join(' · ')}</div>}</td>
-                        <td>
-                          <select value={x.como} onChange={(e) => elegir(c.clave, { como: e.currentTarget.value as ComoPeso }, actual)} aria-label={`Se guarda como (columna ${c.letra})`}>
-                            {COMOS.map((k) => <option key={k} value={k}>{TEXTO_COMO[k]}</option>)}
-                          </select>
-                        </td>
-                        <td>
-                          {x.como === 'NO' ? <span className="suave">—</span> : pideFecha ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                              <CasillaFecha key={c.clave} valor={actual.fecha} cambiar={(f) => elegir(c.clave, { fecha: f }, actual)} etiqueta={`Fecha (columna ${c.letra})`} />
-                              <span className="suave">{x.fechaTxt}</span>
-                            </div>
-                          ) : <span className="suave">{x.fechaTxt}</span>}
-                        </td>
-                        <td className="num">
-                          <strong>{num(x.guardados + x.asistencias)}</strong>
-                          {x.n !== x.guardados + x.asistencias && <div className="suave">de {num(x.n)} celdas</div>}
-                        </td>
-                        <td className="revisar">
-                          {revisar.map((t) => <div key={t} className="suave">{t}</div>)}
-                          {pasa && x.trabajo && <div className="trabajo">→ {x.trabajo}</div>}
-                        </td>
-                      </tr>
+                      <select value={x.como} onChange={(e) => elegir(c.clave, { como: e.currentTarget.value as ComoPeso }, actual)} aria-label={`Se guarda como (columna ${c.letra})`}>
+                        {COMOS.map((k) => <option key={k} value={k}>{TEXTO_COMO[k]}</option>)}
+                      </select>
                     );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                  },
+                },
+                {
+                  titulo: 'Fecha', valor: (c) => info[c.clave].fechaTxt, celda: (c) => {
+                    const x = info[c.clave];
+                    const actual: EleccionPeso = { como: x.como, fecha: elecciones[c.clave]?.fecha ?? null };
+                    const pideFecha = x.como !== 'NO' && x.como !== 'NAC' && (c.necesitaFecha || !c.fechaTitulo);
+                    return x.como === 'NO' ? <span className="suave">—</span> : pideFecha ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                        <CasillaFecha key={c.clave} valor={actual.fecha} cambiar={(f) => elegir(c.clave, { fecha: f }, actual)} etiqueta={`Fecha (columna ${c.letra})`} />
+                        <span className="suave">{x.fechaTxt}</span>
+                      </div>
+                    ) : <span className="suave">{x.fechaTxt}</span>;
+                  },
+                },
+                {
+                  titulo: 'Animales', num: true, valor: (c) => info[c.clave].guardados + info[c.clave].asistencias, celda: (c) => {
+                    const x = info[c.clave];
+                    return <><strong>{num(x.guardados + x.asistencias)}</strong>{x.n !== x.guardados + x.asistencias && <div className="suave">de {num(x.n)} celdas</div>}</>;
+                  },
+                },
+                {
+                  titulo: 'Qué revisar', valor: (c) => revisarDe(c.clave).join(' · '), clase: () => 'revisar', celda: (c) => {
+                    const x = info[c.clave];
+                    return <>{revisarDe(c.clave).map((t) => <div key={t} className="suave">{t}</div>)}{x.guardados + x.asistencias > 0 && x.trabajo && <div className="trabajo">→ {x.trabajo}</div>}</>;
+                  },
+                },
+              ]} />
             <p className="suave" style={{ margin: '8px 0 0' }}>
               La hoja PESAJES del INVENTARIO GENERAL no se usa (decisión del 20/10/2026). Un peso fuera de rango (menos de 20 kg o más de 1.300) no se pasa:
               se muestra para que lo revises en tu Excel. Las columnas del Día 0 (PESO, CC y EVALUACIÓN REPROD.) comparten la fecha: basta escribirla en una.
@@ -224,26 +228,17 @@ export function PasarPesos({ datos, imp, hayDatos, volver, listo, fallo }: Props
 
           <div>
             <h3 className="titulo-seccion">Así quedan los trabajos</h3>
-            <table className="tabla compacta">
-              <thead><tr><th>Trabajo</th><th>Fechas</th><th className="num">Animales</th><th>Qué tiene</th></tr></thead>
-              <tbody>
-                {[...trabajos].reverse().map((t) => (
-                  <tr key={t.nombre}>
-                    <td><strong>{t.nombre}</strong></td>
-                    <td>{rango(t.desde, t.hasta)}{t.aprox ? <div className="suave">{num(t.aprox)} con fecha aproximada</div> : null}</td>
-                    <td className="num">{num(t.animales)}</td>
-                    <td>
-                      {[
-                        t.pesados ? `${num(t.pesados)} pesos (promedio ${num(t.promedio ?? 0, 1)} kg)` : '',
-                        t.conCc ? `${num(t.conCc)} condición corporal (promedio ${num(t.promedioCc ?? 0, 1)})` : '',
-                        Object.keys(t.calificaciones).length ? Object.entries(t.calificaciones).map(([k, n]) => `${k} ${num(n)}`).join(' · ') : '',
-                        Object.keys(t.asistencias).length ? Object.entries(t.asistencias).map(([k, n]) => `${k.toLowerCase()} ${num(n)}`).join(' · ') : '',
-                      ].filter(Boolean).join(' · ')}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <TablaDatos sinCuenta alto="480px" filas={[...trabajos].reverse()} clave={(t) => t.nombre} columnas={[
+              { titulo: 'Trabajo', valor: (t) => t.nombre, celda: (t) => <strong>{t.nombre}</strong> },
+              { titulo: 'Fechas', valor: (t) => t.desde, celda: (t) => <>{rango(t.desde, t.hasta)}{t.aprox ? <div className="suave">{num(t.aprox)} con fecha aproximada</div> : null}</> },
+              { titulo: 'Animales', num: true, valor: (t) => t.animales, celda: (t) => num(t.animales) },
+              { titulo: 'Qué tiene', valor: (t) => [
+                t.pesados ? `${num(t.pesados)} pesos (promedio ${num(t.promedio ?? 0, 1)} kg)` : '',
+                t.conCc ? `${num(t.conCc)} condición corporal (promedio ${num(t.promedioCc ?? 0, 1)})` : '',
+                Object.keys(t.calificaciones).length ? Object.entries(t.calificaciones).map(([k, n]) => `${k} ${num(n)}`).join(' · ') : '',
+                Object.keys(t.asistencias).length ? Object.entries(t.asistencias).map(([k, n]) => `${k.toLowerCase()} ${num(n)}`).join(' · ') : '',
+              ].filter(Boolean).join(' · ') },
+            ]} />
           </div>
 
           <span className="suave">

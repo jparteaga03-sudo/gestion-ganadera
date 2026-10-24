@@ -4,10 +4,10 @@ type Fila = Record<string, unknown>;
 
 const tablas: Record<string, Fila[]> = {
   importaciones: [], animales: [], funciones: [], registros_asocebu: [], toros: [], eventos_repro: [], eventos_sanidad: [], productos_sanitarios: [], eventos_trabajo: [],
-  jornadas: [], pasadas: [],
+  jornadas: [], pasadas: [], alertas_silenciadas: [],
 };
 /** Una importación nueva no anula los productos sanitarios ni las jornadas y pasadas (como en lib.rs). */
-const NO_SE_ANULAN = new Set(['productos_sanitarios', 'jornadas', 'pasadas']);
+const NO_SE_ANULAN = new Set(['productos_sanitarios', 'jornadas', 'pasadas', 'alertas_silenciadas']);
 const esManga = (f: Fila) => String(f.origen ?? '').startsWith('Manga');
 const config: Record<string, string> = {};
 const archivosRespaldo: { nombre: string; bytes: number; modificado: number }[] = [];
@@ -28,7 +28,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
     case 'info': {
       const imps = vivos('importaciones');
       return {
-        version: '0.5.1 (simulada)',
+        version: '0.5.2 (simulada)',
         rutaBd: 'C:\\Usuarios\\(simulado)\\ganadera.db',
         rutaRespaldos: 'C:\\Usuarios\\(simulado)\\respaldos',
         activos: vivos('animales').filter((a) => a.estado === 'Activo').length,
@@ -71,9 +71,10 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       for (const r of (d.reenlaces as { antes: string; despues: string }[]) ?? []) {
         for (const t of ['eventos_trabajo', 'eventos_sanidad']) for (const f of vivos(t)) if (f.animal_id === r.antes && esManga(f)) { f.animal_id = r.despues; mangaReenlazados++; }
         for (const f of vivos('pasadas')) if (f.animal_id === r.antes) f.animal_id = r.despues;
+        for (const f of vivos('alertas_silenciadas')) if (f.animal_id === r.antes) f.animal_id = r.despues;
       }
       const activos = new Set(vivos('animales').map((a) => a.id));
-      for (const t of ['eventos_trabajo', 'eventos_sanidad', 'pasadas']) for (const f of vivos(t)) if (!activos.has(f.animal_id)) { f.anulado = 1; mangaSinAnimal++; }
+      for (const t of ['eventos_trabajo', 'eventos_sanidad', 'pasadas', 'alertas_silenciadas']) for (const f of vivos(t)) if (!activos.has(f.animal_id)) { f.anulado = 1; mangaSinAnimal++; }
       return { insertados, anulados, respaldo, mangaReenlazados, mangaSinAnimal };
     }
     case 'guardar_cambios': {
@@ -154,6 +155,18 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       tablas.eventos_trabajo.push(...d.eventos.map((f) => ({ ...f })));
       if (typeof d.preferencias === 'string') config.pesos_pasar = d.preferencias;
       return { insertados: d.eventos.length, anulados, respaldo };
+    }
+    case 'guardar_alerta': {
+      const d = args.datos as { cuando: string; silenciar?: Fila; reactivar?: string };
+      if (d.silenciar) {
+        if (!vivos('animales').some((a) => a.id === d.silenciar!.animal_id)) throw new Error('FOREIGN KEY constraint failed');
+        tablas.alertas_silenciadas.push({ ...d.silenciar });
+        return { id: d.silenciar.id };
+      }
+      const f = vivos('alertas_silenciadas').find((x) => x.id === d.reactivar);
+      if (!f) throw new Error('No se encontró la alerta desactivada');
+      f.anulado = 1;
+      return { id: d.reactivar };
     }
     case 'guardar_jornada': {
       const d = args.datos as { cuando: string; jornada: Fila };

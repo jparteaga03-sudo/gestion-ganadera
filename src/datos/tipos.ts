@@ -184,5 +184,15 @@ export interface ResultadoGuardar {
   mangaSinAnimal?: number;
 }
 
+/** Alerta que el dueño desactivó para un animal (no corresponde), con el motivo. */
+export interface AlertaSilenciada {
+  id: string;
+  animalId: string;
+  tipo: string;
+  texto: string;
+  motivo: string;
+  creadoEn: string;
+}
+
 /** Jornada de trabajo (la manga) tal como la usa la app. */
 export type { Jornada, Pasada } from '../../packages/reglas/src/jornada.ts';

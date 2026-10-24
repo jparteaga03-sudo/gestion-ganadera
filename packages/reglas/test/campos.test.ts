@@ -33,7 +33,7 @@ test('sexo, categoría y estado', () => {
   assert.ok(esc('sexo', 'ACTIVO').error);
   assert.deepEqual(esc('categoria', 'PRIMIPARA').cambio, { categoria: 'Primípara' });
   assert.deepEqual(esc('categoria', 'DONANTE').cambio, { categoria: 'Multípara', funciones: ['Donante'] });
-  assert.deepEqual(esc('estado', 'ENPRODUCCIÓN').cambio, { estado: 'Activo', funciones: ['Ordeño'] });
+  assert.deepEqual(esc('estado', 'ENPRODUCCIÓN').cambio, { estado: 'Activo' }, 'ESTADO ya no marca el ordeño (24/10/2026)');
   assert.ok(esc('estado', 'HEMBRA').error);
 });
 

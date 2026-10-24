@@ -34,7 +34,7 @@ with sync_playwright() as p:
     print(pg.locator('.rejilla').first.inner_text().replace('\n', ' | '))
     pg.screenshot(path=CAP + 'p2-pasar-destetes.png', full_page=True)
     # las columnas, lo que se guarda como y la fecha
-    for f in pg.locator('table.tabla-pasar tbody tr').all():
+    for f in pg.locator('.tabla-datos table').first.locator('tbody tr').all():
         c = f.locator('td').all_inner_texts()
         print('  ', c[0], '|', c[1].split('\n')[0][:34], '|', f.locator('select').input_value(), '|', c[3].replace('\n', ' ')[:48], '|', c[4].replace('\n', ' '))
     pg.get_by_role('button', name='Guardar los pesos en la app').click()

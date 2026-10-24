@@ -3,7 +3,7 @@ import { alertasDe, contextoAlertas } from '../packages/reglas/src/alertas.ts';
 import { hoyLocal } from '../packages/reglas/src/texto.ts';
 import * as api from './datos/api.ts';
 import { hayPendientes, useEdicion } from './planilla/edicion.ts';
-import type { Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, Info, Jornada, Pasada, ProductoSanitario, RegistroAsocebuBD, Toro } from './datos/tipos.ts';
+import type { AlertaSilenciada, Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, Info, Jornada, Pasada, ProductoSanitario, RegistroAsocebuBD, Toro } from './datos/tipos.ts';
 import Inicio from './pantallas/Inicio.tsx';
 import Importar from './pantallas/Importar.tsx';
 import Animales from './pantallas/Animales.tsx';
@@ -12,6 +12,9 @@ import Sanidad from './pantallas/Sanidad.tsx';
 import Pesajes from './pantallas/Pesajes.tsx';
 import Bajas from './pantallas/Bajas.tsx';
 import JornadaPantalla from './pantallas/Jornada.tsx';
+import EditarAnimal from './pantallas/EditarAnimal.tsx';
+import { EditorAnimal } from './pantallas/editorContexto.ts';
+import { tipoAlerta } from '../packages/reglas/src/alertas.ts';
 
 export type Pantalla = 'inicio' | 'jornada' | 'animales' | 'reproduccion' | 'sanidad' | 'pesajes' | 'bajas' | 'importar';
 
@@ -47,6 +50,8 @@ export interface Datos {
   /** JORNADA DE TRABAJO: las jornadas y cada pasada por la manga (vigentes). */
   jornadas: Jornada[];
   pasadas: Pasada[];
+  /** Alertas que el dueño desactivó (no corresponden); ya no salen en `alertas`. */
+  silenciadas: AlertaSilenciada[];
   hoy: string;
 }
 
@@ -64,6 +69,8 @@ export default function App() {
   const [trabajos, setTrabajos] = useState<EventoTrabajo[]>([]);
   const [jornadas, setJornadas] = useState<Jornada[]>([]);
   const [pasadas, setPasadas] = useState<Pasada[]>([]);
+  const [silenciadas, setSilenciadas] = useState<AlertaSilenciada[]>([]);
+  const [editando, setEditando] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(true);
   const [historial, setHistorial] = useState<Pantalla[]>([]);
@@ -74,9 +81,9 @@ export default function App() {
 
   const recargar = useCallback(async () => {
     try {
-      const [i, a, r, imp, ev, t, san, prod, trab, jor, pas] = await Promise.all([
+      const [i, a, r, imp, ev, t, san, prod, trab, jor, pas, sil] = await Promise.all([
         api.info(), api.animales(), api.registrosAsocebu(), api.importaciones(), api.eventosRepro(), api.toros(),
-        api.eventosSanidad(), api.productosSanitarios(), api.eventosTrabajo(), api.jornadas(), api.pasadas(),
+        api.eventosSanidad(), api.productosSanitarios(), api.eventosTrabajo(), api.jornadas(), api.pasadas(), api.alertasSilenciadas(),
       ]);
       setInfo(i);
       setAnimales(a);
@@ -89,6 +96,7 @@ export default function App() {
       setTrabajos(trab);
       setJornadas(jor);
       setPasadas(pas);
+      setSilenciadas(sil);
       setError('');
     } catch (err) {
       setError(api.textoError(err));
@@ -109,12 +117,18 @@ export default function App() {
   }, [recargar]);
 
   // Las alertas se calculan con los datos actuales: siguen mientras su causa siga.
-  const alertas = useMemo(() => {
+  const alertasTodas = useMemo(() => {
     const ctx = contextoAlertas(animales, hoy);
     return new Map(animales.map((a) => [a.id, alertasDe(a, ctx, { incluirBaja: false })]));
   }, [animales, hoy]);
+  // las desactivadas por el dueño (lápiz) no se muestran
+  const alertas = useMemo(() => {
+    if (!silenciadas.length) return alertasTodas;
+    const sil = new Set(silenciadas.map((s) => s.animalId + '|' + s.tipo));
+    return new Map([...alertasTodas].map(([id, l]) => [id, l.filter((t) => !sil.has(id + '|' + tipoAlerta(t)))]));
+  }, [alertasTodas, silenciadas]);
 
-  const datos: Datos = { info, animales, alertas, asocebu, importaciones, eventos, toros, sanidad, productos, trabajos, jornadas, pasadas, hoy };
+  const datos: Datos = { info, animales, alertas, asocebu, importaciones, eventos, toros, sanidad, productos, trabajos, jornadas, pasadas, silenciadas, hoy };
   const ir = (p: Pantalla, alerta = '') => {
     setFiltroAlerta(alerta);
     if (p !== pantalla) setHistorial((h) => [...h.slice(-20), pantalla]);
@@ -130,6 +144,7 @@ export default function App() {
   const anterior = historial[historial.length - 1];
 
   return (
+    <EditorAnimal.Provider value={setEditando}>
     <div className="app">
       <header className="cabecera">
         {pantalla !== 'inicio' && (
@@ -169,17 +184,19 @@ export default function App() {
           <Animales datos={datos} ir={ir} recargar={recargar} edicion={edicion} filtroAlertaInicial={filtroAlerta} />
         )}
       </main>
+      {editando && <EditarAnimal datos={datos} animalId={editando} alertasTodas={alertasTodas.get(editando) ?? []} cerrar={() => setEditando(null)} recargar={recargar} />}
     </div>
+    </EditorAnimal.Provider>
   );
 }
 
 function Logo() {
   return (
     <svg width="26" height="26" viewBox="0 0 64 64" aria-hidden="true">
-      <rect width="64" height="64" rx="14" fill="#1F6B4A" />
+      <rect width="64" height="64" rx="14" fill="#1c5d7a" />
       <path d="M12 18c4 6 9 8 14 8h12c5 0 10-2 14-8-1 8-6 13-11 14v12c0 6-4 10-9 10s-9-4-9-10V32c-5-1-10-6-11-14z" fill="#fff" />
-      <circle cx="27" cy="38" r="2.4" fill="#1F6B4A" />
-      <circle cx="37" cy="38" r="2.4" fill="#1F6B4A" />
+      <circle cx="27" cy="38" r="2.4" fill="#1c5d7a" />
+      <circle cx="37" cy="38" r="2.4" fill="#1c5d7a" />
     </svg>
   );
 }

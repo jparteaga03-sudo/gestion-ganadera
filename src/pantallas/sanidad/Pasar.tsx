@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import type { Elecciones, EleccionColumna, PlanillaTerneros, TipoProducto } from '../../../packages/reglas/src/sanidad.ts';
 import {
   COMO_ADAPTADOR, COMO_FECHA, COMO_NO, COMO_REPRO, TIPOS_PRODUCTO, eleccionesConLoGuardado, enlazarTerneros, leerTerneros, resumirTrabajosSanidad,
-  sanidadDelExcel, textoComo,
+  sanidadDelExcel, textoComo, textoRepetir,
 } from '../../../packages/reglas/src/sanidad.ts';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
@@ -16,6 +16,7 @@ import { leerLibro } from '../../importar/leerExcel.ts';
 import { num } from '../../util.ts';
 import { rango } from '../repro/comun.tsx';
 import { ElegirRepetir } from './comun.tsx';
+import TablaDatos from '../../componentes/TablaDatos.tsx';
 
 interface Props {
   datos: Datos;
@@ -166,69 +167,64 @@ export function PasarSanidad({ datos, imp, hayEventos, volver, listo, fallo }: P
 
           <div>
             <h3 className="titulo-seccion">Columnas de tu Excel</h3>
-            <div className="tabla-caja" style={{ flex: 'none' }}>
-              <table className="tabla compacta tabla-pasar">
-                <thead>
-                  <tr>
-                    <th>Columna</th><th>Título en tu Excel</th><th>Se guarda como</th><th>¿Cuándo volver a aplicar?</th>
-                    <th className="num">Animales</th><th>Fecha y qué revisar</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {r.columnas.map((c) => {
-                    const x = info[c.clave];
-                    if (!x) return null;
-                    const fija = c.sugerido === COMO_FECHA || c.sugerido === COMO_REPRO;
-                    const actual: EleccionColumna = { como: x.como, repetir: elecciones[c.clave]?.repetir ?? null };
-                    const esPrueba = porClave.get(c.sugerido)?.tipo === 'Prueba';
-                    const opciones = esPrueba ? elegibles.filter((p) => p.tipo === 'Prueba') : elegibles.filter((p) => p.tipo !== 'Prueba');
-                    const pasa = x.aplicados > 0;
-                    const revisar = [
-                      x.invertidas ? `${num(x.invertidas)} fechas con día y mes invertidos: se corrigen` : '',
-                      x.aprox ? `${num(x.aprox)} con fecha aproximada` : '',
-                      x.sinAplicar ? `${num(x.sinAplicar)} «PENDIENTE» o «NO»: no se aplicó` : '',
-                      x.sinFecha ? `${num(x.sinFecha)} sin fecha` : '',
-                      x.repetidos ? `${num(x.repetidos)} ya estaban en el INVENTARIO: no se repiten` : '',
-                      x.lejanas.length ? `${num(x.lejanas.reduce((s, y) => s + y.n, 0))} con fecha lejos de las demás (revísalas en tu Excel): ${x.lejanas.slice(0, 4).map((y) => fmt(y.fecha) + (y.n > 1 ? ` (${num(y.n)})` : '')).join(', ')}${x.lejanas.length > 4 ? '…' : ''}` : '',
-                      x.sinAnimal ? `${num(x.sinAnimal)} terneros no se encontraron` : '',
-                      ...x.raros.map((y) => `«${y.valor}» (${num(y.n)}): no se entiende, no se pasa`),
-                      x.resultados && Object.keys(x.resultados).length ? Object.entries(x.resultados).map(([k, n]) => `${k}: ${num(n)}`).join(' · ') : '',
-                    ].filter(Boolean);
-                    return (
-                      <tr key={c.clave} className={!fija && !pasa && x.n > 0 && x.como === COMO_NO ? 'fila-no-pasa' : ''}>
-                        <td className="ident">{c.hoja === 'TERNEROS' ? 'TERNEROS · ' : ''}{c.letra}</td>
-                        <td>{c.titulo}{x.ejemplos.length > 0 && <div className="suave">ej.: {x.ejemplos.join(' · ')}</div>}</td>
-                        <td>
-                          {fija ? <span className="suave">{textoComo(c.sugerido)}</span> : (
-                            <select value={x.como} onChange={(e) => elegir(c.clave, { como: e.currentTarget.value }, actual)} aria-label={`Se guarda como (columna ${c.letra})`}>
-                              {(esPrueba ? [] : TIPOS_PRODUCTO.filter((t) => t !== 'Prueba')).map((t) => (
-                                <optgroup key={t} label={t}>
-                                  {opciones.filter((p) => p.tipo === t).map((p) => <option key={p.clave} value={p.clave}>{p.nombre}</option>)}
-                                  {t === 'Vitamina o mineral' && <option value={COMO_ADAPTADOR}>Adaptador Min + Adaptador Vit (dos productos)</option>}
-                                </optgroup>
-                              ))}
-                              {esPrueba && opciones.map((p) => <option key={p.clave} value={p.clave}>{p.nombre}</option>)}
-                              <option value={COMO_NO}>No pasar</option>
-                            </select>
-                          )}
-                        </td>
-                        <td>{fija || x.como === COMO_NO ? <span className="suave">—</span> : x.repetirDe ? <span className="suave">Como en la {x.repetirDe} (mismo trabajo)</span> : (
-                          <ElegirRepetir key={c.clave + String(actual.repetir)} valor={actual.repetir} cambiar={(v) => elegir(c.clave, { repetir: v }, actual)} />
-                        )}</td>
-                        <td className="num">
-                          {fija ? num(x.n) : <strong>{num(x.aplicados)}</strong>}
-                          {!fija && x.n !== x.aplicados && <div className="suave">de {num(x.n)} celdas</div>}
-                        </td>
-                        <td className="revisar">
-                          <div>{x.fechaTxt}</div>
-                          {revisar.map((t) => <div key={t} className="suave">{t}</div>)}
-                          {pasa && x.trabajo && <div className="trabajo">→ {x.trabajo}</div>}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <div className="tabla-pasar">
+              <TablaDatos
+                filas={r.columnas.filter((c) => info[c.clave]).map((c) => {
+                  const x = info[c.clave];
+                  const fija = c.sugerido === COMO_FECHA || c.sugerido === COMO_REPRO;
+                  const actual: EleccionColumna = { como: x.como, repetir: elecciones[c.clave]?.repetir ?? null };
+                  const esPrueba = porClave.get(c.sugerido)?.tipo === 'Prueba';
+                  const opciones = esPrueba ? elegibles.filter((p) => p.tipo === 'Prueba') : elegibles.filter((p) => p.tipo !== 'Prueba');
+                  const pasa = x.aplicados > 0;
+                  const revisar = [
+                    x.invertidas ? `${num(x.invertidas)} fechas con día y mes invertidos: se corrigen` : '',
+                    x.aprox ? `${num(x.aprox)} con fecha aproximada` : '',
+                    x.sinAplicar ? `${num(x.sinAplicar)} «PENDIENTE» o «NO»: no se aplicó` : '',
+                    x.sinFecha ? `${num(x.sinFecha)} sin fecha` : '',
+                    x.repetidos ? `${num(x.repetidos)} ya estaban en el INVENTARIO: no se repiten` : '',
+                    x.lejanas.length ? `${num(x.lejanas.reduce((s, y) => s + y.n, 0))} con fecha lejos de las demás (revísalas en tu Excel): ${x.lejanas.slice(0, 4).map((y) => fmt(y.fecha) + (y.n > 1 ? ` (${num(y.n)})` : '')).join(', ')}${x.lejanas.length > 4 ? '…' : ''}` : '',
+                    x.sinAnimal ? `${num(x.sinAnimal)} terneros no se encontraron` : '',
+                    ...x.raros.map((y) => `«${y.valor}» (${num(y.n)}): no se entiende, no se pasa`),
+                    x.resultados && Object.keys(x.resultados).length ? Object.entries(x.resultados).map(([k, n]) => `${k}: ${num(n)}`).join(' · ') : '',
+                  ].filter(Boolean);
+                  return { c, x, fija, actual, esPrueba, opciones, pasa, revisar };
+                })}
+                clave={(f) => f.c.clave}
+                filaClase={(f) => (!f.fija && !f.pasa && f.x.n > 0 && f.x.como === COMO_NO ? 'fila-no-pasa' : '')}
+                columnas={[
+                  { titulo: 'Columna', valor: (f) => (f.c.hoja === 'TERNEROS' ? 'TERNEROS · ' : '') + f.c.letra, clase: () => 'ident' },
+                  { titulo: 'Título en tu Excel', valor: (f) => f.c.titulo, celda: (f) => <>{f.c.titulo}{f.x.ejemplos.length > 0 && <div className="suave">ej.: {f.x.ejemplos.join(' · ')}</div>}</> },
+                  {
+                    titulo: 'Se guarda como', valor: (f) => (f.fija ? textoComo(f.c.sugerido) : f.x.como === COMO_NO ? 'No pasar' : f.x.como === COMO_ADAPTADOR ? 'Adaptador Min + Adaptador Vit' : (porClave.get(f.x.como)?.nombre ?? f.x.como)),
+                    celda: (f) => (f.fija ? <span className="suave">{textoComo(f.c.sugerido)}</span> : (
+                      <select value={f.x.como} onChange={(e) => elegir(f.c.clave, { como: e.currentTarget.value }, f.actual)} aria-label={`Se guarda como (columna ${f.c.letra})`}>
+                        {(f.esPrueba ? [] : TIPOS_PRODUCTO.filter((t) => t !== 'Prueba')).map((t) => (
+                          <optgroup key={t} label={t}>
+                            {f.opciones.filter((p) => p.tipo === t).map((p) => <option key={p.clave} value={p.clave}>{p.nombre}</option>)}
+                            {t === 'Vitamina o mineral' && <option value={COMO_ADAPTADOR}>Adaptador Min + Adaptador Vit (dos productos)</option>}
+                          </optgroup>
+                        ))}
+                        {f.esPrueba && f.opciones.map((p) => <option key={p.clave} value={p.clave}>{p.nombre}</option>)}
+                        <option value={COMO_NO}>No pasar</option>
+                      </select>
+                    )),
+                  },
+                  {
+                    titulo: '¿Cuándo volver a aplicar?', valor: (f) => (f.fija || f.x.como === COMO_NO ? '' : f.x.repetirDe ? `Como en la ${f.x.repetirDe}` : textoRepetir(f.actual.repetir ?? null)),
+                    celda: (f) => (f.fija || f.x.como === COMO_NO ? <span className="suave">—</span> : f.x.repetirDe ? <span className="suave">Como en la {f.x.repetirDe} (mismo trabajo)</span> : (
+                      <ElegirRepetir key={f.c.clave + String(f.actual.repetir)} valor={f.actual.repetir} cambiar={(v) => elegir(f.c.clave, { repetir: v }, f.actual)} />
+                    )),
+                  },
+                  {
+                    titulo: 'Animales', num: true, valor: (f) => (f.fija ? f.x.n : f.x.aplicados),
+                    celda: (f) => <>{f.fija ? num(f.x.n) : <strong>{num(f.x.aplicados)}</strong>}{!f.fija && f.x.n !== f.x.aplicados && <div className="suave">de {num(f.x.n)} celdas</div>}</>,
+                  },
+                  {
+                    titulo: 'Fecha y qué revisar', valor: (f) => [f.x.fechaTxt, ...f.revisar].join(' · '), clase: () => 'revisar',
+                    celda: (f) => <><div>{f.x.fechaTxt}</div>{f.revisar.map((t) => <div key={t} className="suave">{t}</div>)}{f.pasa && f.x.trabajo && <div className="trabajo">→ {f.x.trabajo}</div>}</>,
+                  },
+                ]}
+              />
             </div>
             <p className="suave" style={{ margin: '8px 0 0' }}>
               No se usan la hoja «1» (el Hemolab y el Albendazol que ya están en las columnas CY y DC del INVENTARIO) ni la hoja VAC. Y TRATAM.
@@ -239,23 +235,20 @@ export function PasarSanidad({ datos, imp, hayEventos, volver, listo, fallo }: P
 
           <div>
             <h3 className="titulo-seccion">Así quedan los trabajos sanitarios</h3>
-            <table className="tabla compacta">
-              <thead><tr><th>Trabajo</th><th>Fechas</th><th className="num">Animales</th><th>Productos</th></tr></thead>
-              <tbody>
-                {[...trabajos].reverse().map((t) => (
-                  <tr key={t.nombre}>
-                    <td><strong>{t.nombre}</strong></td>
-                    <td>{rango(t.desde, t.hasta)}{t.aprox ? <div className="suave">{num(t.aprox)} con fecha aproximada</div> : null}</td>
-                    <td className="num">{num(t.animales)}</td>
-                    <td>
-                      {t.pruebas
-                        ? Object.entries(t.pruebas).map(([k, n]) => `${k} ${num(n)}`).join(' · ')
-                        : t.porProducto.map((p) => `${porClave.get(p.producto)?.nombre ?? p.producto} ${num(p.animales)}`).join(' · ')}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <TablaDatos
+              filas={[...trabajos].reverse()} clave={(t) => t.nombre} alto="50vh"
+              columnas={[
+                { titulo: 'Trabajo', valor: (t) => t.nombre, celda: (t) => <strong>{t.nombre}</strong> },
+                { titulo: 'Fechas', valor: (t) => t.desde ?? '', celda: (t) => <>{rango(t.desde, t.hasta)}{t.aprox ? <div className="suave">{num(t.aprox)} con fecha aproximada</div> : null}</> },
+                { titulo: 'Animales', valor: (t) => t.animales, celda: (t) => num(t.animales), num: true },
+                {
+                  titulo: 'Productos',
+                  valor: (t) => (t.pruebas
+                    ? Object.entries(t.pruebas).map(([k, n]) => `${k} ${num(n)}`).join(' · ')
+                    : t.porProducto.map((p) => `${porClave.get(p.producto)?.nombre ?? p.producto} ${num(p.animales)}`).join(' · ')),
+                },
+              ]}
+            />
           </div>
 
           <span className="suave">

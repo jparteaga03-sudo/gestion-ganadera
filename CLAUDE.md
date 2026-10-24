@@ -109,7 +109,7 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
   SANIDAD › Productos (NULL = falta; 0 = no tiene); no se inventan.
 - **Positivas a brucelosis: se separan en un lote aislado y se venden o sacrifican cuanto antes.** La app las muestra
   «por salir» (con días desde el resultado, si están en el lote aislado y si están en ordeño = función Ordeño, en el Excel
-  EN PRODUCCIÓN); con baja salen de los contadores y quedan como historia.
+  el lote LECHERIA; se corrige con el lápiz); con baja salen de los contadores y quedan como historia.
 - Terneras sin cepa 19: lactantes y destetes hembra sin baja, sin la vacuna, por edad (3 a 8 meses = pendientes).
 
 ## SANIDAD: cómo se lee el Excel (`packages/reglas/src/sanidad.ts`)
@@ -223,6 +223,27 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
 - Pestañas (`.pestanas`) = botones del lienzo (borde 2 px, la activa oscura). Títulos de sección = 11 px mayúsculas
   (`.etiqueta-seccion`, `h3`). Tarjetas `.panel` con borde #D3DAD6; `.panel.raya` con color a la izquierda.
 
+## Correcciones del 24/10/2026 (v0.5.2)
+- **La columna ESTADO del Excel ya no marca el ordeño**: solo dice ACTIVO (antes EN PRODUCCIÓN = en ordeño). La función
+  Ordeño sale del lote LECHERIA al importar y se corrige a mano. Cambiado también en `importador_v03.py` y en la planilla
+  (escribir EN PRODUCCIÓN da Activo, sin Ordeño).
+- **Lápiz ✎ en cada lista**: `ChipAnimal` lo muestra solo si hay editor (`EditorAnimal`, contexto que da App) y no se
+  pide `sinLapiz` (dentro de botones de selección, para no anidar botones). En la planilla de ANIMALES, en el número de
+  cada fila (`alEditar`). Abre `EditarAnimal.tsx`: los campos de `CAMPOS_ANIMAL` con sus mismas reglas y `guardar_cambios`
+  (auditoría con el valor anterior), funciones como botones, y las alertas del animal con «No corresponde…» (motivo) o
+  «Activar otra vez». Tabla `alertas_silenciadas` (migración 0009, en `OTRAS_TABLAS`, sigue al animal en una importación
+  nueva por `reenlaces`), comando `guardar_alerta` ({silenciar: fila} o {reactivar: id}). App calcula `alertasTodas` y
+  saca de `alertas` las desactivadas (por animal y `tipoAlerta`).
+- **Todas las listas usan `src/componentes/TablaDatos.tsx`**: filtro por columna como en Excel (`MenuFiltro` de la
+  planilla: ordenar, buscar, marcar o desmarcar cada valor y «(Vacías)»), «N de M» y «Quitar filtros», cabecera fija, alto
+  propio y una barra horizontal arriba sincronizada con la de abajo (no hace falta bajar al final para deslizarse de
+  lado); de a 300 filas con «Mostrar más». Cada columna da `valor` (para filtrar y ordenar; fechas en ISO) y `celda`.
+  La única tabla sin convertir es la de «Datos originales de tu Excel» de la ficha (clave y valor).
+- **Tono azul petróleo y pizarra** (más oscuro y empresarial): cabecera #0F1B2D con degradé, primario #1C5D7A, acento
+  #2A7F86, neutros grises azulados, tarjetas con sombra suave; el verde queda para lo que está bien (OK, Buena, entran).
+  Los colores del lienzo se pasaron con un mapa (`#1F6B4A`→`#1C5D7A`, `#17251F`→`#0F1B2D`…). El lienzo del prototipo
+  todavía tiene el verde: si el dueño aprueba el tono, se le aplica el mismo mapa.
+
 ## Arquitectura
 - `packages/reglas/src`: TypeScript puro (sin dependencias). `importador.ts` aplica las mismas reglas que
   `herramientas/referencia-python/importador_v03.py`; la única diferencia es que busca las columnas por título
@@ -267,6 +288,7 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
   (están en `TABLAS`: una importación nueva los anula porque los animales cambian de id; se vuelven a pasar).
 - Migración 0006: `eventos_trabajo` (pesos, CC, calificación del Día 0, asistencias; en `TABLAS`). Comando `guardar_trabajos`.
 - Migración 0007: `animales.baja_fecha`, `baja_fecha_aprox`, `baja_causa`.
+- Migración 0009: `alertas_silenciadas` (alertas desactivadas con el lápiz).
 - Migración 0008: `jornadas`, `pasadas` y `eventos_trabajo.pasada_id` (JORNADA DE TRABAJO). Desde la 0.5.0 `importar` conserva
   lo de la manga (ver JORNADA DE TRABAJO).
 - Tabla `eventos_repro` (migración 0003): cada evento con `origen` (de qué columna del Excel salió), `viene_de` (el

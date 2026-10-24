@@ -11,6 +11,7 @@ import * as api from '../datos/api.ts';
 import { filasParaGuardar } from '../datos/convertir.ts';
 import type { ResultadoGuardar } from '../datos/tipos.ts';
 import { HOJAS_ASOCEBU, HOJAS_INVENTARIO, leerLibro } from '../importar/leerExcel.ts';
+import TablaDatos from '../componentes/TablaDatos.tsx';
 import { fechaHora, num, ordenarConteo, tamano } from '../util.ts';
 
 interface Props {
@@ -185,22 +186,16 @@ export default function Importar({ datos, ir, recargar, hayCambiosSinGuardar }: 
       {datos.importaciones.length > 0 && paso === 'elegir' && (
         <div className="tarjeta">
           <h2>Importaciones anteriores</h2>
-          <table className="tabla">
-            <thead>
-              <tr><th>Fecha</th><th>Inventario</th><th>ASOCEBÚ</th><th>Animales</th><th>Estado</th></tr>
-            </thead>
-            <tbody>
-              {datos.importaciones.map((i) => (
-                <tr key={i.id} style={{ cursor: 'default' }}>
-                  <td>{fechaHora(i.creadoEn)}</td>
-                  <td>{i.archivoInventario}</td>
-                  <td>{i.archivoAsocebu || '—'}</td>
-                  <td className="num">{num(i.resumen?.total ?? 0)}</td>
-                  <td>{datos.info?.ultimaImportacion?.id === i.id ? 'En uso' : 'Anulada (en el respaldo)'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <TablaDatos<Datos['importaciones'][number]>
+            filas={datos.importaciones} clave={(i) => i.id} sinCuenta alto="min(50vh, 480px)"
+            columnas={[
+              { titulo: 'Fecha', valor: (i) => i.creadoEn, celda: (i) => fechaHora(i.creadoEn) },
+              { titulo: 'Inventario', valor: (i) => i.archivoInventario },
+              { titulo: 'ASOCEBÚ', valor: (i) => i.archivoAsocebu, celda: (i) => i.archivoAsocebu || '—' },
+              { titulo: 'Animales', num: true, valor: (i) => i.resumen?.total ?? 0 },
+              { titulo: 'Estado', valor: (i) => (datos.info?.ultimaImportacion?.id === i.id ? 'En uso' : 'Anulada (en el respaldo)') },
+            ]}
+          />
         </div>
       )}
     </div>
@@ -217,7 +212,7 @@ function Archivo({ titulo, detalle, archivo, onElegir }: {
         accept=".xlsx,.xlsm,.xls"
         onChange={(e) => onElegir(e.currentTarget.files?.[0] ?? null)}
       />
-      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#1F6B4A" strokeWidth="1.6" aria-hidden="true">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#1c5d7a" strokeWidth="1.6" aria-hidden="true">
         <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
         <path d="M14 3v5h5M9 13l3 3 3-3M12 16v-6" />
       </svg>
@@ -355,20 +350,24 @@ function RevisionColumnas({ res, libro, cambiar, seguir, cancelar }: {
   const usadas = new Set(res.columnas.inventario.map((c) => c.indice).filter((i) => i !== null));
   const [verMas, setVerMas] = useState(false);
   const muestra = res.animales.slice(0, verMas ? 25 : 6);
-  const fila = (c: ColumnaDetectada) => (
-    <tr key={c.campo} className={c.indice === null && c.obligatorio ? 'falta' : ''}>
-      <td><strong>{c.nombre}</strong></td>
-      <td>
+  const colsRevision = [
+    { titulo: 'Dato en la app', valor: (c: ColumnaDetectada) => c.nombre, celda: (c: ColumnaDetectada) => <strong>{c.nombre}</strong>, clase: (c: ColumnaDetectada) => (c.indice === null && c.obligatorio ? 'resultado falta' : '') },
+    {
+      titulo: 'Columna de tu Excel', valor: (c: ColumnaDetectada) => (c.indice === null ? '' : `${letraColumna(c.indice)} · ${c.tituloExcel}`),
+      celda: (c: ColumnaDetectada) => (
         <select value={c.indice ?? ''} onChange={(e) => cambiar(c.campo as CampoInventario, e.currentTarget.value === '' ? null : Number(e.currentTarget.value))}>
           <option value="">— No está en mi Excel —</option>
           {opciones.map((o) => (
             <option key={o.i} value={o.i}>{o.txt}{usadas.has(o.i) && o.i !== c.indice ? ' (ya usada)' : ''}</option>
           ))}
         </select>
-      </td>
-      <td className="ejemplos">{c.indice === null ? (c.obligatorio ? 'No se encontró: elige la columna o déjala vacía' : '—') : c.ejemplos.join(' · ') || '(columna vacía)'}</td>
-    </tr>
-  );
+      ),
+    },
+    {
+      titulo: 'Ejemplos de lo que se leerá', valor: (c: ColumnaDetectada) => (c.indice === null ? '' : c.ejemplos.join(' · ')),
+      celda: (c: ColumnaDetectada) => <span className="suave">{c.indice === null ? (c.obligatorio ? 'No se encontró: elige la columna o déjala vacía' : '—') : c.ejemplos.join(' · ') || '(columna vacía)'}</span>,
+    },
+  ];
   return (
     <>
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -382,41 +381,30 @@ function RevisionColumnas({ res, libro, cambiar, seguir, cancelar }: {
         {faltan.length > 0 && (
           <div className="aviso atencion">No se encontró: {faltan.map((c) => c.nombre).join(', ')}. Elige la columna o déjalo así si no está en tu Excel.</div>
         )}
-        <table className="revision-columnas">
-          <thead><tr><th>Dato en la app</th><th>Columna de tu Excel</th><th>Ejemplos de lo que se leerá</th></tr></thead>
-          <tbody>{res.columnas.inventario.map(fila)}</tbody>
-        </table>
+        <TablaDatos<ColumnaDetectada> filas={res.columnas.inventario} clave={(c) => c.campo} columnas={colsRevision} sinCuenta />
         <details>
           <summary className="muted" style={{ cursor: 'pointer' }}>Columnas de MUERTES-VENTAS y del registro de ASOCEBÚ</summary>
           {[['MUERTES-VENTAS', res.columnas.bajas] as const, ...Object.entries(res.columnas.asocebu).map(([h, c]) => [`ASOCEBÚ · ${h}`, c] as const)].map(([nombre, cols]) => (
             <div key={nombre} style={{ marginTop: 10 }}>
               <h3 style={{ marginBottom: 4 }}>{nombre}</h3>
-              <table className="revision-columnas">
-                <tbody>
-                  {cols.map((c) => (
-                    <tr key={c.campo}><td>{c.nombre}</td><td>{c.indice === null ? '—' : `${c.letra} · ${c.tituloExcel}`}</td><td className="ejemplos">{c.ejemplos.join(' · ')}</td></tr>
-                  ))}
-                </tbody>
-              </table>
+              <TablaDatos<ColumnaDetectada>
+                filas={cols} clave={(c) => c.campo} sinCuenta alto="min(40vh, 360px)"
+                columnas={[
+                  { titulo: 'Dato en la app', valor: (c) => c.nombre },
+                  { titulo: 'Columna de tu Excel', valor: (c) => (c.indice === null ? '' : `${c.letra} · ${c.tituloExcel}`), celda: (c) => (c.indice === null ? '—' : `${c.letra} · ${c.tituloExcel}`) },
+                  { titulo: 'Ejemplos', valor: (c) => c.ejemplos.join(' · '), celda: (c) => <span className="suave">{c.ejemplos.join(' · ')}</span> },
+                ]}
+              />
             </div>
           ))}
         </details>
       </div>
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <h2>Así quedan los primeros animales</h2>
-        <div style={{ overflow: 'auto' }}>
-          <table className="tabla">
-            <thead><tr><th>Fila Excel</th>{MUESTRA.map(([t]) => <th key={t}>{t}</th>)}</tr></thead>
-            <tbody>
-              {muestra.map((a) => (
-                <tr key={a.fila} style={{ cursor: 'default' }}>
-                  <td className="num">{a.fila}</td>
-                  {MUESTRA.map(([t, f]) => <td key={t}>{f(a)}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <TablaDatos<ResultadoImportacion['animales'][number]>
+          filas={muestra} clave={(a) => String(a.fila)} sinCuenta
+          columnas={[{ titulo: 'Fila Excel', num: true, valor: (a) => a.fila }, ...MUESTRA.map(([t, f]) => ({ titulo: t, valor: f }))]}
+        />
         <div>
           <button className="boton chico" onClick={() => setVerMas(!verMas)}>{verMas ? 'Ver menos' : 'Ver 25 animales'}</button>
         </div>

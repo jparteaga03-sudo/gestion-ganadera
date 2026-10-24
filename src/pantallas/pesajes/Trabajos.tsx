@@ -8,9 +8,10 @@ import type { Datos } from '../../App.tsx';
 import { excelTrabajoPesos } from '../../datos/exportarPesos.ts';
 import { nombreArchivo } from '../../datos/exportarSanidad.ts';
 import { conBaja } from '../../datos/identidad.ts';
-import type { EventoTrabajo } from '../../datos/tipos.ts';
+import type { Animal, EventoTrabajo } from '../../datos/tipos.ts';
 import { num, ordenarConteo } from '../../util.ts';
-import { ChipAnimal, coincideAnimal } from '../Identidad.tsx';
+import TablaDatos from '../../componentes/TablaDatos.tsx';
+import { ChipAnimal, coincideAnimal, textoAnimal } from '../Identidad.tsx';
 import { Buscador, pct, rango } from '../repro/comun.tsx';
 import { BotonExcel } from '../sanidad/comun.tsx';
 import type { IndicePesos } from './comun.tsx';
@@ -66,8 +67,16 @@ function TrabajoPesos({ t, datos, ix }: { t: ResumenTrabajoPesos; datos: Datos; 
     return gananciaTxt(gananciaDiaria(l[k - 1], l[k]));
   };
   const vis = ids.filter((id) => { const a = ix.porId.get(id); return !q.trim() || (!!a && coincideAnimal(a, q)); });
-  const MAX = 400;
-  const columnas = 3 + (hayPeso ? 2 : 0) + (hayCc ? 1 : 0) + (califs.length ? 2 : 0) + (asis.length ? 1 : 0);
+  type FilaT = { id: string; a: Animal | undefined; l: EventoTrabajo[]; f: string | null; peso?: EventoTrabajo; cc?: EventoTrabajo; calif?: EventoTrabajo; asist?: EventoTrabajo; g: string; gv: number | null };
+  const filasT: FilaT[] = vis.map((id) => {
+    const l = porAnimal.get(id) ?? [];
+    const peso = l.find((e) => e.tipo === 'peso');
+    const g = ganancia(id, peso);
+    return {
+      id, a: ix.porId.get(id), l, f: l.map((e) => e.fecha).filter(Boolean).sort()[0] ?? null, peso, cc: l.find((e) => e.tipo === 'cc'),
+      calif: l.find((e) => e.tipo === 'calificacion'), asist: l.find((e) => e.tipo === 'asistencia'), g, gv: g ? Number(g.replace(/[^\d,-]/g, '').replace(',', '.')) : null,
+    };
+  });
   return (
     <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div className="fila" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
@@ -120,50 +129,22 @@ function TrabajoPesos({ t, datos, ix }: { t: ResumenTrabajoPesos; datos: Datos; 
         <h3 className="titulo-seccion" style={{ margin: 0 }}>Animales ({num(ids.length)})</h3>
         <div style={{ flex: '1 1 300px', maxWidth: 460 }}><Buscador q={q} setQ={setQ} /></div>
       </div>
-      <div className="tabla-caja" style={{ flex: 'none', maxHeight: '70vh' }}>
-        <table className="tabla compacta">
-          <thead>
-            <tr>
-              <th>Animal</th><th>Categoría · lote</th><th>Fecha</th>
-              {hayPeso && <><th className="num">Peso</th><th>Ganancia diaria</th></>}
-              {hayCc && <th className="num">CC</th>}
-              {califs.length > 0 && <><th>Calificación</th><th>Nota</th></>}
-              {asis.length > 0 && <th>Asistencia</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {vis.slice(0, MAX).map((id) => {
-              const a = ix.porId.get(id);
-              const l = porAnimal.get(id) ?? [];
-              const f = l.map((e) => e.fecha).filter(Boolean).sort()[0] ?? null;
-              const peso = l.find((e) => e.tipo === 'peso');
-              const cc = l.find((e) => e.tipo === 'cc');
-              const calif = l.find((e) => e.tipo === 'calificacion');
-              const asist = l.find((e) => e.tipo === 'asistencia');
-              const g = ganancia(id, peso);
-              return (
-                <tr key={id}>
-                  <td>{a ? <ChipAnimal a={a} /> : '—'}</td>
-                  <td>{a ? [a.categoria, a.lote].filter(Boolean).join(' · ') : ''}</td>
-                  <td>{fechaTxt(f, l.some((e) => e.fechaAprox))}</td>
-                  {hayPeso && <>
-                    <td className="num">{peso ? <strong>{valorTxt(peso)}</strong> : <span className="suave">{asist ? asist.resultado : '—'}</span>}</td>
-                    <td className={g.startsWith('-') ? 'resultado mal' : ''}>{g}</td>
-                  </>}
-                  {hayCc && <td className="num">{cc ? valorTxt(cc) : ''}</td>}
-                  {califs.length > 0 && <>
-                    <td className={'resultado ' + (calif?.resultado === 'Refugada' ? 'mal' : calif ? 'ok' : '')}>{calif ? calif.texto : asist ? asist.resultado : ''}</td>
-                    <td>{calif?.nota ?? ''}</td>
-                  </>}
-                  {asis.length > 0 && <td>{asist?.resultado ?? (peso || cc || calif ? 'Vino' : '')}</td>}
-                </tr>
-              );
-            })}
-            {!vis.length && <tr><td colSpan={columnas} className="muted">Ningún animal coincide.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      {vis.length > MAX && <span className="suave">Se muestran los primeros {num(MAX)} de {num(vis.length)}: busca un animal o descarga el Excel para verlos todos.</span>}
+      <TablaDatos filas={filasT} clave={(r) => r.id} vacio="Ningún animal coincide." columnas={[
+        { titulo: 'Animal', valor: (r) => (r.a ? textoAnimal(r.a) : ''), celda: (r) => (r.a ? <ChipAnimal a={r.a} /> : '—') },
+        { titulo: 'Categoría', valor: (r) => r.a?.categoria ?? '' },
+        { titulo: 'Lote', valor: (r) => r.a?.lote ?? '' },
+        { titulo: 'Fecha', valor: (r) => r.f, celda: (r) => fechaTxt(r.f, r.l.some((e) => e.fechaAprox)) },
+        ...(hayPeso ? [
+          { titulo: 'Peso', num: true, valor: (r: FilaT) => r.peso?.valor ?? null, celda: (r: FilaT) => (r.peso ? <strong>{valorTxt(r.peso)}</strong> : <span className="suave">{r.asist ? r.asist.resultado : '—'}</span>) },
+          { titulo: 'Ganancia diaria', num: true, valor: (r: FilaT) => r.gv, celda: (r: FilaT) => r.g, clase: (r: FilaT) => (r.g.startsWith('-') ? 'resultado mal' : '') },
+        ] : []),
+        ...(hayCc ? [{ titulo: 'CC', num: true, valor: (r: FilaT) => r.cc?.valor ?? null, celda: (r: FilaT) => (r.cc ? valorTxt(r.cc) : '') }] : []),
+        ...(califs.length > 0 ? [
+          { titulo: 'Calificación', valor: (r: FilaT) => (r.calif ? r.calif.texto : r.asist ? r.asist.resultado : ''), clase: (r: FilaT) => 'resultado ' + (r.calif?.resultado === 'Refugada' ? 'mal' : r.calif ? 'ok' : '') },
+          { titulo: 'Nota', valor: (r: FilaT) => r.calif?.nota ?? '' },
+        ] : []),
+        ...(asis.length > 0 ? [{ titulo: 'Asistencia', valor: (r: FilaT) => r.asist?.resultado ?? (r.peso || r.cc || r.calif ? 'Vino' : '') }] : []),
+      ]} />
     </div>
   );
 }

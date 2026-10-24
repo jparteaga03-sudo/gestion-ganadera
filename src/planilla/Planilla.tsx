@@ -9,10 +9,10 @@ import { num } from '../util.ts';
 
 const ALTO = 28;
 const ALTO_CAB = 34;
-const ANCHO_NUM = 58;
+const ANCHO_NUM = 74;
 // celdas sin dato en el filtro de una columna: se pueden desmarcar como en Excel
 // («(En blanco)» y no «(vacías)», que en el hato se confunde con las vacas vacías)
-const VACIAS = '(En blanco)';
+export const VACIAS = '(Vacías)';
 
 export interface MarcaFila {
   nuevo: boolean;
@@ -36,6 +36,8 @@ export interface PropsPlanilla<F extends { id: string }> {
   rehacer: () => void;
   alCambiarFilaActiva?: (f: F | null) => void;
   alAbrirFicha?: (f: F) => void;
+  /** El lápiz de la fila: editar el animal o desactivar una alerta. */
+  alEditar?: (f: F) => void;
   /** Filas seleccionadas (para anular desde afuera). */
   alCambiarSeleccion?: (ids: string[]) => void;
   /** ¿Es el título de alguna columna? Si lo pegado empieza con títulos, deben coincidir con las columnas de destino. */
@@ -402,6 +404,15 @@ export default function Planilla<F extends { id: string }>(p: PropsPlanilla<F>) 
         >
           {mk.nuevo ? '+' : r + 1}
           {(mk.pendientes?.size || mk.invalidos?.size) ? <span className="punto" /> : null}
+          {p.alEditar && !mk.nuevo && (
+            <button
+              type="button" className="lapiz-fila" title="Editar este animal o desactivar una alerta" aria-label="Editar animal"
+              onMouseDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
+              onClick={(e) => { e.stopPropagation(); p.alEditar!(f); }}
+            >
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M11.5 2.5l2 2L6 12l-3 1 1-3z" /><path d="M10 4l2 2" /></svg>
+            </button>
+          )}
         </div>
         {celdas}
       </div>,
@@ -539,8 +550,9 @@ export default function Planilla<F extends { id: string }>(p: PropsPlanilla<F>) 
   );
 }
 
-function MenuFiltro<F>({ col, filas, x, y, seleccion, orden, cerrar, ordenar, filtrar }: {
-  col: ColumnaPlanilla<F>; filas: F[]; x: number; y: number; seleccion?: Set<string>; orden: number;
+/** Menú de filtro de una columna, como en Excel: ordenar, buscar y marcar o desmarcar cada valor (también «(Vacías)»). */
+export function MenuFiltro<F>({ col, filas, x, y, seleccion, orden, cerrar, ordenar, filtrar }: {
+  col: { titulo: string; texto: (f: F) => string }; filas: F[]; x: number; y: number; seleccion?: Set<string>; orden: number;
   cerrar: () => void; ordenar: (dir: 1 | -1 | 0) => void; filtrar: (s: Set<string> | null) => void;
 }) {
   const [busca, setBusca] = useState('');

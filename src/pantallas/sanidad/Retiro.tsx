@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import { num } from '../../util.ts';
-import { ChipAnimal, coincideAnimal } from '../Identidad.tsx';
+import { ChipAnimal, coincideAnimal, textoAnimal } from '../Identidad.tsx';
+import TablaDatos from '../../componentes/TablaDatos.tsx';
 import { Buscador } from '../repro/comun.tsx';
 import type { IndiceSanidad } from './comun.tsx';
 import { enOrdeno, fechaTxt, relativo, retirosHoy } from './comun.tsx';
@@ -20,7 +21,6 @@ export function PestanaRetiro({ datos, ix, irProductos }: { datos: Datos; ix: In
   const leche = ret.filter((r) => r.leche && enOrdeno(ix.porId.get(r.animal)));
   const carne = ret.filter((r) => r.carne);
   const vis = tratamientos.filter((e) => (!prod || e.productoId === prod) && (!q.trim() || (!!ix.porId.get(e.animalId) && coincideAnimal(ix.porId.get(e.animalId)!, q))));
-  const MAX = 300;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div className="rejilla">
@@ -40,22 +40,17 @@ export function PestanaRetiro({ datos, ix, irProductos }: { datos: Datos; ix: In
         <h2>Retiros vigentes hoy</h2>
         {!ret.length && <p className="muted" style={{ margin: 0 }}>Ningún animal en retiro hoy (según el retiro anotado en Productos).</p>}
         {ret.length > 0 && (
-          <table className="tabla compacta">
-            <thead><tr><th>Animal</th><th>Producto</th><th>Aplicado</th><th>Leche hasta</th><th>Carne hasta</th></tr></thead>
-            <tbody>
-              {ret.map((r) => {
-                const a = ix.porId.get(r.animal);
-                return (
-                  <tr key={r.evento}>
-                    <td>{a ? <ChipAnimal a={a} /> : '—'}{enOrdeno(a) && <div><span className="pill rojo">en ordeño</span></div>}</td>
-                    <td>{ix.nombre(r.producto)}</td><td>{fmt(r.fecha)}</td>
-                    <td className={r.leche && enOrdeno(a) ? 'resultado mal' : ''}>{r.leche ? <>{fmt(r.leche)} <span className="suave">({relativo(r.leche, hoy)})</span></> : '—'}</td>
-                    <td>{r.carne ? <>{fmt(r.carne)} <span className="suave">({relativo(r.carne, hoy)})</span></> : '—'}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <TablaDatos
+            filas={ret} clave={(r) => r.evento} alto="50vh"
+            columnas={[
+              { titulo: 'Animal', valor: (r) => { const a = ix.porId.get(r.animal); return a ? textoAnimal(a) : ''; }, celda: (r) => { const a = ix.porId.get(r.animal); return <>{a ? <ChipAnimal a={a} /> : '—'}{enOrdeno(a) && <div><span className="pill rojo">en ordeño</span></div>}</>; } },
+              { titulo: 'En ordeño', valor: (r) => (enOrdeno(ix.porId.get(r.animal)) ? 'Sí' : 'No') },
+              { titulo: 'Producto', valor: (r) => ix.nombre(r.producto) },
+              { titulo: 'Aplicado', valor: (r) => r.fecha, celda: (r) => fmt(r.fecha) },
+              { titulo: 'Leche hasta', valor: (r) => r.leche ?? '', celda: (r) => (r.leche ? <>{fmt(r.leche)} <span className="suave">({relativo(r.leche, hoy)})</span></> : '—'), clase: (r) => (r.leche && enOrdeno(ix.porId.get(r.animal)) ? 'resultado mal' : '') },
+              { titulo: 'Carne hasta', valor: (r) => r.carne ?? '', celda: (r) => (r.carne ? <>{fmt(r.carne)} <span className="suave">({relativo(r.carne, hoy)})</span></> : '—') },
+            ]}
+          />
         )}
       </div>
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -67,22 +62,16 @@ export function PestanaRetiro({ datos, ix, irProductos }: { datos: Datos; ix: In
             {productosTrat.map((p) => <option key={p} value={p}>{ix.nombre(p)} ({num(tratamientos.filter((e) => e.productoId === p).length)})</option>)}
           </select>
         </div>
-        <table className="tabla compacta">
-          <thead><tr><th>Animal</th><th>Fecha</th><th>Producto</th><th>Motivo</th><th>Trabajo</th></tr></thead>
-          <tbody>
-            {vis.slice(0, MAX).map((e) => {
-              const a = ix.porId.get(e.animalId);
-              return (
-                <tr key={e.id}>
-                  <td>{a ? <ChipAnimal a={a} /> : '—'}</td><td>{fechaTxt(e.fecha, e.fechaAprox)}</td><td>{ix.nombre(e.productoId, e.producto)}</td>
-                  <td>{e.motivo || '—'}</td><td className="suave">{e.trabajo}</td>
-                </tr>
-              );
-            })}
-            {!vis.length && <tr><td colSpan={5} className="muted">Ningún tratamiento coincide.</td></tr>}
-          </tbody>
-        </table>
-        {vis.length > MAX && <span className="suave">Se muestran los {num(MAX)} más nuevos de {num(vis.length)}: busca un animal para ver los suyos.</span>}
+        <TablaDatos
+          filas={vis} clave={(e) => e.id} vacio="Ningún tratamiento coincide."
+          columnas={[
+            { titulo: 'Animal', valor: (e) => { const a = ix.porId.get(e.animalId); return a ? textoAnimal(a) : ''; }, celda: (e) => { const a = ix.porId.get(e.animalId); return a ? <ChipAnimal a={a} /> : '—'; } },
+            { titulo: 'Fecha', valor: (e) => e.fecha ?? '', celda: (e) => fechaTxt(e.fecha, e.fechaAprox) },
+            { titulo: 'Producto', valor: (e) => ix.nombre(e.productoId, e.producto) },
+            { titulo: 'Motivo', valor: (e) => e.motivo, celda: (e) => e.motivo || '—' },
+            { titulo: 'Trabajo', valor: (e) => e.trabajo, clase: () => 'suave' },
+          ]}
+        />
       </div>
     </div>
   );

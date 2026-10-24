@@ -6,6 +6,7 @@ import * as api from '../../datos/api.ts';
 import { ahoraLocal } from '../../datos/convertir.ts';
 import { toroKey } from '../../../packages/reglas/src/importador.ts';
 import type { EventoRepro, Toro } from '../../datos/tipos.ts';
+import TablaDatos from '../../componentes/TablaDatos.tsx';
 import { num } from '../../util.ts';
 
 export function PestanaToros({ toros, eventos, recargar }: { toros: Toro[]; eventos: EventoRepro[]; recargar: () => Promise<void> }) {
@@ -58,29 +59,25 @@ export function PestanaToros({ toros, eventos, recargar }: { toros: Toro[]; even
         </button>
       </div>
       {msg && <div className={'aviso ' + (msg.ok ? 'ok' : 'error')}><span>{msg.t}</span></div>}
-      <div className="tabla-caja" style={{ flex: 'none' }}>
-        <table className="tabla compacta">
-          <thead><tr><th>Toro</th><th className="num">Servicios en tu Excel</th><th>RGD</th></tr></thead>
-          <tbody>
-            {lista.map((t) => (
-              <tr key={t.id}>
-                <td><strong>{t.nombre}</strong></td>
-                <td className="num">{num(usos.get(t.id) ?? t.veces)}</td>
-                <td>
-                  <input
-                    className={'entrada-rgd' + (valor(t).trim() ? '' : ' falta')}
-                    value={valor(t)}
-                    onChange={(e) => { const v = e.currentTarget.value; setRgd((x) => ({ ...x, [t.id]: v })); }}
-                    placeholder="Falta el RGD"
-                    aria-label={'RGD de ' + t.nombre}
-                  />
-                </td>
-              </tr>
-            ))}
-            {!lista.length && <tr><td colSpan={3} className="muted">Todavía no hay toros: salen de tu Excel al importarlo.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      <TablaDatos<Toro>
+        filas={lista} clave={(t) => t.id} vacio="Todavía no hay toros: salen de tu Excel al importarlo."
+        columnas={[
+          { titulo: 'Toro', valor: (t) => t.nombre, celda: (t) => <strong>{t.nombre}</strong> },
+          { titulo: 'Servicios en tu Excel', num: true, valor: (t) => usos.get(t.id) ?? t.veces },
+          {
+            titulo: 'RGD', valor: (t) => valor(t).trim(),
+            celda: (t) => (
+              <input
+                className={'entrada-rgd' + (valor(t).trim() ? '' : ' falta')}
+                value={valor(t)}
+                onChange={(e) => { const v = e.currentTarget.value; setRgd((x) => ({ ...x, [t.id]: v })); }}
+                placeholder="Falta el RGD"
+                aria-label={'RGD de ' + t.nombre}
+              />
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

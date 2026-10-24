@@ -9,6 +9,7 @@ import type { Datos, Pantalla } from '../App.tsx';
 import * as api from '../datos/api.ts';
 import { datosJornadaCambio, datosJornadaNueva, nuevoId } from '../datos/convertir.ts';
 import { num, ordenarConteo } from '../util.ts';
+import TablaDatos from '../componentes/TablaDatos.tsx';
 import Avance from './jornada/Avance.tsx';
 import Manga from './jornada/Manga.tsx';
 
@@ -162,27 +163,18 @@ export default function JornadaPantalla({ datos, ir, recargar }: Props) {
           <span className="etiqueta-seccion">Anteriores</span>
           {!cerradas.length && <p className="muted" style={{ margin: 0 }}>Todavía ninguna terminada.</p>}
           {cerradas.length > 0 && (
-            <table className="tabla compacta">
-              <thead><tr><th>Jornada</th><th>Fecha</th><th className="num">En lista</th><th className="num">Vinieron</th><th>Qué se cargó</th><th /></tr></thead>
-              <tbody>
-                {cerradas.map((x) => {
-                  const r = resumenDe.get(x.id)!;
-                  return (
-                    <tr key={x.id}>
-                      <td><strong>{x.nombre}</strong></td>
-                      <td>{fmt(x.fecha)}</td>
-                      <td className="num">{num(r.enLista)}</td>
-                      <td className="num">{num(r.vinieron)}</td>
-                      <td>{[Object.entries(r.porCalif).map(([k, n]) => `${k} ${num(n)}`).join(' · '), r.pesados ? `${num(r.pesados)} pesos (promedio ${num(r.promedio ?? 0, 1)} kg)` : ''].filter(Boolean).join(' · ')}</td>
-                      <td>
-                        <button className="boton chico" onClick={() => { setActivaId(x.id); setVista('avance'); }}>Avance</button>{' '}
-                        <button className="boton chico" onClick={() => reabrir(x)}>Volver a abrir</button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <TablaDatos filas={cerradas} clave={(x) => x.id} columnas={[
+              { titulo: 'Jornada', valor: (x) => x.nombre, celda: (x) => <strong>{x.nombre}</strong> },
+              { titulo: 'Tipo', valor: (x) => x.tipo },
+              { titulo: 'Fecha', valor: (x) => x.fecha, celda: (x) => fmt(x.fecha) },
+              { titulo: 'En lista', num: true, valor: (x) => resumenDe.get(x.id)!.enLista, celda: (x) => num(resumenDe.get(x.id)!.enLista) },
+              { titulo: 'Vinieron', num: true, valor: (x) => resumenDe.get(x.id)!.vinieron, celda: (x) => num(resumenDe.get(x.id)!.vinieron) },
+              { titulo: 'Qué se cargó', valor: (x) => { const r = resumenDe.get(x.id)!; return [Object.entries(r.porCalif).map(([k, n]) => `${k} ${num(n)}`).join(' · '), r.pesados ? `${num(r.pesados)} pesos (promedio ${num(r.promedio ?? 0, 1)} kg)` : ''].filter(Boolean).join(' · '); } },
+              { titulo: '', sinFiltro: true, valor: () => '', celda: (x) => <>
+                <button className="boton chico" onClick={() => { setActivaId(x.id); setVista('avance'); }}>Avance</button>{' '}
+                <button className="boton chico" onClick={() => reabrir(x)}>Volver a abrir</button>
+              </> },
+            ]} />
           )}
         </section>
         <span className="suave">

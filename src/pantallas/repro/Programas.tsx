@@ -10,7 +10,8 @@ import { excelDelTrabajo, nombreExcel } from '../../datos/exportar.ts';
 import type { IndiceToros } from '../../datos/toros.ts';
 import type { Animal, EventoRepro } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
-import { ChipAnimal, coincideAnimal, conBaja } from '../Identidad.tsx';
+import TablaDatos from '../../componentes/TablaDatos.tsx';
+import { ChipAnimal, coincideAnimal, conBaja, textoAnimal } from '../Identidad.tsx';
 import { AYUDA_SE_PASO, Buscador, claseAsis, noSeTrabajo, pct, rango, textoAsistencia } from './comun.tsx';
 
 const TIPOS = ['IATF', 'FIV', 'Aspiración', 'Control', 'Diagnóstico', 'Ecografía', 'Pre-servicio'];
@@ -71,32 +72,40 @@ export function PestanaProgramas({ eventos, porId, hoy, toros }: { eventos: Even
 }
 
 function TablaTrabajos({ programas, eventos, porId, elegir }: { programas: ResumenPrograma[]; eventos: EventoRepro[]; porId: Map<string, Animal>; elegir: (n: string) => void }) {
+  const filas = useMemo(() => programas.map((p) => {
+    const m = [...miembros(eventos.filter((e) => e.programa === p.nombre))];
+    return { p, nBaja: m.filter((id) => conBaja(porId.get(id))).length, base: p.servidas || p.prenadas + p.vacias };
+  }), [programas, eventos, porId]);
+  type F = (typeof filas)[number];
+  const refugoTxt = (p: ResumenPrograma) => [p.refugo.dia0 && 'Día 0: ' + textoRefugo(p.refugo.dia0), p.refugo.transferencia && 'Transf.: ' + textoRefugo(p.refugo.transferencia)].filter(Boolean) as string[];
   return (
-    <div className="tabla-caja" style={{ flex: 'none', marginTop: 10 }}>
-      <table className="tabla compacta">
-        <thead>
-          <tr><th>Trabajo</th><th>Estado</th><th>Fechas</th><th className="num">Animales</th><th className="num">Servicio</th><th className="num">Preñadas</th><th className="num">Vacías</th><th>Refugo</th></tr>
-        </thead>
-        <tbody>
-          {programas.map((p) => {
-            const m = [...miembros(eventos.filter((e) => e.programa === p.nombre))];
-            const nBaja = m.filter((id) => conBaja(porId.get(id))).length;
-            const base = p.servidas || p.prenadas + p.vacias;
-            return (
-              <tr key={p.nombre} onClick={() => elegir(p.nombre)}>
-                <td><span className="pill">{p.tipo}</span> <strong>{p.nombre}</strong></td>
-                <td>{p.enCurso ? <span className="pill en-curso">En curso</span> : 'Terminado'}</td>
-                <td>{rango(p.desde, p.hasta)}</td>
-                <td className="num">{num(p.enCurso ? p.animales - nBaja : p.animales)}{nBaja > 0 && <div className="suave">{p.enCurso ? `+${num(nBaja)} con baja` : `${num(nBaja)} hoy con baja`}</div>}</td>
-                <td className="num">{p.servidas ? <strong>{num(p.servidas)}</strong> : '—'}{SERVICIO[p.tipo] && p.servidas > 0 && <div className="suave">{SERVICIO[p.tipo].plural.toLowerCase()}</div>}</td>
-                <td className="num">{p.tipo !== 'Aspiración' && base ? <>{num(p.prenadas)} <span className="suave">{pct(p.prenadas, base)}</span></> : '—'}</td>
-                <td className="num">{p.tipo !== 'Aspiración' && base ? num(p.vacias) : '—'}</td>
-                <td className="refugo-celda">{[p.refugo.dia0 && 'Día 0: ' + textoRefugo(p.refugo.dia0), p.refugo.transferencia && 'Transf.: ' + textoRefugo(p.refugo.transferencia)].filter(Boolean).map((t) => <div key={String(t)}>{t}</div>)}{!p.refugo.dia0 && !p.refugo.transferencia && '—'}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div style={{ marginTop: 10 }}>
+      <TablaDatos<F>
+        filas={filas} clave={(f) => f.p.nombre} alFila={(f) => elegir(f.p.nombre)}
+        columnas={[
+          { titulo: 'Trabajo', valor: (f) => f.p.nombre, celda: (f) => <><span className="pill">{f.p.tipo}</span> <strong>{f.p.nombre}</strong></> },
+          { titulo: 'Tipo', valor: (f) => f.p.tipo },
+          { titulo: 'Estado', valor: (f) => estadoDe(f.p), celda: (f) => (f.p.enCurso ? <span className="pill en-curso">En curso</span> : 'Terminado') },
+          { titulo: 'Fechas', valor: (f) => f.p.desde ?? '', celda: (f) => rango(f.p.desde, f.p.hasta) },
+          {
+            titulo: 'Animales', num: true, valor: (f) => (f.p.enCurso ? f.p.animales - f.nBaja : f.p.animales),
+            celda: (f) => <>{num(f.p.enCurso ? f.p.animales - f.nBaja : f.p.animales)}{f.nBaja > 0 && <div className="suave">{f.p.enCurso ? `+${num(f.nBaja)} con baja` : `${num(f.nBaja)} hoy con baja`}</div>}</>,
+          },
+          {
+            titulo: 'Servicio', num: true, valor: (f) => f.p.servidas || null,
+            celda: (f) => <>{f.p.servidas ? <strong>{num(f.p.servidas)}</strong> : '—'}{SERVICIO[f.p.tipo] && f.p.servidas > 0 && <div className="suave">{SERVICIO[f.p.tipo].plural.toLowerCase()}</div>}</>,
+          },
+          {
+            titulo: 'Preñadas', num: true, valor: (f) => (f.p.tipo !== 'Aspiración' && f.base ? f.p.prenadas : null),
+            celda: (f) => (f.p.tipo !== 'Aspiración' && f.base ? <>{num(f.p.prenadas)} <span className="suave">{pct(f.p.prenadas, f.base)}</span></> : '—'),
+          },
+          { titulo: 'Vacías', num: true, valor: (f) => (f.p.tipo !== 'Aspiración' && f.base ? f.p.vacias : null), celda: (f) => (f.p.tipo !== 'Aspiración' && f.base ? num(f.p.vacias) : '—') },
+          {
+            titulo: 'Refugo', valor: (f) => refugoTxt(f.p).join(' · '), clase: () => 'refugo-celda',
+            celda: (f) => <>{refugoTxt(f.p).map((t) => <div key={t}>{t}</div>)}{!refugoTxt(f.p).length && '—'}</>,
+          },
+        ]}
+      />
     </div>
   );
 }
@@ -224,32 +233,21 @@ function TablaAsistencia({ p }: { p: ResumenPrograma }) {
   return (
     <div>
       <h3 className="titulo-seccion">Asistencia día por día</h3>
-      <table className="tabla compacta" style={{ maxWidth: 900 }}>
-        <thead>
-          <tr>
-            <th>Día</th><th>Fecha</th><th className="num">Trabajadas ✔</th>
-            {hay('sinAplicar') && <th className="num" title="ASISTENCIA: vino, pero no aplicaba al trabajo (en el Día 0 y en la transferencia es refugo)">Vinieron sin aplicar</th>}
-            {hay('refugadas') && <th className="num">Refugadas</th>}
-            {hay('noAsistieron') && <th className="num" title="FALTÓ o PENDIENTE en tu Excel">No asistieron</th>}
-            {hay('sePaso') && <th className="num" title={AYUDA_SE_PASO}>Se pasó</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {dias.map((d) => {
-            const esSv = !!sv && d.etiqueta === sv.dia;
-            return (
-              <tr key={`${d.fecha}|${d.etiqueta}`} className={esSv ? 'fila-servicio' : ''}>
-                <td>{esSv ? <strong>{d.etiqueta}</strong> : d.etiqueta}</td><td>{d.fecha ? fmt(d.fecha) : 'sin fecha'}</td>
-                <td className="num">{esSv ? <strong>{n(d.trabajadas)} {sv.plural.toLowerCase()}</strong> : n(d.trabajadas)}</td>
-                {hay('sinAplicar') && <td className="num">{n(d.sinAplicar)}</td>}
-                {hay('refugadas') && <td className="num">{n(d.refugadas)}</td>}
-                {hay('noAsistieron') && <td className="num">{n(d.noAsistieron)}</td>}
-                {hay('sePaso') && <td className="num">{n(d.sePaso)}</td>}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <div style={{ maxWidth: 900 }}>
+        <TablaDatos<DiaAsistencia>
+          filas={dias} clave={(d) => `${d.fecha}|${d.etiqueta}`} sinCuenta alto="min(50vh, 520px)"
+          filaClase={(d) => (sv && d.etiqueta === sv.dia ? 'fila-servicio' : '')}
+          columnas={[
+            { titulo: 'Día', valor: (d) => d.etiqueta, celda: (d) => (sv && d.etiqueta === sv.dia ? <strong>{d.etiqueta}</strong> : d.etiqueta) },
+            { titulo: 'Fecha', valor: (d) => d.fecha ?? '', celda: (d) => (d.fecha ? fmt(d.fecha) : 'sin fecha') },
+            { titulo: 'Trabajadas ✔', num: true, valor: (d) => d.trabajadas || null, celda: (d) => (sv && d.etiqueta === sv.dia ? <strong>{n(d.trabajadas)} {sv.plural.toLowerCase()}</strong> : n(d.trabajadas)) },
+            ...(hay('sinAplicar') ? [{ titulo: 'Vinieron sin aplicar', num: true, valor: (d: DiaAsistencia) => d.sinAplicar || null, celda: (d: DiaAsistencia) => n(d.sinAplicar) }] : []),
+            ...(hay('refugadas') ? [{ titulo: 'Refugadas', num: true, valor: (d: DiaAsistencia) => d.refugadas || null, celda: (d: DiaAsistencia) => n(d.refugadas) }] : []),
+            ...(hay('noAsistieron') ? [{ titulo: 'No asistieron', num: true, valor: (d: DiaAsistencia) => d.noAsistieron || null, celda: (d: DiaAsistencia) => n(d.noAsistieron) }] : []),
+            ...(hay('sePaso') ? [{ titulo: 'Se pasó', num: true, valor: (d: DiaAsistencia) => d.sePaso || null, celda: (d: DiaAsistencia) => <span title={AYUDA_SE_PASO}>{n(d.sePaso)}</span> }] : []),
+          ]}
+        />
+      </div>
     </div>
   );
 }
@@ -285,21 +283,18 @@ function AsistenciaPorAnimal({ p, eventos, porId }: { p: ResumenPrograma; evento
           {p.sinAplicar > 0 && <option value="sinaplicar">Solo vinieron sin aplicar o refugadas ({num(p.sinAplicar)})</option>}
         </select>
       </div>
-      <table className="tabla compacta">
-        <thead><tr><th>Animal</th>{p.asistencia.map((d) => <th key={clave(d)}>{d.etiqueta}{d.fecha ? ' · ' + fmt(d.fecha) : ''}</th>)}</tr></thead>
-        <tbody>
-          {vis.map((f) => (
-            <tr key={f.id}>
-              <td>{f.animal ? <ChipAnimal a={f.animal} /> : '—'}</td>
-              {p.asistencia.map((d) => {
-                const r = f.dias.get(clave(d)) ?? '';
-                return <td key={clave(d)} className={'resultado ' + claseAsis(r)} title={r === SE_PASO ? AYUDA_SE_PASO : undefined}>{textoAsistencia(r)}</td>;
-              })}
-            </tr>
-          ))}
-          {!vis.length && <tr><td colSpan={p.asistencia.length + 1} className="muted">Ningún animal coincide.</td></tr>}
-        </tbody>
-      </table>
+      <TablaDatos<(typeof vis)[number]>
+        filas={vis} clave={(f) => f.id} vacio="Ningún animal coincide."
+        columnas={[
+          { titulo: 'Animal', valor: (f) => (f.animal ? textoAnimal(f.animal) : ''), celda: (f) => (f.animal ? <ChipAnimal a={f.animal} /> : '—') },
+          ...p.asistencia.map((d) => ({
+            titulo: `${d.etiqueta}${d.fecha ? ' · ' + fmt(d.fecha) : ''}`,
+            valor: (f: (typeof vis)[number]) => textoAsistencia(f.dias.get(clave(d)) ?? ''),
+            celda: (f: (typeof vis)[number]) => { const r = f.dias.get(clave(d)) ?? ''; return <span title={r === SE_PASO ? AYUDA_SE_PASO : undefined}>{textoAsistencia(r)}</span>; },
+            clase: (f: (typeof vis)[number]) => 'resultado ' + claseAsis(f.dias.get(clave(d)) ?? ''),
+          })),
+        ]}
+      />
     </>
   );
 }
@@ -349,20 +344,15 @@ function ResultadosPrograma({ p, eventos, porId, toros }: { p: ResumenPrograma; 
         <h3 className="titulo-seccion" style={{ margin: 0 }}>Animales ({num(filas.length)})</h3>
         <div style={{ flex: '1 1 300px', maxWidth: 460 }}><Buscador q={q} setQ={setQ} /></div>
       </div>
-      <table className="tabla compacta">
-        <thead><tr><th>Animal</th><th>Fecha</th><th>{tituloTrabajo}</th><th>Resultado</th></tr></thead>
-        <tbody>
-          {vis.map((f) => (
-            <tr key={f.id}>
-              <td>{f.animal ? <ChipAnimal a={f.animal} /> : '—'}</td>
-              <td>{f.fecha ? fmt(f.fecha) : 'sin fecha'}</td>
-              <td>{f.trabajo}</td>
-              <td className={'resultado ' + f.clase}>{f.resultado}</td>
-            </tr>
-          ))}
-          {!vis.length && <tr><td colSpan={4} className="muted">Ningún animal de este trabajo coincide con «{q.trim()}».</td></tr>}
-        </tbody>
-      </table>
+      <TablaDatos<FilaResultado>
+        filas={vis} clave={(f) => f.id} vacio={`Ningún animal de este trabajo coincide con «${q.trim()}».`}
+        columnas={[
+          { titulo: 'Animal', valor: (f) => (f.animal ? textoAnimal(f.animal) : ''), celda: (f) => (f.animal ? <ChipAnimal a={f.animal} /> : '—') },
+          { titulo: 'Fecha', valor: (f) => f.fecha ?? '', celda: (f) => (f.fecha ? fmt(f.fecha) : 'sin fecha') },
+          { titulo: tituloTrabajo, valor: (f) => f.trabajo },
+          { titulo: 'Resultado', valor: (f) => f.resultado, clase: (f) => 'resultado ' + f.clase },
+        ]}
+      />
     </>
   );
 }

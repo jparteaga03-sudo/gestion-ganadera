@@ -14,6 +14,9 @@ declare module 'react' {
   export function useRef<T>(initial: T | null): { current: T | null };
   export const Fragment: any;
   export const StrictMode: any;
+  export interface Context<T> { Provider: any; Consumer: any; _t?: T }
+  export function createContext<T>(v: T): Context<T>;
+  export function useContext<T>(c: Context<T>): T;
   export interface SyntheticEvent<T = Element> { currentTarget: T; target: EventTarget; preventDefault(): void; stopPropagation(): void }
   export interface KeyboardEvent<T = Element> extends SyntheticEvent<T> { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }
   export interface ClipboardEvent<T = Element> extends SyntheticEvent<T> { clipboardData: DataTransfer }

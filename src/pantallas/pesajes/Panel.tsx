@@ -6,7 +6,8 @@ import { diasEntre, fmt } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import { conBaja } from '../../datos/identidad.ts';
 import { num } from '../../util.ts';
-import { ChipAnimal } from '../Identidad.tsx';
+import TablaDatos from '../../componentes/TablaDatos.tsx';
+import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
 import { rango } from '../repro/comun.tsx';
 import type { IndicePesos } from './comun.tsx';
 import { gananciaTxt } from './comun.tsx';
@@ -41,7 +42,6 @@ export function PestanaPanel({ datos, ix, ir }: { datos: Datos; ix: IndicePesos;
       <span className="detalle">{d}</span>
     </button>
   );
-  const MAX = 30;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="rejilla">
@@ -57,50 +57,32 @@ export function PestanaPanel({ datos, ix, ir }: { datos: Datos; ix: IndicePesos;
         <h2>Los que bajaron de peso</h2>
         {!c.bajaron.length && <p className="muted" style={{ margin: 0 }}>Ningún animal del hato bajó de peso entre sus dos últimos pesajes.</p>}
         {c.bajaron.length > 0 && (
-          <table className="tabla compacta">
-            <thead><tr><th>Animal</th><th>Categoría · lote</th><th>Peso anterior</th><th>Último peso</th><th>Ganancia diaria</th></tr></thead>
-            <tbody>
-              {c.bajaron.slice(0, MAX).map((x) => {
-                const a = ix.porId.get(x.id);
-                return (
-                  <tr key={x.id} onClick={() => ir('hoja')}>
-                    <td>{a ? <ChipAnimal a={a} /> : '—'}</td>
-                    <td>{a ? [a.categoria, a.lote].filter(Boolean).join(' · ') : ''}</td>
-                    <td>{x.anterior ? <>{num(x.anterior.valor, 1).replace(',0', '')} kg <span className="suave">({fmt(x.anterior.fecha)})</span></> : ''}</td>
-                    <td>{num(x.valor, 1).replace(',0', '')} kg <span className="suave">({fmt(x.ultimo)})</span></td>
-                    <td className="resultado mal">{gananciaTxt(x.ganancia)}{x.anterior ? <span className="suave"> · {num(diasEntre(x.anterior.fecha, x.ultimo))} días</span> : null}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <TablaDatos filas={c.bajaron} clave={(x) => x.id} alFila={() => ir('hoja')} columnas={[
+            { titulo: 'Animal', valor: (x) => { const a = ix.porId.get(x.id); return a ? textoAnimal(a) : ''; }, celda: (x) => { const a = ix.porId.get(x.id); return a ? <ChipAnimal a={a} /> : '—'; } },
+            { titulo: 'Categoría', valor: (x) => ix.porId.get(x.id)?.categoria ?? '' },
+            { titulo: 'Lote', valor: (x) => ix.porId.get(x.id)?.lote ?? '' },
+            { titulo: 'Peso anterior', num: true, valor: (x) => x.anterior?.valor ?? null, celda: (x) => (x.anterior ? <>{num(x.anterior.valor, 1).replace(',0', '')} kg <span className="suave">({fmt(x.anterior.fecha)})</span></> : '') },
+            { titulo: 'Último peso', num: true, valor: (x) => x.valor, celda: (x) => <>{num(x.valor, 1).replace(',0', '')} kg <span className="suave">({fmt(x.ultimo)})</span></> },
+            { titulo: 'Fecha último', valor: (x) => x.ultimo, celda: (x) => fmt(x.ultimo) },
+            { titulo: 'Ganancia diaria', num: true, valor: (x) => x.ganancia, clase: () => 'resultado mal', celda: (x) => <>{gananciaTxt(x.ganancia)}{x.anterior ? <span className="suave"> · {num(diasEntre(x.anterior.fecha, x.ultimo))} días</span> : null}</> },
+          ]} />
         )}
-        {c.bajaron.length > MAX && <span className="suave">Se muestran los primeros {num(MAX)} de {num(c.bajaron.length)}.</span>}
         {c.bajaron.length > 0 && <span className="suave">Entre pesajes muy seguidos (menos de 15 días) una diferencia chica puede ser de la balanza o de lo que comió ese día; mira la hoja de pesos antes de decidir.</span>}
       </div>
 
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <h2>Trabajos</h2>
-        <table className="tabla compacta">
-          <thead><tr><th>Trabajo</th><th>Fechas</th><th className="num">Animales</th><th>Qué tiene</th></tr></thead>
-          <tbody>
-            {[...c.trabajos].reverse().map((t) => (
-              <tr key={t.nombre} onClick={() => ir(Object.keys(t.calificaciones).length ? 'dia0' : 'trabajos')}>
-                <td><strong>{t.nombre}</strong></td>
-                <td>{rango(t.desde, t.hasta)}</td>
-                <td className="num">{num(t.animales)}</td>
-                <td>
-                  {[
-                    t.pesados ? `${num(t.pesados)} pesos · promedio ${num(t.promedio ?? 0, 1)} kg` : '',
-                    t.conCc ? `CC ${num(t.promedioCc ?? 0, 1)}` : '',
-                    Object.keys(t.calificaciones).length ? Object.entries(t.calificaciones).map(([k, n]) => `${k} ${num(n)}`).join(' · ') : '',
-                    Object.keys(t.asistencias).length ? Object.entries(t.asistencias).map(([k, n]) => `${k.toLowerCase()} ${num(n)}`).join(' · ') : '',
-                  ].filter(Boolean).join(' · ')}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <TablaDatos sinCuenta alto="480px" filas={[...c.trabajos].reverse()} clave={(t) => t.nombre} alFila={(t) => ir(Object.keys(t.calificaciones).length ? 'dia0' : 'trabajos')} columnas={[
+          { titulo: 'Trabajo', valor: (t) => t.nombre, celda: (t) => <strong>{t.nombre}</strong> },
+          { titulo: 'Fechas', valor: (t) => t.desde, celda: (t) => rango(t.desde, t.hasta) },
+          { titulo: 'Animales', num: true, valor: (t) => t.animales, celda: (t) => num(t.animales) },
+          { titulo: 'Qué tiene', valor: (t) => [
+            t.pesados ? `${num(t.pesados)} pesos · promedio ${num(t.promedio ?? 0, 1)} kg` : '',
+            t.conCc ? `CC ${num(t.promedioCc ?? 0, 1)}` : '',
+            Object.keys(t.calificaciones).length ? Object.entries(t.calificaciones).map(([k, n]) => `${k} ${num(n)}`).join(' · ') : '',
+            Object.keys(t.asistencias).length ? Object.entries(t.asistencias).map(([k, n]) => `${k.toLowerCase()} ${num(n)}`).join(' · ') : '',
+          ].filter(Boolean).join(' · ') },
+        ]} />
       </div>
     </div>
   );

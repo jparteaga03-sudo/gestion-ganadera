@@ -286,14 +286,11 @@ export const CAMPOS_ANIMAL: DefCampoAnimal[] = [
   {
     clave: 'estado', titulo: 'Estado', ancho: 90, opciones: ESTADOS,
     texto: (a) => a.estado,
-    escribir: (t, a) => {
+    escribir: (t) => {
       const x = k(t);
       if (!x) return { error: 'El estado no puede quedar vacío. Usa: ' + ESTADOS.join(', ') };
       const v = ESTADO_ALIAS[x];
       if (!v) return { error: `«${t.trim()}» no es un estado. Usa: ${ESTADOS.join(', ')}` };
-      if (x === 'ENPRODUCCION' && !a.funciones.includes('Ordeño')) {
-        return { cambio: { estado: v, funciones: [...a.funciones, 'Ordeño'] }, aviso: 'En producción: queda Activo con la función Ordeño' };
-      }
       return { cambio: { estado: v } };
     },
   },

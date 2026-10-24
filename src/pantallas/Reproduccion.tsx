@@ -12,7 +12,8 @@ import type { IndiceToros } from '../datos/toros.ts';
 import type { Animal, EventoRepro, Importacion } from '../datos/tipos.ts';
 import { num } from '../util.ts';
 import { HojaDeVida } from './Ficha.tsx';
-import { ChipAnimal, coincideAnimal, puntajeAnimal } from './Identidad.tsx';
+import TablaDatos from '../componentes/TablaDatos.tsx';
+import { ChipAnimal, coincideAnimal, puntajeAnimal, textoAnimal } from './Identidad.tsx';
 import { AYUDA_BUSCAR, Buscador, descripcionAnimal, rango } from './repro/comun.tsx';
 import { PestanaDonantes } from './repro/Donantes.tsx';
 import { InseminacionAislada } from './repro/InseminacionAislada.tsx';
@@ -189,7 +190,7 @@ function PestanaHoja({ datos, imp, porAnimal, toros, recargar, avisar }: {
             const n = porAnimal.get(a.id)?.length ?? 0;
             return (
               <button key={a.id} className={elegido?.id === a.id ? 'sel' : ''} onClick={() => { setSel(a.id); setAnotar(false); }}>
-                <ChipAnimal a={a} />
+                <ChipAnimal a={a} sinLapiz />
                 <span className="suave" style={{ textAlign: 'right' }}>
                   {a.estado !== 'Activo' ? a.estado : a.estadoRepro || a.categoria}
                   <br />
@@ -264,24 +265,14 @@ function PestanaPartida({ partida, porId }: { partida: EventoRepro[]; porId: Map
           </label>
         )}
       </div>
-      <div className="tabla-caja" style={{ flex: 'none' }}>
-        <table className="tabla compacta">
-          <thead><tr><th>Animal</th><th>Raza y categoría</th><th>Según el inventario</th></tr></thead>
-          <tbody>
-            {vis.map((e) => {
-              const a = porId.get(e.animalId);
-              return (
-                <tr key={e.id}>
-                  <td>{a ? <ChipAnimal a={a} /> : '—'}</td>
-                  <td>{a ? descripcionAnimal(a) : ''}</td>
-                  <td className={falta(e) ? 'resultado falta' : ''}>{e.detalle}</td>
-                </tr>
-              );
-            })}
-            {!vis.length && <tr><td colSpan={3} className="muted">{partida.length ? 'Ninguna coincide.' : 'Todas las preñadas tienen su servicio en el Excel.'}</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      <TablaDatos<(typeof vis)[number]>
+        filas={vis} clave={(e) => e.id} vacio={partida.length ? 'Ninguna coincide.' : 'Todas las preñadas tienen su servicio en el Excel.'}
+        columnas={[
+          { titulo: 'Animal', valor: (e) => { const a = porId.get(e.animalId); return a ? textoAnimal(a) : ''; }, celda: (e) => { const a = porId.get(e.animalId); return a ? <ChipAnimal a={a} /> : '—'; } },
+          { titulo: 'Raza y categoría', valor: (e) => { const a = porId.get(e.animalId); return a ? descripcionAnimal(a) : ''; } },
+          { titulo: 'Según el inventario', valor: (e) => e.detalle, clase: (e) => (falta(e) ? 'resultado falta' : '') },
+        ]}
+      />
     </div>
   );
 }
@@ -374,26 +365,24 @@ function PasarHistorial({ datos, imp, hayEventos, volver, listo, fallo }: {
           )}
           <details>
             <summary className="muted" style={{ cursor: 'pointer' }}>Ver los {num(h.programas.length)} programas y de qué columnas sale cada uno</summary>
-            <table className="tabla compacta" style={{ marginTop: 8 }}>
-              <thead><tr><th>Programa</th><th>Fechas</th><th className="num">Animales</th><th className="num">Servidas</th><th className="num">Preñadas</th><th className="num">Vacías</th><th>Columnas</th></tr></thead>
-              <tbody>
-                {[...h.programas].reverse().map((p) => (
-                  <tr key={p.nombre}>
-                    <td>
-                      <span className="pill">{p.tipo}</span> {p.nombre}
-                      {p.enCurso && <span className="pill en-curso">En curso</span>}
-                      <div className="suave">{p.enCurso || p.descripcion}</div>
-                    </td>
-                    <td>{rango(p.desde, p.hasta)}</td>
-                    <td className="num">{num(p.animales)}</td>
-                    <td className="num">{p.servidas ? num(p.servidas) : '—'}</td>
-                    <td className="num">{num(p.prenadas)}</td>
-                    <td className="num">{num(p.vacias)}</td>
-                    <td className="suave">{p.columnas.join(' · ')}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div style={{ marginTop: 8 }}>
+              <TablaDatos<ResultadoHistorial['programas'][number]>
+                filas={[...h.programas].reverse()} clave={(p) => p.nombre}
+                columnas={[
+                  {
+                    titulo: 'Programa', valor: (p) => p.nombre,
+                    celda: (p) => <><span className="pill">{p.tipo}</span> {p.nombre}{p.enCurso && <span className="pill en-curso">En curso</span>}<div className="suave">{p.enCurso || p.descripcion}</div></>,
+                  },
+                  { titulo: 'Tipo', valor: (p) => p.tipo },
+                  { titulo: 'Fechas', valor: (p) => p.desde ?? '', celda: (p) => rango(p.desde, p.hasta) },
+                  { titulo: 'Animales', num: true, valor: (p) => p.animales },
+                  { titulo: 'Servidas', num: true, valor: (p) => p.servidas || null, celda: (p) => (p.servidas ? num(p.servidas) : '—') },
+                  { titulo: 'Preñadas', num: true, valor: (p) => p.prenadas },
+                  { titulo: 'Vacías', num: true, valor: (p) => p.vacias },
+                  { titulo: 'Columnas', valor: (p) => p.columnas.join(' · '), clase: () => 'suave' },
+                ]}
+              />
+            </div>
           </details>
           <span className="suave">
             Antes de guardar se crea un respaldo.{hayEventos ? ' Los eventos que ya se pasaron del Excel se anulan (no se borran) y se reemplazan por estos.' : ''}

@@ -1,5 +1,6 @@
 // Animales: planilla tipo Excel con todos los campos, búsqueda, ficha y guardado con registro de cambios.
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useContext, useMemo, useState } from 'react';
+import { EditorAnimal } from './editorContexto.ts';
 import type { ReactNode } from 'react';
 import { alertasDe, contextoAlertas } from '../../packages/reglas/src/alertas.ts';
 import {
@@ -163,6 +164,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
     return r.resumen;
   }, [ed, base, columnas, edicion]);
 
+  const editar = useContext(EditorAnimal);
   const maxFila = useMemo(() => Math.max(0, ...datos.animales.map((a) => a.fila)), [datos.animales]);
   const crearFila = useCallback((): Animal => ({
     id: nuevoId(), importacionId: '', fila: 0, identificacion: '', eid: '', eid4: '', lomo: '', ternero: '', raza: 'Pendiente', mocho: false,
@@ -348,6 +350,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
           rehacer={edicion.rehacer}
           alCambiarFilaActiva={(a) => { setActiva(a); if (fichaId && a) setFichaId(a.id); }}
           alAbrirFicha={(a) => setFichaId(a.id)}
+          alEditar={editar ? (a) => editar(a.id) : undefined}
           alCambiarSeleccion={setSeleccion}
           esTituloConocido={esTituloConocido}
           barra={barra}

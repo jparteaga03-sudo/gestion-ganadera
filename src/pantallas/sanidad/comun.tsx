@@ -44,7 +44,7 @@ export const TIPO_EVENTO: Record<string, string> = { aplicacion: 'Aplicación', 
 
 /** Lote aislado de las positivas a brucelosis («LOTE BRUCELOSIS (+)»). */
 export const esLoteAislado = (lote: string) => /BRUCEL|AISLAD/.test(normTitulo(lote));
-/** En ordeño: función Ordeño (en tu Excel, ESTADO = EN PRODUCCIÓN). */
+/** En ordeño: función Ordeño (al importar, el lote LECHERIA; se corrige con el lápiz). */
 export const enOrdeno = (a: Animal | undefined) => !!a && a.funciones.includes('Ordeño');
 export const esVacunaBrucelosis = (ix: IndiceSanidad, e: EventoSanidad) => ix.clave(e.productoId) === CLAVE_VACUNA_BRUCELOSIS;
 export const esPruebaBrucelosis = (ix: IndiceSanidad, e: EventoSanidad) => e.tipo === 'prueba' && (ix.clave(e.productoId) === CLAVE_PRUEBA_BRUCELOSIS || /BRUCEL/i.test(e.producto));

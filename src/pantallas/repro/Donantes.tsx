@@ -12,7 +12,8 @@ import type { IndiceToros } from '../../datos/toros.ts';
 import type { Animal, EventoRepro, Importacion } from '../../datos/tipos.ts';
 import { leerLibro } from '../../importar/leerExcel.ts';
 import { num } from '../../util.ts';
-import { ChipAnimal, coincideAnimal } from '../Identidad.tsx';
+import TablaDatos from '../../componentes/TablaDatos.tsx';
+import { ChipAnimal, coincideAnimal, textoAnimal } from '../Identidad.tsx';
 import { Buscador, pct } from './comun.tsx';
 
 interface Props {
@@ -120,32 +121,23 @@ function ResumenDonantes({ eventos, porId, toros, volverAPasar }: { eventos: Eve
           </select>
         </label>
       </div>
-      <div className="tabla-caja" style={{ flex: 'none' }}>
-        <table className="tabla compacta">
-          <thead>
-            <tr>
-              <th>Donante</th><th>Raza</th><th className="num">Aspiraciones</th><th className="num">Aspirados</th><th className="num">Viables</th>
-              <th className="num">% viables</th><th className="num">Viables por aspiración</th><th>Última</th><th>Toros recomendados</th>
-            </tr>
-          </thead>
-          <tbody>
-            {vis.map((f) => (
-              <tr key={f.id}>
-                <td>{f.animal ? <ChipAnimal a={f.animal} /> : '—'}</td>
-                <td>{f.animal ? f.animal.raza + (f.animal.grado ? ' ' + f.animal.grado : '') : ''}</td>
-                <td className="num">{f.opus ? num(f.opus) : '—'}</td>
-                <td className="num">{f.opus ? num(f.aspirados) : '—'}</td>
-                <td className="num"><strong>{f.opus ? num(f.viables) : '—'}</strong></td>
-                <td className="num">{f.aspirados ? pct(f.viables, f.aspirados) : '—'}</td>
-                <td className="num">{f.opus ? num(f.viables / f.opus, 1) : '—'}</td>
-                <td>{f.ultima ? fmt(f.ultima) : '—'}{f.empresas && <div className="suave">{f.empresas}</div>}</td>
-                <td>{f.recomendados ? f.recomendados.split(' · ').map((t) => (/^Recomendaci/.test(t) ? t : toros.texto(t))).join(' · ') : '—'}{f.nota && <div className="suave">{f.nota}</div>}</td>
-              </tr>
-            ))}
-            {!vis.length && <tr><td colSpan={9} className="muted">Ninguna donante coincide.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      <TablaDatos<(typeof vis)[number]>
+        filas={vis} clave={(f) => f.id} vacio="Ninguna donante coincide."
+        columnas={[
+          { titulo: 'Donante', valor: (f) => (f.animal ? textoAnimal(f.animal) : ''), celda: (f) => (f.animal ? <ChipAnimal a={f.animal} /> : '—') },
+          { titulo: 'Raza', valor: (f) => (f.animal ? f.animal.raza + (f.animal.grado ? ' ' + f.animal.grado : '') : '') },
+          { titulo: 'Aspiraciones', num: true, valor: (f) => f.opus || null, celda: (f) => (f.opus ? num(f.opus) : '—') },
+          { titulo: 'Aspirados', num: true, valor: (f) => (f.opus ? f.aspirados : null), celda: (f) => (f.opus ? num(f.aspirados) : '—') },
+          { titulo: 'Viables', num: true, valor: (f) => (f.opus ? f.viables : null), celda: (f) => <strong>{f.opus ? num(f.viables) : '—'}</strong> },
+          { titulo: '% viables', num: true, valor: (f) => (f.aspirados ? Math.round((1000 * f.viables) / f.aspirados) / 10 : null), celda: (f) => (f.aspirados ? pct(f.viables, f.aspirados) : '—') },
+          { titulo: 'Viables por aspiración', num: true, valor: (f) => (f.opus ? Math.round((10 * f.viables) / f.opus) / 10 : null), celda: (f) => (f.opus ? num(f.viables / f.opus, 1) : '—') },
+          { titulo: 'Última', valor: (f) => f.ultima ?? '', celda: (f) => <>{f.ultima ? fmt(f.ultima) : '—'}{f.empresas && <div className="suave">{f.empresas}</div>}</> },
+          {
+            titulo: 'Toros recomendados', valor: (f) => (f.recomendados ? f.recomendados.split(' · ').map((t) => (/^Recomendaci/.test(t) ? t : toros.texto(t))).join(' · ') : ''),
+            celda: (f) => <>{f.recomendados ? f.recomendados.split(' · ').map((t) => (/^Recomendaci/.test(t) ? t : toros.texto(t))).join(' · ') : '—'}{f.nota && <div className="suave">{f.nota}</div>}</>,
+          },
+        ]}
+      />
     </div>
   );
 }
@@ -226,17 +218,22 @@ function PasarDonantes({ datos, imp, hayAspiraciones, volver, listo, fallo }: {
             <div className="tarjeta dato"><span className="etiqueta">Aspiraciones a guardar</span><span className="valor">{num(eventos.filter((x) => x.tipo === 'aspiracion').length)}</span>
               <span className="detalle">más {num(eventos.filter((x) => x.tipo === 'recomendacion').length)} con toros recomendados</span></div>
           </div>
-          <table className="tabla compacta">
-            <thead><tr><th>Aspiración</th><th>Empresa</th><th className="num">Donantes</th><th className="num">Ovocitos aspirados</th><th className="num">Viables</th></tr></thead>
-            <tbody>
-              {leido.p.sesiones.map((se, k) => {
-                const de = leido.e.filter((x) => x.animal && x.donante.aspiraciones.some((a) => a.sesion === k));
-                const a = de.reduce((t, x) => t + (x.donante.aspiraciones.find((y) => y.sesion === k)?.aspirados ?? 0), 0);
-                const v = de.reduce((t, x) => t + (x.donante.aspiraciones.find((y) => y.sesion === k)?.viables ?? 0), 0);
-                return <tr key={se.nombre}><td>{fmt(se.fecha)}</td><td>{se.empresa || '—'}</td><td className="num">{num(de.length)}</td><td className="num">{num(a)}</td><td className="num">{num(v)} <span className="suave">{pct(v, a)}</span></td></tr>;
-              })}
-            </tbody>
-          </table>
+          <TablaDatos<{ k: number; fecha: string; empresa: string; n: number; a: number; v: number }>
+            filas={leido.p.sesiones.map((se, k) => {
+              const de = leido.e.filter((x) => x.animal && x.donante.aspiraciones.some((a) => a.sesion === k));
+              const a = de.reduce((t, x) => t + (x.donante.aspiraciones.find((y) => y.sesion === k)?.aspirados ?? 0), 0);
+              const v = de.reduce((t, x) => t + (x.donante.aspiraciones.find((y) => y.sesion === k)?.viables ?? 0), 0);
+              return { k, fecha: se.fecha, empresa: se.empresa, n: de.length, a, v };
+            })}
+            clave={(f) => String(f.k)} sinCuenta alto="min(50vh, 480px)"
+            columnas={[
+              { titulo: 'Aspiración', valor: (f) => f.fecha, celda: (f) => fmt(f.fecha) },
+              { titulo: 'Empresa', valor: (f) => f.empresa, celda: (f) => f.empresa || '—' },
+              { titulo: 'Donantes', num: true, valor: (f) => f.n },
+              { titulo: 'Ovocitos aspirados', num: true, valor: (f) => f.a },
+              { titulo: 'Viables', num: true, valor: (f) => f.v, celda: (f) => <>{num(f.v)} <span className="suave">{pct(f.v, f.a)}</span></> },
+            ]}
+          />
           {sin.length > 0 && (
             <div className="aviso atencion">
               <strong>{num(sin.length)} {sin.length === 1 ? 'donante no se encontró' : 'donantes no se encontraron'} en tu base (sus aspiraciones no se guardan):</strong>

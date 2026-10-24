@@ -724,7 +724,9 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
     const fun: string[] = [];
     const adultaH = a.sexoApp === 'Hembra' && ['Nulípara', 'Primípara', 'Multípara'].includes(a.catApp);
     if (a.cat === 'DONANTE') fun.push('Donante');
-    if (a.estado === 'ENPRODUCCIÓN' || lote === 'LECHERIA') fun.push('Ordeño');
+    // La columna ESTADO ya no marca el ordeño (decisión del 24/10/2026): solo dice ACTIVO. El ordeño sale del lote LECHERIA
+    // y se corrige a mano (lápiz).
+    if (lote === 'LECHERIA') fun.push('Ordeño');
     if (lote.includes('RECEPTORAS')) fun.push('Receptora');
     if (a.cat === 'TORO') fun.push('Reproductor');
     if (a.cat === 'TORILLO' || lote.includes('BRUCELOSIS')) fun.push('Engorde');
