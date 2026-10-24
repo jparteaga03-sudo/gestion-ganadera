@@ -153,7 +153,7 @@ export default function App() {
             <button className="inicio" onClick={() => ir('inicio')}>Inicio</button>
           </>
         )}
-        <span className="marca"><Logo /> EL REINO</span>
+        <span className="marca"><Logo /><span className="marca-texto"><span>EL REINO</span><span className="firma" title="Creador y responsable del sistema">MVZ. Juan Pablo Arteaga R.</span></span></span>
         <span className="migas">{pantalla === 'inicio' ? 'Inicio' : <>Inicio › <b>{TITULOS[pantalla]}</b></>}</span>
         <span className="derecha">
           <span>Hoy, {fechaLarga(hoy)}</span>

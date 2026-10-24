@@ -648,3 +648,68 @@ td.resultado.falta { color: var(--ambar); }
 .tabla-caja::-webkit-scrollbar-track, .barra-arriba::-webkit-scrollbar-track, .planilla-caja::-webkit-scrollbar-track { background: #e6ebf0; border-radius: 8px; }
 .lapiz-fila { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--texto-3); cursor: pointer; }
 .lapiz-fila:hover { border-color: var(--primario); color: var(--primario); background: var(--primario-suave); }
+.cabecera .marca-texto { display: flex; flex-direction: column; line-height: 1.05; }
+.cabecera .firma { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: #c3cfdd; font-style: italic; text-transform: none; }
+
+/* ---------------------------------------------------------------- manga compacta: todo en una pantalla (24/10/2026) */
+.manga-pagina { gap: 6px; padding-top: 8px; padding-bottom: 8px; }
+.barra-jornada.compacta { gap: 4px 6px; padding: 4px 8px; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; }
+.barra-jornada.compacta > * { flex-shrink: 0; }
+.barra-jornada.compacta .nombre { flex-shrink: 1; min-width: 80px; overflow: hidden; text-overflow: ellipsis; }
+.barra-jornada.compacta .nombre { font-size: 14px; }
+.barra-jornada.compacta .estado { font-size: 11px; }
+.barra-jornada.compacta .progreso { margin-left: 4px; }
+.barra-jornada.compacta .progreso .pista { width: 70px; height: 6px; }
+.barra-jornada.compacta .pildora { padding: 1px 7px; }
+.barra-jornada.compacta .pildora .n { font-size: 14px; }
+.barra-jornada.compacta .pildora .t { font-size: 11px; }
+.boton.mini { height: 26px; padding: 0 8px; font-size: 12px; font-weight: 700; border-radius: 6px; }
+.tropas-jornada { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-right: auto; }
+.tropa { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 800; color: #fff; background: var(--c); }
+.manga-pagina .fila-lectura { gap: 6px; }
+.manga-pagina .caja-lectura { padding: 4px 8px; gap: 2px; border-width: 2px; }
+.manga-pagina .caja-lectura label { font-size: 10px; letter-spacing: 0.06em; }
+.manga-pagina .caja-lectura input { height: 34px; font-size: 18px; padding: 0 10px; }
+.manga-pagina .caja-lectura .buscar { min-height: 34px; font-size: 14px; padding: 0 12px; }
+.manga-pagina .banda-aviso { padding: 4px 12px; gap: 10px; }
+.manga-pagina .banda-aviso svg { width: 26px; height: 26px; flex: 0 0 26px; }
+.manga-pagina .banda-aviso .t { font-size: 16px; }
+.manga-pagina .banda-aviso .d { font-size: 13px; }
+.manga-pagina .manga { gap: 6px; }
+.manga-pagina .ficha-manga, .manga-pagina .trabajo-hoy { padding: 10px 12px; gap: 8px; max-height: calc(100vh - 250px); }
+.manga-pagina .chip-grande { font-size: 28px; }
+.manga-pagina .ctx { padding: 6px 10px; gap: 2px; }
+.manga-pagina .ctx .linea { font-size: 13px; }
+.manga-pagina .ctx .k { min-width: 118px; }
+.manga-pagina .caja-pasada { padding: 6px 10px; }
+.manga-pagina .caja-pasada .t { font-size: 15px; }
+.manga-pagina .caja-pasada .l { font-size: 13px; }
+/* losetas con el color propio de cada variante */
+.loseta { --c: #64748b; background: color-mix(in srgb, var(--c) 14%, #fff); color: color-mix(in srgb, var(--c) 75%, #000); border-color: var(--c); padding: 4px 12px; }
+.loseta .v { font-size: 17px; display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.loseta .fun { padding: 0 7px; border-radius: 6px; background: var(--c); color: #fff; font-size: 14px; }
+.loseta.alerta { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--rojo); }
+.loseta.alerta .k { color: var(--rojo); opacity: 1; }
+@keyframes parpadeo { 50% { outline-color: transparent; } }
+/* trabajo de hoy: tareas en una fila de chips */
+.tareas.compactas { flex-direction: row; flex-wrap: wrap; gap: 4px; }
+.tareas.compactas .tarea { padding: 2px 8px 2px 4px; gap: 5px; border-radius: 999px; }
+.tareas.compactas .ico { flex: 0 0 18px; height: 18px; font-size: 11px; }
+.tareas.compactas .label { font-size: 12px; font-weight: 700; }
+.tareas.compactas .estado { font-size: 12px; font-weight: 600; }
+.manga-pagina .calif-botones button { min-height: 34px; font-size: 15px; }
+.manga-pagina .campos-manga { gap: 6px 8px; }
+.manga-pagina .campos-manga input { height: 38px; font-size: 18px; }
+.manga-pagina .campos-manga input.texto { height: 32px; font-size: 14px; }
+.manga-pagina .campos-manga .ant { font-size: 12px; }
+.manga-pagina .pie-trabajo { padding: 4px 0 0; bottom: -10px; gap: 6px; }
+.manga-pagina .pie-trabajo button, .manga-pagina .pie-trabajo .guardado { min-height: 36px; font-size: 14px; }
+/* últimos animales leídos */
+.ultimas-pasadas { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 4px 8px; background: #fff; border: 1px solid var(--borde-tarjeta); border-radius: 10px; white-space: nowrap; }
+.ultimas-pasadas .ult { --c: #64748b; display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px 2px 6px; border-radius: 8px; border: 1px solid var(--borde-fuerte); border-left: 5px solid var(--c); background: var(--superficie-2); font: inherit; font-size: 12px; cursor: pointer; }
+.ultimas-pasadas .ult.sel { background: var(--primario-suave); border-color: var(--primario); border-left-color: var(--c); }
+.ultimas-pasadas .ult.mal .r { color: var(--rojo-texto); font-weight: 700; }
+.ultimas-pasadas .ult.ambar .r { color: var(--ambar-texto); font-weight: 700; }
+.ultimas-pasadas .h { color: var(--texto-3); font-variant-numeric: tabular-nums; }
+.ultimas-pasadas .id { font-family: var(--mono); font-weight: 700; }
+.ultimas-pasadas .otra { padding: 0 5px; border-radius: 4px; background: var(--rojo); color: #fff; font-size: 10px; font-weight: 800; }

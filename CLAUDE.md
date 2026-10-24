@@ -244,6 +244,18 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
   Los colores del lienzo se pasaron con un mapa (`#1F6B4A`→`#1C5D7A`, `#17251F`→`#0F1B2D`…). El lienzo del prototipo
   todavía tiene el verde: si el dueño aprueba el tono, se le aplica el mismo mapa.
 
+## Manga compacta, colores por dato y firma (24/10/2026; v0.5.3)
+- La manga entra entera en una laptop de 14" (1366×768) sin deslizar: barra de la jornada en una línea (tropas de la
+  jornada con su color, contadores, %, Faltan · Pasaron · Avance · Terminar), lectura y banda bajas, tareas como chips,
+  calificación de 34 px, peso y CC de 38 px. Abajo, **«Últimos leídos»**: las 10 últimas pasadas en una fila (hora, los
+  4 últimos del chip, lo cargado, «otra tropa»), con el color de su tropa; tocar una la corrige.
+- **Cada variante de un dato tiene su color** (`src/colores.ts`): tropa (`colorTropa`: 16 colores por orden alfabético
+  de todas las tropas, el mismo en INICIO, la manga y las listas), estado, categoría, cada función y estado reproductivo.
+  Si el animal leído no es de la jornada: loseta de la tropa con anillo rojo «¡no es de esta jornada!» y banda roja
+  «OTRA TROPA: …».
+- **Firma fija** en la cabecera, debajo de EL REINO: «MVZ. Juan Pablo Arteaga R.» (pedido del dueño: acredita su
+  creación). No se quita ni se cambia sin que él lo pida.
+
 ## Arquitectura
 - `packages/reglas/src`: TypeScript puro (sin dependencias). `importador.ts` aplica las mismas reglas que
   `herramientas/referencia-python/importador_v03.py`; la única diferencia es que busca las columnas por título

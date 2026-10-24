@@ -3,6 +3,7 @@
 // losetas de lote / estado / categoría / funciones, lo que hay que saber, avisos) y «Trabajo de hoy» a la derecha
 // (las tareas de la jornada, calificación con 1/2/3, peso y condición, no trabajar, anular). Cada pasada se guarda sola.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import type { DatosPasada, Jornada, NoTrabajar, Pasada } from '../../../packages/reglas/src/jornada.ts';
 import {
   CALIF_TECLAS, MOTIVOS_NO_TRABAJAR, MOTIVOS_REFUGO, MOTIVO_ESCAPO, RANGO_CC, RANGO_PESO, califDeTecla, diasTxt, enLista, leerLectura, leerNumero, pesoRaro, resumirJornada,
@@ -20,6 +21,7 @@ import { num } from '../../util.ts';
 import Ficha from '../Ficha.tsx';
 import { conBaja } from '../Identidad.tsx';
 import { gananciaTxt } from '../pesajes/comun.tsx';
+import { COLOR_CATEGORIA, COLOR_ESTADO, COLOR_FUNCION, colorRepro, colorTropa } from '../../colores.ts';
 import { esLoteAislado, esPruebaBrucelosis, indiceSanidad, retirosHoy } from '../sanidad/comun.tsx';
 
 interface Props {
@@ -67,6 +69,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const [fichaAbierta, setFichaAbierta] = useState(false);
 
   const porId = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
+  const lotesTodos = useMemo(() => datos.animales.map((a) => a.lote), [datos.animales]);
   const suyas = useMemo(() => datos.pasadas.filter((p) => p.jornadaId === j.id).sort((x, y) => x.orden - y.orden), [datos.pasadas, j.id]);
   const resumen = useMemo(() => resumirJornada(j, suyas, datos.animales), [j, suyas, datos.animales]);
   const ixSan = useMemo(() => indiceSanidad(datos), [datos.animales, datos.productos, datos.sanidad]);
@@ -140,7 +143,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     setCcTxt('');
     setNotaTxt('');
     if (conBaja(a)) setBanda({ n: 'rojo', t: `Tiene baja (${a.estado}) · ${quien}`, d: 'Revisa la lectura. La pasada se registra igual.' });
-    else if (!enLista(j, a)) setBanda({ n: 'ambar', t: `No está en la lista · ${quien}`, d: `Lote ${a.lote || 'sin lote'}. Se registra igual, marcada «fuera de lista». ${siguientePaso()}` });
+    else if (!enLista(j, a)) setBanda({ n: 'rojo', t: `OTRA TROPA: ${a.lote || 'sin tropa'} · ${quien}`, d: `No es de esta jornada. Se registra igual, marcada «otra tropa». ${siguientePaso()}` });
     else setBanda({ n: 'verde', t: `OK · ${quien}`, d: `Pasada ${num(p.orden)} · ${p.hora.slice(0, 5)}. ${siguientePaso()}` });
     void guardar(p);
     enfocarSiguiente('scan');
@@ -303,7 +306,6 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     const pos = positivas.get(a.id);
     if (pos && pos.resultado === 'Positivo') L.push({ t: `Positiva a brucelosis (${fmt(pos.fecha)})${esLoteAislado(a.lote) ? '' : ' · no está en el lote aislado'}`, n: 'rojo' });
     for (const r of retiros.filter((x) => x.animal === a.id)) L.push({ t: `Retiro por ${ixSan.nombre(r.producto)}: ${[r.leche && `leche hasta ${fmt(r.leche)}`, r.carne && `carne hasta ${fmt(r.carne)}`].filter(Boolean).join(' · ')}`, n: 'rojo' });
-    if (!enLista(j, a) && !conBaja(a)) L.push({ t: `Fuera de la lista de esta jornada (lote ${a.lote || 'sin lote'})`, n: 'ambar' });
     for (const t of datos.alertas.get(a.id) ?? []) L.push({ t, n: 'ambar' });
     return L;
   };
@@ -335,44 +337,38 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         : <svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true"><rect x="6" y="12" width="28" height="16" rx="3" /><path d="M12 16v8M18 16v8M24 16v8M30 16v8" /></svg>;
 
   return (
-    <div className="pagina ancha" style={{ gap: 10 }}>
-      <section className="barra-jornada">
-        <span className="etiqueta-seccion">Jornada</span>
+    <div className="pagina ancha manga-pagina">
+      <section className="barra-jornada compacta">
         <span className="nombre">{j.nombre}</span>
         <span className="estado" style={j.estado === 'abierta' ? { background: '#D1F0DF', color: '#0F5132' } : { background: '#e8edf2', color: '#4a5868' }}>{j.estado === 'abierta' ? 'En curso' : 'Cerrada'}</span>
-        <span className="sub">
-          {fmt(j.fecha)} · {[act.calif && 'calificación', act.peso && 'peso', act.cc && 'condición corporal', 'asistencia'].filter(Boolean).join(' + ')}
-          {j.alcance.lotes.length ? ` · ${j.alcance.lotes.join(', ')}` : j.alcance.animales.length ? ` · ${num(j.alcance.animales.length)} animales elegidos` : ' · todos los activos'}
+        <span className="tropas-jornada">
+          {j.alcance.lotes.length
+            ? j.alcance.lotes.map((l) => <span key={l} className="tropa" style={{ '--c': colorTropa(l, lotesTodos) } as CSSProperties}>{l}</span>)
+            : <span className="sub">{j.alcance.animales.length ? `${num(j.alcance.animales.length)} animales elegidos` : 'todos los activos'}</span>}
         </span>
-        <button className="boton chico" onClick={irAvance}>Avance</button>
-        {j.estado === 'abierta'
-          ? <button className="boton chico verde" onClick={cerrarJornada}>Terminar jornada</button>
-          : <button className="boton chico azul" onClick={reabrirJornada}>Volver a abrir</button>}
+        <span className="pildora ok"><span className="n">{num(resumen.vinieron)}</span><span className="t">vinieron</span></span>
+        <span className={'pildora ' + (faltanN ? 'ambar' : 'ok')}><span className="n">{num(faltanN)}</span><span className="t">faltan</span></span>
+        <span className="pildora"><span className="n">{num(resumen.trabajadas)}</span><span className="t">trab.</span></span>
+        {resumen.noTrabajadas > 0 && <span className="pildora ambar"><span className="n">{num(resumen.noTrabajadas)}</span><span className="t">sin trabajar</span></span>}
+        {act.calif && <span className="pildora ok"><span className="n">{num((resumen.porCalif.Buena ?? 0) + (resumen.porCalif.Regular ?? 0))}</span><span className="t">entran</span></span>}
+        {act.calif && <span className={'pildora ' + (resumen.refugadas ? 'rojo' : '')}><span className="n">{num(resumen.refugadas)}</span><span className="t">refugo</span></span>}
+        {act.peso && resumen.promedio !== null && <span className="pildora azul"><span className="n">{fmtN(resumen.promedio)}</span><span className="t">kg prom.</span></span>}
+        {resumen.fueraDeLista > 0 && <span className="pildora rojo"><span className="n">{num(resumen.fueraDeLista)}</span><span className="t">otra tropa</span></span>}
         <span className="progreso">
-          <span className="sub">{num(resumen.vinieron - resumen.fueraDeLista)} de {num(resumen.enLista)} en lista</span>
           <span className="pista"><span style={{ width: `${pct}%` }} /></span>
-          <span style={{ fontSize: 15, fontWeight: 700 }}>{pct} %</span>
+          <span style={{ fontSize: 13, fontWeight: 700 }}>{pct} %</span>
         </span>
-        <div className="hoy">
-          <span className="etiqueta-seccion">Hoy</span>
-          <span className="pildora ok"><span className="n">{num(resumen.vinieron)}</span><span className="t">vinieron</span></span>
-          <span className={'pildora ' + (faltanN ? 'ambar' : 'ok')}><span className="n">{num(faltanN)}</span><span className="t">faltan</span></span>
-          <span className="pildora"><span className="n">{num(resumen.trabajadas)}</span><span className="t">trabajadas</span></span>
-          {resumen.noTrabajadas > 0 && <span className="pildora ambar"><span className="n">{num(resumen.noTrabajadas)}</span><span className="t">sin trabajar</span></span>}
-          {act.calif && <span className="pildora ok"><span className="n">{num((resumen.porCalif.Buena ?? 0) + (resumen.porCalif.Regular ?? 0))}</span><span className="t">entran</span></span>}
-          {act.calif && <span className={'pildora ' + (resumen.refugadas ? 'rojo' : '')}><span className="n">{num(resumen.refugadas)}</span><span className="t">refugadas</span></span>}
-          {act.peso && resumen.promedio !== null && <span className="pildora azul"><span className="n">{fmtN(resumen.promedio)} kg</span><span className="t">promedio</span></span>}
-          {resumen.fueraDeLista > 0 && <span className="pildora"><span className="n">{num(resumen.fueraDeLista)}</span><span className="t">fuera de lista</span></span>}
-          <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-            <button className="boton chico" onClick={() => setCajon({ tab: 'faltan', lote: 'Todos' })}>Ver quiénes faltan</button>
-            <button className="boton chico" onClick={() => setCajon({ tab: 'pasaron', lote: 'Todos' })}>Pasaron hoy ({num(resumen.vinieron)})</button>
-          </span>
-        </div>
+        <button className="boton mini" onClick={() => setCajon({ tab: 'faltan', lote: 'Todos' })}>Faltan</button>
+        <button className="boton mini" onClick={() => setCajon({ tab: 'pasaron', lote: 'Todos' })}>Pasaron</button>
+        <button className="boton mini" onClick={irAvance}>Avance</button>
+        {j.estado === 'abierta'
+          ? <button className="boton mini verde" onClick={cerrarJornada}>Terminar</button>
+          : <button className="boton mini azul" onClick={reabrirJornada}>Volver a abrir</button>}
       </section>
 
       <section className="fila-lectura">
         <div className="caja-lectura">
-          <label htmlFor="lectura-manga">Escanear chip · o escribir los últimos 4, lomo, ternero o registro{act.calif ? ' · 1 Buena, 2 Regular, 3 Mala' : ''}</label>
+          <label htmlFor="lectura-manga">Chip · últimos 4 · lomo · ternero · registro{act.calif ? ' · 1 Buena · 2 Regular · 3 Mala' : ''}</label>
           <div className="entrada">
             <input
               id="lectura-manga" ref={scanRef} value={scan} autoComplete="off" spellCheck={false} placeholder="Pasa el bastón por el chip"
@@ -384,7 +380,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         </div>
         <div className={'banda-aviso ' + banda.n} aria-live="polite">
           <Ico n={banda.n} />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 0, minWidth: 0 }}>
             <div className="t">{banda.t}</div>
             <div className="d">{banda.d}</div>
           </div>
@@ -437,11 +433,16 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                 </div>
               </div>
               <div className="losetas">
-                <span className="loseta azul"><span className="k">Lote</span><span className="v">{animal.lote || 'sin lote'}</span></span>
-                <span className={'loseta ' + (animal.estado === 'Activo' ? 'verde' : 'rojo')}><span className="k">Estado</span><span className="v">{animal.estado}</span></span>
-                <span className="loseta verde"><span className="k">Categoría</span><span className="v">{animal.categoria}</span></span>
-                <span className={'loseta ' + (animal.funciones.length ? 'morado' : 'gris')}><span className="k">Funciones</span><span className="v">{animal.funciones.join(' · ') || 'sin función'}</span></span>
-                {animal.estadoRepro && <span className={'loseta ' + (/preñada/i.test(animal.estadoRepro) ? 'ambar' : 'gris')}><span className="k">Reproductivo</span><span className="v">{animal.estadoRepro}</span></span>}
+                <span className={'loseta' + (!enLista(j, animal) ? ' alerta' : '')} style={{ '--c': colorTropa(animal.lote, lotesTodos) } as CSSProperties}>
+                  <span className="k">Tropa{!enLista(j, animal) ? ' · ¡no es de esta jornada!' : ''}</span><span className="v">{animal.lote || 'sin tropa'}</span>
+                </span>
+                <span className="loseta" style={{ '--c': COLOR_ESTADO[animal.estado] ?? '#64748B' } as CSSProperties}><span className="k">Estado</span><span className="v">{animal.estado}</span></span>
+                <span className="loseta" style={{ '--c': COLOR_CATEGORIA[animal.categoria] ?? '#64748B' } as CSSProperties}><span className="k">Categoría</span><span className="v">{animal.categoria}</span></span>
+                <span className="loseta" style={{ '--c': COLOR_FUNCION[animal.funciones[0]] ?? '#64748B' } as CSSProperties}>
+                  <span className="k">Funciones</span>
+                  <span className="v">{animal.funciones.length ? animal.funciones.map((f) => <span key={f} className="fun" style={{ '--c': COLOR_FUNCION[f] ?? '#64748B' } as CSSProperties}>{f}</span>) : 'sin función'}</span>
+                </span>
+                {animal.estadoRepro && <span className="loseta" style={{ '--c': colorRepro(animal.estadoRepro) } as CSSProperties}><span className="k">Reproductivo</span><span className="v">{animal.estadoRepro}</span></span>}
               </div>
               <div className="ctx">
                 <span className="titulo">Lo que hay que saber</span>
@@ -468,18 +469,19 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
 
         <section className="trabajo-hoy">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <h2 style={{ fontSize: 20 }}>Trabajo de hoy</h2>
-            <span style={{ fontSize: 15, color: 'var(--texto-2)' }}>
+            <h2 style={{ fontSize: 16 }}>Trabajo de hoy</h2>
+            <span style={{ fontSize: 13, color: 'var(--texto-2)' }}>
               {!actual ? 'Lee un animal para empezar.' : noTrabajada ? (d!.noTrab!.escapo ? 'Se escapó de la manga: si vuelve a pasar hoy, léela de nuevo y se trabaja.' : `No se trabajó («${d!.noTrab!.motivo}»). Queda la asistencia.`) : `${num(tareas.filter((t) => t.hecha).length)} de ${num(tareas.length)} tareas hechas.`}
             </span>
           </div>
           {actual && d && !noTrabajada && (
             <>
-              <div className="tareas">
+              <div className="tareas compactas">
                 {tareas.map((t, i) => (
-                  <div key={t.k} className={'tarea' + (t.hecha ? ' hecha' : '')}>
+                  <div key={t.k} className={'tarea' + (t.hecha ? ' hecha' : '')} title={t.modulo}>
                     <span className="ico">{t.hecha ? '✓' : i + 1}</span>
-                    <span className="cuerpo"><span className="label">{t.label}</span><span className="estado">{t.estado}</span><span className="modulo-t">{t.modulo}</span></span>
+                    <span className="label">{t.label}</span>
+                    <span className="estado">{t.estado.replace(/^Hecho: /, '').replace(/^Pendiente · /, '')}</span>
                   </div>
                 ))}
               </div>
@@ -489,10 +491,9 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   <div className="calif-botones">
                     {CALIF_TECLAS.map((t, i) => {
                       const on = t === 'Mala' ? !!d.noTrab?.refugo : d.calif === t;
-                      return <button key={t} className={t.toLowerCase() + (on ? ' on' : '')} onClick={() => marcarCalif(t)}>{t} ({i + 1})<small>{t === 'Mala' ? 'refugo con motivo' : t === 'Buena' ? 'entra al servicio' : 'entra al servicio'}</small></button>;
+                      return <button key={t} className={t.toLowerCase() + (on ? ' on' : '')} onClick={() => marcarCalif(t)} title={t === 'Mala' ? 'Refugo con motivo' : 'Entra al servicio'}>{t} ({i + 1})</button>;
                     })}
                   </div>
-                  <span style={{ fontSize: 14, color: 'var(--texto-2)' }}>Se puede escribir 1, 2 o 3 en la casilla de lectura. Buena y Regular entran al pre-servicio; Mala queda refugada con su motivo.</span>
                 </div>
               )}
               {motivoForm && (
@@ -572,6 +573,27 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
           )}
         </section>
       </div>
+
+      <section className="ultimas-pasadas" aria-label="Últimos animales leídos">
+        <span className="etiqueta-seccion">Últimos leídos</span>
+        {[...suyas].reverse().slice(0, 10).map((p) => {
+          const a = porId.get(p.animalId);
+          const otra = a ? !enLista(j, a) : false;
+          const mal = p.datos.calif === 'Refugo' || p.datos.calif === 'Preñada';
+          const notr = !!p.datos.noTrab && !p.datos.noTrab.refugo;
+          return (
+            <button key={p.id} className={'ult' + (actual?.id === p.id ? ' sel' : '') + (mal ? ' mal' : notr ? ' ambar' : '')} style={{ '--c': a ? colorTropa(a.lote, lotesTodos) : '#64748B' } as CSSProperties}
+              title={`${a?.lote ?? ''}${otra ? ' · otra tropa' : ''} · ${resumenPasada(p.datos)} · toca para ver o corregir`}
+              onClick={() => { if (a) registrar(a, p.datos.leido, p.datos.por); }}>
+              <span className="h">{p.hora.slice(0, 5)}</span>
+              <span className="id">…{a ? partesChip(a)[1] : '?'}</span>
+              <span className="r">{resumenPasada(p.datos)}</span>
+              {otra && <span className="otra">otra tropa</span>}
+            </button>
+          );
+        })}
+        {!suyas.length && <span className="suave">Todavía nadie.</span>}
+      </section>
 
       {cajon && (
         <div className="cajon-fondo" onClick={() => setCajon(null)}>

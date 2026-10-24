@@ -10,6 +10,7 @@ import * as api from '../datos/api.ts';
 import { ahoraLocal } from '../datos/convertir.ts';
 import { fechaHora, num, ordenarConteo, tamano } from '../util.ts';
 import { indiceSanidad } from './sanidad/comun.tsx';
+import { colorTropa } from '../colores.ts';
 import { historialViejo } from './Reproduccion.tsx';
 
 interface Props {
@@ -103,7 +104,6 @@ export default function Inicio({ datos, ir, recargar }: Props) {
     return { hembras, machos, prenadas, lotes, parir, parirGrupos, reg, conRegistro, san30, pes30, ref, enOrdeno, pendDiag, bajasAnio, asoPend, asoRech, abiertas, resJor };
   }, [activos, animales, datos, hoy, hace30, en30]);
   const maxLote = Math.max(1, ...c.lotes.map((x) => x[1]));
-  const PALETA = ['#1c5d7a', '#1F4E9A', '#C98A12', '#6B4FBB', '#15807A', '#C2477E', '#4a5868', '#B42318', '#2F6FC0', '#1E7A4C'];
   const COLR = { A: '#1E7A4C', P: '#C98A12', R: '#B42318', L: '#2F6FC0', S: '#bcc7d3' };
   const listo = { insignia: 'Listo', pronto: false };
   const pronto = { insignia: 'Próximamente', pronto: true };
@@ -207,10 +207,10 @@ export default function Inicio({ datos, ir, recargar }: Props) {
         <section className="panel c5">
           <div className="cabeza"><span className="etiqueta-seccion">Por tropa</span><span className="sub">toca una tropa para verla en Animales</span></div>
           <div className="barras-tropa">
-            {c.lotes.slice(0, 14).map(([l, n], i) => (
+            {c.lotes.slice(0, 14).map(([l, n]) => (
               <button key={l} onClick={() => ir('animales', '')} title="Ver esta tropa en Animales">
                 <span className="t">{l}</span>
-                <span className="barra"><span style={{ width: `${Math.round((n * 100) / maxLote)}%`, background: PALETA[i % PALETA.length] }} /></span>
+                <span className="barra"><span style={{ width: `${Math.round((n * 100) / maxLote)}%`, background: colorTropa(l, animales.map((x) => x.lote)) }} /></span>
                 <span className="n">{num(n)}</span>
               </button>
             ))}
