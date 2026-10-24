@@ -36,7 +36,7 @@ export const fechaTxt = (f: string | null, aprox: boolean) => (f ? fmt(f) + (apr
 export function valorTxt(e: Pick<EventoTrabajo, 'tipo' | 'valor' | 'texto' | 'resultado'>): string {
   if (e.tipo === 'peso') return e.valor === null ? '' : `${num(e.valor, 1).replace(',0', '')} kg`;
   if (e.tipo === 'cc') return e.valor === null ? '' : num(e.valor, 1).replace(',0', '');
-  if (e.tipo === 'calificacion') return e.texto + (e.resultado === 'Refugada' ? ' · refugada' : '');
+  if (e.tipo === 'calificacion') return e.texto + (e.resultado === 'Refugada' ? ' · refugada' : e.resultado === 'Descarte' ? ' · candidata a descarte' : '');
   return e.resultado || 'Vino';
 }
 
@@ -44,7 +44,7 @@ export function valorTxt(e: Pick<EventoTrabajo, 'tipo' | 'valor' | 'texto' | 're
 export const gananciaTxt = (g: number | null) => (g === null ? '' : `${g >= 0 ? '+' : ''}${num(g, 2)} kg/día`);
 
 const claseDato = (e: EventoTrabajo) =>
-  e.tipo === 'calificacion' ? (e.resultado === 'Refugada' ? 'ev-sinaplicar' : 'ev-preservicio')
+  e.tipo === 'calificacion' ? (e.resultado === 'Refugada' || e.resultado === 'Descarte' ? 'ev-sinaplicar' : 'ev-preservicio')
     : e.tipo === 'asistencia' ? (e.resultado === 'Se pasó' ? 'ev-falto' : 'ev-sinaplicar') : e.tipo === 'cc' ? 'ev-san-aplicacion' : 'ev-san-negativo';
 
 /** Último peso de un animal, con la ganancia diaria desde el anterior. */

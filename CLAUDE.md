@@ -335,3 +335,11 @@ mostró el Registro L.A. como raza y no reconoció el sexo. Desde la v0.2:
 
 ## Commits
 Mensajes en español. Terminar con las líneas de atribución que indique la sesión.
+
+## Correcciones de la manga, calificación y candidatas a descarte (24/10/2026; v0.5.4)
+- La firma «MVZ. Juan Pablo Arteaga R.» solo se ve en INICIO, pequeña y semitransparente.
+- Casilla de lectura: «Escanea o introduce el método de identificación disponible», letra pequeña, sin calificaciones.
+- Banda de aviso: solo ✓ con «N.º X de hoy · hh:mm»; si no aplica, ⚠ con el porqué (otra tropa, con baja) y el N.º y la hora.
+- Calificación del Día 0 en lista desplegable: BUENA, REGULAR, REFUGO (con motivo), DESCARTE (con motivo). Las teclas 1 a 4 en la casilla siguen funcionando. «Preñada» de los Excel viejos cuenta como refugo.
+- DESCARTE deja resultado «Descarte» y el animal aparece en CANDIDATAS A DESCARTE (manuales: última calificación Descarte y activo). Las automáticas por infertilidad quedan para después.
+- AVANCE muestra cada calificación con su número y la lista de motivos.

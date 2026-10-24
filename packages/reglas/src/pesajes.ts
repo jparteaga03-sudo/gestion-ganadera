@@ -540,4 +540,4 @@ export function ultimoPeso<T extends EventoTrabajoResumen>(evs: T[]): { ultimo: 
   return { ultimo, anterior, ganancia: anterior ? gananciaDiaria(anterior, ultimo) : null };
 }
 
-export const CALIFICACIONES = ['Buena', 'Regular', 'Refugo', 'Preñada'];
+export const CALIFICACIONES = ['Buena', 'Regular', 'Refugo', 'Descarte', 'Preñada'];

@@ -2,7 +2,7 @@
 // pasada con la opción de anularla. Se baja a Excel.
 import { useMemo, useState } from 'react';
 import type { Jornada } from '../../../packages/reglas/src/jornada.ts';
-import { enLista, resumirJornada } from '../../../packages/reglas/src/jornada.ts';
+import { CALIF_OPCIONES, califConMotivo, enLista, resumirJornada } from '../../../packages/reglas/src/jornada.ts';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import * as api from '../../datos/api.ts';
@@ -58,7 +58,7 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
                 titulos: ['Hora', 'Calificación', 'Peso (kg)', 'Condición corporal', 'No se trabajó (motivo)', 'Nota', 'Fuera de lista', 'Leído por'],
                 filas: suyas.map((p) => ({
                   a: porId.get(p.animalId),
-                  resto: [p.hora, p.datos.calif ?? '', p.datos.peso ?? '', p.datos.cc ?? '', p.datos.noTrab && !p.datos.noTrab.refugo ? p.datos.noTrab.motivo : p.datos.noTrab?.refugo ? `Refugo: ${p.datos.noTrab.motivo}` : '', p.datos.nota, p.datos.fueraDeLista ? 'Sí' : '', p.datos.por],
+                  resto: [p.hora, p.datos.calif ?? '', p.datos.peso ?? '', p.datos.cc ?? '', p.datos.noTrab && !p.datos.noTrab.refugo ? p.datos.noTrab.motivo : p.datos.noTrab?.refugo ? `${p.datos.calif ?? 'Refugo'}: ${p.datos.noTrab.motivo}` : '', p.datos.nota, p.datos.fueraDeLista ? 'Sí' : '', p.datos.por],
                 })),
               },
               { nombre: 'Faltan', titulos: ['Motivo'], filas: r.faltan.map((id) => ({ a: porId.get(id), resto: ['No vino'] })) },
@@ -74,9 +74,32 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
         <div className="tarjeta dato"><span className="etiqueta">Vinieron</span><span className="valor">{num(r.vinieron)}</span><span className="detalle">{pct0} de la lista{r.fueraDeLista ? ` · ${num(r.fueraDeLista)} fuera de lista` : ''}</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Faltan</span><span className="valor" style={{ color: r.faltan.length ? 'var(--rojo)' : undefined }}>{num(r.faltan.length)}</span><span className="detalle">en lista y todavía no pasaron</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Trabajadas</span><span className="valor">{num(r.trabajadas)}</span><span className="detalle">{num(r.noTrabajadas)} vinieron sin trabajarse</span></div>
-        {j.actividades.calif && <div className="tarjeta dato"><span className="etiqueta">Calificación</span><span className="valor">{num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))}</span><span className="detalle">entran · {Object.entries(r.porCalif).map(([k, n]) => `${k} ${num(n)}`).join(' · ') || 'sin calificar'}</span></div>}
+        {j.actividades.calif && <div className="tarjeta dato"><span className="etiqueta">Calificación</span><span className="valor">{num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))}</span><span className="detalle">entran a servicio · {num(r.refugadas)} refugo · {num(r.descartes)} descarte</span></div>}
         {j.actividades.peso && <div className="tarjeta dato"><span className="etiqueta">Pesadas</span><span className="valor">{num(r.pesados)}</span><span className="detalle">{r.promedio !== null ? `promedio ${num(r.promedio, 1)} kg` : ''}</span></div>}
       </div>
+
+      {j.actividades.calif && (
+        <div className="panel">
+          <span className="etiqueta-seccion">Calificaciones ({num(Object.values(r.porCalif).reduce((a, n) => a + n, 0))} calificadas)</span>
+          <div className="califs-avance">
+            {[...CALIF_OPCIONES, ...(r.porCalif['Preñada'] ? ['Preñada'] : [])].map((c) => {
+              const n = r.porCalif[c] ?? 0;
+              const mot = Object.entries(r.motivosPorCalif[c] ?? {}).sort((x, y) => y[1] - x[1]);
+              const verLista = califConMotivo(c);
+              return (
+                <div key={c} className={'calif-avance c-' + c.toLowerCase()}>
+                  <div className="cab"><span className="nom">{c.toUpperCase()}</span><span className="n">{num(n)}</span></div>
+                  <span className="suave">{r.vinieron ? pct(n, r.vinieron - r.noTrabajadas || 1) + ' de las trabajadas' : ''}</span>
+                  {verLista && (mot.length
+                    ? <ul>{mot.map(([m, k]) => <li key={m}><span>{m}</span><b>{num(k)}</b></li>)}</ul>
+                    : <span className="suave">Sin {c === 'Descarte' ? 'descartes' : 'refugos'}.</span>)}
+                  {c === 'Descarte' && n > 0 && <span className="suave">Están en «Candidatas a descarte».</span>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="fila" style={{ alignItems: 'stretch' }}>
         <div className="panel" style={{ flex: '1 1 320px' }}>
@@ -115,7 +138,8 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
           { titulo: 'Animal', valor: (p) => { const a = porId.get(p.animalId); return a ? textoAnimal(a) : ''; }, celda: (p) => { const a = porId.get(p.animalId); return a ? <ChipAnimal a={a} /> : '—'; } },
           { titulo: 'Lote', valor: (p) => porId.get(p.animalId)?.lote ?? '' },
           { titulo: 'Fuera de lista', valor: (p) => { const a = porId.get(p.animalId); return a && !enLista(j, a) ? 'Sí' : ''; } },
-          { titulo: 'Calificación', valor: (p) => p.datos.calif ?? '', clase: (p) => (p.datos.calif === 'Refugo' || p.datos.calif === 'Preñada' ? 'resultado mal' : '') },
+          { titulo: 'Calificación', valor: (p) => p.datos.calif ?? '', clase: (p) => (p.datos.calif && p.datos.calif !== 'Buena' && p.datos.calif !== 'Regular' ? 'resultado mal' : '') },
+          { titulo: 'Motivo', valor: (p) => (p.datos.noTrab?.refugo ? p.datos.noTrab.motivo : '') },
           { titulo: 'Peso', num: true, valor: (p) => p.datos.peso, celda: (p) => (p.datos.peso === null ? '' : num(p.datos.peso, 1).replace(',0', '') + ' kg') },
           { titulo: 'CC', num: true, valor: (p) => p.datos.cc, celda: (p) => (p.datos.cc === null ? '' : num(p.datos.cc, 1).replace(',0', '')) },
           { titulo: 'Qué se cargó', valor: (p) => resumenPasada(p.datos) },

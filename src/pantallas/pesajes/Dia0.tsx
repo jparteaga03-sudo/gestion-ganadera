@@ -41,7 +41,7 @@ export function PestanaDia0({ datos, ix }: { datos: Datos; ix: IndicePesos }) {
   const orden = (k: string) => { const i = CALIFICACIONES.indexOf(k); return i < 0 ? 99 : i; };
   const califs = Object.entries(t.calificaciones).sort((x, y) => orden(x[0]) - orden(y[0]));
   const total = califs.reduce((a, [, n]) => a + n, 0);
-  const entran = suyos.filter((e) => e.tipo === 'calificacion' && e.resultado !== 'Refugada').length;
+  const entran = suyos.filter((e) => e.tipo === 'calificacion' && e.resultado !== 'Refugada' && e.resultado !== 'Descarte').length;
   const refugadas = total - entran;
   const ids = [...porAnimal.keys()].filter((id) => porAnimal.get(id)!.some((e) => e.tipo === 'calificacion'));
   const nBaja = ids.filter((id) => conBaja(ix.porId.get(id))).length;

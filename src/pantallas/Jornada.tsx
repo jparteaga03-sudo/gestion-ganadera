@@ -144,7 +144,7 @@ export default function JornadaPantalla({ datos, ir, recargar }: Props) {
                     <strong style={{ fontSize: 16 }}>{x.nombre}{x.fecha === hoy ? <span className="pill en-curso">hoy</span> : null}{x.id === activa?.id ? <span className="pill por" style={{ marginLeft: 6 }}>activa</span> : null}</strong>
                     <span className="muted" style={{ fontSize: 13 }}>
                       {fmt(x.fecha)} · en lista {num(r.enLista)} · vinieron {num(r.vinieron)} · faltan {num(r.faltan.length)}
-                      {x.actividades.calif ? ` · entran ${num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))} · refugadas ${num(r.refugadas)}` : ''}
+                      {x.actividades.calif ? ` · entran ${num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))} · refugadas ${num(r.refugadas)}${r.descartes ? ` · descarte ${num(r.descartes)}` : ''}` : ''}
                       {x.actividades.peso && r.promedio !== null ? ` · peso promedio ${num(r.promedio, 1)} kg` : ''}
                     </span>
                   </span>

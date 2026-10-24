@@ -1,12 +1,13 @@
 // La manga, con la distribución del lienzo v3: la barra de la jornada (estado, avance y los contadores de hoy), la
 // casilla de lectura del bastón con la banda de aviso al lado, la ficha corta del animal a la izquierda (chip grande,
 // losetas de lote / estado / categoría / funciones, lo que hay que saber, avisos) y «Trabajo de hoy» a la derecha
-// (las tareas de la jornada, calificación con 1/2/3, peso y condición, no trabajar, anular). Cada pasada se guarda sola.
+// (las tareas de la jornada, calificación en lista desplegable, peso y condición, no trabajar, anular). Cada pasada se
+// guarda sola.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { DatosPasada, Jornada, NoTrabajar, Pasada } from '../../../packages/reglas/src/jornada.ts';
 import {
-  CALIF_TECLAS, MOTIVOS_NO_TRABAJAR, MOTIVOS_REFUGO, MOTIVO_ESCAPO, RANGO_CC, RANGO_PESO, califDeTecla, diasTxt, enLista, leerLectura, leerNumero, pesoRaro, resumirJornada,
+  CALIF_OPCIONES, MOTIVOS_DESCARTE, MOTIVOS_NO_TRABAJAR, MOTIVOS_REFUGO, MOTIVO_ESCAPO, RANGO_CC, RANGO_PESO, califConMotivo, diasTxt, enLista, leerLectura, leerNumero, pesoRaro, resumirJornada,
   ultimoPesoAntes,
 } from '../../../packages/reglas/src/jornada.ts';
 import { ultimaPrueba } from '../../../packages/reglas/src/sanidad.ts';
@@ -40,7 +41,7 @@ const datosVacios = (leido: string, por: string, fueraDeLista: boolean): DatosPa
 /** Resumen de una pasada en una línea: «Buena · 412 kg · CC 3,5» o «No se trabajó: enferma». */
 export function resumenPasada(d: DatosPasada): string {
   if (d.noTrab && !d.noTrab.refugo) return (d.noTrab.escapo ? 'Se escapó' : 'No se trabajó: ' + d.noTrab.motivo.toLowerCase());
-  const p = [d.calif ? (d.calif === 'Refugo' || d.calif === 'Preñada' ? `${d.calif}${d.noTrab?.motivo ? ' (' + d.noTrab.motivo.toLowerCase() + ')' : ''}` : d.calif) : '', d.peso !== null ? fmtN(d.peso) + ' kg' : '', d.cc !== null ? 'CC ' + fmtN(d.cc) : ''].filter(Boolean);
+  const p = [d.calif ? (califConMotivo(d.calif) || d.calif === 'Preñada' ? `${d.calif}${d.noTrab?.motivo ? ' (' + d.noTrab.motivo.toLowerCase() + ')' : ''}` : d.calif) : '', d.peso !== null ? fmtN(d.peso) + ' kg' : '', d.cc !== null ? 'CC ' + fmtN(d.cc) : ''].filter(Boolean);
   return p.join(' · ') || 'Vino';
 }
 
@@ -52,6 +53,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const scanRef = useRef<HTMLInputElement>(null);
   const pesoRef = useRef<HTMLInputElement>(null);
   const ccRef = useRef<HTMLInputElement>(null);
+  const califRef = useRef<HTMLSelectElement>(null);
   const [scan, setScan] = useState('');
   const [varios, setVarios] = useState<{ lista: Animal[]; leido: string } | null>(null);
   const [noEnc, setNoEnc] = useState('');
@@ -60,11 +62,11 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const [ccTxt, setCcTxt] = useState('');
   const [pesoPend, setPesoPend] = useState<{ v: number; txt: string } | null>(null);
   const [notaTxt, setNotaTxt] = useState('');
-  const [motivoForm, setMotivoForm] = useState<{ tipo: 'refugo' | 'noTrab'; motivo: string } | null>(null);
+  const [motivoForm, setMotivoForm] = useState<{ tipo: 'Refugo' | 'Descarte' | 'noTrab'; motivo: string } | null>(null);
   const [campoAviso, setCampoAviso] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [errorGuardar, setErrorGuardar] = useState('');
-  const [banda, setBanda] = useState<Banda>({ n: 'neutra', t: 'Pasa el bastón por el chip', d: 'O escribe los últimos 4 números, el lomo, el N.º de ternero o el registro y da Enter.' });
+  const [banda, setBanda] = useState<Banda>({ n: 'neutra', t: 'Esperando lectura', d: '' });
   const [cajon, setCajon] = useState<{ tab: 'faltan' | 'pasaron'; lote: string } | null>(null);
   const [fichaAbierta, setFichaAbierta] = useState(false);
 
@@ -109,10 +111,9 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     const sig = orden[desde === 'scan' ? 0 : orden.indexOf(desde) + 1];
     if (sig === 'peso') setTimeout(() => pesoRef.current?.select(), 0);
     else if (sig === 'cc') setTimeout(() => ccRef.current?.select(), 0);
-    else enfocarScan(); // la calificación se escribe con 1/2/3 en la casilla de lectura
+    else if (sig === 'calif') setTimeout(() => califRef.current?.focus(), 0);
+    else enfocarScan();
   };
-
-  const siguientePaso = () => (act.calif ? 'Califica con 1, 2 o 3.' : act.peso ? 'Ahora el peso.' : act.cc ? 'Ahora la condición corporal.' : 'Lee el siguiente animal.');
 
   /** Un animal leído: nueva pasada (se guarda la asistencia) o se retoma la de hoy para corregirla. */
   const registrar = (a: Animal, leido: string, por: string) => {
@@ -123,14 +124,12 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     setPesoPend(null);
     setCampoAviso('');
     const ya = suyas.filter((p) => p.animalId === a.id).pop();
-    const ident = partesChip(a);
-    const quien = `${por === 'chip' ? 'chip' : por} · …${ident[1]}`;
     if (ya) {
       setActual(ya);
       setPesoTxt(fmtN(ya.datos.peso));
       setCcTxt(fmtN(ya.datos.cc));
       setNotaTxt(ya.datos.nota);
-      setBanda({ n: 'ambar', t: `Ya pasó hoy a las ${ya.hora.slice(0, 5)} · ${quien}`, d: `${resumenPasada(ya.datos)}. Estás corrigiendo esa pasada.` });
+      setBanda({ n: 'ambar', t: 'Ya pasó hoy: estás corrigiendo esa pasada', d: `N.º ${num(ya.orden)} de hoy · ${ya.hora.slice(0, 5)}` });
       enfocarSiguiente('scan');
       return;
     }
@@ -142,9 +141,10 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     setPesoTxt('');
     setCcTxt('');
     setNotaTxt('');
-    if (conBaja(a)) setBanda({ n: 'rojo', t: `Tiene baja (${a.estado}) · ${quien}`, d: 'Revisa la lectura. La pasada se registra igual.' });
-    else if (!enLista(j, a)) setBanda({ n: 'rojo', t: `OTRA TROPA: ${a.lote || 'sin tropa'} · ${quien}`, d: `No es de esta jornada. Se registra igual, marcada «otra tropa». ${siguientePaso()}` });
-    else setBanda({ n: 'verde', t: `OK · ${quien}`, d: `Pasada ${num(p.orden)} · ${p.hora.slice(0, 5)}. ${siguientePaso()}` });
+    const cuando = `N.º ${num(p.orden)} de hoy · ${p.hora.slice(0, 5)}`;
+    if (conBaja(a)) setBanda({ n: 'rojo', t: `No aplica: tiene baja (${a.estado.toLowerCase()})`, d: cuando });
+    else if (!enLista(j, a)) setBanda({ n: 'rojo', t: `No aplica: es de otra tropa (${a.lote || 'sin tropa'})`, d: cuando });
+    else setBanda({ n: 'verde', t: cuando, d: '' });
     void guardar(p);
     enfocarSiguiente('scan');
   };
@@ -155,18 +155,18 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     void guardar(q);
   };
 
-  const marcarCalif = (tecla: string) => {
+  const marcarCalif = (calif: string) => {
     if (!actual || !animal) return;
-    if (tecla === 'Mala') {
-      setMotivoForm({ tipo: 'refugo', motivo: actual.datos.noTrab?.refugo ? actual.datos.noTrab.motivo : '' });
-      setCampoAviso('Calificación «Mala»: queda refugada. Elige o escribe el motivo y confirma.');
+    if (califConMotivo(calif)) {
+      const mismo = actual.datos.calif === calif && actual.datos.noTrab?.refugo;
+      setMotivoForm({ tipo: calif as 'Refugo' | 'Descarte', motivo: mismo ? actual.datos.noTrab!.motivo : '' });
+      setCampoAviso(calif === 'Descarte' ? 'Descarte: elige o escribe el motivo y confirma. Pasa a la lista de candidatas a descarte.' : 'Refugo: elige o escribe el motivo y confirma.');
       return;
     }
-    const calif = actual.datos.calif === tecla ? null : tecla;
     setMotivoForm(null);
     setCampoAviso('');
-    cambiar(actual, { calif, noTrab: null });
-    enfocarSiguiente('calif');
+    cambiar(actual, { calif: calif || null, noTrab: null });
+    if (calif) enfocarSiguiente('calif');
   };
 
   const confirmarMotivo = () => {
@@ -174,9 +174,9 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     const motivo = motivoForm.motivo.trim();
     if (!motivo) { setCampoAviso('Elige o escribe el motivo.'); return; }
     setCampoAviso('');
-    if (motivoForm.tipo === 'refugo') {
+    if (motivoForm.tipo !== 'noTrab') {
       const noTrab: NoTrabajar = { motivo, refugo: true };
-      cambiar(actual, { calif: califDeTecla('Mala', motivo), noTrab });
+      cambiar(actual, { calif: motivoForm.tipo, noTrab });
       setMotivoForm(null);
       enfocarSiguiente('calif');
     } else {
@@ -333,7 +333,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const Ico = ({ n }: { n: Banda['n'] }) => n === 'verde'
     ? <svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="4" aria-hidden="true"><circle cx="20" cy="20" r="17" /><path d="M12 20.5l5.5 5.5L28.5 14" /></svg>
     : n === 'ambar' ? <svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="4" aria-hidden="true"><path d="M20 4l17 31H3z" /><path d="M20 15v10M20 30v1" /></svg>
-      : n === 'rojo' ? <svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="4" aria-hidden="true"><circle cx="20" cy="20" r="17" /><path d="M8 32L32 8" /></svg>
+      : n === 'rojo' ? <svg width="40" height="40" viewBox="0 0 40 40" fill="currentColor" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M20 3l18 33H2z" strokeLinejoin="round" /><path d="M20 14v11M20 29.5v1.5" stroke="#fff" strokeWidth="4" strokeLinecap="round" /></svg>
         : <svg width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true"><rect x="6" y="12" width="28" height="16" rx="3" /><path d="M12 16v8M18 16v8M24 16v8M30 16v8" /></svg>;
 
   return (
@@ -368,7 +368,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
 
       <section className="fila-lectura">
         <div className="caja-lectura">
-          <label htmlFor="lectura-manga">Chip · últimos 4 · lomo · ternero · registro{act.calif ? ' · 1 Buena · 2 Regular · 3 Mala' : ''}</label>
+          <label htmlFor="lectura-manga">Escanea o introduce el método de identificación disponible</label>
           <div className="entrada">
             <input
               id="lectura-manga" ref={scanRef} value={scan} autoComplete="off" spellCheck={false} placeholder="Pasa el bastón por el chip"
@@ -382,7 +382,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
           <Ico n={banda.n} />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 0, minWidth: 0 }}>
             <div className="t">{banda.t}</div>
-            <div className="d">{banda.d}</div>
+            {banda.d && <div className="d">{banda.d}</div>}
           </div>
         </div>
       </section>
@@ -488,19 +488,23 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
               {act.calif && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <span className="etiqueta-seccion">Calificación para el servicio</span>
-                  <div className="calif-botones">
-                    {CALIF_TECLAS.map((t, i) => {
-                      const on = t === 'Mala' ? !!d.noTrab?.refugo : d.calif === t;
-                      return <button key={t} className={t.toLowerCase() + (on ? ' on' : '')} onClick={() => marcarCalif(t)} title={t === 'Mala' ? 'Refugo con motivo' : 'Entra al servicio'}>{t} ({i + 1})</button>;
-                    })}
-                  </div>
+                  <select
+                    ref={califRef} aria-label="Calificación" className={'select-calif ' + (d.calif ? 'c-' + d.calif.toLowerCase() : 'vacia')}
+                    value={motivoForm && motivoForm.tipo !== 'noTrab' ? motivoForm.tipo : d.calif === 'Preñada' ? 'Refugo' : d.calif ?? ''}
+                    onChange={(e) => marcarCalif(e.currentTarget.value)}
+                    title="También con las teclas 1 a 4 en la casilla de lectura"
+                  >
+                    <option value="">Elige la calificación…</option>
+                    {CALIF_OPCIONES.map((c) => <option key={c} value={c}>{c.toUpperCase()}{califConMotivo(c) ? ' (con motivo)' : ''}</option>)}
+                  </select>
+                  {d.noTrab?.refugo && !motivoForm && <span className="suave">Motivo: {d.noTrab.motivo}</span>}
                 </div>
               )}
               {motivoForm && (
                 <div className="form-notrab">
-                  <span className="titulo">{motivoForm.tipo === 'refugo' ? 'Motivo del refugo' : 'Motivo para no trabajarla'}</span>
+                  <span className="titulo">{motivoForm.tipo === 'Refugo' ? 'Motivo del refugo' : motivoForm.tipo === 'Descarte' ? 'Motivo del descarte' : 'Motivo para no trabajarla'}</span>
                   <div className="chips-motivo">
-                    {(motivoForm.tipo === 'refugo' ? MOTIVOS_REFUGO : MOTIVOS_NO_TRABAJAR).map((m) => (
+                    {(motivoForm.tipo === 'Refugo' ? MOTIVOS_REFUGO : motivoForm.tipo === 'Descarte' ? MOTIVOS_DESCARTE : MOTIVOS_NO_TRABAJAR).map((m) => (
                       <button key={m} className={motivoForm.motivo === m ? 'on' : ''} onClick={() => setMotivoForm({ ...motivoForm, motivo: m })}>{m}</button>
                     ))}
                   </div>
@@ -510,7 +514,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmarMotivo(); } }}
                   />
                   <div className="acciones">
-                    <button className="principal" onClick={confirmarMotivo}>{motivoForm.tipo === 'refugo' ? 'Refugar' : 'No trabajar'}</button>
+                    <button className="principal" onClick={confirmarMotivo}>{motivoForm.tipo === 'Refugo' ? 'Refugar' : motivoForm.tipo === 'Descarte' ? 'Descartar' : 'No trabajar'}</button>
                     <button className="boton" onClick={() => { setMotivoForm(null); setCampoAviso(''); enfocarScan(); }}>Cancelar</button>
                   </div>
                 </div>

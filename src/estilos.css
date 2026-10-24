@@ -649,7 +649,7 @@ td.resultado.falta { color: var(--ambar); }
 .lapiz-fila { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--texto-3); cursor: pointer; }
 .lapiz-fila:hover { border-color: var(--primario); color: var(--primario); background: var(--primario-suave); }
 .cabecera .marca-texto { display: flex; flex-direction: column; line-height: 1.05; }
-.cabecera .firma { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: #c3cfdd; font-style: italic; text-transform: none; }
+.cabecera .firma { font-size: 9px; font-weight: 500; letter-spacing: 0.03em; color: #c3cfdd; opacity: 0.55; font-style: italic; text-transform: none; }
 
 /* ---------------------------------------------------------------- manga compacta: todo en una pantalla (24/10/2026) */
 .manga-pagina { gap: 6px; padding-top: 8px; padding-bottom: 8px; }
@@ -668,7 +668,7 @@ td.resultado.falta { color: var(--ambar); }
 .tropa { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 800; color: #fff; background: var(--c); }
 .manga-pagina .fila-lectura { gap: 6px; }
 .manga-pagina .caja-lectura { padding: 4px 8px; gap: 2px; border-width: 2px; }
-.manga-pagina .caja-lectura label { font-size: 10px; letter-spacing: 0.06em; }
+.manga-pagina .caja-lectura label { font-size: 9px; letter-spacing: 0.05em; font-weight: 600; opacity: 0.85; }
 .manga-pagina .caja-lectura input { height: 34px; font-size: 18px; padding: 0 10px; }
 .manga-pagina .caja-lectura .buscar { min-height: 34px; font-size: 14px; padding: 0 12px; }
 .manga-pagina .banda-aviso { padding: 4px 12px; gap: 10px; }
@@ -698,6 +698,13 @@ td.resultado.falta { color: var(--ambar); }
 .tareas.compactas .label { font-size: 12px; font-weight: 700; }
 .tareas.compactas .estado { font-size: 12px; font-weight: 600; }
 .manga-pagina .calif-botones button { min-height: 34px; font-size: 15px; }
+.select-calif { width: 100%; height: 38px; border: 2px solid #a7b3c1; border-radius: 8px; padding: 0 10px; font-family: inherit; font-size: 16px; font-weight: 800; letter-spacing: 0.03em; background: #fff; color: var(--texto); cursor: pointer; }
+.select-calif:focus { outline: none; border-color: var(--primario); box-shadow: 0 0 0 3px #b7cfe3; }
+.select-calif.c-buena { border-color: var(--verde-ok); background: #e3f4ea; color: #14532d; }
+.select-calif.c-regular { border-color: var(--ambar); background: var(--ambar-suave); color: var(--ambar-texto); }
+.select-calif.c-refugo, .select-calif.c-preñada { border-color: var(--rojo); background: var(--rojo-suave); color: var(--rojo-texto); }
+.select-calif.c-descarte { border-color: #7f1d1d; background: #7f1d1d; color: #fff; }
+.select-calif option { background: #fff; color: var(--texto); font-weight: 600; }
 .manga-pagina .campos-manga { gap: 6px 8px; }
 .manga-pagina .campos-manga input { height: 38px; font-size: 18px; }
 .manga-pagina .campos-manga input.texto { height: 32px; font-size: 14px; }
@@ -713,3 +720,16 @@ td.resultado.falta { color: var(--ambar); }
 .ultimas-pasadas .h { color: var(--texto-3); font-variant-numeric: tabular-nums; }
 .ultimas-pasadas .id { font-family: var(--mono); font-weight: 700; }
 .ultimas-pasadas .otra { padding: 0 5px; border-radius: 4px; background: var(--rojo); color: #fff; font-size: 10px; font-weight: 800; }
+
+/* avance: cada calificación con su número y sus motivos */
+.califs-avance { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.calif-avance { border: 1px solid var(--borde-tarjeta); border-top: 5px solid var(--c, #64748b); border-radius: 10px; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; background: #fff; }
+.calif-avance .cab { display: flex; justify-content: space-between; align-items: baseline; }
+.calif-avance .nom { font-weight: 800; letter-spacing: 0.05em; color: var(--c); }
+.calif-avance .n { font-size: 28px; font-weight: 800; }
+.calif-avance ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.calif-avance li { display: flex; justify-content: space-between; gap: 8px; border-top: 1px dashed var(--borde); padding-top: 2px; }
+.calif-avance.c-buena { --c: #1E7A4C; }
+.calif-avance.c-regular { --c: #B7791F; }
+.calif-avance.c-refugo, .calif-avance.c-preñada { --c: #B42318; }
+.calif-avance.c-descarte { --c: #7f1d1d; }

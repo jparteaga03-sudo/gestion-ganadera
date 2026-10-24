@@ -9,7 +9,7 @@ import type { Fecha } from './texto.ts';
 import { diasEntre, fmt } from './texto.ts';
 
 export interface ActividadesJornada {
-  /** Calificación para el servicio (Buena, Regular, Mala = Refugo), con 1/2/3 en el teclado. */
+  /** Calificación para el servicio (Buena, Regular, Refugo o Descarte, estas dos con su motivo). */
   calif: boolean;
   peso: boolean;
   cc: boolean;
@@ -64,19 +64,27 @@ export interface Pasada {
 }
 
 export const TIPOS_JORNADA: { tipo: string; actividades: ActividadesJornada; ayuda: string }[] = [
-  { tipo: 'Día 0', actividades: { calif: true, peso: true, cc: true }, ayuda: 'Calificación para el servicio (Buena, Regular o Mala = refugo), peso y condición corporal.' },
+  { tipo: 'Día 0', actividades: { calif: true, peso: true, cc: true }, ayuda: 'Calificación para el servicio (Buena, Regular, Refugo o Descarte), peso y condición corporal.' },
   { tipo: 'Pesaje', actividades: { calif: false, peso: true, cc: true }, ayuda: 'Peso y condición corporal.' },
   { tipo: 'Asistencia', actividades: { calif: false, peso: false, cc: false }, ayuda: 'Solo quién vino (pre-servicio, Día 8, Día 10, destete…).' },
 ];
 
 /** Motivos para no trabajar un animal que pasó por la manga. */
 export const MOTIVOS_NO_TRABAJAR = ['Se escapó de la manga', 'Preñada', 'Enferma o en tratamiento', 'Condición corporal baja', 'Parió hace poco', 'Temperamento peligroso', 'Revisar en otra jornada'];
-/** Motivos de refugo cuando la calificación del Día 0 es Mala. */
+/** Motivos de refugo (no entra a este servicio; se puede volver a revisar en otro). */
 export const MOTIVOS_REFUGO = ['Preñada', 'Sin cuerpo lúteo', 'Condición corporal baja', 'Ovarios inactivos', 'Enferma o en tratamiento', 'Temperamento peligroso', 'Problema de útero o vagina', 'Vieja o sin dientes'];
 export const MOTIVO_ESCAPO = 'Se escapó de la manga';
 
-/** Las tres teclas de la calificación: 1 Buena, 2 Regular, 3 Mala (refugo). */
-export const CALIF_TECLAS = ['Buena', 'Regular', 'Mala'];
+/** Motivos de descarte (no sigue en la reproducción: pasa a la lista de candidatas a descarte). */
+export const MOTIVOS_DESCARTE = ['Vieja o sin dientes', 'Repetidora (no preña)', 'Problema de útero o vagina', 'Ubre dañada o mastitis', 'Problema de patas', 'Temperamento peligroso', 'Enfermedad crónica', 'Baja producción'];
+
+/** Las calificaciones del Día 0, en el orden de la lista desplegable (y de las teclas 1 a 4 en la casilla). */
+export const CALIF_OPCIONES = ['Buena', 'Regular', 'Refugo', 'Descarte'];
+/** Compatibilidad: las teclas son las mismas opciones. */
+export const CALIF_TECLAS = CALIF_OPCIONES;
+/** Refugo y Descarte llevan motivo. «Preñada» (de los Excel viejos) cuenta como refugo. */
+export const califConMotivo = (c: string | null | undefined): boolean => c === 'Refugo' || c === 'Descarte';
+export const esRefugo = (c: string | null | undefined): boolean => c === 'Refugo' || c === 'Preñada';
 
 export const nombreJornada = (tipo: string, fecha: Fecha, lotes: string[]): string =>
   `${tipo}${lotes.length === 1 ? ' ' + lotes[0] : ''} · ${fmt(fecha)}`;
@@ -105,12 +113,12 @@ export type Lectura<T> =
 
 /**
  * Qué llegó por la casilla de lectura: el chip del bastón (15 números + Enter), los 4 números del arete, un lomo, un
- * N.º de ternero o un registro; o una calificación (1, 2 o 3) para el animal que está en la manga.
+ * N.º de ternero o un registro; o una calificación (1 a 4) para el animal que está en la manga.
  */
 export function leerLectura<T extends Identificable>(texto: string, animales: T[], op: { calif: boolean }): Lectura<T> {
   const t = texto.trim();
   if (!t) return { tipo: 'vacio' };
-  if (op.calif && /^[1-3]$/.test(t)) return { tipo: 'calif', calif: CALIF_TECLAS[Number(t) - 1] };
+  if (op.calif && /^[1-4]$/.test(t)) return { tipo: 'calif', calif: CALIF_OPCIONES[Number(t) - 1] };
   const r = buscar(t, animales);
   if (!r.length) return { tipo: 'ninguno' };
   if (r.length === 1) return { tipo: 'animal', animal: r[0].animal, por: r[0].por };
@@ -156,17 +164,12 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
   if (trabajada && d.peso !== null) evs.push({ ...base, tipo: 'peso', valor: d.peso, texto: '', nota: '', resultado: '' });
   if (trabajada && d.cc !== null) evs.push({ ...base, tipo: 'cc', valor: d.cc, texto: '', nota: '', resultado: '' });
   if (d.calif) {
-    const refugada = d.calif === 'Refugo' || d.calif === 'Preñada';
-    evs.push({ ...base, tipo: 'calificacion', valor: null, texto: d.calif, nota: d.noTrab?.refugo ? d.noTrab.motivo : d.nota, resultado: refugada ? 'Refugada' : 'Entra al servicio' });
+    const resultado = d.calif === 'Descarte' ? 'Descarte' : esRefugo(d.calif) ? 'Refugada' : 'Entra al servicio';
+    evs.push({ ...base, tipo: 'calificacion', valor: null, texto: d.calif, nota: d.noTrab?.refugo ? d.noTrab.motivo : d.nota, resultado });
   }
   return evs;
 }
 
-/** Calificación que queda por la tecla: Mala → Refugo (con motivo); «Preñada» como motivo → calificación Preñada. */
-export function califDeTecla(tecla: string, motivo = ''): string {
-  if (tecla !== 'Mala') return tecla;
-  return motivo === 'Preñada' ? 'Preñada' : 'Refugo';
-}
 
 export interface ResumenJornada {
   enLista: number;
@@ -174,9 +177,12 @@ export interface ResumenJornada {
   trabajadas: number;
   noTrabajadas: number;
   refugadas: number;
+  descartes: number;
   fueraDeLista: number;
   faltan: string[];
   porCalif: Record<string, number>;
+  /** Por calificación, cuántas por cada motivo (Refugo y Descarte; «Sin motivo» si no se escribió). */
+  motivosPorCalif: Record<string, Record<string, number>>;
   pesados: number;
   promedio: number | null;
   porLote: { lote: string; enLista: number; vinieron: number }[];
@@ -188,8 +194,9 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
   const vinieron = new Set(suyas.map((p) => p.animalId));
   const ultimaDe = new Map<string, Pasada>();
   for (const p of [...suyas].sort((x, y) => x.orden - y.orden)) ultimaDe.set(p.animalId, p);
-  let trabajadas = 0, noTrabajadas = 0, refugadas = 0, fueraDeLista = 0, pesados = 0, suma = 0;
+  let trabajadas = 0, noTrabajadas = 0, refugadas = 0, descartes = 0, fueraDeLista = 0, pesados = 0, suma = 0;
   const porCalif: Record<string, number> = {};
+  const motivos: Record<string, Record<string, number>> = {};
   for (const p of ultimaDe.values()) {
     const d = p.datos;
     if (d.fueraDeLista) fueraDeLista++;
@@ -197,7 +204,13 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
     else trabajadas++;
     if (d.calif) {
       porCalif[d.calif] = (porCalif[d.calif] ?? 0) + 1;
-      if (d.calif === 'Refugo' || d.calif === 'Preñada') refugadas++;
+      if (esRefugo(d.calif)) refugadas++;
+      if (d.calif === 'Descarte') descartes++;
+      if (califConMotivo(d.calif) || d.calif === 'Preñada') {
+        const m = d.calif === 'Preñada' ? 'Preñada' : d.noTrab?.motivo?.trim() || 'Sin motivo';
+        const k = d.calif === 'Preñada' ? 'Refugo' : d.calif;
+        motivos[k] = { ...(motivos[k] ?? {}), [m]: (motivos[k]?.[m] ?? 0) + 1 };
+      }
     }
     if (d.peso !== null && (!d.noTrab || d.noTrab.refugo)) { pesados++; suma += d.peso; }
   }
@@ -209,9 +222,10 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
     lotes.set(a.lote, r);
   }
   return {
-    enLista: lista.length, vinieron: vinieron.size, trabajadas, noTrabajadas, refugadas, fueraDeLista,
+    enLista: lista.length, vinieron: vinieron.size, trabajadas, noTrabajadas, refugadas, descartes, fueraDeLista,
     faltan: lista.filter((a) => !vinieron.has(a.id)).map((a) => a.id),
     porCalif: Object.fromEntries(CALIFICACIONES.filter((k) => porCalif[k]).map((k) => [k, porCalif[k]])),
+    motivosPorCalif: motivos,
     pesados, promedio: pesados ? Math.round((suma / pesados) * 10) / 10 : null,
     porLote: [...lotes.entries()].map(([lote, r]) => ({ lote, ...r })).sort((x, y) => y.enLista - x.enLista),
   };

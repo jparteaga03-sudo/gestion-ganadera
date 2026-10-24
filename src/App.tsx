@@ -11,17 +11,18 @@ import Reproduccion from './pantallas/Reproduccion.tsx';
 import Sanidad from './pantallas/Sanidad.tsx';
 import Pesajes from './pantallas/Pesajes.tsx';
 import Bajas from './pantallas/Bajas.tsx';
+import Descartes from './pantallas/Descartes.tsx';
 import JornadaPantalla from './pantallas/Jornada.tsx';
 import EditarAnimal from './pantallas/EditarAnimal.tsx';
 import { EditorAnimal } from './pantallas/editorContexto.ts';
 import { tipoAlerta } from '../packages/reglas/src/alertas.ts';
 
-export type Pantalla = 'inicio' | 'jornada' | 'animales' | 'reproduccion' | 'sanidad' | 'pesajes' | 'bajas' | 'importar';
+export type Pantalla = 'inicio' | 'jornada' | 'animales' | 'reproduccion' | 'sanidad' | 'pesajes' | 'bajas' | 'descartes' | 'importar';
 
 /** Título de cada pantalla (las migas de la cabecera), como en el lienzo. */
 export const TITULOS: Record<Pantalla, string> = {
   inicio: 'Inicio', jornada: 'Jornada de trabajo', animales: 'Animales', reproduccion: 'Reproducción', sanidad: 'Sanidad', pesajes: 'Pesajes',
-  bajas: 'Muertes, descartes y ventas', importar: 'Importar el Excel',
+  bajas: 'Muertes, descartes y ventas', descartes: 'Candidatas a descarte', importar: 'Importar el Excel',
 };
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -153,7 +154,7 @@ export default function App() {
             <button className="inicio" onClick={() => ir('inicio')}>Inicio</button>
           </>
         )}
-        <span className="marca"><Logo /><span className="marca-texto"><span>EL REINO</span><span className="firma" title="Creador y responsable del sistema">MVZ. Juan Pablo Arteaga R.</span></span></span>
+        <span className="marca"><Logo /><span className="marca-texto"><span>EL REINO</span>{pantalla === 'inicio' && <span className="firma" title="Creador y responsable del sistema">MVZ. Juan Pablo Arteaga R.</span>}</span></span>
         <span className="migas">{pantalla === 'inicio' ? 'Inicio' : <>Inicio › <b>{TITULOS[pantalla]}</b></>}</span>
         <span className="derecha">
           <span>Hoy, {fechaLarga(hoy)}</span>
@@ -178,6 +179,7 @@ export default function App() {
         {!cargando && pantalla === 'sanidad' && <Sanidad datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'pesajes' && <Pesajes datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'bajas' && <Bajas datos={datos} ir={ir} />}
+        {!cargando && pantalla === 'descartes' && <Descartes datos={datos} ir={ir} />}
         {!cargando && pantalla === 'jornada' && <JornadaPantalla datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'importar' && <Importar datos={datos} ir={ir} recargar={recargar} hayCambiosSinGuardar={pendientes} />}
         {!cargando && pantalla === 'animales' && (

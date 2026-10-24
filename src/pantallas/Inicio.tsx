@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { candidatasDescarte } from '../../packages/reglas/src/descarte.ts';
 import type { CSSProperties } from 'react';
 import { tipoAlerta } from '../../packages/reglas/src/alertas.ts';
 import { refuerzos } from '../../packages/reglas/src/sanidad.ts';
@@ -99,9 +100,10 @@ export default function Inicio({ datos, ir, recargar }: Props) {
     const bajasAnio = animales.filter((a) => a.estado !== 'Activo' && a.bajaFecha?.startsWith(hoy.slice(0, 4))).length;
     const asoPend = datos.asocebu.filter((r) => r.estadoRegistro === 'Pendiente' || r.estadoRegistro === 'Sin evaluación').length;
     const asoRech = datos.asocebu.filter((r) => r.estadoRegistro === 'Descarte').length;
+    const descartes = (() => { const ids = new Set(activos.map((a) => a.id)); return candidatasDescarte(datos.trabajos, (id) => ids.has(id)).length; })();
     const abiertas = datos.jornadas.filter((j) => j.estado === 'abierta').sort((x, y) => y.fecha.localeCompare(x.fecha));
     const resJor = abiertas.map((j) => ({ j, r: resumirJornada(j, datos.pasadas, datos.animales) }));
-    return { hembras, machos, prenadas, lotes, parir, parirGrupos, reg, conRegistro, san30, pes30, ref, enOrdeno, pendDiag, bajasAnio, asoPend, asoRech, abiertas, resJor };
+    return { hembras, machos, prenadas, lotes, parir, parirGrupos, reg, conRegistro, san30, pes30, ref, enOrdeno, pendDiag, bajasAnio, asoPend, asoRech, abiertas, resJor, descartes };
   }, [activos, animales, datos, hoy, hace30, en30]);
   const maxLote = Math.max(1, ...c.lotes.map((x) => x[1]));
   const COLR = { A: '#1E7A4C', P: '#C98A12', R: '#B42318', L: '#2F6FC0', S: '#bcc7d3' };
@@ -111,7 +113,7 @@ export default function Inicio({ datos, ir, recargar }: Props) {
     { t: 'Animales', n: `${num(activos.length)} activos · ${num(c.lotes.length)} tropas`, color: '#1c5d7a', ir: () => ir('animales'), ...listo },
     { t: 'Calendario de trabajo', n: 'Campañas, protocolos, partos y plazos', color: '#1F4E9A', ...pronto },
     { t: 'Jornada de trabajo', n: c.abiertas.length ? `${num(c.abiertas.length)} ${c.abiertas.length === 1 ? 'jornada abierta' : 'jornadas abiertas'}` : 'La manga: nueva jornada y avance', color: '#1E7A4C', ir: () => ir('jornada'), ...listo },
-    { t: 'Candidatas a descarte', n: 'Automáticas y manuales', color: '#B42318', ...pronto },
+    { t: 'Candidatas a descarte', n: `${num(c.descartes)} marcadas en la manga`, color: '#B42318', ir: () => ir('descartes'), ...listo },
     { t: 'Sanidad', n: `${num(c.san30)} aplicaciones en 30 días${c.ref.length ? ` · ${num(c.ref.length)} refuerzos tocan` : ''}`, color: '#1E7A4C', ir: () => ir('sanidad'), ...listo },
     { t: 'Reproducción', n: `${num(c.prenadas)} preñadas · ${num(c.pendDiag)} servidas sin diagnóstico`, color: '#2F6FC0', ir: () => ir('reproduccion'), ...listo },
     { t: 'Producción lechera', n: `${num(c.enOrdeno)} en ordeño`, color: '#15807A', ...pronto },

@@ -1,0 +1,59 @@
+// CANDIDATAS A DESCARTE: los animales activos cuya última calificación es DESCARTE (en la manga, el Día 0 de un
+// protocolo), con su motivo, la fecha y el trabajo. Se filtran como en Excel y se bajan a Excel. Las candidatas
+// automáticas (infertilidad: 3 servicios seguidos sin ternero) llegan en una próxima versión.
+import { useMemo } from 'react';
+import { candidatasDescarte } from '../../packages/reglas/src/descarte.ts';
+import { fmt } from '../../packages/reglas/src/texto.ts';
+import type { Datos, Pantalla } from '../App.tsx';
+import { excelLista, nombreArchivo } from '../datos/exportarSanidad.ts';
+import { num, ordenarConteo } from '../util.ts';
+import TablaDatos from '../componentes/TablaDatos.tsx';
+import { ChipAnimal, conBaja, textoAnimal } from './Identidad.tsx';
+import { BotonExcel } from './sanidad/comun.tsx';
+
+interface Props {
+  datos: Datos;
+  ir: (p: Pantalla, alerta?: string) => void;
+}
+
+export default function Descartes({ datos, ir }: Props) {
+  const porId = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
+  const lista = useMemo(() => candidatasDescarte(datos.trabajos, (id) => { const a = porId.get(id); return !!a && !conBaja(a); }), [datos.trabajos, porId]);
+  const porMotivo = ordenarConteo(lista.reduce((m, c) => { m[c.motivo] = (m[c.motivo] ?? 0) + 1; return m; }, {} as Record<string, number>));
+  const porTropa = ordenarConteo(lista.reduce((m, c) => { const k = porId.get(c.animalId)?.lote || 'Sin tropa'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>));
+
+  return (
+    <div className="pagina" style={{ gap: 12 }}>
+      <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <h1 style={{ margin: 0 }}>Candidatas a descarte</h1>
+          <span className="muted">Las que se calificaron DESCARTE en la manga, con su motivo. Siguen activas hasta que les des la baja.</span>
+        </div>
+        <div className="fila" style={{ gap: 8 }}>
+          <BotonExcel texto="Descargar Excel" armar={() => ({
+            nombre: nombreArchivo('Candidatas a descarte', datos.hoy),
+            datos: excelLista([{ nombre: 'Candidatas', titulos: ['Desde', 'Trabajo', 'Motivo'], filas: lista.map((c) => ({ a: porId.get(c.animalId), resto: [fmt(c.fecha), c.trabajo, c.motivo] })) }]),
+          })} />
+          <button className="boton chico" onClick={() => ir('jornada')}>Ir a la jornada</button>
+        </div>
+      </div>
+      <div className="rejilla">
+        <div className="tarjeta dato"><span className="etiqueta">Candidatas</span><span className="valor" style={{ color: lista.length ? 'var(--rojo)' : undefined }}>{num(lista.length)}</span><span className="detalle">activas, marcadas para descarte</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Por motivo</span><span className="detalle" style={{ fontSize: 14 }}>{porMotivo.map(([k, n]) => `${k}: ${num(n)}`).join(' · ') || '—'}</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Por tropa</span><span className="detalle" style={{ fontSize: 14 }}>{porTropa.map(([k, n]) => `${k}: ${num(n)}`).join(' · ') || '—'}</span></div>
+      </div>
+      <div className="panel">
+        <TablaDatos filas={lista} clave={(c) => c.animalId} vacio="Ninguna candidata. Se agregan al calificar DESCARTE en la manga." columnas={[
+          { titulo: 'Animal', valor: (c) => { const a = porId.get(c.animalId); return a ? textoAnimal(a) : ''; }, celda: (c) => { const a = porId.get(c.animalId); return a ? <ChipAnimal a={a} /> : '—'; } },
+          { titulo: 'Tropa', valor: (c) => porId.get(c.animalId)?.lote ?? '' },
+          { titulo: 'Categoría', valor: (c) => porId.get(c.animalId)?.categoria ?? '' },
+          { titulo: 'Raza', valor: (c) => porId.get(c.animalId)?.raza ?? '' },
+          { titulo: 'Desde', valor: (c) => c.fecha ?? '', celda: (c) => fmt(c.fecha) },
+          { titulo: 'Trabajo', valor: (c) => c.trabajo },
+          { titulo: 'Motivo', valor: (c) => c.motivo, clase: () => 'resultado mal' },
+        ]} />
+        <span className="suave">Una candidata deja de serlo cuando le das la baja (descarte) o cuando una calificación posterior la vuelve a poner en servicio. Las automáticas por infertilidad (3 servicios seguidos sin ternero) llegan en una próxima versión.</span>
+      </div>
+    </div>
+  );
+}

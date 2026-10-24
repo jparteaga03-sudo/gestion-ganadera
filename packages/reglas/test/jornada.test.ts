@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AnimalJornada, Jornada, Pasada } from '../src/jornada.ts';
-import { califDeTecla, enLista, eventosDePasada, leerLectura, leerNumero, nombreJornada, pesoRaro, resumirJornada } from '../src/jornada.ts';
+import { CALIF_OPCIONES, califConMotivo, enLista, eventosDePasada, leerLectura, leerNumero, nombreJornada, pesoRaro, resumirJornada } from '../src/jornada.ts';
 
 const an = (id: string, extra: Partial<AnimalJornada> = {}): AnimalJornada => ({ id, eid: '98200045657' + id.padStart(4, '0'), eid4: '', lomo: '', ternero: '', numRegistro: '', areteA: '', estado: 'Activo', lote: 'L.A. VACIAS', ...extra });
 const animales = [an('0419'), an('0427', { lomo: '2-100' }), an('0437', { lote: 'COMERCIALES VACIAS' }), an('0444', { estado: 'Muerto', lomo: '2-100' }), an('0455', { eid: '', eid4: '0455', ternero: '188' })];
@@ -30,6 +30,7 @@ test('lo que llega por la casilla: chip del bastón, 4 números, lomo, calificac
   const l3 = leerLectura('2-100', animales, { calif: true });
   assert.equal(l3.tipo === 'animal' && l3.animal.id, '0427', 'lomo repetido con un muerto: el activo');
   assert.deepEqual(leerLectura('2', animales, { calif: true }), { tipo: 'calif', calif: 'Regular' });
+  assert.deepEqual(leerLectura('4', animales, { calif: true }), { tipo: 'calif', calif: 'Descarte' });
   assert.equal(leerLectura('2', animales, { calif: false }).tipo, 'ninguno', 'sin calificación, «2» es una búsqueda');
   assert.equal(leerLectura('999999999999999', animales, { calif: true }).tipo, 'ninguno');
   assert.equal(leerLectura('  ', animales, { calif: true }).tipo, 'vacio');
@@ -60,9 +61,10 @@ test('lo que deja cada pasada en la hoja de vida', () => {
   assert.deepEqual(escapo.map((e) => [e.tipo, e.resultado, e.nota]), [['asistencia', 'Se pasó', 'Se escapó de la manga']]);
   const enferma = eventosDePasada(j, pasada('p4', '0455', 4, { peso: 300, noTrab: { motivo: 'Enferma o en tratamiento' } }));
   assert.deepEqual(enferma.map((e) => [e.tipo, e.resultado]), [['asistencia', 'Vino sin aplicar']], 'no trabajada: no se guarda el peso');
-  assert.equal(califDeTecla('Buena'), 'Buena');
-  assert.equal(califDeTecla('Mala', 'Sin cuerpo lúteo'), 'Refugo');
-  assert.equal(califDeTecla('Mala', 'Preñada'), 'Preñada');
+  const descarte = eventosDePasada(j, pasada('p5', '0419', 5, { peso: 410, calif: 'Descarte', noTrab: { motivo: 'Vieja o sin dientes', refugo: true } }));
+  assert.deepEqual(descarte.map((e) => [e.tipo, e.texto, e.resultado, e.nota]), [['asistencia', '', 'Vino', ''], ['peso', '', '', ''], ['calificacion', 'Descarte', 'Descarte', 'Vieja o sin dientes']]);
+  assert.deepEqual(CALIF_OPCIONES, ['Buena', 'Regular', 'Refugo', 'Descarte']);
+  assert.deepEqual(CALIF_OPCIONES.map(califConMotivo), [false, false, true, true]);
 });
 
 test('resumen en tiempo real: en lista, vinieron, faltan, por calificación y por lote', () => {
@@ -81,6 +83,11 @@ test('resumen en tiempo real: en lista, vinieron, faltan, por calificación y po
   assert.equal(r.refugadas, 1);
   assert.equal(r.fueraDeLista, 1);
   assert.deepEqual(r.porCalif, { Buena: 1, Regular: 1, Refugo: 1 });
+  assert.deepEqual(r.motivosPorCalif, { Refugo: { Preñada: 1 } });
+  const r2 = resumirJornada(j, [...ps, pasada('p5', '0455', 5, { calif: 'Descarte', noTrab: { motivo: 'Repetidora (no preña)', refugo: true } }), pasada('p6', '0419', 6, { calif: 'Descarte', noTrab: { motivo: '', refugo: true } })], animales);
+  assert.equal(r2.descartes, 2);
+  assert.deepEqual(r2.porCalif, { Regular: 1, Refugo: 1, Descarte: 2 }, 'cuenta la última pasada de cada animal');
+  assert.deepEqual(r2.motivosPorCalif, { Refugo: { Preñada: 1 }, Descarte: { 'Repetidora (no preña)': 1, 'Sin motivo': 1 } });
   assert.deepEqual([r.pesados, r.promedio], [3, 364]);
   assert.deepEqual(r.porLote, [{ lote: 'L.A. VACIAS', enLista: 3, vinieron: 2 }]);
 });
