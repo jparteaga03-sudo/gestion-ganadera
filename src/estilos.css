@@ -973,7 +973,7 @@ td.resultado.falta { color: var(--ambar); }
 .fila-p .celda .etq, .fila-p .celda .etqs { line-height: 18px; }
 
 /* cabecera: la firma debajo de la versión, chica, semitransparente y con aire */
-.cabecera .version-firma { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 5px; padding: 2px 0; }
+.cabecera .version-firma { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 9px; padding: 4px 0; }
 .cabecera .version-firma .firma { font-size: 9.5px; line-height: 1; opacity: 0.5; padding-right: 4px; white-space: nowrap; }
 
 /* ANIMALES como el boceto */
