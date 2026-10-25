@@ -684,3 +684,11 @@ pasado, días en leche y alertas se calculan al fin del rango.
   eventos_sanidad.pasada_id. Recorrido: `scratchpad/rec/rec_jorn.py` (capturas `jorn-*.png`).
 - Rust sin GTK: copiar lib.rs sin `#[tauri::command]` ni `run()` a un crate con rusqlite + serde_json y
   `cargo test --offline` (así se probó la 0015).
+
+## Servicios y diagnósticos de la manga al terminar la jornada (v0.9)
+- `cambiosReproDeJornada` (packages/reglas/src/jornada.ts): la última pasada trabajada de cada animal manda.
+  Inseminación/transferencia → fecha de servicio = fecha de la jornada (sin parto probable hasta el diagnóstico);
+  diagnóstico Preñada → «Preñada (FIV)» si el último servicio fue transferencia (parto = servicio + 276 días) o
+  «Preñada (IATF)» (servicio + 283); Vacía → vacía sin parto probable. Se confirma junto con los cambios de tropa en un
+  solo aviso al «Terminar» (Jornada.tsx). Los eventos de la manga siguen en eventos_trabajo (REPRODUCCIÓN los lee del Excel).
+- La baja por venta de la manga abre el formulario en «Vendido» (EditorAnimal modo 'venta' | 'muerte' | 'baja').

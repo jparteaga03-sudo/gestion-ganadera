@@ -6,7 +6,7 @@ import { buscar } from './identificar.ts';
 import type { EventoTrabajo, EventoTrabajoResumen, PesoAnimal } from './pesajes.ts';
 import { CALIFICACIONES, ultimoPeso } from './pesajes.ts';
 import type { Fecha } from './texto.ts';
-import { diasEntre, fmt } from './texto.ts';
+import { diasEntre, fmt, sumarDias } from './texto.ts';
 import type { TrabajoJornada, VerManga } from './tipoTrabajo.ts';
 import { nombreTrabajo, soloCheck, trabajadaEn, trabajosDe } from './tipoTrabajo.ts';
 
@@ -323,4 +323,55 @@ export function diasTxt(a: Fecha, b: Fecha): string {
   if (n < 60) return n === 1 ? '1 día' : `${n} días`;
   const m = Math.round(n / 30);
   return m === 1 ? '1 mes' : `${m} meses`;
+}
+
+/** Lo que cambia en un animal al terminar una jornada con servicios o diagnósticos en la manga. */
+export interface CambioRepro {
+  animalId: string;
+  estadoRepro?: string;
+  fechaServicio?: Fecha | null;
+  partoProbable?: Fecha | null;
+  /** Para el aviso: «inseminada», «transferida», «preñada», «vacía». */
+  que: string;
+}
+
+/** Días de gestación desde el servicio (inseminación); la transferencia lleva un embrión de 7 días. */
+const GESTACION_DIAS = 283;
+const EMBRION_DIAS = 7;
+
+/**
+ * Al terminar la jornada, la última pasada trabajada de cada animal actualiza su estado reproductivo:
+ * inseminación o transferencia → fecha de servicio (= fecha de la jornada; sin parto probable hasta el diagnóstico);
+ * diagnóstico «Preñada» → preñada (FIV si el último servicio fue una transferencia, IATF si no) con su parto probable;
+ * «Vacía» → vacía, sin parto probable. `ultimoServicio` = tipo y fecha del último servicio conocido (manga o Excel).
+ */
+export function cambiosReproDeJornada(
+  fecha: Fecha,
+  pasadas: Pasada[],
+  animal: (id: string) => { estadoRepro: string; fechaServicio: Fecha | null } | undefined,
+  ultimoServicio: (id: string) => { tipo: 'inseminacion' | 'transferencia'; fecha: Fecha } | null = () => null,
+): CambioRepro[] {
+  const ultima = new Map<string, Pasada>();
+  for (const p of [...pasadas].sort((a, b) => a.orden - b.orden)) {
+    const d = p.datos;
+    if (d.noTrab && !d.noTrab.refugo) { ultima.delete(p.animalId); continue; }
+    ultima.set(p.animalId, p);
+  }
+  const out: CambioRepro[] = [];
+  for (const [id, p] of ultima) {
+    const a = animal(id);
+    if (!a) continue;
+    const d = p.datos;
+    if (d.diag?.resultado === 'Preñada') {
+      const serv = d.transferencia?.embrion.trim() ? { tipo: 'transferencia' as const, fecha } : d.servicio?.toro.trim() ? { tipo: 'inseminacion' as const, fecha } : ultimoServicio(id);
+      const fs = serv?.fecha ?? a.fechaServicio;
+      const te = serv?.tipo === 'transferencia';
+      out.push({ animalId: id, estadoRepro: te ? 'Preñada (FIV)' : 'Preñada (IATF)', fechaServicio: fs, partoProbable: fs ? sumarDias(fs, te ? GESTACION_DIAS - EMBRION_DIAS : GESTACION_DIAS) : null, que: 'preñada' });
+    } else if (d.diag?.resultado === 'Vacía') {
+      out.push({ animalId: id, estadoRepro: 'Vacía', partoProbable: null, que: 'vacía' });
+    } else if (d.servicio?.toro.trim() || d.transferencia?.embrion.trim()) {
+      out.push({ animalId: id, estadoRepro: 'Vacía', fechaServicio: fecha, partoProbable: null, que: d.transferencia?.embrion.trim() ? 'transferida' : 'inseminada' });
+    }
+  }
+  return out;
 }

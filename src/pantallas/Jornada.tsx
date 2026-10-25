@@ -3,7 +3,7 @@
 // jornada/TipoTrabajo.tsx) y la manga. Al terminar una jornada que divide tropas, se confirman los cambios de tropa.
 import { useMemo, useState } from 'react';
 import type { Jornada } from '../../packages/reglas/src/jornada.ts';
-import { resumirJornada } from '../../packages/reglas/src/jornada.ts';
+import { cambiosReproDeJornada, resumirJornada } from '../../packages/reglas/src/jornada.ts';
 import { nombreTrabajo, trabajosDe } from '../../packages/reglas/src/tipoTrabajo.ts';
 import { fmt } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
@@ -61,20 +61,37 @@ export default function JornadaPantalla({ datos, ir, recargar }: Props) {
     }
     const mover = !x.campanaId && trabajosDe(x).some((t) => t.clase === 'dividir')
       ? [...ultima.entries()].map(([id, tropa]) => ({ a: porId.get(id)!, tropa })).filter((m) => m.a && !conBaja(m.a) && m.a.lote !== m.tropa) : [];
-    if (mover.length) {
+    // Servicios y diagnósticos hechos en la manga: el estado reproductivo de cada animal se actualiza al terminar
+    const ultimoServicio = (id: string) => {
+      const l = [
+        ...datos.trabajos.filter((e) => e.animalId === id && e.tipo === 'servicio' && e.fecha && e.fecha < x.fecha).map((e) => ({ tipo: ((e.datos as { tipo?: string } | undefined)?.tipo === 'transferencia' ? 'transferencia' : 'inseminacion') as 'inseminacion' | 'transferencia', fecha: e.fecha! })),
+        ...datos.eventos.filter((e) => e.animalId === id && (e.tipo === 'inseminacion' || e.tipo === 'transferencia') && e.fecha && e.fecha <= x.fecha).map((e) => ({ tipo: e.tipo as 'inseminacion' | 'transferencia', fecha: e.fecha! })),
+      ].sort((p, q) => p.fecha.localeCompare(q.fecha));
+      return l.pop() ?? null;
+    };
+    const repro = cambiosReproDeJornada(x.fecha, datos.pasadas.filter((p) => p.jornadaId === x.id), (id) => { const a = porId.get(id); return a && !conBaja(a) ? a : undefined; }, ultimoServicio);
+    if (mover.length || repro.length) {
       const resumen = ordenarConteo(mover.reduce((m, x) => { m[x.tropa] = (m[x.tropa] ?? 0) + 1; return m; }, {} as Record<string, number>)).map(([k, n]) => `${k}: ${num(n)}`).join(', ');
-      if (!window.confirm(`Al terminar «${x.nombre}», ${num(mover.length)} animales cambian de tropa (${resumen}). ¿Confirmas los cambios de tropa?`)) return;
+      const resumenR = ordenarConteo(repro.reduce((m, c) => { m[c.que] = (m[c.que] ?? 0) + 1; return m; }, {} as Record<string, number>)).map(([k, n]) => `${num(n)} ${k}${n === 1 ? '' : 's'}`).join(', ');
+      const partes = [mover.length ? `${num(mover.length)} animales cambian de tropa (${resumen})` : '', repro.length ? `se actualiza el estado reproductivo de ${num(repro.length)} (${resumenR})` : ''].filter(Boolean).join(' y ');
+      if (!window.confirm(`Al terminar «${x.nombre}», ${partes}. ¿Confirmas?`)) return;
+      const cambios = new Map<string, Record<string, unknown>>();
+      for (const m of mover) cambios.set(m.a.id, { lote: m.tropa });
+      for (const c of repro) {
+        const { animalId, que: _que, ...resto } = c;
+        cambios.set(animalId, { ...(cambios.get(animalId) ?? {}), ...resto });
+      }
       try {
-        await api.guardarCambios(cambiosParaGuardar(new Map(mover.map((m) => [m.a.id, m.a])), new Map(mover.map((m) => [m.a.id, { lote: m.tropa }])), [], new Set(), datos.hoy, equipo));
+        await api.guardarCambios(cambiosParaGuardar(new Map([...cambios.keys()].map((id) => [id, porId.get(id)!])), cambios as never, [], new Set(), datos.hoy, equipo));
       } catch (err) {
-        setAviso({ ok: false, t: 'No se cambiaron las tropas: ' + api.textoError(err) });
+        setAviso({ ok: false, t: 'No se guardaron los cambios de los animales: ' + api.textoError(err) });
         return;
       }
     } else if (!window.confirm(`¿Terminar «${x.nombre}»? Se puede volver a abrir.`)) return;
     try {
       await api.guardarJornada(datosJornadaCambio(x.id, { estado: 'cerrada', cerradaEn: new Date().toISOString().slice(0, 19) }));
       await recargar();
-      setAviso({ ok: true, t: `«${x.nombre}» terminada.${mover.length ? ` ${num(mover.length)} animales cambiaron de tropa.` : ''}` });
+      setAviso({ ok: true, t: `«${x.nombre}» terminada.${mover.length ? ` ${num(mover.length)} animales cambiaron de tropa.` : ''}${repro.length ? ` ${num(repro.length)} con su estado reproductivo al día.` : ''}` });
     } catch (err) {
       setAviso({ ok: false, t: 'No se pudo terminar: ' + api.textoError(err) });
     }
