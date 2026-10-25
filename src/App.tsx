@@ -209,7 +209,7 @@ export default function App() {
         {!cargando && pantalla === 'asocebu' && <Asocebu datos={datos} ir={ir} />}
         {!cargando && pantalla === 'nacimientos' && <Nacimientos datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'calendario' && <Calendario datos={datos} ir={ir} />}
-        {!cargando && pantalla === 'leche' && <Leche datos={datos} ir={ir} recargar={recargar} />}
+        {!cargando && pantalla === 'leche' && <Leche datos={datos} ir={ir} recargar={recargar} vistaInicial={filtroAlerta} />}
         {!cargando && pantalla === 'jornada' && <JornadaPantalla datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'importar' && <Importar datos={datos} ir={ir} recargar={recargar} hayCambiosSinGuardar={pendientes} />}
         {!cargando && pantalla === 'animales' && (

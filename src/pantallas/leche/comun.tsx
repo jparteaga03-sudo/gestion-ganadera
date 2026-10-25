@@ -1,6 +1,6 @@
 // Lo de leche que se usa en varias pantallas: la producción de una vaca (cuadros, gráfica y sus controles).
 import type { EventoLeche } from '../../../packages/reglas/src/leche.ts';
-import { ESTADO_PRODUCCION, estadisticaVaca } from '../../../packages/reglas/src/leche.ts';
+import { ESTADO_PRODUCCION, diasEnLeche, estadisticaVaca, ultimoPartoHasta } from '../../../packages/reglas/src/leche.ts';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
 import type { EventoTrabajo } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
@@ -11,8 +11,8 @@ const n = (v: unknown) => (typeof v === 'number' ? v : null);
 
 export const aLeche = (e: EventoTrabajo): EventoLeche => ({ animalId: e.animalId, fecha: e.fecha, valor: e.valor, texto: e.texto, datos: e.datos ?? null });
 
-/** La producción de una vaca: último control, promedio y máximo en producción, la curva y cada control. */
-export function LecheDeVaca({ eventos, compacta = false }: { eventos: EventoTrabajo[]; compacta?: boolean }) {
+/** La producción de una vaca: último control, promedio y máximo en producción, la curva y cada control (con sus días en leche si se pasan sus partos). */
+export function LecheDeVaca({ eventos, compacta = false, partos }: { eventos: EventoTrabajo[]; compacta?: boolean; partos?: (string | null | undefined)[] }) {
   const evs = eventos.filter((e) => e.tipo === 'leche').sort((a, b) => (a.fecha ?? '').localeCompare(b.fecha ?? ''));
   if (!evs.length) return <p className="muted" style={{ margin: 0 }}>Sin controles lecheros.</p>;
   const st = estadisticaVaca(evs.map(aLeche));
@@ -33,10 +33,10 @@ export function LecheDeVaca({ eventos, compacta = false }: { eventos: EventoTrab
       />
       {!compacta && (
         <table className="tabla-mini">
-          <thead><tr><th>Fecha</th><th>Estado</th><th className="num">Mañana</th><th className="num">Tarde</th><th className="num">Total</th></tr></thead>
+          <thead><tr><th>Fecha</th>{partos && <th className="num">Días en leche</th>}<th>Estado</th><th className="num">Mañana</th><th className="num">Tarde</th><th className="num">Total</th><th>Trabajo</th></tr></thead>
           <tbody>
             {[...evs].reverse().map((e) => (
-              <tr key={e.id}><td>{fmt(e.fecha)}</td><td>{e.texto}</td><td className="num">{litrosTxt(n(e.datos?.am))}</td><td className="num">{litrosTxt(n(e.datos?.pm))}</td><td className="num"><strong>{litrosTxt(e.valor)}</strong></td></tr>
+              <tr key={e.id}><td>{fmt(e.fecha)}</td>{partos && <td className="num">{e.fecha && e.texto === ESTADO_PRODUCCION ? (diasEnLeche(ultimoPartoHasta(partos, e.fecha), e.fecha) ?? '—') : ''}</td>}<td>{e.texto}</td><td className="num">{litrosTxt(n(e.datos?.am))}</td><td className="num">{litrosTxt(n(e.datos?.pm))}</td><td className="num"><strong>{litrosTxt(e.valor)}</strong></td><td className="suave">{e.trabajo}</td></tr>
             ))}
           </tbody>
         </table>
