@@ -16,6 +16,7 @@ import { BotonExcel } from '../sanidad/comun.tsx';
 import { resumenPasada } from './Manga.tsx';
 import { cargasDe, trabajosDe } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { abrirInformeLeche } from '../leche/informe.ts'; // v0.9.4 informe del control lechero
+import { turnosControl } from '../../../packages/reglas/src/leche.ts';
 
 interface Props {
   datos: Datos;
@@ -35,6 +36,9 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
   const [verFaltan, setVerFaltan] = useState(false);
   const pct0 = r.enLista ? pct(r.vinieron - r.fueraDeLista, r.enLista) : '—';
   const conLeche = useMemo(() => cargasDe(trabajosDe(j)).leche, [j]);
+  // v0.9.5 turnos del control lechero: ¿vinieron las mismas vacas a la mañana y a la tarde?
+  const turnos = useMemo(() => (conLeche ? turnosControl(suyas.filter((p) => !p.datos.noTrab || p.datos.noTrab.refugo).map((p) => ({ animalId: p.animalId, am: p.datos.leche?.am ?? null, pm: p.datos.leche?.pm ?? null, seca: !!p.datos.leche?.seca }))) : null), [conLeche, suyas]);
+  const litrosTxt = (n: number) => `${num(n, 1).replace(',0', '')} L`;
 
   const anular = async (id: string) => {
     if (!window.confirm('¿Anular esta pasada? Queda registrada como anulada y se quita de la hoja de vida.')) return;
@@ -83,6 +87,37 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
         {j.actividades.calif && <div className="tarjeta dato"><span className="etiqueta">Calificación</span><span className="valor">{num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))}</span><span className="detalle">entran a servicio · {num(r.refugadas)} refugo · {num(r.descartes)} descarte</span></div>}
         {j.actividades.peso && <div className="tarjeta dato"><span className="etiqueta">Pesadas</span><span className="valor">{num(r.pesados)}</span><span className="detalle">{r.promedio !== null ? `promedio ${num(r.promedio, 1)} kg` : ''}</span></div>}
       </div>
+
+      {turnos && (
+        <div className="panel turnos-leche">
+          <span className="etiqueta-seccion">Turnos del control lechero</span>
+          <div className="turnos-cifras">
+            <div><span className="n">{num(turnos.manana)}</span><span className="t">vacas en la mañana</span></div>
+            <div><span className="n">{num(turnos.tarde)}</span><span className="t">vacas en la tarde</span></div>
+            <div><span className="n">{num(turnos.ambos)}</span><span className="t">en los dos turnos{turnos.secas ? ` (${num(turnos.secas)} secas)` : ''}</span></div>
+          </div>
+          {turnos.distinto
+            ? <div className="aviso atencion"><strong>⚠ No vino la misma cantidad de vacas: {num(turnos.manana)} en la mañana y {num(turnos.tarde)} en la tarde.</strong></div>
+            : (turnos.faltoTarde.length || turnos.faltoManana.length)
+              ? <div className="aviso atencion"><strong>⚠ La misma cantidad de vacas, pero no son las mismas: revisa las de abajo.</strong></div>
+              : turnos.ambos > 0 && <div className="aviso ok"><span>✓ Todas las vacas que vinieron tienen los dos turnos.</span></div>}
+          <div className="turnos-listas">
+            {([['Faltó en la tarde', turnos.faltoTarde, 'mañana'], ['Faltó en la mañana', turnos.faltoManana, 'tarde']] as const).map(([t, l, turno]) => (
+              <div key={t}>
+                <span className="etiqueta-seccion">{t}: {num(l.length)}</span>
+                {l.length ? (
+                  <ul>{l.map((x) => { const a = porId.get(x.animalId); return <li key={x.animalId}>{a ? <ChipAnimal a={a} /> : x.animalId}<span className="suave"> · {a?.lote || 'sin tropa'} · {turno} {litrosTxt(x.litros)}</span></li>; })}</ul>
+                ) : <span className="suave">Ninguna.</span>}
+              </div>
+            ))}
+            <div>
+              <span className="etiqueta-seccion">No vinieron a ningún turno: {num(r.faltan.length + turnos.sinLitros.length)}</span>
+              <span className="suave" style={{ display: 'block' }}>{num(r.faltan.length)} de la lista no pasaron por la manga{turnos.sinLitros.length ? ` · ${num(turnos.sinLitros.length)} pasaron sin litros anotados` : ''}. Están en «Faltan».</span>
+              {turnos.sinLitros.length > 0 && <ul>{turnos.sinLitros.map((id) => { const a = porId.get(id); return <li key={id}>{a ? <ChipAnimal a={a} /> : id}<span className="suave"> · pasó sin litros</span></li>; })}</ul>}
+            </div>
+          </div>
+        </div>
+      )}
 
       {j.actividades.calif && (
         <div className="panel">

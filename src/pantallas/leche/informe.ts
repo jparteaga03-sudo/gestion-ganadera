@@ -20,7 +20,7 @@ export function abrirInformeLeche(datos: Pick<Datos, 'animales' | 'partos' | 'ev
     const a = porId.get(id);
     if (!a) return { ident: '¿?', registro: '', raza: '', lomo: '' };
     const ident = a.eid ? `…${a.eid.slice(-4)}${a.lomo ? ' · ' + a.lomo : ''}` : a.lomo ? `lomo ${a.lomo}` : a.eid4 ? `…${a.eid4}` : a.identificacion;
-    return { ident, registro: registroDe(a), raza: a.raza, lomo: a.lomo };
+    return { ident, registro: registroDe(a), raza: a.raza, lomo: a.lomo, nombre: a.nombre };
   }, titulo ?? (trabajos.join(' · ') || `Control lechero · ${fmt(fecha)}`));
   imprimirHtml(html);
 }

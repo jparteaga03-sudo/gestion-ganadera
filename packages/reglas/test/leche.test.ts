@@ -175,3 +175,39 @@ test('control anterior: lo que dio la vaca o «nuevo ingreso»', () => {
   assert.equal(inf.difTotal, -1, '17 L hoy contra 18 L el control anterior');
   assert.equal(inf.top.length, 2);
 });
+
+test('turnos de un control: mañana, tarde y quién faltó a un turno', async () => {
+  const { turnosControl, turnosDeEventos } = await import('../src/leche.ts');
+  const t = turnosControl([
+    { animalId: 'a', am: 8, pm: 7, seca: false },
+    { animalId: 'b', am: 6, pm: null, seca: false },
+    { animalId: 'c', am: null, pm: 5, seca: false },
+    { animalId: 'd', am: null, pm: null, seca: true },
+    { animalId: 'e', am: null, pm: null, seca: false },
+    { animalId: 'a', am: 8, pm: 7.5, seca: false },
+  ]);
+  assert.equal(t.manana, 3); assert.equal(t.tarde, 3); assert.equal(t.ambos, 2); assert.equal(t.secas, 1);
+  assert.deepEqual(t.faltoTarde, [{ animalId: 'b', litros: 6 }]);
+  assert.deepEqual(t.faltoManana, [{ animalId: 'c', litros: 5 }]);
+  assert.deepEqual(t.sinLitros, ['e']);
+  assert.equal(t.distinto, false, 'misma cantidad aunque no sean las mismas vacas');
+  const u = turnosDeEventos([
+    { animalId: 'a', fecha: '2026-10-26', valor: 10, texto: 'En producción', datos: { am: 10, pm: null } },
+    { animalId: 'b', fecha: '2026-10-26', valor: 12, texto: 'En producción', datos: { am: 6, pm: 6 } },
+  ]);
+  assert.equal(u.manana, 2); assert.equal(u.tarde, 1); assert.equal(u.distinto, true);
+});
+
+test('informe: faltar a un turno no cuenta para «menos de 6 L» ni para comparar con el control anterior', async () => {
+  const { informeControl } = await import('../src/leche.ts');
+  const ev = (animalId: string, fecha: string, am: number | null, pm: number | null) => ({ animalId, fecha, valor: (am ?? 0) + (pm ?? 0), texto: 'En producción', datos: { am, pm } });
+  const ctx = () => ({ partos: [], repro: [], fechaServicio: null, partoProbable: null, estadoRepro: '' });
+  const inf = informeControl([
+    ev('a', '2026-09-11', 5, 5), ev('b', '2026-09-11', 8, 8),
+    ev('a', '2026-10-26', 6, 6), ev('b', '2026-10-26', null, 5.5),
+  ], '2026-10-26', ctx as never);
+  assert.equal(inf.bajoLimite.length, 0, 'b faltó a la mañana: no se juzga por la mitad');
+  assert.deepEqual(inf.filas.find((f) => f.animalId === 'b')!.faltoTurno, 'mañana');
+  assert.equal(inf.mismas!.vacas, 1); assert.equal(inf.mismas!.hoy, 12); assert.equal(inf.mismas!.antes, 10);
+  assert.equal(inf.turnos.manana, 1); assert.equal(inf.turnos.tarde, 2);
+});

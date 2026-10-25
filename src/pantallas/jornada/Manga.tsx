@@ -21,7 +21,7 @@ import { indiceToros } from '../../datos/toros.ts';
 import { indiceFamilia } from '../../../packages/reglas/src/familia.ts';
 import { estadosActuales } from '../../../packages/reglas/src/asocebu.ts';
 import { leerAsocebu } from '../../datos/asocebu.ts';
-import { AnteriorLeche, AvisoSecar, DiasEnLeche } from '../leche/MangaLeche.tsx'; // v0.9 días en leche; v0.9.4 control anterior y secar
+import { AnteriorLeche, AvisoSecar, DiasEnLeche, textoAnterior, useLecheAnterior } from '../leche/MangaLeche.tsx'; // v0.9 días en leche; v0.9.4 control anterior y secar
 import { preguntarSecar } from '../../../packages/reglas/src/leche.ts';
 import { carimboDe } from '../../../packages/reglas/src/campos.ts';
 import { ESTADO_PENDIENTE, detallePendiente } from '../../../packages/reglas/src/reproManga.ts';
@@ -99,6 +99,12 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const [toroTxt, setToroTxt] = useState('');
   const [amTxt, setAmTxt] = useState('');
   const [pmTxt, setPmTxt] = useState('');
+  // v0.9.5 total del día (se suma solo mientras se escribe) y lo del control anterior debajo de cada casilla
+  const sumaLeche = (() => {
+    const a = leerNumero(amTxt, [0, 60]), b = leerNumero(pmTxt, [0, 60]);
+    const va = a.ok ? a.v : null, vb = b.ok ? b.v : null;
+    return va === null && vb === null ? null : { total: Math.round(((va ?? 0) + (vb ?? 0)) * 10) / 10, falta: va === null ? 'mañana' : vb === null ? 'tarde' : '' };
+  })();
   // v0.9.4: pregunta de secar (menos de 6 L/día) abierta para esta pasada; las que respondieron «No»
   const [preguntaSecar, setPreguntaSecar] = useState<string | null>(null);
   const [noSecar, setNoSecar] = useState<Set<string>>(new Set());
@@ -119,6 +125,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     return m;
   }, [datos.trabajos]);
   const animal = actual ? porId.get(actual.animalId) ?? null : null;
+  const lecheAnt = useLecheAnterior(animal, datos, j.fecha); // v0.9.5 control anterior bajo cada casilla de leche
   const familia = useMemo(() => indiceFamilia(datos.animales), [datos.animales]);
   const reproPor = useMemo(() => {
     const m = new Map<string, typeof datos.eventos>();
@@ -200,7 +207,12 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
       } else {
         setNotaTxt(ya.datos.nota);
         setActual(ya);
-        setBanda({ n: 'ambar', t: 'Ya pasó hoy: estás corrigiendo esa pasada', d: `N.º ${num(ya.orden)} de hoy · ${ya.hora.slice(0, 5)}` });
+        // control lechero, segundo turno: ya tiene la mañana y le falta la tarde → va directo a la tarde
+        const turnoTarde = act.leche && !ya.datos.leche?.seca && ya.datos.leche?.am != null && ya.datos.leche?.pm == null;
+        setBanda(turnoTarde
+          ? { n: 'verde' as const, t: 'Turno de la tarde: anota la leche de la tarde', d: `Mañana ${fmtN(ya.datos.leche!.am)} L · pasó a las ${ya.hora.slice(0, 5)}` }
+          : { n: 'ambar' as const, t: 'Ya pasó hoy: estás corrigiendo esa pasada', d: `N.º ${num(ya.orden)} de hoy · ${ya.hora.slice(0, 5)}` });
+        if (turnoTarde) { setTimeout(() => pmRef.current?.select(), 0); return; }
       }
       enfocarSiguiente('scan');
       return;
@@ -733,22 +745,31 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                 <div className="campos-manga">
                   {/* v0.9 PRODUCCIÓN LECHERA: días en leche de la vaca (componente de leche/MangaLeche.tsx) */}
                   {animal && <DiasEnLeche animal={animal} datos={datos} fecha={j.fecha} />}
-                  <label>Leche mañana (L)
+                  <div className="ancho leche-tres">
+                  <label>Mañana (L)
                     <input ref={amRef} value={amTxt} inputMode="decimal" aria-label="Leche mañana" placeholder="litros" disabled={!!d.leche?.seca}
                       onChange={(e) => setAmTxt(e.currentTarget.value)} onBlur={() => commitLeche('am', false)}
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitLeche('am', true); } else if (e.key === 'Escape') enfocarScan(); }} />
+                    <span className="ant">{textoAnterior(lecheAnt, 'am')}</span>
                   </label>
-                  <label>Leche tarde (L)
+                  <label>Tarde (L)
                     <input ref={pmRef} value={pmTxt} inputMode="decimal" aria-label="Leche tarde" placeholder="litros" disabled={!!d.leche?.seca}
                       onChange={(e) => setPmTxt(e.currentTarget.value)} onBlur={() => commitLeche('pm', false)}
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitLeche('pm', true); } else if (e.key === 'Escape') enfocarScan(); }} />
+                    <span className="ant">{textoAnterior(lecheAnt, 'pm')}</span>
                   </label>
+                  <div className="total-dia" aria-label="Total del día">
+                    <span className="k">Total del día</span>
+                    <span className="v">{d.leche?.seca && !sumaLeche ? 'Seca' : sumaLeche ? `${fmtN(sumaLeche.total)} L` : '—'}</span>
+                    <span className="ant">{sumaLeche?.falta ? `falta la ${sumaLeche.falta} · ` : ''}{textoAnterior(lecheAnt, 'total')}</span>
+                  </div>
+                  </div>
                   <div className="ancho fila" style={{ gap: 8, alignItems: 'center' }}>
                     <button type="button" className={'boton chico' + (d.leche?.seca ? ' primario' : '')} onClick={marcarSeca}>{d.leche?.seca ? 'Seca ✓ (toca para quitar)' : 'Está seca'}</button>
                     {d.leche?.seca && (d.leche.am !== null || d.leche.pm !== null) && <span className="suave">Secada hoy con {fmtN(Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 10) / 10)} L</span>}
                   </div>
                   {/* v0.9.4: control anterior (o nuevo ingreso) y avisos para secar */}
-                  {animal && <AnteriorLeche animal={animal} datos={datos} fecha={j.fecha} am={d.leche?.am ?? null} pm={d.leche?.pm ?? null} />}
+                  {animal && !lecheAnt.ant && <AnteriorLeche animal={animal} datos={datos} fecha={j.fecha} am={d.leche?.am ?? null} pm={d.leche?.pm ?? null} />}
                   {animal && <AvisoSecar animal={animal} datos={datos} fecha={j.fecha} am={d.leche?.am ?? null} pm={d.leche?.pm ?? null} seca={!!d.leche?.seca} preguntar={preguntaSecar === actual.id} secar={secarHoy} seguir={() => { setNoSecar(new Set(noSecar).add(actual.id)); setPreguntaSecar(null); enfocarScan(); }} />}
                 </div>
               )}

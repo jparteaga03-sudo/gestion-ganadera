@@ -38,6 +38,24 @@ export function DiasEnLeche({ animal, datos, fecha }: { animal: Animal; datos: D
   );
 }
 
+/** Lo de la vaca en el control anterior del hato (para mostrarlo debajo de cada casilla de la manga). */
+export function useLecheAnterior(animal: Animal | null, datos: Datos, fecha: string): { fAnt: string | null; ant: ReturnType<typeof resultadoAnterior> } {
+  const todos = useMemo(() => anteriores(datos, fecha), [datos.trabajos, fecha]);
+  const fAnt = fechaControlAnterior(todos, fecha);
+  const ant = animal ? resultadoAnterior(todos.filter((e) => e.animalId === animal.id), fAnt) : null;
+  return { fAnt, ant };
+}
+
+/** «anterior 11/09: 6,5 L», «anterior 11/09: seca», «nuevo ingreso» o «—» (sin control anterior en la app). */
+export function textoAnterior(x: { fAnt: string | null; ant: ReturnType<typeof resultadoAnterior> }, cual: 'am' | 'pm' | 'total'): string {
+  if (!x.fAnt) return '—';
+  if (!x.ant) return 'nuevo ingreso';
+  const d = fmt(x.fAnt).slice(0, 5);
+  if (x.ant.texto !== ESTADO_PRODUCCION) return `anterior ${d}: ${x.ant.texto.toLowerCase()}`;
+  const v = cual === 'am' ? x.ant.am : cual === 'pm' ? x.ant.pm : x.ant.total;
+  return `anterior ${d}: ${v === null ? '—' : litrosTxt(v)}`;
+}
+
 /** Control anterior del hato: lo que dio esta vaca (mañana, tarde, total) y la diferencia con hoy; o «nuevo ingreso». */
 export function AnteriorLeche({ animal, datos, fecha, am, pm }: { animal: Animal; datos: Datos; fecha: string; am: number | null; pm: number | null }) {
   const todos = useMemo(() => anteriores(datos, fecha), [datos.trabajos, fecha]);

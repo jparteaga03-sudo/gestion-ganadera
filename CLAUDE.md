@@ -902,3 +902,16 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   Se abre desde el módulo («Informe del último control»), desde Controles (control elegido) y desde el Avance de la
   jornada (`informeControl` en leche.ts).
 - `.boton.rojo` ahora es relleno rojo con texto blanco (tipo-trabajo.css ya lo ponía rojo y el texto rojo no se veía).
+
+## Turnos mañana/tarde y total del día (v0.9.5)
+- `turnosControl` / `turnosDeEventos` (packages/reglas/src/leche.ts): vacas de la mañana, de la tarde, con los dos,
+  las que faltaron a un turno (con los litros del turno al que vino) y las que pasaron sin litros. Una vaca «Seca»
+  cuenta en los dos turnos. Avance (jornada con leche) muestra el bloque «Turnos del control lechero» con aviso ámbar
+  si la cantidad difiere o si no son las mismas vacas.
+- Manga: al volver a leer en la tarde una vaca que ya tiene la mañana, la banda dice «Turno de la tarde» y el foco va
+  directo a «Tarde». Tres casillas: Mañana, Tarde y «Total del día» (se suma sola al escribir), y debajo de cada una lo
+  de esa vaca en el control anterior (`useLecheAnterior` / `textoAnterior` en leche/MangaLeche.tsx) o «nuevo ingreso».
+- Informe del control simplificado (src/datos/informeLeche.ts): pág. 1 con 3 números grandes (litros del día, vacas
+  ordeñadas mañana/tarde con ⚠ si faltaron en un turno, promedio), una frase con el control anterior (solo las mismas
+  vacas y con los dos turnos), un solo gráfico (las 10 que más produjeron, con RGD y raza) y «Para tener en cuenta»
+  en frases simples; pág. 2 «Detalle por vaca». «Menos de 6 L» solo se juzga con los dos turnos anotados.

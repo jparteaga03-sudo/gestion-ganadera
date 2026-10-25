@@ -484,6 +484,8 @@ export interface FilaInforme {
   bajoLimite: boolean;
   secarPorParto: { parto: Fecha; faltan: number } | null;
   pico: boolean;
+  /** Faltó a un turno: vino solo a la mañana (faltó la «tarde») o solo a la tarde (faltó la «mañana»). */
+  faltoTurno: 'mañana' | 'tarde' | null;
 }
 
 export interface InformeControl {
@@ -498,6 +500,8 @@ export interface InformeControl {
   difPromedio: number | null;
   /** Las vacas en producción en los dos controles: cuántas y sus litros hoy y en el anterior (la comparación justa). */
   mismas: { vacas: number; hoy: number; antes: number; pct: number | null } | null;
+  /** Turnos: vacas de la mañana y de la tarde y las que faltaron a uno (v0.9.5). */
+  turnos: TurnosControl;
   filas: FilaInforme[];
   top: FilaInforme[];
   secadasHoy: FilaInforme[];
@@ -536,9 +540,11 @@ export function informeControl(todos: (EventoLeche & { animalId: string })[], fe
       diferencia: prod && ant && ant.texto === ESTADO_PRODUCCION && ant.total !== null && e.valor !== null ? red(e.valor - ant.total) : null,
       secadaHoy: e.texto === ESTADO_SECA && (!ant || ant.texto !== ESTADO_SECA),
       secadaCon: numO(e.datos?.secadaCon),
-      bajoLimite: prod && e.valor !== null && e.valor < LIMITE_SECAR_LITROS,
+      // menos de 6 L solo con los dos turnos anotados (una vaca que faltó a un turno no se juzga por la mitad)
+      bajoLimite: prod && am !== null && pm !== null && e.valor !== null && e.valor < LIMITE_SECAR_LITROS,
       secarPorParto: prod ? secarPorParto(v.partoProbable, fecha) : null,
       pico: prod && del !== null && del >= PICO_DESDE && del <= PICO_HASTA,
+      faltoTurno: e.texto === ESTADO_SECA ? null : am !== null && pm === null ? 'tarde' : am === null && pm !== null ? 'mañana' : null,
     };
   });
   filas.sort((a, b) => (b.total ?? -1) - (a.total ?? -1));
@@ -550,8 +556,10 @@ export function informeControl(todos: (EventoLeche & { animalId: string })[], fe
     difTotal: res && resAnt ? red(res.total - resAnt.total) : null,
     difTotalPct: res && resAnt && resAnt.total ? red(((res.total - resAnt.total) * 100) / resAnt.total) : null,
     difPromedio: res?.promedio !== null && res?.promedio !== undefined && resAnt?.promedio !== null && resAnt?.promedio !== undefined ? red(res.promedio - resAnt.promedio) : null,
+    turnos: turnosDeEventos([...delDia.values()]),
     mismas: (() => {
-      const l = prod.filter((f) => f.anterior && f.anterior.texto === ESTADO_PRODUCCION && f.anterior.total !== null);
+      // solo las que hoy tienen los dos turnos (si faltó a uno, comparar la mitad con un día entero no es justo)
+      const l = prod.filter((f) => !f.faltoTurno && f.anterior && f.anterior.texto === ESTADO_PRODUCCION && f.anterior.total !== null);
       if (!fechaAnterior || !l.length) return null;
       const hoy = red(l.reduce((x, f) => x + f.total!, 0)), antes = red(l.reduce((x, f) => x + f.anterior!.total!, 0));
       return { vacas: l.length, hoy, antes, pct: antes ? red(((hoy - antes) * 100) / antes) : null };
@@ -565,4 +573,59 @@ export function informeControl(todos: (EventoLeche & { animalId: string })[], fe
       return { etiqueta, vacas: l.length, promedio: l.length ? red(l.reduce((x, f) => x + f.total!, 0) / l.length) : null };
     }),
   };
+}
+
+// ── Turnos de un control: ¿vinieron las mismas vacas a la mañana y a la tarde? (v0.9.5) ─────────────────────────────
+
+export interface RegistroTurno {
+  animalId: string;
+  am: number | null;
+  pm: number | null;
+  /** Marcada «Seca» en este control: cuenta como que vino a los dos turnos. */
+  seca: boolean;
+}
+
+export interface TurnosControl {
+  /** Vacas con litros de la mañana (o secas). */
+  manana: number;
+  /** Vacas con litros de la tarde (o secas). */
+  tarde: number;
+  /** Vacas con los dos turnos (o secas). */
+  ambos: number;
+  secas: number;
+  /** Vinieron a la mañana y faltaron a la tarde, con los litros de la mañana. */
+  faltoTarde: { animalId: string; litros: number }[];
+  /** Vinieron a la tarde y faltaron a la mañana, con los litros de la tarde. */
+  faltoManana: { animalId: string; litros: number }[];
+  /** Pasaron por la manga pero sin litros en ningún turno (y sin marcar seca). */
+  sinLitros: string[];
+  /** ¿Distinta cantidad de vacas en la mañana y en la tarde? */
+  distinto: boolean;
+}
+
+/**
+ * Turnos de un control lechero: cuántas vacas tienen la mañana, cuántas la tarde y cuáles faltaron a un turno. Una vaca
+ * marcada «Seca» cuenta en los dos. Si una vaca aparece varias veces, manda su último registro.
+ */
+export function turnosControl(registros: RegistroTurno[]): TurnosControl {
+  const ult = new Map<string, RegistroTurno>();
+  for (const r of registros) ult.set(r.animalId, r);
+  const t: TurnosControl = { manana: 0, tarde: 0, ambos: 0, secas: 0, faltoTarde: [], faltoManana: [], sinLitros: [], distinto: false };
+  for (const r of ult.values()) {
+    if (r.seca) { t.secas++; t.manana++; t.tarde++; t.ambos++; continue; }
+    const m = r.am !== null, tt = r.pm !== null;
+    if (m) t.manana++;
+    if (tt) t.tarde++;
+    if (m && tt) t.ambos++;
+    else if (m) t.faltoTarde.push({ animalId: r.animalId, litros: r.am! });
+    else if (tt) t.faltoManana.push({ animalId: r.animalId, litros: r.pm! });
+    else t.sinLitros.push(r.animalId);
+  }
+  t.distinto = t.manana !== t.tarde;
+  return t;
+}
+
+/** Los turnos de un control a partir de sus eventos de leche (datos.am / datos.pm; texto «Seca»). */
+export function turnosDeEventos(evs: EventoLeche[]): TurnosControl {
+  return turnosControl(evs.map((e) => ({ animalId: e.animalId, am: numO(e.datos?.am), pm: numO(e.datos?.pm), seca: e.texto === ESTADO_SECA })));
 }
