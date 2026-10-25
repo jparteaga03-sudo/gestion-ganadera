@@ -1,7 +1,17 @@
-// Reproducción: hoja de vida reproductiva de cada animal, trabajos (IATF, FIV, aspiraciones, controles, diagnósticos),
-// donantes y aspiraciones, toros con su RGD y las preñadas que no tienen su servicio en el Excel. En la versión 0.3 los
-// eventos salen de tu Excel y de la planilla de donantes; desde la 0.4 se agregan con la jornada de trabajo.
-import { useMemo, useState } from 'react';
+// REPRODUCCIÓN por submódulos (25/10/2026): al entrar se ven las tarjetas, por orden de importancia: historial de un
+// animal (la principal), IATF, FIV, monta natural, aspiraciones, producción de embriones, controles, historial de
+// partos, catálogo de toros y preñadas sin servicio; al final, donantes y acasalamiento y pasar el historial del Excel.
+// Cada submódulo de trabajos filtra por fechas y por trabajo y compara cada trabajo con su producción real de terneros.
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { indiceFamilia } from '../../packages/reglas/src/familia.ts';
+import { resumirProgramas } from '../../packages/reglas/src/historial.ts';
+import type { NombreDibujo, Tarjeta } from '../componentes/Dibujos.tsx';
+import { CabeceraSub, Submodulos } from '../componentes/Dibujos.tsx';
+import type { DatosAsocebu } from '../datos/asocebu.ts';
+import { leerAsocebu } from '../datos/asocebu.ts';
+import { PestanaEmbriones } from './asocebu/Embriones.tsx';
+import { HistorialPartos, partosDeDatos } from './repro/Partos.tsx';
+import { SubTrabajos } from './repro/Trabajos.tsx';
 import type { ResultadoHistorial } from '../../packages/reglas/src/historial.ts';
 import { fmt } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
@@ -17,7 +27,6 @@ import { ChipAnimal, coincideAnimal, puntajeAnimal, textoAnimal } from './Identi
 import { AYUDA_BUSCAR, Buscador, descripcionAnimal, rango } from './repro/comun.tsx';
 import { PestanaDonantes } from './repro/Donantes.tsx';
 import { InseminacionAislada } from './repro/InseminacionAislada.tsx';
-import { PestanaProgramas } from './repro/Programas.tsx';
 import { PestanaToros } from './repro/Toros.tsx';
 
 interface Props {
@@ -26,7 +35,21 @@ interface Props {
   recargar: () => Promise<void>;
 }
 
-type Pestana = 'hoja' | 'trabajos' | 'donantes' | 'toros' | 'partida';
+type Sub = 'hoja' | 'iatf' | 'fiv' | 'monta' | 'aspiraciones' | 'embriones' | 'controles' | 'partos' | 'toros' | 'partida' | 'donantes';
+
+const SUBS: Record<Sub, { t: string; dibujo: NombreDibujo; color: string }> = {
+  hoja: { t: 'Historial reproductivo de un animal', dibujo: 'lupa', color: '#2F6FC0' },
+  iatf: { t: 'IATF', dibujo: 'pajuela', color: '#1F4E9A' },
+  fiv: { t: 'FIV', dibujo: 'probeta', color: '#7C3AED' },
+  monta: { t: 'Monta natural', dibujo: 'monta', color: '#C2477E' },
+  aspiraciones: { t: 'Aspiraciones', dibujo: 'ovocito', color: '#9D174D' },
+  embriones: { t: 'Producción de embriones', dibujo: 'embrion', color: '#0E7490' },
+  controles: { t: 'Controles reproductivos', dibujo: 'ecografo', color: '#0F766E' },
+  partos: { t: 'Historial de partos', dibujo: 'parto', color: '#C98A12' },
+  toros: { t: 'Catálogo de toros', dibujo: 'catalogo', color: '#7C2D12' },
+  partida: { t: 'Preñadas sin servicio (revisar)', dibujo: 'pregunta', color: '#B42318' },
+  donantes: { t: 'Donantes y acasalamiento', dibujo: 'arbol', color: '#4D7C0F' },
+};
 type Aviso = { ok: boolean; texto: string; ruta?: string };
 
 /** Historial pasado con la versión 0.3.0, que tomaba ASISTENCIA como trabajada y no guardaba los PENDIENTE. */
@@ -34,7 +57,7 @@ export const historialViejo = (eventos: EventoRepro[]) =>
   eventos.some((e) => (e.tipo === 'preservicio' || e.tipo === 'protocolo') && e.resultado === 'Vino');
 
 export default function Reproduccion({ datos, ir, recargar }: Props) {
-  const [pestana, setPestana] = useState<Pestana>('hoja');
+  const [sub, setSub] = useState<Sub | null>(null);
   const [pasar, setPasar] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const porId = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
@@ -47,6 +70,9 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
     return m;
   }, [datos.eventos]);
   const toros = useMemo(() => indiceToros(datos.toros), [datos.toros]);
+  const familia = useMemo(() => indiceFamilia(datos.animales), [datos.animales]);
+  const programas = useMemo(() => resumirProgramas(datos.eventos.map((e) => ({ ...e, animal: e.animalId })), undefined, datos.hoy), [datos.eventos, datos.hoy]);
+  const nPartos = useMemo(() => partosDeDatos(datos, familia, porId).filter((p) => p.criaId).length, [datos, familia, porId]);
   const partida = useMemo(() => datos.eventos.filter((e) => e.tipo === 'punto_partida'), [datos.eventos]);
   const imp = datos.importaciones.find((i) => i.id === datos.info?.ultimaImportacion?.id) ?? datos.importaciones[0] ?? null;
   const delExcel = useMemo(() => datos.eventos.filter((e) => e.origen.startsWith('Excel')).length, [datos.eventos]);
@@ -96,7 +122,7 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
           listo={async (r) => {
             await recargar();
             setPasar(false);
-            setPestana('hoja');
+            setSub(null);
             setAviso({
               ok: true,
               texto: `Historial guardado: ${num(r.insertados)} eventos.` + (r.anulados ? ` Los ${num(r.anulados)} eventos anteriores del Excel quedaron anulados.` : ''),
@@ -109,50 +135,91 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
     );
   }
 
-  const nAsp = datos.eventos.filter((e) => e.tipo === 'aspiracion').length;
+  const nAsp = new Set(datos.eventos.filter((e) => e.tipo === 'aspiracion').map((e) => e.programa)).size;
   const sinRgd = datos.toros.filter((t) => !t.rgd).length;
-  return (
-    <div className="pagina">
-      <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <h1>REPRODUCCIÓN</h1>
-          <span className="muted">
-            {num(datos.eventos.length)} eventos de {num(porAnimal.size)} animales{imp ? `, leídos de tu Excel importado el ${fmt(imp.fecha)}` : ''}.
-          </span>
-        </div>
-        <button className="boton chico" onClick={() => { setAviso(null); setPasar(true); }}>Volver a pasar el historial del Excel…</button>
-      </div>
-      {avisoCaja}
-      {historialViejo(datos.eventos) && (
-        <div className="aviso atencion">
-          <strong>Vuelve a pasar el historial.</strong>
-          <span>
-            Se pasó con la versión 0.3.0, que tomaba «ASISTENCIA» como trabajada y no guardaba los «PENDIENTE». Ahora ✔ es trabajada,
-            ASISTENCIA es «vino sin aplicar» y FALTÓ o PENDIENTE es «no asistió», con la asistencia de cada día del protocolo.
-          </span>
-          <div><button className="boton chico primario" onClick={() => { setAviso(null); setPasar(true); }}>Volver a pasar el historial</button></div>
-        </div>
-      )}
-      <div className="pestanas" role="tablist">
-        {([
-          ['hoja', 'Hoja de vida'],
-          ['trabajos', 'Trabajos'],
-          ['donantes', nAsp ? `Donantes y aspiraciones (${num(nAsp)})` : 'Donantes y aspiraciones'],
-          ['toros', sinRgd ? `Toros · faltan ${num(sinRgd)} RGD` : 'Toros'],
-          ['partida', `Preñadas sin servicio en el Excel (${num(partida.length)})`],
-        ] as [Pestana, string][]).map(([p, t]) => (
-          <button key={p} role="tab" aria-selected={pestana === p} className={pestana === p ? 'activa' : ''} onClick={() => setPestana(p)}>{t}</button>
-        ))}
-      </div>
-      {pestana === 'hoja' && imp && (
-        <PestanaHoja datos={datos} imp={imp} porAnimal={porAnimal} toros={toros} recargar={recargar} avisar={setAviso} />
-      )}
-      {pestana === 'trabajos' && <PestanaProgramas eventos={datos.eventos} porId={porId} hoy={datos.hoy} toros={toros} />}
-      {pestana === 'donantes' && imp && <PestanaDonantes datos={datos} imp={imp} porId={porId} recargar={recargar} avisar={setAviso} />}
-      {pestana === 'toros' && <PestanaToros toros={datos.toros} eventos={datos.eventos} recargar={recargar} />}
-      {pestana === 'partida' && <PestanaPartida partida={partida} porId={porId} />}
+  const deTipo = (tipos: string[]) => programas.filter((p) => tipos.includes(p.tipo));
+  const lineaTrabajos = (tipos: string[], vacio: string) => {
+    const l = deTipo(tipos);
+    if (!l.length) return vacio;
+    const enCurso = l.filter((p) => p.enCurso).length;
+    return `${num(l.length)} ${l.length === 1 ? 'trabajo' : 'trabajos'}${enCurso ? ` · ${num(enCurso)} en curso` : ''}`;
+  };
+  const T = (k: Sub, n: string, extra: Partial<Tarjeta> = {}): Tarjeta => ({ ...SUBS[k], n, ir: () => { setAviso(null); setSub(k); }, ...extra });
+  const tarjetas: Tarjeta[] = [
+    T('hoja', `Busca cualquier animal: ${num(porAnimal.size)} tienen historia reproductiva`),
+    T('iatf', lineaTrabajos(['IATF', 'Pre-servicio'], 'Todavía sin protocolos IATF')),
+    T('fiv', lineaTrabajos(['FIV'], 'Todavía sin trabajos de FIV')),
+    T('monta', lineaTrabajos(['Monta'], 'Sin servicios por monta todavía')),
+    T('aspiraciones', nAsp ? `${num(nAsp)} sesiones de aspiración` : 'Pasa tu planilla de donantes'),
+    T('embriones', 'Embriones de cada sesión de FIV'),
+    T('controles', lineaTrabajos(['Control', 'Diagnóstico', 'Ecografía'], 'Todavía sin controles')),
+    T('partos', `${num(nPartos)} partos con su cría`),
+    T('toros', `${num(datos.toros.length)} toros con sus preñeces e hijos`, sinRgd ? { insignia: `${num(sinRgd)} sin RGD`, alerta: true } : {}),
+    T('partida', `${num(partida.length)} preñadas sin su servicio en el Excel`, partida.length ? { insignia: num(partida.length), alerta: true } : {}),
+    T('donantes', nAsp ? 'Donantes, aspiraciones y toros recomendados' : 'Pasa tu planilla TRABAJOS_DONANTES'),
+  ];
+  const avisoViejo = historialViejo(datos.eventos) && (
+    <div className="aviso atencion">
+      <strong>Vuelve a pasar el historial.</strong>
+      <span>
+        Se pasó con la versión 0.3.0, que tomaba «ASISTENCIA» como trabajada y no guardaba los «PENDIENTE». Ahora ✔ es trabajada,
+        ASISTENCIA es «vino sin aplicar» y FALTÓ o PENDIENTE es «no asistió», con la asistencia de cada día del protocolo.
+      </span>
+      <div><button className="boton chico primario" onClick={() => { setAviso(null); setPasar(true); }}>Volver a pasar el historial</button></div>
     </div>
   );
+
+  if (!sub) {
+    return (
+      <div className="pagina">
+        <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <h1>REPRODUCCIÓN</h1>
+            <span className="muted">
+              {num(datos.eventos.length)} eventos de {num(porAnimal.size)} animales{imp ? `, de tu Excel importado el ${fmt(imp.fecha)}` : ''} y de la manga. Elige un submódulo.
+            </span>
+          </div>
+          <button className="boton chico" onClick={() => { setAviso(null); setPasar(true); }}>Volver a pasar el historial del Excel…</button>
+        </div>
+        {avisoCaja}
+        {avisoViejo}
+        <Submodulos tarjetas={tarjetas} />
+      </div>
+    );
+  }
+
+  const s = SUBS[sub];
+  const comun = { eventos: datos.eventos, porId, hoy: datos.hoy, toros, familia };
+  return (
+    <div className="pagina">
+      <CabeceraSub modulo="Reproducción" titulo={s.t} dibujo={s.dibujo} color={s.color} volver={() => { setAviso(null); setSub(null); }} />
+      {avisoCaja}
+      {sub === 'hoja' && imp && <PestanaHoja datos={datos} imp={imp} porAnimal={porAnimal} toros={toros} recargar={recargar} avisar={setAviso} />}
+      {sub === 'iatf' && <SubTrabajos {...comun} tipos={['IATF', 'Pre-servicio']} clase="servicio" vacio="Todavía no hay protocolos IATF: salen de las columnas de IATF de tu Excel (pasa el historial) y de las campañas." />}
+      {sub === 'fiv' && <SubTrabajos {...comun} tipos={['FIV']} clase="servicio" vacio="Todavía no hay trabajos de FIV: salen de las columnas de FIV de tu Excel." />}
+      {sub === 'monta' && <SubTrabajos {...comun} tipos={['Monta']} clase="servicio" vacio="Todavía no hay servicios por monta natural: tu Excel no tiene columnas de monta. Cuando se registren (toro, vacas y período), aquí verás cada monta con su producción real de terneros, igual que en IATF y FIV." />}
+      {sub === 'aspiraciones' && <SubTrabajos {...comun} tipos={['Aspiración']} clase="aspiracion" vacio="Todavía no hay aspiraciones: pasa tu planilla TRABAJOS_DONANTES en «Donantes y acasalamiento»." />}
+      {sub === 'controles' && <SubTrabajos {...comun} tipos={['Control', 'Diagnóstico', 'Ecografía']} clase="control" vacio="Todavía no hay controles ni diagnósticos reproductivos." />}
+      {sub === 'embriones' && <EmbrionesRepro datos={datos} porId={porId} familia={familia} toros={toros} />}
+      {sub === 'partos' && <HistorialPartos datos={datos} familia={familia} porId={porId} />}
+      {sub === 'toros' && <PestanaToros toros={datos.toros} eventos={datos.eventos} animales={datos.animales} recargar={recargar} />}
+      {sub === 'partida' && <PestanaPartida partida={partida} porId={porId} />}
+      {sub === 'donantes' && imp && <PestanaDonantes datos={datos} imp={imp} porId={porId} recargar={recargar} avisar={setAviso} />}
+    </div>
+  );
+}
+
+/** Producción de embriones: las sesiones de FIV con sus embriones (los mismos datos que ASOCEBÚ › Embriones). */
+function EmbrionesRepro({ datos, porId, familia, toros }: { datos: Datos; porId: Map<string, Animal>; familia: ReturnType<typeof indiceFamilia>; toros: IndiceToros }) {
+  const [aso, setAso] = useState<DatosAsocebu | null>(null);
+  const [error, setError] = useState('');
+  const recargarAso = useCallback(async () => {
+    try { setAso(await leerAsocebu()); } catch (err) { setError(api.textoError(err)); }
+  }, []);
+  useEffect(() => { void recargarAso(); }, [recargarAso]);
+  if (error) return <div className="aviso error"><span>{error}</span></div>;
+  if (!aso) return <p className="muted">Cargando…</p>;
+  return <PestanaEmbriones ctx={{ datos, aso, recargarAso, equipo: { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' }, porId, familia, toros }} />;
 }
 
 // ---------------------------------------------------------------- hoja de vida

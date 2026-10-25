@@ -433,3 +433,19 @@ Mensajes en español. Terminar con las líneas de atribución que indique la ses
 - Refuerzos y trabajos próximos = Refuerzos + retiro de leche y carne vigente (`PestanaRetiro sinLista`). Animales
   enfermos = Brucelosis (positivas, lote aislado, en ordeño, terneras sin cepa 19) + en tratamiento (últimos 30 días o
   con retiro vigente). Las pruebas de laboratorio van a Enfermos y al historial.
+## REPRODUCCIÓN por submódulos (25/10/2026)
+- Al entrar se ven tarjetas con dibujo (`Submodulos` de `src/componentes/Dibujos.tsx`), por orden de importancia:
+  Historial reproductivo de un animal (la principal, grande), IATF, FIV, Monta natural, Aspiraciones, Producción de
+  embriones (las sesiones FIV de ASOCEBÚ › Embriones), Controles reproductivos, Historial de partos, Catálogo de toros,
+  Preñadas sin servicio (revisar) y Donantes y acasalamiento. Cada submódulo tiene `CabeceraSub` con «‹ Reproducción».
+- IATF / FIV / Monta / Aspiraciones / Controles (`repro/Trabajos.tsx`): filtro desde–hasta (dd/mm/aaaa) y elegir uno o
+  más trabajos; tabla de comparación por trabajo y abajo el detalle de siempre (`Trabajo` de `repro/Programas.tsx`).
+- Producción real (`packages/reglas/src/produccion.ts`): parida = cría parida por la vaca (en FIV la receptora) nacida
+  265–300 días después del servicio; mal parida = aborto anotado o cría muerta el día que nació; destetó = cría en
+  DESTETE o viva con 8 meses o más (o muerta después de los 8 meses); no destetó = murió de lactante; preñada sin parto
+  después de 300 días = «revisar». Las crías que entraron solo desde MUERTES-VENTAS no tienen madre enlazada: no cuentan.
+- Catálogo de toros: raza = la más común de sus hijos; servicios y preñeces con el toro que cuenta (en «A / B», el
+  último: «El Criador / Carcaza» → Carcaza); hijos = padre anotado o, si falta, el toro del servicio de su madre 265–300
+  días antes de nacer.
+- Historial de partos: `partosDeDatos(datos, familia, porId)` en `repro/Partos.tsx` es la única fuente (crías con madre
+  enlazada + abortos anotados); ahí se suma la tabla de partos de NACIMIENTOS.

@@ -842,3 +842,8 @@ td.resultado.falta { color: var(--ambar); }
 .filtros-sub { display: flex; flex-direction: column; gap: 10px; }
 .filtros-sub .campo-selector input { height: 36px; border: 1px solid var(--borde-fuerte); border-radius: 8px; padding: 0 10px; font-family: var(--mono); font-size: 14px; width: 130px; }
 .elegir-trabajos > .buscar-trabajo { flex: none; width: 100%; }
+
+/* REPRODUCCIÓN: filtros de trabajos por fecha y elección */
+.filtros-trabajos { display: flex; flex-direction: column; gap: 8px; }
+.filtros-trabajos .campo-selector input { height: 34px; width: 130px; border: 1px solid var(--borde-fuerte); border-radius: 8px; padding: 0 10px; font-family: var(--mono); font-size: 14px; }
+.filtros-trabajos .lista-trabajos { max-height: 200px; }
