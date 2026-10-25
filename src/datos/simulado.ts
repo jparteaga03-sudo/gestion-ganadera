@@ -5,9 +5,11 @@ type Fila = Record<string, unknown>;
 const tablas: Record<string, Fila[]> = {
   importaciones: [], animales: [], funciones: [], registros_asocebu: [], toros: [], eventos_repro: [], eventos_sanidad: [], productos_sanitarios: [], eventos_trabajo: [],
   jornadas: [], pasadas: [], alertas_silenciadas: [],
+  asocebu_documentos: [], asocebu_estados: [], embriones_fiv: [], asocebu_plantillas: [],
 };
 /** Una importación nueva no anula los productos sanitarios ni las jornadas y pasadas (como en lib.rs). */
-const NO_SE_ANULAN = new Set(['productos_sanitarios', 'jornadas', 'pasadas', 'alertas_silenciadas']);
+const NO_SE_ANULAN = new Set(['productos_sanitarios', 'jornadas', 'pasadas', 'alertas_silenciadas', 'asocebu_documentos', 'asocebu_estados', 'embriones_fiv', 'asocebu_plantillas']);
+const TABLAS_ASOCEBU = ['asocebu_documentos', 'asocebu_estados', 'embriones_fiv', 'asocebu_plantillas'];
 const esManga = (f: Fila) => String(f.origen ?? '').startsWith('Manga');
 const config: Record<string, string> = {};
 const archivosRespaldo: { nombre: string; bytes: number; modificado: number }[] = [];
@@ -72,10 +74,34 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
         for (const t of ['eventos_trabajo', 'eventos_sanidad']) for (const f of vivos(t)) if (f.animal_id === r.antes && esManga(f)) { f.animal_id = r.despues; mangaReenlazados++; }
         for (const f of vivos('pasadas')) if (f.animal_id === r.antes) f.animal_id = r.despues;
         for (const f of vivos('alertas_silenciadas')) if (f.animal_id === r.antes) f.animal_id = r.despues;
+        for (const f of vivos('asocebu_estados')) if (f.animal_id === r.antes) f.animal_id = r.despues;
+        for (const f of vivos('embriones_fiv')) if (f.donante_id === r.antes) f.donante_id = r.despues;
       }
       const activos = new Set(vivos('animales').map((a) => a.id));
-      for (const t of ['eventos_trabajo', 'eventos_sanidad', 'pasadas', 'alertas_silenciadas']) for (const f of vivos(t)) if (!activos.has(f.animal_id)) { f.anulado = 1; mangaSinAnimal++; }
+      for (const t of ['eventos_trabajo', 'eventos_sanidad', 'pasadas', 'alertas_silenciadas', 'asocebu_estados']) for (const f of vivos(t)) if (!activos.has(f.animal_id)) { f.anulado = 1; mangaSinAnimal++; }
       return { insertados, anulados, respaldo, mangaReenlazados, mangaSinAnimal };
+    }
+    case 'guardar_asocebu': {
+      const d = args.datos as { insertar?: Record<string, Fila[]>; anular?: Record<string, string[]>; anular_origen?: { tabla: string; origen: string } };
+      let anulados = 0, insertados = 0;
+      if (d.anular_origen) {
+        if (d.anular_origen.tabla !== 'asocebu_estados' || !d.anular_origen.origen) throw new Error('No se puede anular eso');
+        for (const f of vivos('asocebu_estados')) if (String(f.origen ?? '').startsWith(d.anular_origen.origen)) { f.anulado = 1; anulados++; }
+      }
+      for (const [t, ids] of Object.entries(d.anular ?? {})) {
+        if (!TABLAS_ASOCEBU.includes(t)) throw new Error('Tabla no permitida: ' + t);
+        for (const f of vivos(t)) if (ids.includes(String(f.id))) { f.anulado = 1; anulados++; }
+      }
+      for (const [t, filas] of Object.entries(d.insertar ?? {})) {
+        if (!TABLAS_ASOCEBU.includes(t)) throw new Error('Tabla no permitida: ' + t);
+        for (const f of filas) {
+          if (t === 'asocebu_estados' && !vivos('animales').some((a) => a.id === f.animal_id)) throw new Error('FOREIGN KEY constraint failed');
+          if (t === 'asocebu_plantillas') for (const p of vivos(t)) if (p.clave === f.clave) { p.anulado = 1; anulados++; }
+          tablas[t].push({ ...f });
+          insertados++;
+        }
+      }
+      return { insertados, anulados };
     }
     case 'guardar_cambios': {
       const d = args.datos as Record<string, unknown>;

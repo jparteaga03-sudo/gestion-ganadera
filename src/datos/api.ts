@@ -151,3 +151,13 @@ export function textoError(err: unknown): string {
   if (err instanceof Error) return err.message;
   return JSON.stringify(err);
 }
+
+/** Filas de una tabla tal como vienen de la base (ASOCEBÚ las convierte en src/datos/asocebu.ts). */
+export function listarFilas(tabla: string): Promise<Fila[]> {
+  return llamar<Fila[]>('listar', { tabla });
+}
+
+/** ASOCEBÚ: inserta y anula filas de sus tablas (documentos, estados, embriones, plantillas) en una sola vez. */
+export function guardarAsocebu(datos: { cuando: string; usuario: string; accion: string; insertar?: Record<string, Fila[]>; anular?: Record<string, string[]>; anular_origen?: { tabla: string; origen: string } }): Promise<{ insertados: number; anulados: number }> {
+  return llamar('guardar_asocebu', { datos });
+}
