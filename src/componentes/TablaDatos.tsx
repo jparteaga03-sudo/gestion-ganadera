@@ -45,7 +45,11 @@ interface Props<T> {
   animal?: (f: T) => ConBaja | null | undefined;
 }
 
-const texto = (v: string | number | null | undefined) => (v === null || v === undefined ? '' : String(v)).trim();
+/** Texto de una celda (y de los valores del filtro): las fechas aaaa-mm-dd se ven como dd/mm/aaaa. */
+const texto = (v: string | number | null | undefined) => {
+  const t = (v === null || v === undefined ? '' : String(v)).trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(t) ? `${t.slice(8, 10)}/${t.slice(5, 7)}/${t.slice(0, 4)}` : t;
+};
 
 export default function TablaDatos<T>({ filas, columnas, clave, vacio = 'Nada para mostrar.', alto = 'min(70vh, 760px)', compacta = true, porPagina = 300, filaClase, alFila, sinCuenta = false, alFiltrar, animal }: Props<T>) {
   const hayBajas = useMemo(() => !!animal && filas.some((f) => tieneBaja(animal(f))), [filas, animal]);
@@ -80,7 +84,15 @@ export default function TablaDatos<T>({ filas, columnas, clave, vacio = 'Nada pa
     return l;
   }, [filas, columnas, filtros, orden]);
 
-  useEffect(() => { alFiltrar?.(vistas); }, [vistas]);
+  // avisa al dueño solo si cambiaron las filas que se ven (las columnas llegan nuevas en cada render: comparar por
+  // contenido evita un bucle de renders cuando hay un filtro puesto)
+  const ultimasAvisadas = useRef<T[] | null>(null);
+  useEffect(() => {
+    const u = ultimasAvisadas.current;
+    if (u && u.length === vistas.length && u.every((x, i) => x === vistas[i])) return;
+    ultimasAvisadas.current = vistas;
+    alFiltrar?.(vistas);
+  }, [vistas]);
   useEffect(() => { setLimite(porPagina); }, [filtros, orden, porPagina]);
 
   // barra de arriba: mismo ancho que la tabla y sincronizada con la de abajo
