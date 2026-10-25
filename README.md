@@ -3,7 +3,11 @@
 App de escritorio para registrar y trazar el ganado de registro de la Cabaña El Reino (Santa Cruz, Bolivia).
 Funciona sin internet: los datos quedan en una base SQLite en la computadora donde se instala.
 
-**Versión 0.9.1 (prueba piloto):** INICIO con los módulos en una barra lateral, la franja de jornada como acceso a
+**Versión 0.9.2 (prueba piloto):** documentos de ASOCEBÚ idénticos a los formularios oficiales (PDF, con hojas extra
+con el mismo N.º), RGN correlativos por serie (REI, REIG, REIL) guardados como pendientes, y ningún ternero de padres
+con registro queda fuera de las comunicaciones de nacimiento.
+
+**Versión 0.9.1:** INICIO con los módulos en una barra lateral, la franja de jornada como acceso a
 la manga y la pregunta y las alertas más discretas; filtros como en Excel con Enter; inseminaciones de la manga en
 REPRODUCCIÓN y «Pendiente de confirmación»; plan de campaña editable; resultados de pruebas en SANIDAD.
 
