@@ -7,6 +7,7 @@ import type { Jornada, Pasada } from '../../packages/reglas/src/jornada.ts';
 import type { Campana, MiembroCampana } from '../../packages/reglas/src/campanas.ts';
 import type { CriaParto, Parto } from '../../packages/reglas/src/nacimientos.ts';
 import { eventosDePasada } from '../../packages/reglas/src/jornada.ts';
+import { sanidadDePasada, trabajosDe } from '../../packages/reglas/src/tipoTrabajo.ts';
 import type { EventoSanitario } from '../../packages/reglas/src/sanidad.ts';
 import { numNorm, regNorm } from '../../packages/reglas/src/texto.ts';
 import { PRODUCTOS_BASE, productoBase } from '../../packages/reglas/src/sanidad.ts';
@@ -338,6 +339,7 @@ export function animalDeFila(f: Fila): Animal {
     nacimiento: fecha(f.nacimiento), nota: txt(f.nota), baja: txt(f.baja), bajaFecha: fecha(f.baja_fecha), bajaFechaAprox: Number(f.baja_fecha_aprox) === 1,
     bajaCausa: txt(f.baja_causa), bajaDestino: txt(f.baja_destino), bajaComprador: txt(f.baja_comprador), bajaPeso: numONull(f.baja_peso), bajaPrecio: numONull(f.baja_precio),
     pesoNacimiento: numONull(f.peso_nacimiento), separadoMadre: Number(f.separado_madre) === 1,
+    procedencia: txt(f.procedencia), marca: txt(f.marca), fechaIngreso: fecha(f.fecha_ingreso),
     alertasImportacion: json<string[]>(f.alertas_importacion, []),
     origen: json(f.origen, []),
   };
@@ -390,6 +392,7 @@ export const COLUMNA_BD: Record<string, string> = {
   bajaFecha: 'baja_fecha', bajaFechaAprox: 'baja_fecha_aprox', bajaCausa: 'baja_causa', bajaDestino: 'baja_destino',
   bajaComprador: 'baja_comprador', bajaPeso: 'baja_peso', bajaPrecio: 'baja_precio',
   pesoNacimiento: 'peso_nacimiento', separadoMadre: 'separado_madre',
+  procedencia: 'procedencia', marca: 'marca', fechaIngreso: 'fecha_ingreso',
 };
 
 const valorBD = (v: unknown) => (typeof v === 'boolean' ? (v ? 1 : 0) : v ?? null);
@@ -488,17 +491,21 @@ export function datosCampanaNueva(c: Campana, miembros: Omit<MiembroCampana, 'id
   const comun = comunDe(equipo, cuando);
   return {
     cuando, usuario: '',
-    campana: { ...comun, id: c.id, nombre: c.nombre, tipo: c.tipo, desde: c.desde, hasta: c.hasta, nota: c.nota, seleccion: c.seleccion, tropas: JSON.stringify(c.tropas), estado: c.estado, cerrada_en: c.cerradaEn },
+    campana: {
+      ...comun, id: c.id, nombre: c.nombre, tipo: c.tipo, desde: c.desde, hasta: c.hasta, nota: c.nota, seleccion: c.seleccion, tropas: JSON.stringify(c.tropas), estado: c.estado, cerrada_en: c.cerradaEn,
+      ...(c.plan ? { plan: JSON.stringify(c.plan) } : {}),
+    },
     animales: miembros.map((m) => ({ ...comun, id: nuevoId(), campana_id: c.id, animal_id: m.animalId, tropa_destino: m.tropaDestino, toro: m.toro })),
   };
 }
 
 /** Cambios a una campaña: sus datos y la tropa de destino o el toro de algunos de sus animales. */
-export function datosCampanaCambio(id: string, cambios: Partial<Pick<Campana, 'nombre' | 'tipo' | 'desde' | 'hasta' | 'nota' | 'tropas' | 'estado' | 'cerradaEn'>>, asignaciones: { id: string; tropaDestino?: string; toro?: string }[] = []): DatosCampana {
+export function datosCampanaCambio(id: string, cambios: Partial<Pick<Campana, 'nombre' | 'tipo' | 'desde' | 'hasta' | 'nota' | 'tropas' | 'estado' | 'cerradaEn' | 'plan'>>, asignaciones: { id: string; tropaDestino?: string; toro?: string }[] = []): DatosCampana {
   const c: Fila = { id };
   for (const k of ['nombre', 'tipo', 'desde', 'hasta', 'nota', 'estado'] as const) if (cambios[k] !== undefined) c[k] = cambios[k];
   if (cambios.tropas !== undefined) c.tropas = JSON.stringify(cambios.tropas);
   if (cambios.cerradaEn !== undefined) c.cerrada_en = cambios.cerradaEn;
+  if (cambios.plan !== undefined) c.plan = cambios.plan ? JSON.stringify(cambios.plan) : null;
   return {
     cuando: ahoraLocal(), usuario: '', campana: c,
     cambios_animales: asignaciones.map((x) => ({ id: x.id, ...(x.tropaDestino !== undefined ? { tropa_destino: x.tropaDestino } : {}), ...(x.toro !== undefined ? { toro: x.toro } : {}) })),
@@ -509,6 +516,7 @@ export function campanaDeFila(f: Fila): Campana {
   return {
     id: txt(f.id), nombre: txt(f.nombre), tipo: txt(f.tipo), desde: fecha(f.desde), hasta: fecha(f.hasta), nota: txt(f.nota), seleccion: txt(f.seleccion),
     tropas: json<string[]>(f.tropas, []), estado: txt(f.estado) === 'cerrada' ? 'cerrada' : 'abierta', cerradaEn: f.cerrada_en ? txt(f.cerrada_en) : null,
+    plan: json<Campana['plan']>(f.plan, null),
   };
 }
 
@@ -564,6 +572,8 @@ export interface DatosPasadaGuardar {
   usuario: string;
   pasada: Fila;
   eventos: Fila[];
+  /** Lo sanitario aplicado en la manga (vacuna, desparasitación…). */
+  eventos_sanidad: Fila[];
 }
 
 /** Una pasada (nueva o corregida) con lo que deja en la hoja de vida, lista para `guardar_pasada`. */
@@ -575,10 +585,14 @@ export function datosPasada(j: Jornada, p: Pasada, equipo: Equipo): DatosPasadaG
     tipo: ev.tipo, trabajo: ev.trabajo, valor: ev.valor, texto: ev.texto, nota: ev.nota, resultado: ev.resultado, origen: ev.origen,
     ...(ev.datos ? { datos: JSON.stringify(ev.datos) } : {}),
   }));
+  const eventos_sanidad: Fila[] = sanidadDePasada(j, p, trabajosDe(j)).map((ev) => ({
+    ...comun, id: nuevoId(), animal_id: ev.animal, importacion_id: null, producto_id: ev.productoId, fecha: ev.fecha, fecha_aprox: 0,
+    tipo: ev.tipo, producto: ev.producto, trabajo: ev.trabajo, resultado: '', motivo: '', dosis: ev.dosis, detalle: ev.detalle, origen: ev.origen,
+  }));
   return {
     cuando, usuario: '',
     pasada: { ...comun, id: p.id, jornada_id: p.jornadaId, animal_id: p.animalId, hora: p.hora, orden: p.orden, datos: JSON.stringify(p.datos) },
-    eventos,
+    eventos, eventos_sanidad,
   };
 }
 

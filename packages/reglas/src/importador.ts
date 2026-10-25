@@ -71,6 +71,10 @@ export interface AnimalImportado {
   pesoNacimiento: number | null;
   /** Se separó de su madre al nacer (la madre va a lechería): no cuenta como ternero al pie. */
   separadoMadre: boolean;
+  /** Alta en la app (v0.9): de dónde vino, la marca que lleva y cuándo entró (el Excel no los trae). */
+  procedencia?: string;
+  marca?: string;
+  fechaIngreso?: Fecha | null;
   alertas: string[];
   /** Celdas originales de la fila, tal cual (para trabajos futuros sin volver a importar). Vacío en los animales que solo
    *  están en MUERTES-VENTAS (su fila es negativa: −3 = fila 3 de esa hoja). */

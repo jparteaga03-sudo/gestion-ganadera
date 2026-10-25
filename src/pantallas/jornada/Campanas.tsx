@@ -4,6 +4,7 @@
 // también «(En blanco)»). En la campaña: tropas de destino (existentes o nuevas), toro asignado antes de empezar, sus
 // jornadas de manga y la asistencia de cada animal a cada jornada. Al terminarla, se confirman los cambios de tropa.
 import { useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { Campana, MiembroCampana, TrabajoElegible } from '../../../packages/reglas/src/campanas.ts';
 import { TIPOS_CAMPANA, pasadaTrabajada, seleccionarPorTrabajos, trabajosElegibles } from '../../../packages/reglas/src/campanas.ts';
 import type { AnimalCampos } from '../../../packages/reglas/src/campos.ts';
@@ -20,11 +21,14 @@ import TablaDatos from '../../componentes/TablaDatos.tsx';
 import type { ColumnaTabla } from '../../componentes/TablaDatos.tsx';
 import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
 import { BotonExcel } from '../sanidad/comun.tsx';
+import type { DiaPlan, VerManga } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import { nombreTrabajo, revisarTrabajos } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import { EditorPlan, VerEnManga } from './TipoTrabajo.tsx';
 
 const equipoDe = (datos: Datos) => ({ cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' });
 
 /** Columnas de datos del animal (todas las de la planilla), cada una con su filtro tipo Excel. */
-const columnasDatos = (): ColumnaTabla<Animal>[] => [
+export const columnasDatos = (): ColumnaTabla<Animal>[] => [
   { titulo: 'Animal', valor: (a) => textoAnimal(a), celda: (a) => <ChipAnimal a={a} /> },
   ...CAMPOS_ANIMAL.filter((d) => d.clave !== 'eid').map((d) => ({ titulo: d.titulo, valor: (a: Animal) => d.texto(a as unknown as AnimalCampos) })),
 ];
@@ -79,7 +83,7 @@ export function ElegirTrabajos({ trabajos, elegidos, setElegidos, modo, setModo 
 }
 
 /** Campaña nueva: qué es, sus animales (por trabajos y por datos) y sus tropas de destino. */
-export function NuevaCampana({ datos, creada, cancelar }: { datos: Datos; creada: (id: string) => Promise<void>; cancelar: () => void }) {
+export function NuevaCampana({ datos, creada, cancelar, cabecera }: { datos: Datos; creada: (id: string) => Promise<void>; cancelar: () => void; cabecera?: ReactNode }) {
   const [nombre, setNombre] = useState('');
   const [tipo, setTipo] = useState(TIPOS_CAMPANA[0]);
   const [desdeTxt, setDesdeTxt] = useState(fmt(datos.hoy));
@@ -92,6 +96,8 @@ export function NuevaCampana({ datos, creada, cancelar }: { datos: Datos; creada
   const [tropaNueva, setTropaNueva] = useState('');
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
+  const [dias, setDias] = useState<DiaPlan[]>([]);
+  const [ver, setVer] = useState<VerManga>({ campos: [], trabajos: [] });
   const trabajos = useTrabajos(datos);
   const activos = useMemo(() => datos.animales.filter((a) => !conBaja(a)), [datos.animales]);
   const elegidosT = trabajos.filter((t) => elegidos.has(t.clave));
@@ -101,19 +107,25 @@ export function NuevaCampana({ datos, creada, cancelar }: { datos: Datos; creada
   }, [activos, elegidosT.map((t) => t.clave).join('|'), modo]);
   const columnas = useMemo(columnasDatos, []);
   const lotes = useMemo(() => ordenarConteo(activos.reduce((m, a) => { const k = a.lote || 'Sin tropa'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>)), [activos]);
-  const desde = toDate(desdeTxt.trim());
-  const hasta = hastaTxt.trim() ? toDate(hastaTxt.trim()) : null;
+  const diasOrden = [...dias].sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const desde = diasOrden.length ? diasOrden[0].fecha : toDate(desdeTxt.trim());
+  const hasta = diasOrden.length > 1 ? diasOrden[diasOrden.length - 1].fecha : hastaTxt.trim() ? toDate(hastaTxt.trim()) : null;
   const sugerido = `${tipo}${desde ? ' · ' + fmt(desde) : ''}`;
 
   const crear = async () => {
     if (!desde) { setError('Escribe la fecha de inicio como dd/mm/aaaa.'); return; }
     if (hastaTxt.trim() && !hasta) { setError('Escribe la fecha de fin como dd/mm/aaaa (o déjala vacía).'); return; }
     if (!visibles.length) { setError('La campaña no tiene animales: revisa los filtros.'); return; }
+    const errDias = dias.flatMap((d) => revisarTrabajos(d.trabajos).filter((e) => e !== 'Elige al menos un trabajo.').map((e) => `${fmt(d.fecha)}: ${e}`));
+    if (errDias.length) { setError(errDias.join(' ')); return; }
     const sel = [
       elegidosT.length ? `${modo === 'trabajados' ? 'Trabajados' : 'NO trabajados'} en: ${elegidosT.map((t) => t.nombre).join('; ')}` : 'Todos los activos',
       visibles.length < candidatos.length ? `filtrados por datos: ${num(visibles.length)} de ${num(candidatos.length)}` : '',
     ].filter(Boolean).join(' · ');
-    const c: Campana = { id: nuevoId(), nombre: nombre.trim() || sugerido, tipo, desde, hasta, nota: nota.trim(), seleccion: sel, tropas, estado: 'abierta', cerradaEn: null };
+    const c: Campana = {
+      id: nuevoId(), nombre: nombre.trim() || sugerido, tipo, desde, hasta, nota: nota.trim(), seleccion: sel, tropas, estado: 'abierta', cerradaEn: null,
+      plan: diasOrden.length || ver.campos.length || ver.trabajos.length ? { dias: diasOrden, ver } : null,
+    };
     setGuardando(true);
     try {
       await api.guardarCampana(datosCampanaNueva(c, visibles.map((a) => ({ animalId: a.id, tropaDestino: '', toro: '' })), equipoDe(datos)));
@@ -127,7 +139,8 @@ export function NuevaCampana({ datos, creada, cancelar }: { datos: Datos; creada
 
   return (
     <div className="pagina">
-      <div className="panel form-jornada" style={{ padding: 18, gap: 14 }}>
+      <div className={'panel form-jornada' + (cabecera ? ' tipo-trabajo' : '')} style={{ padding: 18, gap: 14 }}>
+        {cabecera}
         <h2 style={{ fontSize: 22 }}>1. Qué campaña es</h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
           <label className="campo">Tipo
@@ -136,16 +149,21 @@ export function NuevaCampana({ datos, creada, cancelar }: { datos: Datos; creada
           <label className="campo" style={{ gridColumn: 'span 2' }}>Nombre
             <input type="text" value={nombre} onChange={(e) => setNombre(e.currentTarget.value)} placeholder={sugerido} aria-label="Nombre de la campaña" style={{ maxWidth: 'none' }} />
           </label>
-          <label className="campo">Desde
+          {!dias.length && <label className="campo">Desde
             <input type="text" value={desdeTxt} onChange={(e) => setDesdeTxt(e.currentTarget.value)} placeholder="dd/mm/aaaa" aria-label="Desde" style={{ fontFamily: 'var(--mono)' }} />
-          </label>
-          <label className="campo">Hasta (opcional)
+          </label>}
+          {!dias.length && <label className="campo">Hasta (opcional)
             <input type="text" value={hastaTxt} onChange={(e) => setHastaTxt(e.currentTarget.value)} placeholder="dd/mm/aaaa" aria-label="Hasta" style={{ fontFamily: 'var(--mono)' }} />
-          </label>
+          </label>}
+          {dias.length > 0 && <span className="muted" style={{ alignSelf: 'end', fontSize: 14 }}>Del {fmt(desde)}{hasta ? ` al ${fmt(hasta)}` : ''} ({num(dias.length)} {dias.length === 1 ? 'fecha' : 'fechas'}).</span>}
           <label className="campo" style={{ gridColumn: '1 / -1' }}>Nota
             <input type="text" value={nota} onChange={(e) => setNota(e.currentTarget.value)} placeholder="opcional" aria-label="Nota de la campaña" style={{ maxWidth: 'none' }} />
           </label>
         </div>
+
+        <h2 style={{ fontSize: 22 }}>Fechas y qué se hace cada día</h2>
+        <span className="muted" style={{ fontSize: 14 }}>Cada fecha con su detalle y sus trabajos (los mismos del catálogo, con lo que se registra o solo el check). En el calendario quedan como trabajos programados; la jornada de cada día se crea con un toque.</span>
+        <EditorPlan datos={datos} dias={dias} setDias={setDias} tropas={tropas} />
 
         <h2 style={{ fontSize: 22 }}>2. Qué animales: por trabajos</h2>
         <ElegirTrabajos trabajos={trabajos} elegidos={elegidos} setElegidos={setElegidos} modo={modo} setModo={setModo} />
@@ -168,6 +186,9 @@ export function NuevaCampana({ datos, creada, cancelar }: { datos: Datos; creada
             onKeyDown={(e) => { if (e.key === 'Enter' && tropaNueva.trim()) { setTropas((x) => [...new Set([...x, tropaNueva.trim()])]); setTropaNueva(''); } }} />
           <button className="boton chico" disabled={!tropaNueva.trim()} onClick={() => { setTropas((x) => [...new Set([...x, tropaNueva.trim()])]); setTropaNueva(''); }}>Agregar tropa</button>
         </div>
+
+        <h2 style={{ fontSize: 22 }}>5. Qué más se ve en la manga</h2>
+        <VerEnManga datos={datos} ver={ver} setVer={setVer} />
 
         {error && <div className="aviso error" onClick={() => setError('')}><span>{error}</span></div>}
         <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
@@ -212,7 +233,7 @@ export function ListaCampanas({ datos, abrir, nueva }: { datos: Datos; abrir: (i
 
 /** Una campaña: sus animales con tropa de destino y toro, sus jornadas y la asistencia de cada animal. */
 export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abrirJornada, volver }: {
-  datos: Datos; campana: Campana; recargar: () => Promise<void>; nuevaJornada: () => void; abrirJornada: (id: string) => void; volver: () => void;
+  datos: Datos; campana: Campana; recargar: () => Promise<void>; nuevaJornada: (dia?: DiaPlan) => void; abrirJornada: (id: string) => void; volver: () => void;
 }) {
   const [visibles, setVisibles] = useState<(MiembroCampana & { a: Animal })[]>([]);
   const [tropa, setTropa] = useState('');
@@ -281,7 +302,7 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
             nombre: nombreArchivo(c.nombre, datos.hoy),
             datos: excelLista([{ nombre: 'Animales', titulos: ['Tropa de destino', 'Toro asignado', ...jornadas.map((j) => `${fmt(j.fecha)} ${j.tipo}`)], filas: miembros.map((m) => ({ a: m.a, resto: [m.tropaDestino, m.toro, ...jornadas.map((j) => marca(j.id, m.animalId) === '✓' ? 'Trabajado' : marca(j.id, m.animalId) === '·' ? 'Vino sin trabajarse' : 'No vino')] })) }]),
           })} />
-          {c.estado === 'abierta' && <button className="boton chico primario" onClick={nuevaJornada}>+ Jornada de esta campaña</button>}
+          {c.estado === 'abierta' && <button className="boton chico primario" onClick={() => nuevaJornada()}>+ Jornada de esta campaña</button>}
           {c.estado === 'abierta'
             ? <button className="boton chico" onClick={() => void terminar()}>Terminar la campaña</button>
             : <button className="boton chico" onClick={() => void guardar({ estado: 'abierta', cerradaEn: null }, [], 'Campaña abierta otra vez.')}>Volver a abrir</button>}
@@ -296,6 +317,24 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
         <div className="tarjeta dato"><span className="etiqueta">Por tropa de destino</span><span className="detalle" style={{ fontSize: 14 }}>{porTropa.map(([k, n]) => `${k}: ${num(n)}`).join(' · ')}</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Por toro asignado</span><span className="detalle" style={{ fontSize: 14 }}>{porToro.map(([k, n]) => `${k}: ${num(n)}`).join(' · ')}</span></div>
       </div>
+
+      {(c.plan?.dias.length ?? 0) > 0 && (
+        <div className="panel plan-campana">
+          <span className="etiqueta-seccion">Plan: qué se hace cada fecha</span>
+          {c.plan!.dias.map((d) => {
+            const hecha = jornadas.find((j) => j.fecha === d.fecha);
+            return (
+              <div key={d.fecha} className={'dia' + (hecha ? ' hecha' : d.fecha < datos.hoy ? ' atrasada' : '')}>
+                <span className="f">{fmt(d.fecha)}</span>
+                <span className="t"><strong>{d.detalle || 'Sin detalle'}</strong><span className="muted">{d.trabajos.map(nombreTrabajo).join(' · ') || 'solo asistencia'}</span></span>
+                {hecha
+                  ? <button className="boton chico" onClick={() => abrirJornada(hecha.id)}>Abrir la jornada{hecha.estado === 'abierta' ? ' (en curso)' : ''}</button>
+                  : c.estado === 'abierta' && <button className="boton chico primario" onClick={() => nuevaJornada(d)}>Crear la jornada de este día</button>}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {jornadas.length > 0 && (
         <div className="panel">

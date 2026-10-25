@@ -1,0 +1,97 @@
+/* TIPO DE TRABAJO (v0.9): el formulario de jornada / campaña / trabajo programado con varios trabajos, y lo nuevo de
+   la manga (lo sanitario por pasada, diagnóstico, dividir tropas, baja, alta y los datos extra elegidos). */
+.tipo-trabajo { max-width: 980px; }
+.tipo-trabajo .banda-tipo { margin: -4px -4px 0; padding: 10px 16px; border-radius: 8px; background: var(--azul); color: #fff; font-size: 20px; font-weight: 800; letter-spacing: 0.08em; }
+.tipo-trabajo h2.paso { font-size: 18px; margin-top: 4px; padding-bottom: 4px; border-bottom: 2px solid var(--azul-suave); color: var(--azul-texto); }
+.tipo-trabajo .modos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tipo-trabajo .modos button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 14px; border-radius: 10px; border: 2px solid var(--borde-fuerte); background: #fff; color: var(--texto); cursor: pointer; font-family: inherit; text-align: left; }
+.tipo-trabajo .modos button strong { font-size: 17px; }
+.tipo-trabajo .modos button span { font-size: 13px; color: var(--texto-2); }
+.tipo-trabajo .modos button.on { border-color: var(--azul); background: var(--azul-suave); box-shadow: inset 0 0 0 1px var(--azul); }
+.tipo-trabajo .modos button.on strong { color: var(--azul); }
+.tipo-trabajo .k, .ver-en-manga .k, .dividir .k { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texto-2); }
+
+.programados { display: flex; flex-direction: column; border: 1px solid var(--borde-tarjeta); border-radius: 10px; overflow: hidden; }
+.programados button { display: grid; grid-template-columns: 110px 1fr; gap: 0 12px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--borde); background: #fff; text-align: left; cursor: pointer; font-family: inherit; color: var(--texto); }
+.programados button:hover { background: var(--azul-suave); }
+.programados .f { grid-row: span 2; font-family: var(--mono); font-weight: 700; font-size: 15px; color: var(--azul); }
+.programados .n { font-weight: 700; font-size: 15px; }
+.programados .d { font-size: 13px; color: var(--texto-2); }
+
+.editor-trabajos { display: flex; flex-direction: column; gap: 10px; }
+.trabajo-tarjeta { --c: #4a5868; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; border: 1px solid var(--borde-tarjeta); border-left: 6px solid var(--c); border-radius: 10px; background: color-mix(in srgb, var(--c) 4%, #fff); }
+.trabajo-tarjeta .cab { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.trabajo-tarjeta .clase { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #fff; background: var(--c); padding: 2px 8px; border-radius: 6px; }
+.trabajo-tarjeta .nombre { font-size: 16px; }
+.trabajo-tarjeta .quitar { margin-left: auto; border: 1px solid var(--borde-fuerte); background: #fff; border-radius: 6px; padding: 3px 10px; cursor: pointer; font-family: inherit; font-size: 13px; color: var(--texto-2); }
+.trabajo-tarjeta .ayuda { font-size: 13px; color: var(--texto-2); }
+.trabajo-tarjeta .subs button.on { background: var(--c); border-color: var(--c); }
+.trabajo-tarjeta label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 700; color: var(--texto-2); text-transform: uppercase; letter-spacing: 0.04em; }
+.trabajo-tarjeta input[type=text], .trabajo-tarjeta select { height: 36px; border: 1px solid var(--borde-fuerte); border-radius: 8px; padding: 0 10px; font-family: inherit; font-size: 14px; text-transform: none; letter-spacing: 0; color: var(--texto); font-weight: 500; min-width: 0; }
+.trabajo-tarjeta .fila-campos { display: grid; grid-template-columns: 2fr 1fr; gap: 10px; }
+.trabajo-tarjeta .detalle input { max-width: 520px; }
+.datos-registrar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.datos-registrar label { flex-direction: row; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--borde-fuerte); border-radius: 999px; background: #fff; text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 13px; color: var(--texto); cursor: pointer; }
+.datos-registrar label.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 10%, #fff); }
+.datos-registrar label.check { border-style: dashed; }
+.elegir-clase { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 2px dashed var(--borde-fuerte); border-radius: 10px; }
+.elegir-clase .clases { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.elegir-clase .clases button { --c: #4a5868; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 12px; border: 1px solid var(--borde-tarjeta); border-left: 5px solid var(--c); border-radius: 8px; background: #fff; text-align: left; cursor: pointer; font-family: inherit; color: var(--texto); }
+.elegir-clase .clases button:hover { background: color-mix(in srgb, var(--c) 8%, #fff); }
+.elegir-clase .clases strong { font-size: 15px; color: var(--c); }
+.elegir-clase .clases span { font-size: 12px; color: var(--texto-2); }
+.agregar-trabajo { align-self: flex-start; border-style: dashed; font-weight: 700; }
+.dividir { display: flex; flex-direction: column; gap: 6px; }
+.dividir .rango input { width: 90px; }
+.asignar-filtros { display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 1px solid var(--borde-tarjeta); border-radius: 8px; background: #fff; }
+.ver-en-manga { display: flex; flex-direction: column; gap: 6px; }
+.ver-en-manga input[type=search] { height: 36px; border: 1px solid var(--borde-fuerte); border-radius: 8px; padding: 0 10px; font-family: inherit; font-size: 14px; }
+.lista-trabajos.corta { max-height: 220px; }
+.lista-trabajos.corta button { display: flex; flex-direction: column; align-items: flex-start; padding: 6px 10px; border: 0; border-bottom: 1px solid #eef1f4; background: #fff; text-align: left; cursor: pointer; font-family: inherit; }
+.lista-trabajos.corta button:hover { background: var(--azul-suave); }
+.lista-trabajos.corta .m { font-size: 12px; color: var(--texto-2); }
+
+.editor-plan { display: flex; flex-direction: column; gap: 10px; }
+.dia-plan { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--borde-tarjeta); border-radius: 10px; background: var(--superficie-2); }
+.dia-plan .cab-dia { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.dia-plan .cab-dia .n { font-weight: 800; font-size: 16px; color: var(--azul); padding-bottom: 8px; }
+.plan-campana { gap: 4px; }
+.plan-campana .dia { display: grid; grid-template-columns: 110px 1fr auto; gap: 10px; align-items: center; padding: 6px 4px; border-top: 1px solid var(--borde); }
+.plan-campana .dia .f { font-family: var(--mono); font-weight: 700; }
+.plan-campana .dia .t { display: flex; flex-direction: column; gap: 1px; font-size: 14px; }
+.plan-campana .dia.hecha .f { color: var(--verde-ok); }
+.plan-campana .dia.atrasada .f { color: var(--rojo); }
+
+/* ---------------------------------------------------------------- la manga */
+.ver-extras { display: flex; flex-wrap: wrap; gap: 4px; }
+.ver-extras span { display: inline-flex; align-items: baseline; gap: 5px; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--azul-suave); background: #f5f8fd; font-size: 13px; max-width: 100%; }
+.ver-extras b { font-size: 11px; font-weight: 700; color: var(--azul-texto); text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.ver-extras i { font-style: normal; font-weight: 700; }
+.ver-extras .si { border-color: #b7dfc8; background: #eaf7ef; }
+.ver-extras .si i { color: var(--verde-ok); }
+.ver-extras .no i { color: var(--rojo); }
+.ver-extras .vacio i { color: var(--texto-3); }
+.checks-manga { display: flex; flex-wrap: wrap; gap: 6px; }
+.checks-manga button { display: grid; grid-template-columns: 26px 1fr; grid-template-rows: auto auto; gap: 0 6px; align-items: center; padding: 4px 10px 4px 6px; border-radius: 8px; border: 2px solid var(--borde-fuerte); background: #fff; cursor: pointer; font-family: inherit; text-align: left; color: var(--texto); flex: 1 1 200px; }
+.checks-manga .c { grid-row: span 2; width: 24px; height: 24px; border-radius: 6px; border: 2px solid var(--borde-fuerte); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; }
+.checks-manga .n { font-weight: 700; font-size: 14px; }
+.checks-manga .e { font-size: 12px; color: var(--texto-2); }
+.checks-manga button.on { border-color: var(--verde-ok); background: #eaf7ef; }
+.checks-manga button.on .c { background: var(--verde-ok); border-color: var(--verde-ok); color: #fff; }
+.diag-manga { display: flex; flex-direction: column; gap: 4px; }
+.diag-manga .botones { display: flex; gap: 8px; }
+.diag-manga button { flex: 1; min-height: 42px; border-radius: 8px; border: 2px solid var(--borde-fuerte); background: #fff; font-weight: 800; font-size: 16px; cursor: pointer; font-family: inherit; }
+.diag-manga button.p.on { background: var(--verde-ok); border-color: var(--verde-ok); color: #fff; }
+.diag-manga button.v.on { background: var(--ambar); border-color: var(--ambar); color: #fff; }
+.tropas-manga button { --c: #64748b; border-left: 5px solid var(--c); font-weight: 700; }
+.tropas-manga button.on { background: var(--c); border-color: var(--c); color: #fff; }
+.tropas-manga button.rec:not(.on) { box-shadow: 0 0 0 2px var(--ambar); }
+.boton.rojo { background: var(--rojo); border-color: var(--rojo); color: #fff; }
+.alta-manga { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 2px solid var(--verde-ok); border-radius: 10px; background: #f3faf6; }
+.rejilla-alta { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.rejilla-alta label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--texto-2); }
+.rejilla-alta input, .rejilla-alta select { height: 34px; border: 1px solid var(--borde-fuerte); border-radius: 6px; padding: 0 8px; font-family: inherit; font-size: 14px; text-transform: none; letter-spacing: 0; color: var(--texto); min-width: 0; }
+@media (max-width: 760px) {
+  .tipo-trabajo .modos { grid-template-columns: 1fr; }
+  .trabajo-tarjeta .fila-campos { grid-template-columns: 1fr; }
+}

@@ -30,6 +30,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0012_asocebu.sql"),
     include_str!("../migraciones/0013_nacimientos.sql"),
     include_str!("../migraciones/0014_recordatorios.sql"),
+    include_str!("../migraciones/0015_tipo_de_trabajo.sql"),
 ];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.
@@ -38,7 +39,7 @@ const EDITABLES: &[&str] = &[
     "grado", "sexo", "categoria", "lote", "estado", "tipo_registro", "num_registro", "madre", "madre_eid", "madre_lid",
     "donante", "padre", "estado_repro", "fecha_servicio", "parto_probable", "nacimiento", "nota", "baja",
     "baja_fecha", "baja_fecha_aprox", "baja_causa", "baja_destino", "baja_comprador", "baja_peso", "baja_precio",
-    "peso_nacimiento", "separado_madre",
+    "peso_nacimiento", "separado_madre", "procedencia", "marca", "fecha_ingreso",
 ];
 
 /// Tablas que se pueden llenar desde la importación, en el orden en que se insertan. Una importación nueva anula lo
@@ -63,7 +64,7 @@ const ORIGEN_MANGA: &str = "Manga";
 const EDITABLES_JORNADA: &[&str] = &["nombre", "tipo", "fecha", "actividades", "alcance", "nota", "estado", "cerrada_en", "campana_id"];
 
 /// Datos de una campaña que se pueden cambiar después de crearla.
-const EDITABLES_CAMPANA: &[&str] = &["nombre", "tipo", "desde", "hasta", "nota", "seleccion", "tropas", "estado", "cerrada_en"];
+const EDITABLES_CAMPANA: &[&str] = &["nombre", "tipo", "desde", "hasta", "nota", "seleccion", "tropas", "estado", "cerrada_en", "plan"];
 
 /// Datos de un producto sanitario que se pueden cambiar en SANIDAD › Productos.
 const EDITABLES_PRODUCTO: &[&str] = &["nombre", "tipo", "laboratorio", "dosis", "retiro_leche", "retiro_carne", "nota"];
@@ -948,9 +949,27 @@ fn aplicar_pasada(con: &mut Connection, datos: &Value, dispositivo: &str) -> Res
         insertar(&tx, "eventos_trabajo", obj)?;
         insertados += 1;
     }
-    auditar(&tx, &q, if ya == 0 { "pasada" } else { "pasada_cambio" }, "pasadas", &id, &json!({ "eventos": insertados, "anulados": anulados }))?;
+    // lo sanitario aplicado en la manga (vacuna, desparasitación…): también se reemplaza entero
+    let sanidad_anulados = tx
+        .execute("UPDATE eventos_sanidad SET anulado = 1, modificado_en = ?2 WHERE anulado = 0 AND pasada_id = ?1", params![id, cuando])
+        .map_err(e)?;
+    let mut sanidad = 0usize;
+    for ev in lista_de(datos, "eventos_sanidad") {
+        let mut obj = ev.as_object().ok_or("Dato sanitario no válido")?.clone();
+        obj.insert("pasada_id".into(), json!(id));
+        insertar(&tx, "eventos_sanidad", &obj)?;
+        sanidad += 1;
+    }
+    auditar(
+        &tx,
+        &q,
+        if ya == 0 { "pasada" } else { "pasada_cambio" },
+        "pasadas",
+        &id,
+        &json!({ "eventos": insertados, "anulados": anulados, "sanidad": sanidad, "sanidad_anulados": sanidad_anulados }),
+    )?;
     tx.commit().map_err(e)?;
-    Ok(json!({ "id": id, "eventos": insertados, "anulados": anulados }))
+    Ok(json!({ "id": id, "eventos": insertados, "anulados": anulados, "sanidad": sanidad, "sanidad_anulados": sanidad_anulados }))
 }
 
 #[tauri::command]
@@ -977,9 +996,12 @@ fn aplicar_anular_pasada(con: &mut Connection, datos: &Value, dispositivo: &str)
     let anulados = tx
         .execute("UPDATE eventos_trabajo SET anulado = 1, modificado_en = ?2 WHERE anulado = 0 AND pasada_id = ?1", params![id, cuando])
         .map_err(e)?;
-    auditar(&tx, &q, "pasada_anulada", "pasadas", &id, &json!({ "eventos": anulados, "motivo": motivo }))?;
+    let sanidad = tx
+        .execute("UPDATE eventos_sanidad SET anulado = 1, modificado_en = ?2 WHERE anulado = 0 AND pasada_id = ?1", params![id, cuando])
+        .map_err(e)?;
+    auditar(&tx, &q, "pasada_anulada", "pasadas", &id, &json!({ "eventos": anulados, "sanidad": sanidad, "motivo": motivo }))?;
     tx.commit().map_err(e)?;
-    Ok(json!({ "id": id, "anulados": anulados }))
+    Ok(json!({ "id": id, "anulados": anulados, "sanidad": sanidad }))
 }
 
 #[tauri::command]
@@ -1772,6 +1794,45 @@ mod pruebas {
         let r = aplicar_importacion(&mut con, &datos, "eq", None).unwrap();
         assert_eq!(r["mangaSinAnimal"], 5, "2 pasadas y 3 eventos sin animal en el Excel nuevo");
         assert!(OTRAS_TABLAS.contains(&"jornadas") && OTRAS_TABLAS.contains(&"pasadas"));
+    }
+
+    #[test]
+    fn la_manga_aplica_lo_sanitario_y_da_de_alta_con_procedencia() {
+        let mut con = base_en_memoria();
+        con.pragma_update(None, "foreign_keys", 1).unwrap();
+        insertar(&con, "animales", animal("a1", "Nelore").as_object().unwrap()).unwrap();
+        aplicar_jornada(&mut con, &json!({ "cuando": "c", "jornada": jornada("j1") }), "eq").unwrap();
+        let vacuna = |id: &str| json!({ "id": id, "cabana_id": "el-reino", "animal_id": "a1", "fecha": "2026-10-20", "fecha_aprox": 0,
+            "tipo": "aplicacion", "producto": "Aftosa", "trabajo": "Día 0 L.A. VACIAS · 20/10/2026", "dosis": "2 ml",
+            "origen": "Manga · Día 0 L.A. VACIAS · 20/10/2026 · 10:05", "creado_en": "c" });
+        let r = aplicar_pasada(&mut con, &json!({ "cuando": "c1", "pasada": pasada("p1", "a1", 1),
+            "eventos": [ev_manga("m1", "a1", "p1", "asistencia", Value::Null)], "eventos_sanidad": [vacuna("s1")] }), "eq").unwrap();
+        assert_eq!(r["sanidad"], 1);
+        assert_eq!(filas(&con, "SELECT pasada_id FROM eventos_sanidad WHERE id = 's1'", []).unwrap()[0]["pasada_id"], "p1", "queda enlazada con su pasada");
+        // corregida sin la vacuna: la aplicación anterior se anula
+        let r = aplicar_pasada(&mut con, &json!({ "cuando": "c2", "pasada": pasada("p1", "a1", 1), "eventos": [] }), "eq").unwrap();
+        assert_eq!(r["sanidad_anulados"], 1);
+        aplicar_pasada(&mut con, &json!({ "cuando": "c3", "pasada": pasada("p1", "a1", 1), "eventos": [], "eventos_sanidad": [vacuna("s2")] }), "eq").unwrap();
+        let r = aplicar_anular_pasada(&mut con, &json!({ "cuando": "c4", "id": "p1" }), "eq").unwrap();
+        assert_eq!(r["sanidad"], 1, "anular la pasada anula lo sanitario");
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM eventos_sanidad WHERE anulado = 0").unwrap(), 0);
+        // alta con procedencia, marca y fecha de ingreso; se pueden corregir desde la planilla
+        let mut nuevo = animal("a9", "Nelore");
+        nuevo["procedencia"] = json!("Remate Santa Cruz");
+        nuevo["marca"] = json!("R");
+        nuevo["fecha_ingreso"] = json!("2026-10-20");
+        let r = aplicar_cambios(&mut con, &json!({ "cuando": "c5", "usuario": "", "hoy": "2026-10-20", "nuevos": [nuevo],
+            "cambios": [{ "id": "a9", "antes": {}, "despues": { "marca": "RE" } }] }), "eq").unwrap();
+        assert_eq!(r["nuevos"], 1);
+        let f = filas(&con, "SELECT procedencia, marca, fecha_ingreso FROM animales WHERE id = 'a9'", []).unwrap();
+        assert_eq!(f[0]["procedencia"], "Remate Santa Cruz");
+        assert_eq!(f[0]["marca"], "RE");
+        assert_eq!(f[0]["fecha_ingreso"], "2026-10-20");
+        // el plan de la campaña se puede cambiar
+        let c = json!({ "id": "c1", "cabana_id": "el-reino", "nombre": "Destete", "tipo": "Destete", "desde": "2026-10-25", "creado_en": "c" });
+        aplicar_campana(&mut con, &json!({ "cuando": "c6", "campana": c }), "eq").unwrap();
+        aplicar_campana(&mut con, &json!({ "cuando": "c7", "campana": { "id": "c1", "plan": "{\"dias\":[]}" } }), "eq").unwrap();
+        assert_eq!(filas(&con, "SELECT plan FROM campanas WHERE id = 'c1'", []).unwrap()[0]["plan"], "{\"dias\":[]}");
     }
 
     #[test]

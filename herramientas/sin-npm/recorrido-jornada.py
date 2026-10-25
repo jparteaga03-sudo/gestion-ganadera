@@ -37,8 +37,9 @@ with sync_playwright() as p:
     pg.get_by_role('button', name='Inicio').first.click()
     pg.get_by_role('button', name='Jornada de trabajo').first.click()
     pg.get_by_role('button', name='+ Nueva jornada').first.click()
-    pg.locator('.form-jornada .pestanas button', has_text='Día 0').click()
-    pg.locator('.lotes-elegir button', has_text='L.A. VACIAS').first.click()
+    # TIPO DE TRABAJO (v0.9): jornada de un día con el trabajo Reproductivo › Día 0
+    pg.locator('.elegir-clase .clases button', has_text='Reproductivo').first.click()
+    pg.locator('.tipo-trabajo > .lotes-elegir button', has_text='L.A. VACIAS').first.click()
     print('nueva:', [t for t in pg.locator('.form-jornada .muted').all_inner_texts() if 'en lista' in t])
     pg.screenshot(path=CAP + 'j1-nueva.png', full_page=True)
     pg.get_by_role('button', name='Crear y abrir la manga').click()

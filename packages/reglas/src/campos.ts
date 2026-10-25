@@ -33,6 +33,10 @@ export interface AnimalCampos {
   fechaServicio: Fecha | null;
   partoProbable: Fecha | null;
   nota: string;
+  /** Alta (v0.9): procedencia, marca y fecha de ingreso. */
+  procedencia?: string;
+  marca?: string;
+  fechaIngreso?: Fecha | null;
 }
 
 export type ClaveCampo = keyof AnimalCampos;
@@ -136,7 +140,7 @@ export function leerFecha(texto: string): Fecha | null | 'error' {
 const sinEspacios = (x: string) => x.replace(/\s+/g, '');
 const mayus = (x: string) => s(x).toUpperCase();
 
-function escribirFecha(clave: 'nacimiento' | 'fechaServicio' | 'partoProbable'): DefCampoAnimal['escribir'] {
+function escribirFecha(clave: 'nacimiento' | 'fechaServicio' | 'partoProbable' | 'fechaIngreso'): DefCampoAnimal['escribir'] {
   return (texto) => {
     const f = leerFecha(texto);
     if (f === 'error') return { error: `«${texto}» no es una fecha (usa dd/mm/aaaa)` };
@@ -201,9 +205,9 @@ const txt = (clave: ClaveCampo, titulo: string, ancho: number, mayusculas = fals
   escribir: (t) => ({ cambio: { [clave]: mayusculas ? mayus(t) : s(t) } }),
 });
 
-const fecha = (clave: 'nacimiento' | 'fechaServicio' | 'partoProbable', titulo: string): DefCampoAnimal => ({
+const fecha = (clave: 'nacimiento' | 'fechaServicio' | 'partoProbable' | 'fechaIngreso', titulo: string): DefCampoAnimal => ({
   clave, titulo, ancho: 100,
-  texto: (a) => fmt(a[clave]),
+  texto: (a) => fmt(a[clave] ?? null),
   escribir: escribirFecha(clave),
   orden: (a) => a[clave] ?? '',
 });
@@ -391,6 +395,10 @@ export const CAMPOS_ANIMAL: DefCampoAnimal[] = [
       return { cambio: { funciones: f } };
     },
   },
+  // alta de animales (v0.9): de dónde vino, la marca que lleva y cuándo entró
+  txt('procedencia', 'Procedencia', 140, true),
+  txt('marca', 'Marca', 90, true),
+  fecha('fechaIngreso', 'Fecha de ingreso'),
 ];
 
 export const CAMPO_POR_CLAVE = new Map(CAMPOS_ANIMAL.map((c) => [c.clave, c]));

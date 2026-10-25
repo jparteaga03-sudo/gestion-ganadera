@@ -509,3 +509,32 @@ Mensajes en español. Terminar con las líneas de atribución que indique la ses
 - Migraciones: 0013 nacimientos (peso_nacimiento, separado_madre, partos), 0014 recordatorios del calendario.
 - Revisión antes de la piloto: `scratchpad/rec/qa_piloto.py` recorre cada módulo, submódulo, pestaña y el primer filtro
   de cada tabla con el Excel real: 0 errores, sin desbordes; más los recorridos de cada módulo.
+
+## TIPO DE TRABAJO y manga configurable (v0.9)
+- «+ Nueva jornada» abre TIPO DE TRABAJO (`src/pantallas/jornada/TipoTrabajo.tsx`): primero **Jornada** (un día),
+  **Campaña** (varias fechas) o **Trabajo ya programado** (días de campañas abiertas sin su jornada y recordatorios del
+  calendario: `trabajosProgramados`); después uno o más TRABAJOS del catálogo (`packages/reglas/src/tipoTrabajo.ts`,
+  `CATALOGO_TRABAJOS`): Reproductivo (Día 0, pre-servicio/día del protocolo, inseminación/IATF, transferencia,
+  diagnóstico, aspiración), Sanitario (vacuna, desparasitación, vitamina, tratamiento, prueba: producto y dosis del
+  catálogo), Pesaje, Control lechero, ASOCEBÚ (revisión; su componente de manga va en el hueco `data-slot="asocebu"`),
+  Baja (venta o descarte), Alta de animales (procedencia, marca, fecha de ingreso), Solo asistencia y DIVIDIR TROPAS.
+  «+ Agregar otro trabajo» repite lo mismo. Cada trabajo elige qué datos registra o «solo el check».
+- La jornada guarda sus trabajos en `actividades.trabajos` y los datos extra de la manga en `actividades.ver`; las
+  casillas viejas (calif, peso, cc, leche, opu) se guardan como su unión (`actividadesDeTrabajos`). Las jornadas de la
+  0.8 se leen con `trabajosDe` (por su tipo y casillas). La manga carga la unión (`cargasDe`).
+- Pasada: `hechos` (lo sanitario se marca solo al pasar y se desmarca si no se aplicó; los de solo el check), `servicio`,
+  `transferencia`, `diag`, `tropa`/`tropaPor`, `baja`, `alta`, `asocebu`. En la hoja de vida (eventos_trabajo): tipos
+  nuevos `servicio`, `diagnostico`, `tropa`, `trabajo`. Lo sanitario va a `eventos_sanidad` con `pasada_id`
+  (`sanidadDePasada`): `guardar_pasada` lo reemplaza y `anular_pasada` lo anula (prueba Rust). Origen «Manga …».
+- DIVIDIR TROPAS: tropas existentes o nuevas, rangos de peso (`tropaPorPeso`: la tropa se recomienda y se pone al escribir
+  el peso, salvo que se eligió a mano) y asignación antes de empezar con los filtros de campañas (por trabajos y por datos,
+  `asignados`). Al terminar una jornada suelta se confirman los cambios de tropa; en una campaña, al terminar la campaña.
+- Campaña: nombre, fechas con «qué se hace ese día» y sus trabajos (`campanas.plan` = {dias, ver}); en la campaña, cada
+  fecha con «Crear la jornada de este día» (trae sus trabajos).
+- Manga: datos extra elegidos (`VerExtras`: columnas del animal fuera de las fijas y «trabajado en …: sí/no» con
+  `trabajosElegibles`, que también ofrece cada trabajo de una jornada con varios: clave `jt:<jornada>:<trabajo>`);
+  alta en la manga si el chip no está en la base (`AltaManga`); baja con el formulario del lápiz. Cabe en 1366×768.
+- Migración 0015: animales.procedencia, marca, fecha_ingreso (EDITABLES y columnas de la planilla), campanas.plan,
+  eventos_sanidad.pasada_id. Recorrido: `scratchpad/rec/rec_jorn.py` (capturas `jorn-*.png`).
+- Rust sin GTK: copiar lib.rs sin `#[tauri::command]` ni `run()` a un crate con rusqlite + serde_json y
+  `cargo test --offline` (así se probó la 0015).

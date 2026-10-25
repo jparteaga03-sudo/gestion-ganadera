@@ -7,6 +7,8 @@ import type { EventoTrabajo, EventoTrabajoResumen, PesoAnimal } from './pesajes.
 import { CALIFICACIONES, ultimoPeso } from './pesajes.ts';
 import type { Fecha } from './texto.ts';
 import { diasEntre, fmt } from './texto.ts';
+import type { TrabajoJornada, VerManga } from './tipoTrabajo.ts';
+import { nombreTrabajo, soloCheck, trabajadaEn, trabajosDe } from './tipoTrabajo.ts';
 
 export interface ActividadesJornada {
   /** Calificación para el servicio (Buena, Regular, Refugo o Descarte, estas dos con su motivo). */
@@ -17,6 +19,10 @@ export interface ActividadesJornada {
   leche?: boolean;
   /** Aspiración de donantes (OPU): ovocitos totales y viables. */
   opu?: boolean;
+  /** TIPO DE TRABAJO (v0.9): los trabajos de la jornada; las casillas de arriba son su unión (las jornadas viejas no los traen). */
+  trabajos?: TrabajoJornada[];
+  /** Datos extra que se ven en la manga. */
+  ver?: VerManga;
 }
 
 /** Quiénes están en la lista. Sin lotes ni animales = todos los activos. */
@@ -64,6 +70,23 @@ export interface DatosPasada {
   toro?: string;
   /** Aspiración: ovocitos totales y viables de la donante. */
   opu?: { aspirados: number | null; viables: number | null } | null;
+  /** Trabajos marcados como hechos (lo sanitario aplicado y los de solo el check). */
+  hechos?: string[];
+  /** Inseminación / IATF: toro o semen usado. */
+  servicio?: { toro: string } | null;
+  /** Transferencia: embrión transferido (donante × toro). */
+  transferencia?: { embrion: string } | null;
+  /** Diagnóstico de preñez. */
+  diag?: { resultado: 'Preñada' | 'Vacía' } | null;
+  /** Dividir tropas: tropa a la que va, y cómo se eligió (recomendada por el peso, a mano o antes de empezar con filtros). */
+  tropa?: string;
+  tropaPor?: 'peso' | 'mano' | 'antes';
+  /** Se dio de baja en la manga (Vendido o Descarte). */
+  baja?: string;
+  /** Se dio de alta en la manga (animal nuevo). */
+  alta?: boolean;
+  /** ASOCEBÚ: lo que se revisó en la manga (lo llena su componente). */
+  asocebu?: Record<string, unknown> | null;
 }
 
 export interface Pasada {
@@ -185,6 +208,16 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
     evs.push({ ...base, tipo: 'aspiracion', valor: d.opu.viables, texto: '', nota: '', resultado: '', datos: { aspirados: d.opu.aspirados, viables: d.opu.viables } });
   }
   if (trabajada && d.toro?.trim()) evs.push({ ...base, tipo: 'toro', valor: null, texto: d.toro.trim(), nota: '', resultado: 'Asignado' });
+  if (trabajada && d.servicio?.toro.trim()) evs.push({ ...base, tipo: 'servicio', valor: null, texto: d.servicio.toro.trim(), nota: '', resultado: 'Inseminada', datos: { tipo: 'inseminacion' } });
+  if (trabajada && d.transferencia?.embrion.trim()) evs.push({ ...base, tipo: 'servicio', valor: null, texto: d.transferencia.embrion.trim(), nota: '', resultado: 'Transferida', datos: { tipo: 'transferencia' } });
+  if (trabajada && d.diag?.resultado) evs.push({ ...base, tipo: 'diagnostico', valor: null, texto: d.diag.resultado, nota: '', resultado: d.diag.resultado });
+  if (trabajada && d.tropa) evs.push({ ...base, tipo: 'tropa', valor: null, texto: d.tropa, nota: '', resultado: 'Asignada' });
+  // los trabajos de solo el check (pre-servicio, día del protocolo, solo asistencia con detalle…)
+  if (trabajada) {
+    for (const t of trabajosDe(j).filter((x) => soloCheck(x) && x.clase !== 'asistencia' && (d.hechos ?? []).includes(x.id))) {
+      evs.push({ ...base, tipo: 'trabajo', valor: null, texto: nombreTrabajo(t), nota: '', resultado: 'Trabajado' });
+    }
+  }
   if (d.calif) {
     const resultado = d.calif === 'Descarte' ? 'Descarte' : esRefugo(d.calif) ? 'Refugada' : 'Entra al servicio';
     evs.push({ ...base, tipo: 'calificacion', valor: null, texto: d.calif, nota: d.noTrab?.refugo ? d.noTrab.motivo : d.nota, resultado });
@@ -210,6 +243,12 @@ export interface ResumenJornada {
   /** Control lechero: vacas ordeñadas (en producción), secas y litros. */
   leche: { enProduccion: number; secas: number; litros: number; promedio: number | null };
   porLote: { lote: string; enLista: number; vinieron: number }[];
+  /** Cuántos trabajados en cada trabajo de la jornada (por su id). */
+  porTrabajo: Record<string, number>;
+  /** Dividir tropas: cuántos van a cada tropa. */
+  porTropa: Record<string, number>;
+  /** Diagnóstico: preñadas y vacías. */
+  diag: { prenadas: number; vacias: number };
 }
 
 export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJornada[]): ResumenJornada {
@@ -222,8 +261,16 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
   let trabajadas = 0, noTrabajadas = 0, refugadas = 0, descartes = 0, fueraDeLista = 0, pesados = 0, suma = 0;
   const porCalif: Record<string, number> = {};
   const motivos: Record<string, Record<string, number>> = {};
+  const ts = trabajosDe(j);
+  const porTrabajo: Record<string, number> = Object.fromEntries(ts.map((t) => [t.id, 0]));
+  const porTropa: Record<string, number> = {};
+  const diag = { prenadas: 0, vacias: 0 };
   for (const p of ultimaDe.values()) {
     const d = p.datos;
+    for (const t of ts) if (trabajadaEn(t, d)) porTrabajo[t.id]++;
+    if (d.tropa && (!d.noTrab || d.noTrab.refugo)) porTropa[d.tropa] = (porTropa[d.tropa] ?? 0) + 1;
+    if (d.diag?.resultado === 'Preñada') diag.prenadas++;
+    else if (d.diag?.resultado === 'Vacía') diag.vacias++;
     if (d.fueraDeLista) fueraDeLista++;
     if (d.noTrab && !d.noTrab.refugo) noTrabajadas++;
     else trabajadas++;
@@ -259,6 +306,7 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
     pesados, promedio: pesados ? Math.round((suma / pesados) * 10) / 10 : null,
     leche: { enProduccion: lProd, secas: lSecas, litros: Math.round(litrosT * 10) / 10, promedio: lProd ? Math.round((litrosT / lProd) * 100) / 100 : null },
     porLote: [...lotes.entries()].map(([lote, r]) => ({ lote, ...r })).sort((x, y) => y.enLista - x.enLista),
+    porTrabajo, porTropa, diag,
   };
 }
 
