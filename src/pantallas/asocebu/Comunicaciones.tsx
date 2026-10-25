@@ -18,8 +18,8 @@ import type { ClavePlantilla, DocCdn, DocCds, DocFiv } from '../../datos/formula
 import { formularioCdn, formularioCds, formularioFiv } from '../../datos/formulariosAsocebu.ts';
 import { num } from '../../util.ts';
 import type { Animal } from '../../datos/tipos.ts';
-import { ahoraLocal, cambiosParaGuardar } from '../../datos/convertir.ts';
-import { buscarToro } from '../../datos/toros.ts';
+import { ahoraLocal, cambiosParaGuardar, nuevoId } from '../../datos/convertir.ts';
+import { rgdParaGuardar } from '../../datos/toros.ts';
 import { imprimirHtml } from '../../datos/imprimir.ts';
 import { POR_HOJA, clavePlantilla, excelDeFormato, htmlDocumentoAsocebu, trozos } from '../../datos/imprimirAsocebu.ts';
 import { EditorAnimal } from '../editorContexto.ts';
@@ -265,7 +265,7 @@ function CrearFiv({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoFiv; cerrar: () => voi
     void correr(async () => {
       const doc: DocFiv = {
         raza: g.raza, numero, fechaEnvio: f, fechaOpu: g.fechaOpu, fechaFiv: g.sesiones.find((s) => s.fechaFiv)?.fechaFiv ?? '',
-        pares: g.sesiones.map((s) => { const d = ctx.porId.get(s.donanteId); return { toro: s.toro, toroRgd: s.toroRgd || ctx.toros.rgd(s.toro), dosis: s.dosis, donadora: s.donanteTxt || identCorta(d), donadoraRgd: d ? d.rgd || d.la || d.rgn : s.donanteTxt, congelados: s.congelados, viables: s.viables, stock: s.stock }; }),
+        pares: g.sesiones.map((s) => { const d = ctx.porId.get(s.donanteId); return { toro: s.toro, toroRgd: s.toroRgd || ctx.toros.rgd(s.toro), dosis: s.dosis, donadora: d ? (d.nombre || (d.rgn && d.rgn !== (d.rgd || d.la) ? d.rgn : '') || identCorta(d)) : s.donanteTxt, donadoraRgd: d ? d.rgd || d.la || d.rgn : s.donanteTxt, congelados: s.congelados, viables: s.viables, stock: s.stock }; }),
         receptoras: g.sesiones.flatMap((s, k) => s.receptoras.map((r) => ({ ac: k + 1, receptora: identCorta(ctx.porId.get(r.animalId)), fecha: r.fecha ?? '' }))),
       };
       const titulo = `CDS FIV N.º ${numero} · ${g.raza} · OPU ${g.fechaOpu ? fmt(g.fechaOpu) : 'sin fecha'}`;
@@ -347,7 +347,8 @@ export function PestanaNacimientos({ ctx }: { ctx: Ctx }) {
 }
 
 /** Fecha del servicio que dice la clave «CDS|IA|vaca|aaaa-mm-dd» (para proponer la misma CDS a las vacas de ese día). */
-const fechaServicio = (clave: string) => clave.split('|')[3] ?? '';
+/** Con qué servicio se agrupa: la fecha (IA, MN) o la sesión entera (FIV). */
+const fechaServicio = (clave: string) => (clave.startsWith('FIV|') ? clave : clave.split('|')[3] ?? '');
 
 function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: () => void }) {
   const editar = useContext(EditorAnimal);
@@ -365,7 +366,9 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
   const [cds, setCds] = useState<Record<string, string>>(() => Object.fromEntries(g.filas.map((f) => [f.clave, cdsDeNacimiento(f.claveServicio, ctx.aso.documentos)])));
   // RGD de cada toro: del catálogo; si falta, se pregunta una vez y queda en el catálogo
   const padres = useMemo(() => [...new Set(g.filas.map((f) => f.padre).filter(Boolean))], [g.filas]);
-  const [rgdToros, setRgdToros] = useState<Record<string, string>>(() => Object.fromEntries(padres.map((p) => [p, ctx.toros.rgd(p)])));
+  // del catálogo; si no está, el que se anotó en una sesión de embriones FIV con ese toro
+  const rgdSesion = (p: string) => ctx.aso.sesiones.find((s) => s.toroRgd && s.toro.trim().toUpperCase() === p.trim().toUpperCase())?.toroRgd ?? '';
+  const [rgdToros, setRgdToros] = useState<Record<string, string>>(() => Object.fromEntries(padres.map((p) => [p, ctx.toros.rgd(p) || rgdSesion(p)])));
   const sinRgd = padres.filter((p) => !ctx.toros.rgd(p));
   const { msg, setMsg, guardando, correr } = useCrear(ctx, cerrar);
   const usados = useMemo(() => [
@@ -413,9 +416,10 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
     if (Object.keys(repRgn).length) { setMsg({ ok: false, t: 'Hay RGN repetidos (en rojo): cámbialos.' }); return; }
     void correr(async () => {
       // los RGD de toro escritos aquí quedan en el catálogo (REPRODUCCIÓN › Toros)
-      const cambiosToros = padres.filter((p) => (rgdToros[p] ?? '').trim() && (rgdToros[p] ?? '').trim().toUpperCase() !== ctx.toros.rgd(p))
-        .map((p) => ({ t: buscarToro(ctx.datos.toros, p), rgd: rgdToros[p].trim().toUpperCase() })).filter((x) => x.t).map((x) => ({ id: x.t!.id, rgd: x.rgd }));
-      if (cambiosToros.length) await api.guardarToros({ cuando: ahoraLocal(), usuario: '', cambios: cambiosToros });
+      const cuandoT = ahoraLocal();
+      const paraToros = rgdParaGuardar(ctx.datos.toros, padres.map((p) => ({ nombre: p, rgd: rgdToros[p] ?? '' })), ctx.equipo, cuandoT, nuevoId);
+      const cambiosToros = [...paraToros.cambios, ...paraToros.nuevos];
+      if (cambiosToros.length) await api.guardarToros({ cuando: cuandoT, usuario: '', ...paraToros });
       const doc: DocCdn = {
         metodo, raza, numero, anio: g.desde.slice(0, 4),
         filas: ordenadas.map((f) => {

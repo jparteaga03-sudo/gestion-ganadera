@@ -10,6 +10,8 @@ import { fmt } from '../../../packages/reglas/src/texto.ts';
 import * as api from '../../datos/api.ts';
 import type { SesionAso } from '../../datos/asocebu.ts';
 import { filaSesion, guardar } from '../../datos/asocebu.ts';
+import { ahoraLocal, nuevoId } from '../../datos/convertir.ts';
+import { rgdParaGuardar } from '../../datos/toros.ts';
 import { num } from '../../util.ts';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
 import type { Ctx } from './comun.tsx';
@@ -34,6 +36,7 @@ export function PestanaEmbriones({ ctx }: { ctx: Ctx }) {
     try {
       await guardar('embriones_desde_excel', { insertar: { embriones_fiv: propuestas.map((p) => filaSesion({ ...p, toroRgd: ctx.toros.rgd(p.toro) }, ctx.equipo)) } });
       await ctx.recargarAso();
+      await ctx.recargarDatos?.();
       setMsg({ ok: true, t: `Agregadas ${num(propuestas.length)} sesiones desde las transferencias del Excel. Complétales la fecha de aspiración (OPU), las dosis y los embriones.` });
     } catch (err) {
       setMsg({ ok: false, t: 'No se guardó: ' + api.textoError(err) });
@@ -66,7 +69,14 @@ export function PestanaEmbriones({ ctx }: { ctx: Ctx }) {
     };
     try {
       await guardar('embriones_sesion', { anular: form.id ? { embriones_fiv: [form.id] } : undefined, insertar: { embriones_fiv: [filaSesion(s, ctx.equipo)] } });
+      // el RGD del toro queda en el catálogo de toros (así sale en la CDS y en la CDN de las crías)
+      if (s.toro && form.toroRgd.trim()) {
+        const cuandoT = ahoraLocal();
+        const t = rgdParaGuardar(datos.toros, [{ nombre: s.toro, rgd: form.toroRgd }], ctx.equipo, cuandoT, nuevoId);
+        if (t.cambios.length || t.nuevos.length) await api.guardarToros({ cuando: cuandoT, usuario: '', ...t });
+      }
       await ctx.recargarAso();
+      await ctx.recargarDatos?.(); // las receptoras quedan transferidas en su hoja de vida reproductiva
       setForm(null);
       setMsg({ ok: true, t: 'Sesión guardada.' });
     } catch (err) {

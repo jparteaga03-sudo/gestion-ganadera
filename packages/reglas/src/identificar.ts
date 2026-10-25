@@ -10,6 +10,10 @@ export interface Identificable {
   numRegistro: string;
   areteA: string;
   estado: string;
+  /** Registros sueltos (si están): también se busca por el RGN, el RGD y el L.A., no solo por el registro principal. */
+  rgn?: string;
+  rgd?: string;
+  la?: string;
 }
 
 export interface Coincidencia<T> {
@@ -59,6 +63,8 @@ export function buscar<T extends Identificable>(texto: string, animales: T[]): C
   if (!soloNum) {
     const reg = regNorm(q);
     for (const a of animales) if (a.numRegistro && regNorm(a.numRegistro) === reg) poner(a, 'registro');
+    // el RGN (REIG-901) o el L.A. también identifican a la vaca, aunque su registro principal sea el RGD
+    for (const a of animales) for (const [r, por] of [[a.rgn, 'RGN'], [a.rgd, 'RGD'], [a.la, 'L.A.']] as const) if (r && regNorm(r) === reg) poner(a, por);
     const ar = q.replace(/-?A$/, '');
     if (/^\d+-?A$/.test(q)) {
       for (const a of animales) if (a.areteA && a.areteA.replace(/-?A$/, '') === ar) poner(a, 'arete ASOCEBÚ');

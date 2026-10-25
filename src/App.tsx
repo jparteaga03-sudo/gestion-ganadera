@@ -4,6 +4,9 @@ import { hoyLocal } from '../packages/reglas/src/texto.ts';
 import { aplicaRepro } from '../packages/reglas/src/campos.ts';
 import { indiceFamilia, ultimoParto } from '../packages/reglas/src/familia.ts';
 import { ESTADO_PENDIENTE, pendienteConfirmacion, reproDeManga } from '../packages/reglas/src/reproManga.ts';
+import { aspiracionesDeSesiones, transferenciasDeSesiones } from '../packages/reglas/src/asocebu.ts';
+import type { SesionAso } from './datos/asocebu.ts';
+import { leerSesionesFiv } from './datos/asocebu.ts';
 import * as api from './datos/api.ts';
 import { hayPendientes, useEdicion } from './planilla/edicion.ts';
 import type { AlertaSilenciada, Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, Info, Jornada, Pasada, ProductoSanitario, RegistroAsocebuBD, Toro } from './datos/tipos.ts';
@@ -94,6 +97,7 @@ export default function App() {
   const [miembros, setMiembros] = useState<MiembroCampana[]>([]);
   const [partos, setPartos] = useState<Parto[]>([]);
   const [planes, setPlanes] = useState<PlanPesaje[]>([]);
+  const [sesionesFiv, setSesionesFiv] = useState<SesionAso[]>([]);
   const [editando, setEditandoE] = useState<{ id: string; modo?: ModoEditor } | null>(null);
   const setEditando = useCallback((id: string | null, modo?: ModoEditor) => setEditandoE(id ? { id, modo } : null), []);
   const [error, setError] = useState('');
@@ -127,6 +131,7 @@ export default function App() {
       setMiembros(mie);
       setPartos(par);
       setPlanes(await api.planesPesaje().catch(() => []));
+      setSesionesFiv(await leerSesionesFiv().catch(() => []));
       setError('');
     } catch (err) {
       setError(api.textoError(err));
@@ -150,13 +155,27 @@ export default function App() {
   // lo reproductivo de la manga (inseminaciones, transferencias, diagnósticos) entra a la hoja de vida reproductiva:
   // aparece en REPRODUCCIÓN, la ficha, los toros, NACIMIENTOS… como los eventos del Excel
   const eventosEf = useMemo((): EventoRepro[] => {
+    // las transferencias de las sesiones de embriones anotadas en ASOCEBÚ › Embriones FIV (una por receptora)
+    const deSesiones: EventoRepro[] = transferenciasDeSesiones(sesionesFiv, eventos).map((x) => ({
+      id: x.id, animalId: x.animalId, importacionId: '', fecha: x.fecha, fechaAprox: false, tipo: x.tipo, titulo: x.titulo, resultado: x.resultado, toro: x.toro,
+      donante: x.donante, donanteId: x.donanteId || null, sexoFeto: '', razaEsperada: '', empresa: '', programa: x.programa, detalle: 'Sesión de embriones (ASOCEBÚ › Embriones FIV)',
+      vieneDe: null, origen: 'ASOCEBÚ · Embriones FIV', datos: {},
+    }));
+    for (const x of aspiracionesDeSesiones(sesionesFiv, eventos)) {
+      deSesiones.push({
+        id: x.id, animalId: x.animalId, importacionId: '', fecha: x.fecha, fechaAprox: false, tipo: x.tipo, titulo: x.titulo, resultado: x.resultado, toro: x.toro,
+        donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: x.empresa, programa: x.programa, detalle: 'Sesión de embriones (ASOCEBÚ › Embriones FIV)',
+        vieneDe: null, origen: 'ASOCEBÚ · Embriones FIV', datos: x.viables === null ? {} : { viables: x.viables },
+      });
+    }
+    const base = deSesiones.length ? [...eventos, ...deSesiones] : eventos;
     const deManga = trabajos.filter((t) => (t.tipo === 'servicio' || t.tipo === 'diagnostico') && t.origen.startsWith('Manga'));
-    if (!deManga.length) return eventos;
+    if (!deManga.length) return base;
     const nombreCampana = new Map(campanas.map((c) => [c.id, c.nombre]));
     const programa = new Map(jornadas.map((j) => [j.nombre, j.campanaId ? nombreCampana.get(j.campanaId) ?? j.nombre : j.nombre]));
-    const m = reproDeManga(deManga, (n) => programa.get(n) ?? n, eventos.map((e) => ({ id: e.id, animalId: e.animalId, fecha: e.fecha, tipo: e.tipo, toro: e.toro })));
-    return [...eventos, ...m.map((x) => ({ ...x, importacionId: '', fechaAprox: false, donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: '', detalle: 'Registrado en la manga', datos: {} }))];
-  }, [eventos, trabajos, jornadas, campanas]);
+    const m = reproDeManga(deManga, (n) => programa.get(n) ?? n, base.map((e) => ({ id: e.id, animalId: e.animalId, fecha: e.fecha, tipo: e.tipo, toro: e.toro })));
+    return [...base, ...m.map((x) => ({ ...x, importacionId: '', fechaAprox: false, donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: '', detalle: 'Registrado en la manga', datos: {} }))];
+  }, [eventos, trabajos, jornadas, campanas, sesionesFiv]);
   // servida y sin diagnóstico: «Pendiente de confirmación» con la fecha del servicio (no se guarda: se calcula)
   const animalesEf = useMemo(() => {
     const por = new Map<string, EventoRepro[]>();

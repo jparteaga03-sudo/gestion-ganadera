@@ -856,3 +856,19 @@ pasado, días en leche y alertas se calculan al fin del rango.
   (`ordenarCdn`); los RGN se proponen en ese orden y con las cifras del que escribió el dueño (REI-41 → REI-42).
 - Excel de un documento sin plantilla cargada: `excelDeFormato` (misma disposición de celdas del formulario, una
   pestaña por hoja), no la lista simple.
+
+## Prueba FIV de punta a punta (v0.9.4)
+Recorrido con datos ficticios (scratchpad/rec/rec_fiv.py): sesiones en ASOCEBÚ › Embriones FIV → CDS FIV N.º 5 →
+partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG y CDS «FIV-5». Lo que se arregló:
+- `buscar` (identificar.ts) también encuentra por RGN, RGD y L.A. (antes solo por el registro principal): la donante
+  escrita como «REIG-901» no se enlazaba y la CDS ponía el RGN en la columna RGD.
+- Las sesiones de embriones anotadas en la app entran a la hoja de vida reproductiva (App: `eventosEf`, leyendo
+  `embriones_fiv` con `leerSesionesFiv`): una transferencia por receptora (`transferenciasDeSesiones`, id
+  «fiv|<sesión>|<receptora>») y una aspiración por donante y fecha (`aspiracionesDeSesiones`, con sus viables). Así la
+  receptora queda «Pendiente de confirmación», NACIMIENTOS propone FIV, donante y toro, la donante suma aspiraciones y
+  puntaje, y la CDN encuentra su CDS FIV (`claveCdsFiv` → clave «FIV|<sesión>», la misma de la CDS FIV). No repite lo
+  que ya vino del Excel ni lo vuelve a proponer como sesión.
+- El RGD del toro: se guarda en el catálogo al guardar la sesión y al crear la CDN; `guardar_toros` acepta `nuevos`
+  (toro que todavía no está en el catálogo, con prueba Rust); la CDN toma el RGD de la sesión si el catálogo no lo tiene.
+- CDS FIV: «Nombre de la vaca» = nombre o RGN de la donante; RGD = su RGD.
+- Una cría nacida en la tropa de receptoras ya no recibe la función «Receptora» (`funcionesSugeridas`).

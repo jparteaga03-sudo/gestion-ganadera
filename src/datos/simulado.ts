@@ -154,6 +154,11 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
         if (!t) throw new Error('No se encontró el toro ' + c.id);
         if ((t.rgd ?? '') !== c.rgd.trim()) { t.rgd = c.rgd.trim() || null; cambiados++; }
       }
+      for (const n of (args.datos as { nuevos?: Fila[] }).nuevos ?? []) {
+        if (!String(n.nombre ?? '').trim()) throw new Error('Escribe el nombre del toro');
+        tablas.toros.push({ escrito_como: '[]', veces: 0, anulado: 0, ...n });
+        cambiados++;
+      }
       return { cambiados };
     }
     case 'guardar_sanidad': {

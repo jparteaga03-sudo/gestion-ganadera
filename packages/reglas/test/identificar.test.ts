@@ -51,3 +51,10 @@ test('contiene y últimos 4', () => {
   assert.equal(ultimos4(A[1]), '0575');
   assert.equal(ultimos4(A[2]), '');
 });
+
+test('la donante se encuentra por su RGN aunque su registro principal sea el RGD (FIV)', () => {
+  const d = { n: 99, eid: '', eid4: '', lomo: '9-901', ternero: '', numRegistro: 'GYR-9001', areteA: '', estado: 'Activo', rgn: 'REIG-901', rgd: 'GYR-9001', la: '' };
+  assert.equal(buscar('REIG-901', [d])[0]?.por, 'RGN');
+  assert.equal(buscar('reig 901', [d]).length, 1);
+  assert.equal(buscar('GYR-9001', [d]).length, 1, 'sin repetir');
+});

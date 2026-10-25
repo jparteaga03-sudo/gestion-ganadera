@@ -32,6 +32,17 @@ export interface DatosAsocebu {
   plantillas: PlantillaAso[];
 }
 
+const sesionDeFila = (f: Fila): SesionAso => ({
+  id: txt(f.id), fechaOpu: f.fecha_opu ? txt(f.fecha_opu) : null, fechaFiv: f.fecha_fiv ? txt(f.fecha_fiv) : null, donanteId: txt(f.donante_id), donanteTxt: txt(f.donante_txt),
+  toro: txt(f.toro), toroRgd: txt(f.toro_rgd), dosis: n(f.dosis), viables: n(f.viables), transferidos: n(f.transferidos), congelados: n(f.congelados), stock: n(f.stock),
+  receptoras: json(f.receptoras, []), empresa: txt(f.empresa), nota: txt(f.nota), creadoEn: txt(f.creado_en),
+});
+
+/** Solo las sesiones de embriones (para la hoja de vida reproductiva de las receptoras, sin leer las plantillas). */
+export async function leerSesionesFiv(): Promise<SesionAso[]> {
+  return (await api.listarFilas('embriones_fiv')).map(sesionDeFila);
+}
+
 export async function leerAsocebu(): Promise<DatosAsocebu> {
   const [d, e, s, p] = await Promise.all(['asocebu_documentos', 'asocebu_estados', 'embriones_fiv', 'asocebu_plantillas'].map((t) => api.listarFilas(t)));
   return {
@@ -43,11 +54,7 @@ export async function leerAsocebu(): Promise<DatosAsocebu> {
       id: txt(f.id), animalId: txt(f.animal_id), etapa: txt(f.etapa), estado: txt(f.estado), motivo: txt(f.motivo), fecha: f.fecha ? txt(f.fecha) : null,
       adn: txt(f.adn), observacion: txt(f.observacion), origen: txt(f.origen), creadoEn: txt(f.creado_en),
     })),
-    sesiones: s.map((f: Fila) => ({
-      id: txt(f.id), fechaOpu: f.fecha_opu ? txt(f.fecha_opu) : null, fechaFiv: f.fecha_fiv ? txt(f.fecha_fiv) : null, donanteId: txt(f.donante_id), donanteTxt: txt(f.donante_txt),
-      toro: txt(f.toro), toroRgd: txt(f.toro_rgd), dosis: n(f.dosis), viables: n(f.viables), transferidos: n(f.transferidos), congelados: n(f.congelados), stock: n(f.stock),
-      receptoras: json(f.receptoras, []), empresa: txt(f.empresa), nota: txt(f.nota), creadoEn: txt(f.creado_en),
-    })),
+    sesiones: s.map(sesionDeFila),
     plantillas: p.map((f: Fila) => ({ id: txt(f.id), clave: txt(f.clave), nombreArchivo: txt(f.nombre_archivo), contenido: txt(f.contenido), creadoEn: txt(f.creado_en) })),
   };
 }

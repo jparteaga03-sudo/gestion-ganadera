@@ -67,6 +67,7 @@ test('funciones', () => {
   assert.ok(esc('funciones', 'Lechera').error);
   assert.deepEqual(funcionesSugeridas({ categoria: 'Multípara', lote: 'COMERCIALES RECEPTORAS FIV', estado: 'Activo', sexo: 'Hembra' }), ['Receptora']);
   assert.deepEqual(funcionesSugeridas({ categoria: 'Primípara', lote: 'L.A. VACIAS', estado: 'Activo', sexo: 'Hembra' }), ['Vientre']);
+  assert.deepEqual(funcionesSugeridas({ categoria: 'Lactante', lote: 'RECEPTORAS FICTICIAS', estado: 'Activo', sexo: 'Hembra' }), [], 'la cría nacida en la tropa de receptoras no es receptora');
 });
 
 test('identificación y títulos', () => {

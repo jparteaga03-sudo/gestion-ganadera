@@ -253,6 +253,8 @@ export interface DatosToros {
   cuando: string;
   usuario: string;
   cambios: { id: string; rgd: string }[];
+  /** Toros que todavía no están en el catálogo (se agregan con su RGD). */
+  nuevos?: Fila[];
 }
 
 export function filasParaGuardar(

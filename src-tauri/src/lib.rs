@@ -666,6 +666,18 @@ fn aplicar_toros(con: &mut Connection, datos: &Value, dispositivo: &str) -> Resu
         auditar(&tx, &q, "editar", "toros", &id, &json!({ "antes": { "rgd": antes }, "despues": { "rgd": rgd } }))?;
         cambiados += 1;
     }
+    // un toro que todavía no está en el catálogo (p. ej. el de una sesión FIV): se agrega con su RGD
+    for n in lista_de(datos, "nuevos") {
+        let f = n.as_object().ok_or("Toro nuevo sin datos")?;
+        let nombre = f.get("nombre").and_then(Value::as_str).unwrap_or("").trim().to_string();
+        if nombre.is_empty() {
+            return Err("Escribe el nombre del toro".into());
+        }
+        insertar(&tx, "toros", f)?;
+        let id = f.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        auditar(&tx, &q, "toro_nuevo", "toros", &id, &json!({ "nombre": nombre, "rgd": f.get("rgd") }))?;
+        cambiados += 1;
+    }
     tx.commit().map_err(e)?;
     Ok(json!({ "cambiados": cambiados }))
 }
@@ -1866,6 +1878,11 @@ mod pruebas {
         assert_eq!(aud.len(), 1);
         assert!(aud[0]["detalle"].as_str().unwrap().contains("REI-5120"));
         assert!(aplicar_toros(&mut con, &json!({ "cuando": "x", "cambios": [{ "id": "no-existe", "rgd": "A" }] }), "eq").is_err());
+        let nuevo = json!({ "id": "t2", "cabana_id": "el-reino", "clave": "FANTASMA", "nombre": "Fantasma", "rgd": "GYR-T777", "tipo": "semen", "creado_en": "c" });
+        let r3 = aplicar_toros(&mut con, &json!({ "cuando": "c4", "cambios": [], "nuevos": [nuevo] }), "eq").unwrap();
+        assert_eq!(r3["cambiados"], 1);
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM toros WHERE id = 't2' AND rgd = 'GYR-T777' AND anulado = 0").unwrap(), 1);
+        assert!(aplicar_toros(&mut con, &json!({ "cuando": "c5", "nuevos": [{ "id": "t3", "cabana_id": "el-reino", "clave": "X", "nombre": " ", "creado_en": "c" }] }), "eq").is_err());
     }
 
     fn importacion_i1(con: &Connection) {

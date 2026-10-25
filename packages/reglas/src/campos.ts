@@ -179,7 +179,9 @@ export function funcionesSugeridas(a: Pick<AnimalCampos, 'categoria' | 'lote' | 
   const fun: string[] = [];
   if (extra.donante) fun.push('Donante');
   if (extra.enProduccion || lote === 'LECHERIA') fun.push('Ordeño');
-  if (lote.includes('RECEPTORAS')) fun.push('Receptora');
+  // una cría nacida en la tropa de receptoras no es receptora (lactantes, destetes y machos no)
+  const hembraAdulta = a.sexo !== 'Macho' && a.categoria !== 'Lactante' && a.categoria !== 'Destete' && a.categoria !== 'Torillo' && a.categoria !== 'Toro';
+  if (lote.includes('RECEPTORAS') && hembraAdulta) fun.push('Receptora');
   if (a.categoria === 'Toro') fun.push('Reproductor');
   if (a.categoria === 'Torillo' || lote.includes('BRUCELOSIS')) fun.push('Engorde');
   const adulta = a.sexo === 'Hembra' && ['Nulípara', 'Primípara', 'Multípara'].includes(a.categoria);

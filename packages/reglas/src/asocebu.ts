@@ -240,7 +240,8 @@ export function sesionesDeTransferencias(eventos: EventoAso[], animales: AnimalA
   for (const a of animales) for (const r of [a.rgn, a.rgd, a.la, a.areteA]) if (r) porReg.set(claveRegistro(r), a);
   const m = new Map<string, Omit<SesionEmbriones, 'id'>>();
   for (const e of eventos) {
-    if (e.tipo !== 'transferencia' || !e.donante.trim()) continue;
+    // las que ya salen de una sesión anotada en la app no se vuelven a proponer
+    if (e.tipo !== 'transferencia' || !e.donante.trim() || e.id.startsWith(PREFIJO_FIV)) continue;
     const k = `${e.programa}|${claveRegistro(e.donante)}|${e.toro.toUpperCase()}`;
     let x = m.get(k);
     if (!x) {
@@ -252,6 +253,71 @@ export function sesionesDeTransferencias(eventos: EventoAso[], animales: AnimalA
     x.transferidos = x.receptoras.length;
   }
   return [...m.values()];
+}
+
+/** Prefijo del id de una transferencia que sale de una sesión FIV: «fiv|<sesión>|<receptora>». */
+export const PREFIJO_FIV = 'fiv|';
+/** La clave de la CDS FIV de un servicio (la sesión), o vacío si el servicio no salió de una sesión. */
+export const claveCdsFiv = (idServicio: string): string => (idServicio.startsWith(PREFIJO_FIV) ? `FIV|${idServicio.split('|')[1]}` : '');
+
+/** Transferencia de embrión que sale de una sesión FIV anotada en ASOCEBÚ › Embriones FIV (una por receptora). */
+export interface TransferenciaDeSesion extends EventoAso {
+  /** Sesión de la que sale: su CDS FIV tiene la clave «FIV|<sesión>». */
+  sesionId: string;
+  donanteId: string;
+}
+
+/**
+ * Las sesiones de embriones anotadas en la app como transferencias de la hoja de vida reproductiva de cada receptora
+ * (para que la receptora quede «Pendiente de confirmación», NACIMIENTOS proponga donante, toro y método FIV, y la CDN
+ * encuentre su CDS FIV). No repite una transferencia que ya está (la del Excel, misma receptora y fecha).
+ */
+export function transferenciasDeSesiones(
+  sesiones: Pick<SesionEmbriones, 'id' | 'fechaOpu' | 'donanteId' | 'donanteTxt' | 'toro' | 'receptoras' | 'nota'>[],
+  existentes: { animalId: string; tipo: string; fecha: string | null }[] = [],
+): TransferenciaDeSesion[] {
+  const ya = new Set(existentes.filter((e) => e.tipo === 'transferencia' && e.fecha).map((e) => `${e.animalId}|${e.fecha}`));
+  const out: TransferenciaDeSesion[] = [];
+  for (const s of sesiones) {
+    const programa = s.nota.trim() || `FIV · OPU ${s.fechaOpu ? fmt(s.fechaOpu) : 'sin fecha'}`;
+    for (const r of s.receptoras) {
+      const fecha = r.fecha ?? (s.fechaOpu ? sumarDias(s.fechaOpu, 7) : null);
+      if (!r.animalId || !fecha || ya.has(`${r.animalId}|${fecha}`)) continue;
+      out.push({
+        id: `${PREFIJO_FIV}${s.id}|${r.animalId}`, animalId: r.animalId, tipo: 'transferencia', fecha, resultado: 'Transferida', toro: s.toro.trim(), donante: s.donanteTxt.trim(),
+        titulo: 'Transferencia de embrión' + (s.donanteTxt || s.toro ? ` · ${[s.donanteTxt.trim(), s.toro.trim()].filter(Boolean).join(' × ')}` : ''),
+        programa, vieneDe: null, sesionId: s.id, donanteId: s.donanteId,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * La aspiración (OPU) de cada sesión de embriones como evento de la donante: cuenta en sus aspiraciones, en los
+ * viables por aspiración y en su puntaje. No repite una aspiración que ya está (la del Excel, misma donante y fecha).
+ */
+export function aspiracionesDeSesiones(
+  sesiones: Pick<SesionEmbriones, 'id' | 'fechaOpu' | 'donanteId' | 'donanteTxt' | 'toro' | 'viables' | 'empresa' | 'nota'>[],
+  existentes: { animalId: string; tipo: string; fecha: string | null }[] = [],
+): (EventoAso & { viables: number | null; empresa: string })[] {
+  const ya = new Set(existentes.filter((e) => e.tipo === 'aspiracion' && e.fecha).map((e) => `${e.animalId}|${e.fecha}`));
+  const vistas = new Set<string>();
+  const out: (EventoAso & { viables: number | null; empresa: string })[] = [];
+  for (const x of sesiones) {
+    if (!x.donanteId || !x.fechaOpu) continue;
+    const k = `${x.donanteId}|${x.fechaOpu}`;
+    if (ya.has(k) || vistas.has(k)) continue;
+    vistas.add(k);
+    // la misma donante y fecha con varios toros: una sola aspiración con todos sus viables
+    const viables = sesiones.filter((o) => o.donanteId === x.donanteId && o.fechaOpu === x.fechaOpu).reduce((a, o) => (o.viables === null ? a : (a ?? 0) + o.viables), null as number | null);
+    out.push({
+      id: `${PREFIJO_FIV}${x.id}|opu`, animalId: x.donanteId, tipo: 'aspiracion', fecha: x.fechaOpu, titulo: `Aspiración (OPU)${x.toro ? ' · FIV con ' + x.toro.trim() : ''}`,
+      resultado: viables === null ? 'Aspirada' : `${viables} viables`, toro: x.toro.trim(), donante: '', programa: x.nota.trim() || `FIV · OPU ${fmt(x.fechaOpu)}`, vieneDe: null,
+      viables, empresa: x.empresa,
+    });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- comunicaciones de nacimiento
@@ -391,7 +457,7 @@ export function nacimientosParaCdn(
       madreRgn: genetica?.rgn ?? '', madreRgd: genetica ? genetica.rgd || genetica.la || genetica.areteA : a.donante.trim(),
       receptoraId: esFiv || metodo === 'TE' ? madre?.id ?? '' : '', receptoraTxt: esFiv || metodo === 'TE' ? (madre ? madre.lomo || regTxt(madre) || (madre.eid ? '…' + madre.eid.slice(-4) : '') : '') : '',
       rgn: a.rgn, areteA: a.areteA, trabajo,
-      claveServicio: serv && madre ? `CDS|${serv.tipo === 'inseminacion' ? 'IA' : 'FIV'}|${identEstable(madre)}|${serv.fecha}` : '',
+      claveServicio: serv && claveCdsFiv(serv.id) ? claveCdsFiv(serv.id) : serv && madre ? `CDS|${serv.tipo === 'inseminacion' ? 'IA' : 'FIV'}|${identEstable(madre)}|${serv.fecha}` : '',
       problemas, muerto,
     });
   }
