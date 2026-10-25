@@ -13,6 +13,7 @@ import * as api from '../datos/api.ts';
 import { ahoraLocal } from '../datos/convertir.ts';
 import { fechaHora, num, ordenarConteo, tamano } from '../util.ts';
 import { indiceSanidad } from './sanidad/comun.tsx';
+import { AlertasVacunasInicio } from './sanidad/Obligatorias.tsx';
 import { colorTropa } from '../colores.ts';
 import { historialViejo } from './Reproduccion.tsx';
 import { LIMITE_ABIERTOS } from '../../packages/reglas/src/leche.ts';
@@ -194,6 +195,8 @@ export default function Inicio({ datos, ir, recargar }: Props) {
         <h1>Cabaña El Reino</h1>
         <span className="lugar">Santa Cruz, Bolivia · {fechaLarga(hoy)} · {num(activos.length)} animales activos</span>
       </section>
+
+      <AlertasVacunasInicio datos={datos} ir={ir} />
 
       <section className="franja-jornada">
         <span className="titulo">Jornada de trabajo <span className="sub">{c.abiertas.length ? `${num(c.abiertas.length)} ${c.abiertas.length === 1 ? 'abierta' : 'abiertas'}` : 'ninguna abierta'}</span></span>

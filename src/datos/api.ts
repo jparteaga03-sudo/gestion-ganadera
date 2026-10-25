@@ -12,6 +12,8 @@ import type {
   AlertaSilenciada, Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, Info, Jornada, Pasada, ProductoSanitario, RegistroAsocebuBD, Respaldo, ResultadoCambios, ResultadoGuardar,
   ResultadoHistorialGuardado, Toro,
 } from './tipos.ts';
+import type { ReglaVacuna } from '../../packages/reglas/src/vacunasObligatorias.ts';
+import { reglaAFila, reglaDeFila } from '../../packages/reglas/src/vacunasObligatorias.ts';
 import { simulado } from './simulado.ts';
 
 export const enEscritorio = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -235,4 +237,21 @@ export function listarFilas(tabla: string): Promise<Fila[]> {
 /** ASOCEBÚ: inserta y anula filas de sus tablas (documentos, estados, embriones, plantillas) en una sola vez. */
 export function guardarAsocebu(datos: { cuando: string; usuario: string; accion: string; insertar?: Record<string, Fila[]>; anular?: Record<string, string[]>; anular_origen?: { tabla: string; origen: string } }): Promise<{ insertados: number; anulados: number }> {
   return llamar('guardar_asocebu', { datos });
+}
+
+// ---------------------------------------------------------------- vacunas obligatorias (v0.9)
+
+/** Reglas de vacunas obligatorias de SANIDAD (el calendario viene sembrado por la migración 0019). */
+export async function vacunasObligatorias(): Promise<ReglaVacuna[]> {
+  return (await llamar<Fila[]>('listar', { tabla: 'vacunas_obligatorias' })).map(reglaDeFila);
+}
+
+/** Regla nueva, cambiada (todas sus columnas editables) o quitada (queda anulada). */
+export function guardarVacunaObligatoria(op: { nueva: ReglaVacuna; cabanaId: string; dispositivoId: string } | { cambio: ReglaVacuna } | { quitar: string }): Promise<{ id: string }> {
+  const cuando = ahoraLocal();
+  const datos: Record<string, unknown> = { cuando, usuario: '' };
+  if ('nueva' in op) datos.nueva = { id: op.nueva.id, cabana_id: op.cabanaId, ...reglaAFila(op.nueva), creado_en: cuando, creado_por: '', dispositivo_id: op.dispositivoId, anulado: 0 };
+  else if ('cambio' in op) datos.cambio = { id: op.cambio.id, ...reglaAFila(op.cambio) };
+  else datos.quitar = op.quitar;
+  return llamar('guardar_vacuna_obligatoria', { datos });
 }

@@ -11,6 +11,7 @@ import { conBaja } from '../../datos/identidad.ts';
 import type { Animal, EventoTrabajo } from '../../datos/tipos.ts';
 import { num, ordenarConteo } from '../../util.ts';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
+import { columnaBaja, filaClaseBaja, textoCuenta } from '../../componentes/marcaBaja.ts';
 import { ChipAnimal, coincideAnimal, textoAnimal } from '../Identidad.tsx';
 import { Buscador, pct, rango } from '../repro/comun.tsx';
 import { BotonExcel } from '../sanidad/comun.tsx';
@@ -54,6 +55,11 @@ function TrabajoPesos({ t, datos, ix }: { t: ResumenTrabajoPesos; datos: Datos; 
     return m;
   }, {} as Record<string, number>));
   const hayPeso = t.pesados > 0;
+  // los que tienen baja no cuentan: pesados, promedio, mínimo y máximo solo con los que siguen en el hato
+  const pesosHoy = ids.filter((id) => ix.esActual(id)).map((id) => (porAnimal.get(id) ?? []).find((e) => e.tipo === 'peso')?.valor).filter((v): v is number => typeof v === 'number');
+  const pz = nBaja > 0
+    ? { pesados: pesosHoy.length, promedio: pesosHoy.length ? pesosHoy.reduce((a, b) => a + b, 0) / pesosHoy.length : null, min: pesosHoy.length ? Math.min(...pesosHoy) : null, max: pesosHoy.length ? Math.max(...pesosHoy) : null }
+    : { pesados: t.pesados, promedio: t.promedio, min: t.min, max: t.max };
   const hayCc = t.conCc > 0;
   const califs = Object.entries(t.calificaciones);
   const asis = Object.entries(t.asistencias);
@@ -94,13 +100,14 @@ function TrabajoPesos({ t, datos, ix }: { t: ResumenTrabajoPesos; datos: Datos; 
       <div className="resumen-trabajo">
         <div className="tarjeta-servicio">
           <span className="etiqueta">{hayPeso ? 'Pesados' : califs.length ? 'Calificados' : 'Animales trabajados'}</span>
-          <span className="valor-grande">{num(hayPeso ? t.pesados : califs.length ? totalCalif : t.animales)}</span>
+          <span className="valor-grande">{num(hayPeso ? pz.pesados : califs.length ? totalCalif : ids.length - nBaja)}</span>
+          {nBaja > 0 && <span className="suave">sin contar {num(nBaja)} con baja</span>}
           <div className="detalle-servicio">
             {hayPeso && (
               <div className="por-toro">
-                <span>Promedio: <strong>{num(t.promedio ?? 0, 1)} kg</strong></span>
-                <span>Mínimo: <strong>{num(t.min ?? 0, 1).replace(',0', '')} kg</strong></span>
-                <span>Máximo: <strong>{num(t.max ?? 0, 1).replace(',0', '')} kg</strong></span>
+                <span>Promedio: <strong>{num(pz.promedio ?? 0, 1)} kg</strong></span>
+                <span>Mínimo: <strong>{num(pz.min ?? 0, 1).replace(',0', '')} kg</strong></span>
+                <span>Máximo: <strong>{num(pz.max ?? 0, 1).replace(',0', '')} kg</strong></span>
               </div>
             )}
             {hayCc && <div>Condición corporal: {num(t.conCc)} animales · promedio <strong>{num(t.promedioCc ?? 0, 1)}</strong></div>}
@@ -126,10 +133,10 @@ function TrabajoPesos({ t, datos, ix }: { t: ResumenTrabajoPesos; datos: Datos; 
         </div>
       </div>
       <div className="fila" style={{ alignItems: 'center' }}>
-        <h3 className="titulo-seccion" style={{ margin: 0 }}>Animales ({num(ids.length)})</h3>
+        <h3 className="titulo-seccion" style={{ margin: 0 }}>Animales ({textoCuenta(ids, (id) => ix.porId.get(id))})</h3>
         <div style={{ flex: '1 1 300px', maxWidth: 460 }}><Buscador q={q} setQ={setQ} /></div>
       </div>
-      <TablaDatos filas={filasT} clave={(r) => r.id} vacio="Ningún animal coincide." columnas={[
+      <TablaDatos filas={filasT} clave={(r) => r.id} vacio="Ningún animal coincide." filaClase={(r) => filaClaseBaja(r.a)} columnas={[
         { titulo: 'Animal', valor: (r) => (r.a ? textoAnimal(r.a) : ''), celda: (r) => (r.a ? <ChipAnimal a={r.a} /> : '—') },
         { titulo: 'Categoría', valor: (r) => r.a?.categoria ?? '' },
         { titulo: 'Lote', valor: (r) => r.a?.lote ?? '' },
@@ -144,6 +151,7 @@ function TrabajoPesos({ t, datos, ix }: { t: ResumenTrabajoPesos; datos: Datos; 
           { titulo: 'Nota', valor: (r: FilaT) => r.calif?.nota ?? '' },
         ] : []),
         ...(asis.length > 0 ? [{ titulo: 'Asistencia', valor: (r: FilaT) => r.asist?.resultado ?? (r.peso || r.cc || r.calif ? 'Vino' : '') }] : []),
+        columnaBaja((r: FilaT) => r.a),
       ]} />
     </div>
   );
