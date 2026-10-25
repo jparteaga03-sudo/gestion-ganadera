@@ -148,7 +148,7 @@ export function BloqueCria({ a, familia, porId, eventos, pasaronHoy, lotesDestin
     const t = terneroAlPie(a, familia, porId);
     const up = ultimoParto(a, familia, porId);
     const np = partosDeVaca(a, familia, porId, partos);
-    L.push({ k: 'Partos', v: np ? `${num(np)} ${np === 1 ? 'parto' : 'partos'}${up ? ` · último el ${fmt(up)}` : ''}` : 'nunca parió (según la app)' });
+    L.push({ k: 'Partos', v: np ? `${num(np)} ${np === 1 ? 'parto' : 'partos'}${up ? ` · último el ${fmt(up)}` : ''}` : (a.categoria === 'Primípara' || a.categoria === 'Multípara' ? `${a.categoria.toLowerCase()} · sin partos registrados en la app` : 'nunca parió') });
     if (/preñ/i.test(a.estadoRepro)) {
       const g = gestacion(a.fechaServicio, a.partoProbable, hoy);
       L.push({ k: 'Gestación', v: g ? `${g.texto} (${g.dias} días) · parto esperado el ${fmt(g.parto)}` : 'preñada · sin fecha de servicio', n: 'ok' });
