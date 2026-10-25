@@ -934,3 +934,28 @@ td.resultado.falta { color: var(--ambar); }
 .cal-det-cab h3 { text-transform: none; letter-spacing: 0; font-size: 16px; }
 .cal-det-cab > button { flex: 0 0 auto; }
 .modulo.con-dibujo .n { white-space: normal; overflow: visible; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ---------------------------------------------------------------- animales con baja en las listas de participación (v0.9) */
+.tabla tbody tr.fila-baja td { background: #fdeceb; color: var(--rojo-texto); }
+.tabla tbody tr.fila-baja:hover td { background: var(--rojo-suave); }
+.tabla tbody tr.fila-baja td:first-child { box-shadow: inset 4px 0 0 var(--rojo); }
+.tabla tbody tr.fila-baja .chip-animal, .tabla tbody tr.fila-baja a { color: var(--rojo-texto); }
+.alerta-obligatoria { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 14px; border-radius: 12px; border: 1px solid #f1b8b3; background: #fdeceb; color: var(--rojo-texto); }
+.alerta-obligatoria strong { font-size: 15px; }
+.alerta-obligatoria .boton { margin-left: auto; }
+.regla-vacuna { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid var(--borde, #dde3ea); border-radius: 12px; background: var(--superficie, #fff); }
+.regla-vacuna .titulo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.regla-vacuna .titulo h3 { margin: 0; font-size: 16px; }
+.etiqueta-confirmar { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #fff3d6; color: #8a5a00; border: 1px solid #f0d08a; }
+.form-regla { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 12px; }
+.form-regla .ancho { grid-column: 1 / -1; }
+.alerta-obligatoria.ya { border-color: #e3c47a; background: var(--ambar-suave); color: var(--ambar-texto); }
+.alerta-obligatoria.pronto { border-color: #b8c9e8; background: var(--azul-suave); color: var(--azul-texto); }
+.alerta-obligatoria.pronto strong { font-size: 14px; font-weight: 600; }
+.alerta-obligatoria .suave-alerta { font-size: 12px; opacity: 0.8; }
+.alertas-vacunas-inicio { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 12px; border: 1px solid #f1b8b3; background: #fdeceb; }
+.alertas-vacunas-inicio .titulo { font-size: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--rojo-texto); }
+.alertas-vacunas-inicio button { text-align: left; background: none; border: 0; padding: 3px 0; font-size: 14px; cursor: pointer; color: var(--rojo-texto); font-weight: 600; }
+.alertas-vacunas-inicio button.ya { color: var(--ambar-texto); }
+.alertas-vacunas-inicio button:hover { text-decoration: underline; }
+.alertas-vacunas-inicio button.mas { font-weight: 500; font-size: 13px; color: var(--texto-2); }

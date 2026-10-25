@@ -8,6 +8,7 @@ import { conBaja } from '../../datos/identidad.ts';
 import type { EventoTrabajo } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
+import { columnaBaja, filaClaseBaja, textoCuenta } from '../../componentes/marcaBaja.ts';
 import { ChipAnimal, coincideAnimal, textoAnimal } from '../Identidad.tsx';
 import { Buscador, pct, rango } from '../repro/comun.tsx';
 import { BotonExcel } from '../sanidad/comun.tsx';
@@ -41,8 +42,10 @@ export function PestanaDia0({ datos, ix }: { datos: Datos; ix: IndicePesos }) {
   const orden = (k: string) => { const i = CALIFICACIONES.indexOf(k); return i < 0 ? 99 : i; };
   const califs = Object.entries(t.calificaciones).sort((x, y) => orden(x[0]) - orden(y[0]));
   const total = califs.reduce((a, [, n]) => a + n, 0);
-  const entran = suyos.filter((e) => e.tipo === 'calificacion' && e.resultado !== 'Refugada' && e.resultado !== 'Descarte').length;
-  const refugadas = total - entran;
+  // las que tienen baja no cuentan (siguen en la lista, en rojo)
+  const califHoy = suyos.filter((e) => e.tipo === 'calificacion' && !conBaja(ix.porId.get(e.animalId)));
+  const entran = califHoy.filter((e) => e.resultado !== 'Refugada' && e.resultado !== 'Descarte').length;
+  const refugadas = califHoy.length - entran;
   const ids = [...porAnimal.keys()].filter((id) => porAnimal.get(id)!.some((e) => e.tipo === 'calificacion'));
   const nBaja = ids.filter((id) => conBaja(ix.porId.get(id))).length;
   const fila = (id: string) => {
@@ -89,6 +92,7 @@ export function PestanaDia0({ datos, ix }: { datos: Datos; ix: IndicePesos }) {
           <div className="tarjeta-servicio">
             <span className="etiqueta">Entran al pre-servicio</span>
             <span className="valor-grande">{num(entran)}</span>
+            {nBaja > 0 && <span className="suave">sin contar {num(nBaja)} con baja</span>}
             <div className="detalle-servicio">
               <div className="por-toro">
                 {califs.filter(([k]) => k === 'Buena' || k === 'Regular').map(([k, n]) => <span key={k}>{k}: <strong>{num(n)}</strong> ({pct(n, total)})</span>)}
@@ -109,7 +113,7 @@ export function PestanaDia0({ datos, ix }: { datos: Datos; ix: IndicePesos }) {
           </div>
         </div>
         <div className="fila" style={{ alignItems: 'center', gap: 10 }}>
-          <h3 className="titulo-seccion" style={{ margin: 0 }}>Vacas ({num(vis.length)})</h3>
+          <h3 className="titulo-seccion" style={{ margin: 0 }}>Vacas ({textoCuenta(vis, (f) => f.a)})</h3>
           <div className="pestanas chicas" role="tablist">
             {['', ...califs.map(([k]) => k)].map((k) => (
               <button key={k} role="tab" aria-selected={filtro === k} className={filtro === k ? 'activa' : ''} onClick={() => setFiltro(k)}>
@@ -119,7 +123,7 @@ export function PestanaDia0({ datos, ix }: { datos: Datos; ix: IndicePesos }) {
           </div>
           <div style={{ flex: '1 1 260px', maxWidth: 420 }}><Buscador q={q} setQ={setQ} /></div>
         </div>
-        <TablaDatos filas={vis} clave={(f) => f.calif?.id ?? f.a?.id ?? ''} vacio="Ninguna vaca coincide." columnas={[
+        <TablaDatos filas={vis} clave={(f) => f.calif?.id ?? f.a?.id ?? ''} vacio="Ninguna vaca coincide." filaClase={(f) => filaClaseBaja(f.a)} columnas={[
           { titulo: 'Animal', valor: (f) => (f.a ? textoAnimal(f.a) : ''), celda: (f) => (f.a ? <ChipAnimal a={f.a} /> : '—') },
           { titulo: 'Categoría', valor: (f) => f.a?.categoria ?? '' },
           { titulo: 'Lote', valor: (f) => f.a?.lote ?? '' },
@@ -128,6 +132,7 @@ export function PestanaDia0({ datos, ix }: { datos: Datos; ix: IndicePesos }) {
           { titulo: 'Nota', valor: (f) => f.calif?.nota ?? '' },
           { titulo: 'Peso', num: true, valor: (f) => f.peso?.valor ?? null, celda: (f) => (f.peso ? valorTxt(f.peso) : '') },
           { titulo: 'CC', num: true, valor: (f) => f.cc?.valor ?? null, celda: (f) => (f.cc ? valorTxt(f.cc) : '') },
+          columnaBaja((f: (typeof vis)[number]) => f.a),
         ]} />
       </div>
     </div>

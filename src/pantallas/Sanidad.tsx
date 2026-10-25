@@ -22,6 +22,7 @@ import { PestanaProductos } from './sanidad/Productos.tsx';
 import { PestanaRefuerzos } from './sanidad/Refuerzos.tsx';
 import { PestanaRetiro } from './sanidad/Retiro.tsx';
 import { PestanaTrabajos } from './sanidad/Trabajos.tsx';
+import { CajaAlertasVacunas, VacunasObligatorias, lineaVacunas, tomarVacunasObligatorias, useReglasVacunas, useResultadosVacunas } from './sanidad/Obligatorias.tsx';
 
 interface Props {
   datos: Datos;
@@ -32,11 +33,15 @@ interface Props {
 type Aviso = { ok: boolean; texto: string; ruta?: string };
 
 export default function Sanidad({ datos, ir, recargar }: Props) {
-  const [vista, setVista] = useState<Vista>('hub');
+  const [pedida] = useState(() => tomarVacunasObligatorias());
+  const [reglaSel, setReglaSel] = useState<string | null>(pedida);
+  const [vista, setVista] = useState<Vista>(pedida ? 'obligatorias' : 'hub');
   const [pasar, setPasar] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const ix = useMemo(() => indiceSanidad(datos), [datos.animales, datos.productos, datos.sanidad]);
   const imp = datos.importaciones.find((i) => i.id === datos.info?.ultimaImportacion?.id) ?? datos.importaciones[0] ?? null;
+  const { reglas } = useReglasVacunas();
+  const obligatorias = useResultadosVacunas(datos, ix, reglas);
   const delExcel = useMemo(() => datos.sanidad.filter((e) => e.origen.startsWith('Excel')).length, [datos.sanidad]);
   // la línea de cada tarjeta, con números de hoy
   const c = useMemo(() => {
@@ -59,8 +64,11 @@ export default function Sanidad({ datos, ir, recargar }: Props) {
     const ya = grupos.filter((g) => g.toca && g.toca <= hoy).length;
     const pronto = grupos.filter((g) => g.toca && g.toca > hoy && diasEntre(hoy, g.toca) <= 30).length;
     const ret = retirosHoy(ix, hoy);
-    linea.refuerzos = `${num(ya)} refuerzos ya tocan · ${num(pronto)} en 30 días · ${num(new Set(ret.map((r) => r.animal)).size)} con retiro`;
-    if (ya) { insignia.refuerzos = num(ya); alerta.refuerzos = true; }
+    const ob = lineaVacunas(obligatorias);
+    linea.refuerzos = `${num(ya)} refuerzos ya tocan · ${num(pronto)} en 30 días · ${num(new Set(ret.map((r) => r.animal)).size)} con retiro${ob.ya ? ` · ${num(ob.ya)} con vacuna obligatoria` : ''}`;
+    if (ya || ob.ya) { insignia.refuerzos = num(ya + ob.ya); alerta.refuerzos = true; }
+    linea.obligatorias = ob.linea;
+    if (ob.ya) { insignia.obligatorias = num(ob.ya); alerta.obligatorias = true; }
     const pos = [...ultimaPrueba(ix.resumen.filter((r) => esPruebaBrucelosis(ix, r.e))).values()].filter((e) => e.resultado === 'Positivo' && ix.esActual(e.animal));
     const fuera = pos.filter((e) => !esLoteAislado(ix.porId.get(e.animal)?.lote ?? '')).length;
     const trat = datos.sanidad.filter((e) => e.tipo === 'tratamiento' && e.fecha && diasEntre(e.fecha, hoy) <= 30 && ix.esActual(e.animalId));
@@ -72,7 +80,7 @@ export default function Sanidad({ datos, ir, recargar }: Props) {
     if (sinRetiro) { insignia.productos = `faltan ${num(sinRetiro)}`; alerta.productos = true; }
     linea.resumen = 'Lo que hay que mirar hoy y en los próximos 30 días';
     return { linea, insignia, alerta };
-  }, [datos.sanidad, datos.productos, datos.hoy, ix]);
+  }, [datos.sanidad, datos.productos, datos.hoy, ix, obligatorias]);
 
   if (!datos.animales.length) {
     return (
@@ -142,6 +150,7 @@ export default function Sanidad({ datos, ir, recargar }: Props) {
         {vista === 'tratamientos' && <SubmoduloTipo datos={datos} ix={ix} tipo="Tratamiento" nombre="Tratamientos" />}
         {vista === 'refuerzos' && (
           <>
+            <CajaAlertasVacunas resultados={obligatorias} ver={(id) => { setReglaSel(id); setVista('obligatorias'); }} />
             <PestanaRefuerzos datos={datos} ix={ix} recargar={recargar} />
             <h2 style={{ marginTop: 8 }}>Retiro de leche y carne</h2>
             <PestanaRetiro datos={datos} ix={ix} irProductos={() => setVista('productos')} sinLista />
@@ -153,6 +162,7 @@ export default function Sanidad({ datos, ir, recargar }: Props) {
             <EnTratamiento datos={datos} ix={ix} />
           </>
         )}
+        {vista === 'obligatorias' && <VacunasObligatorias key={reglaSel ?? ''} datos={datos} ix={ix} ir={ir} recargar={recargar} inicial={reglaSel} />}
         {vista === 'trabajos' && <PestanaTrabajos datos={datos} ix={ix} />}
         {vista === 'productos' && <PestanaProductos datos={datos} recargar={recargar} />}
         {vista === 'resumen' && <PestanaPanel datos={datos} ix={ix} ir={(p) => setVista(DE_PESTANA[p])} />}
@@ -179,7 +189,7 @@ export default function Sanidad({ datos, ir, recargar }: Props) {
   );
 }
 
-type Vista = 'hub' | 'historial' | 'vacunas' | 'desparasitaciones' | 'suplementos' | 'tratamientos' | 'refuerzos' | 'enfermos' | 'trabajos' | 'productos' | 'resumen';
+type Vista = 'hub' | 'historial' | 'vacunas' | 'desparasitaciones' | 'suplementos' | 'tratamientos' | 'refuerzos' | 'obligatorias' | 'enfermos' | 'trabajos' | 'productos' | 'resumen';
 
 /** Orden de las tarjetas: el historial de un animal primero (el principal), luego cada tipo y las alertas. */
 const SUBS: { k: Vista; t: string; dibujo: NombreDibujo; color: string }[] = [
@@ -189,6 +199,7 @@ const SUBS: { k: Vista; t: string; dibujo: NombreDibujo; color: string }[] = [
   { k: 'suplementos', t: 'Suplementos y vitaminas', dibujo: 'suplemento', color: '#C98A12' },
   { k: 'tratamientos', t: 'Tratamientos veterinarios', dibujo: 'tratamiento', color: '#0E7490' },
   { k: 'refuerzos', t: 'Refuerzos y trabajos próximos', dibujo: 'campana', color: '#6B4FBB' },
+  { k: 'obligatorias', t: 'Vacunas obligatorias', dibujo: 'jeringa', color: '#C2410C' },
   { k: 'enfermos', t: 'Animales enfermos', dibujo: 'alerta', color: '#B42318' },
   { k: 'trabajos', t: 'Todos los trabajos sanitarios', dibujo: 'campana-trabajo', color: '#334155' },
   { k: 'productos', t: 'Productos', dibujo: 'catalogo', color: '#4a5868' },

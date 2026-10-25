@@ -30,6 +30,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0012_asocebu.sql"),
     include_str!("../migraciones/0013_nacimientos.sql"),
     include_str!("../migraciones/0014_recordatorios.sql"),
+    include_str!("../migraciones/0019_vacunas_obligatorias.sql"),
 ];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.
@@ -50,7 +51,7 @@ const TABLAS: &[&str] = &[
 /// Otras tablas que se llenan desde la app y que una importación no anula.
 const OTRAS_TABLAS: &[&str] = &[
     "productos_sanitarios", "jornadas", "pasadas", "alertas_silenciadas", "campanas", "campana_animales", "asocebu_documentos", "asocebu_estados", "embriones_fiv",
-    "asocebu_plantillas", "partos", "recordatorios",
+    "asocebu_plantillas", "partos", "recordatorios", "vacunas_obligatorias",
 ];
 
 /// Tablas de ASOCEBÚ que se llenan desde su pantalla (guardar_asocebu).
@@ -332,6 +333,7 @@ fn listar(estado: State<'_, Estado>, tabla: String) -> Result<Vec<Value>, String
         "embriones_fiv" => "SELECT * FROM embriones_fiv WHERE anulado = 0 ORDER BY fecha_opu DESC, creado_en DESC",
         "asocebu_plantillas" => "SELECT * FROM asocebu_plantillas WHERE anulado = 0 ORDER BY clave",
         "recordatorios" => "SELECT * FROM recordatorios WHERE anulado = 0 ORDER BY fecha",
+        "vacunas_obligatorias" => "SELECT * FROM vacunas_obligatorias WHERE anulado = 0 ORDER BY creado_en, vacuna",
         _ => return Err(format!("Tabla desconocida: {tabla}")),
     };
     filas(&con, sql, [])
@@ -1093,6 +1095,73 @@ async fn guardar_recordatorio(estado: State<'_, Estado>, datos: Value) -> Result
     aplicar_recordatorio(&mut con, &datos, &dispositivo)
 }
 
+/// Columnas de una vacuna obligatoria que se pueden cambiar.
+const EDITABLES_VACUNA: &[&str] = &[
+    "vacuna", "corto", "quienes", "sexo", "categorias", "raza", "sin_reglas", "palabras", "excluir", "tipo_producto", "dosis",
+    "cada_dias", "refuerzo_antes_servicio", "edad_servicio_meses", "solo_en_ventana", "nota", "por_confirmar", "activa",
+];
+
+/// Vacuna obligatoria de SANIDAD: `nueva` (fila), `cambio` ({ id, …columnas }) o `quitar` (id), con auditoría.
+fn aplicar_vacuna_obligatoria(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let tx = con.transaction().map_err(e)?;
+    let id = if let Some(f) = datos.get("nueva").and_then(Value::as_object) {
+        if f.get("vacuna").and_then(Value::as_str).map(str::trim).unwrap_or("").is_empty() {
+            return Err("La vacuna necesita un nombre".into());
+        }
+        insertar(&tx, "vacunas_obligatorias", f)?;
+        let id = f.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        auditar(&tx, &q, "vacuna_obligatoria_nueva", "vacunas_obligatorias", &id, &json!({ "vacuna": f.get("vacuna") }))?;
+        id
+    } else if let Some(c) = datos.get("cambio").and_then(Value::as_object) {
+        let id = c.get("id").and_then(Value::as_str).ok_or("Vacuna obligatoria sin id")?.to_string();
+        let mut cambios = Map::new();
+        for (k, v) in c {
+            if k == "id" {
+                continue;
+            }
+            if !EDITABLES_VACUNA.contains(&k.as_str()) {
+                return Err(format!("No se puede cambiar {k} de una vacuna obligatoria"));
+            }
+            cambios.insert(k.clone(), v.clone());
+        }
+        if cambios.is_empty() {
+            return Err("No hay cambios".into());
+        }
+        let sets: Vec<String> = cambios.keys().enumerate().map(|(i, k)| format!("{k} = ?{}", i + 3)).collect();
+        let sql = format!("UPDATE vacunas_obligatorias SET modificado_en = ?2, {} WHERE id = ?1 AND anulado = 0", sets.join(", "));
+        let mut vals: Vec<SqlValor> = vec![a_sql(&json!(id)), a_sql(&json!(cuando))];
+        vals.extend(cambios.values().map(a_sql));
+        let n = tx.execute(&sql, rusqlite::params_from_iter(vals.iter())).map_err(e)?;
+        if n == 0 {
+            return Err("No se encontró la vacuna obligatoria".into());
+        }
+        auditar(&tx, &q, "vacuna_obligatoria_cambio", "vacunas_obligatorias", &id, &Value::Object(cambios))?;
+        id
+    } else {
+        let id = texto_de(datos, "quitar");
+        let n = tx
+            .execute("UPDATE vacunas_obligatorias SET anulado = 1, modificado_en = ?2 WHERE id = ?1 AND anulado = 0", params![id, cuando])
+            .map_err(e)?;
+        if n == 0 {
+            return Err("No se encontró la vacuna obligatoria".into());
+        }
+        auditar(&tx, &q, "vacuna_obligatoria_quitada", "vacunas_obligatorias", &id, &json!({}))?;
+        id
+    };
+    tx.commit().map_err(e)?;
+    Ok(json!({ "id": id }))
+}
+
+#[tauri::command]
+async fn guardar_vacuna_obligatoria(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    aplicar_vacuna_obligatoria(&mut con, &datos, &dispositivo)
+}
+
 /// ASOCEBÚ: inserta filas y anula otras (por id o por origen) en las tablas de ASOCEBÚ, en una sola transacción, con
 /// auditoría. Datos: { cuando, usuario, accion, insertar: { tabla: [filas] }, anular: { tabla: [ids] },
 /// anular_origen: { tabla, origen } }. Una plantilla nueva reemplaza la anterior de la misma clave.
@@ -1386,6 +1455,7 @@ pub fn run() {
             guardar_parto,
             guardar_campana,
             guardar_recordatorio,
+            guardar_vacuna_obligatoria,
             info,
             listar,
             importar,
@@ -1831,6 +1901,24 @@ mod pruebas {
         assert_eq!(contar(&con, "SELECT COUNT(*) FROM recordatorios WHERE anulado = 0").unwrap(), 0, "no se borra: queda anulado");
         assert!(aplicar_recordatorio(&mut con, &json!({ "cuando": "c4", "quitar": "r1" }), "eq").is_err());
         assert!(aplicar_recordatorio(&mut con, &json!({ "cuando": "c5", "hecho": { "id": "nada", "hecho": true } }), "eq").is_err());
+    }
+
+    #[test]
+    fn vacunas_obligatorias_sembradas_cambio_y_quitada() {
+        let mut con = base_en_memoria();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM vacunas_obligatorias WHERE anulado = 0 AND por_confirmar = 0").unwrap(), 5, "el calendario viene sembrado y confirmado");
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM vacunas_obligatorias WHERE id = 'regla-brucelosis-c19' AND sexo = 'Hembra' AND solo_en_ventana = 1").unwrap(), 1);
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM vacunas_obligatorias WHERE id = 'regla-rabia' AND cada_dias = 365").unwrap(), 1);
+        let f = json!({ "id": "v1", "cabana_id": "el-reino", "vacuna": "Aftosa", "palabras": "[\"aftosa\"]", "dosis": "[]", "sexo": "", "categorias": "[]", "cada_dias": 180, "creado_en": "c" });
+        aplicar_vacuna_obligatoria(&mut con, &json!({ "cuando": "c", "nueva": f }), "eq").unwrap();
+        aplicar_vacuna_obligatoria(&mut con, &json!({ "cuando": "c2", "cambio": { "id": "regla-reproductiva", "edad_servicio_meses": 20, "activa": 0 } }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM vacunas_obligatorias WHERE edad_servicio_meses = 20 AND activa = 0 AND modificado_en = 'c2'").unwrap(), 1);
+        assert!(aplicar_vacuna_obligatoria(&mut con, &json!({ "cuando": "c3", "cambio": { "id": "v1", "anulado": 1 } }), "eq").is_err(), "anulado no es editable");
+        assert!(aplicar_vacuna_obligatoria(&mut con, &json!({ "cuando": "c3", "nueva": { "id": "v2", "cabana_id": "el-reino", "vacuna": " ", "creado_en": "c" } }), "eq").is_err());
+        aplicar_vacuna_obligatoria(&mut con, &json!({ "cuando": "c4", "quitar": "v1" }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM vacunas_obligatorias WHERE anulado = 1").unwrap(), 1, "no se borra: queda anulada");
+        assert!(aplicar_vacuna_obligatoria(&mut con, &json!({ "cuando": "c5", "quitar": "v1" }), "eq").is_err());
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM auditoria WHERE tabla = 'vacunas_obligatorias'").unwrap(), 3);
     }
 
     #[test]

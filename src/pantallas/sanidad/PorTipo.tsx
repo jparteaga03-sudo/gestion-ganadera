@@ -10,6 +10,7 @@ import { excelLista, nombreArchivo } from '../../datos/exportarSanidad.ts';
 import type { EventoSanidad } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
+import { columnaBaja, filaClaseBaja, textoCuenta } from '../../componentes/marcaBaja.ts';
 import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
 import { rango } from '../repro/comun.tsx';
 import type { IndiceSanidad } from './comun.tsx';
@@ -27,7 +28,10 @@ export interface ResumenTrabajoTipo {
   trabajo: string;
   desde: string | null;
   hasta: string | null;
+  /** Animales que siguen en el hato (los que tienen baja no cuentan). */
   animales: number;
+  /** Animales del trabajo que ya tienen baja (siguen en la lista, en rojo). */
+  conBaja: number;
   productos: string[];
   dosis: string[];
   /** Cuándo toca el refuerzo: la fecha más nueva del trabajo + los días anotados (null: sin recordatorio o una sola vez). */
@@ -43,8 +47,10 @@ export function resumirPorTrabajo(ix: IndiceSanidad, evs: EventoSanidad[]): Resu
     const f = l.map((e) => e.fecha).filter((x): x is string => !!x).sort();
     const dias = l.map((e) => e.repetirDias).find((d) => d !== null && d > 0) ?? null;
     const rep = [...new Set(l.map((e) => textoRepetir(e.repetirDias)))];
+    const ids = new Set(l.map((e) => e.animalId));
+    const conBaja = [...ids].filter((id) => !ix.esActual(id) && ix.porId.has(id)).length;
     return {
-      trabajo, desde: f[0] ?? null, hasta: f[f.length - 1] ?? null, animales: new Set(l.map((e) => e.animalId)).size,
+      trabajo, desde: f[0] ?? null, hasta: f[f.length - 1] ?? null, animales: ids.size - conBaja, conBaja,
       productos: [...new Set(l.map((e) => ix.nombre(e.productoId, e.producto)))],
       dosis: [...new Set(l.map((e) => e.dosis || ix.prodPorId.get(e.productoId)?.dosis || '').filter(Boolean))],
       toca: dias !== null && f.length ? sumarDias(f[f.length - 1], dias) : null,
@@ -68,7 +74,9 @@ export function SubmoduloTipo({ datos, ix, tipo, nombre }: { datos: Datos; ix: I
   const todos = useMemo(() => resumirPorTrabajo(ix, enRango), [ix, enRango]);
   const trabajos = elegidos.size ? todos.filter((t) => elegidos.has(t.trabajo)) : todos;
   const eventos = useMemo(() => trabajos.flatMap((t) => t.eventos).sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? '')), [trabajos]);
-  const animales = new Set(eventos.map((e) => e.animalId)).size;
+  const idsAnimales = [...new Set(eventos.map((e) => e.animalId))];
+  const animales = idsAnimales.filter((id) => ix.esActual(id) || !ix.porId.has(id)).length;
+  const cuentaAnimales = textoCuenta(idsAnimales, (id) => ix.porId.get(id));
   const tog = (k: string) => { const s = new Set(elegidos); if (s.has(k)) s.delete(k); else s.add(k); setElegidos(s); };
   const listaT = todos.filter((t) => !qT.trim() || t.trabajo.toLowerCase().includes(qT.trim().toLowerCase()));
 
@@ -110,7 +118,7 @@ export function SubmoduloTipo({ datos, ix, tipo, nombre }: { datos: Datos; ix: I
 
       <div className="rejilla">
         <div className="tarjeta dato"><span className="etiqueta">Trabajos</span><span className="valor">{num(trabajos.length)}</span><span className="detalle">{trabajos[0] ? `el más nuevo: ${trabajos[0].trabajo}` : 'ninguno'}</span></div>
-        <div className="tarjeta dato"><span className="etiqueta">Aplicaciones</span><span className="valor">{num(eventos.length)}</span><span className="detalle">a {num(animales)} animales</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Aplicaciones</span><span className="valor">{num(eventos.length)}</span><span className="detalle">a {cuentaAnimales} animales</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Refuerzos que ya tocan</span><span className="valor">{num(trabajos.filter((t) => t.toca && t.toca <= hoy).length)}</span><span className="detalle">trabajos con la fecha de refuerzo pasada (detalle en Refuerzos)</span></div>
       </div>
 
@@ -125,7 +133,7 @@ export function SubmoduloTipo({ datos, ix, tipo, nombre }: { datos: Datos; ix: I
         <TablaDatos sinCuenta alto="320px" filas={trabajos} clave={(t) => t.trabajo} vacio={`No hay ${nombre.toLowerCase()} con estos filtros.`} alFila={(t) => setDetalle(t.trabajo)} columnas={[
           { titulo: 'Trabajo', valor: (t) => t.trabajo, celda: (t) => <strong>{t.trabajo}</strong> },
           { titulo: 'Fechas', valor: (t) => t.desde ?? '', celda: (t) => rango(t.desde, t.hasta) },
-          { titulo: 'Animales', num: true, valor: (t) => t.animales, celda: (t) => num(t.animales) },
+          { titulo: 'Animales', num: true, valor: (t) => t.animales, celda: (t) => <>{num(t.animales)}{t.conBaja ? <span className="suave"> (sin contar {num(t.conBaja)} con baja)</span> : null}</> },
           { titulo: 'Producto', valor: (t) => t.productos.join(', ') },
           { titulo: 'Dosis', valor: (t) => t.dosis.join(', ') },
           { titulo: 'Volver a aplicar', valor: (t) => t.repetir },
@@ -135,8 +143,8 @@ export function SubmoduloTipo({ datos, ix, tipo, nombre }: { datos: Datos; ix: I
       </div>
 
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <h2>Animales ({num(animales)})</h2>
-        <TablaDatos filas={eventos} clave={(e) => e.id} vacio="Ninguna aplicación con estos filtros." columnas={[
+        <h2>Animales ({cuentaAnimales})</h2>
+        <TablaDatos filas={eventos} clave={(e) => e.id} vacio="Ninguna aplicación con estos filtros." filaClase={(e) => filaClaseBaja(ix.porId.get(e.animalId))} columnas={[
           { titulo: 'Animal', valor: (e) => { const a = ix.porId.get(e.animalId); return a ? textoAnimal(a) : ''; }, celda: (e) => { const a = ix.porId.get(e.animalId); return a ? <ChipAnimal a={a} /> : '—'; } },
           { titulo: 'Categoría', valor: (e) => ix.porId.get(e.animalId)?.categoria ?? '' },
           { titulo: 'Lote', valor: (e) => ix.porId.get(e.animalId)?.lote ?? '' },
@@ -146,7 +154,9 @@ export function SubmoduloTipo({ datos, ix, tipo, nombre }: { datos: Datos; ix: I
           { titulo: 'Trabajo', valor: (e) => e.trabajo },
           ...(tipo === 'Tratamiento' ? [{ titulo: 'Motivo', valor: (e: EventoSanidad) => e.motivo }] : []),
           { titulo: 'Volver a aplicar', valor: (e) => textoRepetir(e.repetirDias) },
+          columnaBaja((e: EventoSanidad) => ix.porId.get(e.animalId)),
         ]} />
+        {idsAnimales.length > animales && <span className="suave">En rojo, los animales que ya tienen baja (muerte, venta o descarte): siguen aquí como historia y no cuentan.</span>}
       </div>
     </div>
   );

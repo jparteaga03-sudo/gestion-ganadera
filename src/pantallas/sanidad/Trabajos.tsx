@@ -10,6 +10,7 @@ import { num, ordenarConteo } from '../../util.ts';
 import { ChipAnimal, coincideAnimal, conBaja, textoAnimal } from '../Identidad.tsx';
 import type { ColumnaTabla } from '../../componentes/TablaDatos.tsx';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
+import { columnaBaja, filaClaseBaja, textoCuenta } from '../../componentes/marcaBaja.ts';
 import { Buscador, pct, rango } from '../repro/comun.tsx';
 import type { IndiceSanidad } from './comun.tsx';
 import { BotonExcel, fechaTxt } from './comun.tsx';
@@ -55,6 +56,9 @@ export function TrabajoSanitario({ t, datos, ix }: { t: ResumenTrabajoSanidad; d
   const total = t.pruebas ? Object.values(t.pruebas).reduce((a, b) => a + b, 0) : 0;
   const repetir = (p: string) => [...new Set(suyos.filter((e) => (e.productoId || e.producto) === p).map((e) => textoRepetir(e.repetirDias)))].join(' · ');
   const vis = ids.filter((id) => { const a = ix.porId.get(id); return !q.trim() || (!!a && coincideAnimal(a, q)); });
+  // los que tienen baja no cuentan: animales y productos se cuentan solo con los que siguen en el hato
+  const actuales = (l: EventoSanidad[]) => new Set(l.filter((e) => !conBaja(ix.porId.get(e.animalId))).map((e) => e.animalId)).size;
+  const porProductoHoy = (p: string) => actuales(suyos.filter((e) => (e.productoId || e.producto) === p));
   return (
     <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div className="fila" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
@@ -74,7 +78,8 @@ export function TrabajoSanitario({ t, datos, ix }: { t: ResumenTrabajoSanidad; d
       <div className="resumen-trabajo">
         <div className="tarjeta-servicio">
           <span className="etiqueta">{esMuestreo ? 'Muestras con resultado' : 'Animales trabajados'}</span>
-          <span className="valor-grande">{num(esMuestreo ? total : t.animales)}</span>
+          <span className="valor-grande">{num(esMuestreo ? total : ids.length - nBaja)}</span>
+          {!esMuestreo && nBaja > 0 && <span className="suave">sin contar {num(nBaja)} con baja</span>}
           <div className="detalle-servicio">
             {esMuestreo && t.pruebas && (
               <div className="por-toro">
@@ -84,7 +89,7 @@ export function TrabajoSanitario({ t, datos, ix }: { t: ResumenTrabajoSanidad; d
             {!esMuestreo && (
               <div className="por-toro">
                 {productos.map((p) => (
-                  <span key={p}>{ix.nombre(p)}: <strong>{num(t.porProducto.find((x) => x.producto === p)?.animales ?? 0)}</strong> <span className="suave">· {repetir(p).toLowerCase()}</span></span>
+                  <span key={p}>{ix.nombre(p)}: <strong>{num(porProductoHoy(p))}</strong> <span className="suave">· {repetir(p).toLowerCase()}</span></span>
                 ))}
               </div>
             )}
@@ -100,13 +105,14 @@ export function TrabajoSanitario({ t, datos, ix }: { t: ResumenTrabajoSanidad; d
         </div>
       </div>
       <div className="fila" style={{ alignItems: 'center' }}>
-        <h3 className="titulo-seccion" style={{ margin: 0 }}>Animales ({num(ids.length)})</h3>
+        <h3 className="titulo-seccion" style={{ margin: 0 }}>Animales ({textoCuenta(ids, (id) => ix.porId.get(id))})</h3>
         <div style={{ flex: '1 1 300px', maxWidth: 460 }}><Buscador q={q} setQ={setQ} /></div>
       </div>
       <TablaDatos
         filas={vis}
         clave={(id) => id}
         vacio="Ningún animal coincide."
+        filaClase={(id) => filaClaseBaja(ix.porId.get(id))}
         columnas={[
           { titulo: 'Animal', valor: (id) => { const a = ix.porId.get(id); return a ? textoAnimal(a) : ''; }, celda: (id) => { const a = ix.porId.get(id); return a ? <ChipAnimal a={a} /> : '—'; } },
           { titulo: 'Categoría · lote', valor: (id) => { const a = ix.porId.get(id); return a ? [a.categoria, a.lote].filter(Boolean).join(' · ') : ''; } },
@@ -126,6 +132,7 @@ export function TrabajoSanitario({ t, datos, ix }: { t: ResumenTrabajoSanidad; d
               valor: (id: string) => ((porAnimal.get(id) ?? []).some((e) => (e.productoId || e.producto) === p) ? '✔' : ''),
               clase: () => 'centro',
             }))),
+          columnaBaja((id: string) => ix.porId.get(id)),
         ] as ColumnaTabla<string>[]}
       />
     </div>

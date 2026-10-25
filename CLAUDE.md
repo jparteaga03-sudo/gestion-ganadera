@@ -509,3 +509,50 @@ Mensajes en español. Terminar con las líneas de atribución que indique la ses
 - Migraciones: 0013 nacimientos (peso_nacimiento, separado_madre, partos), 0014 recordatorios del calendario.
 - Revisión antes de la piloto: `scratchpad/rec/qa_piloto.py` recorre cada módulo, submódulo, pestaña y el primer filtro
   de cada tabla con el Excel real: 0 errores, sin desbordes; más los recorridos de cada módulo.
+
+## BAJAS por submódulos y mortalidad (v0.9)
+
+- BAJAS abre con tarjetas (`Submodulos`): **Muertes** (la principal), **Descartes**, **Ventas**, **Índice de mortalidad**
+  y **Excel de bajas**. Cada tipo tiene filtro de período (año rápido o desde/hasta dd/mm/aaaa) y sus tablas: por causa,
+  por mes, por categoría (y por tropa en muertes; por destino y por comprador con peso y precio totales en descartes y
+  ventas), más la lista de animales con su Excel. Las bajas sin fecha solo entran sin período (se avisan).
+- **Índice de mortalidad** (`indiceMortalidad` en `packages/reglas/src/bajas.ts`): muertes del período ÷ animales
+  expuestos × 100, por categoría o por tropa. Expuestos = activos de hoy (nacidos antes del fin del período) + los que
+  murieron, se vendieron o se descartaron dentro o después del período. La categoría y la tropa son las de hoy (en uno
+  con baja, las que tenía al darse de baja). Gráfico de barras del índice y de muertes por mes (`muertesPorMes`); tocar
+  una fila muestra sus muertes.
+- **Animales con baja en las listas de participación** (`src/componentes/marcaBaja.ts`): siguen en la lista del trabajo
+  (es su historia) pero su fila va en rojo y NO cuentan en ningún conteo. Para cualquier `TablaDatos` de animales:
+  `filaClase={(f) => filaClaseBaja(animalDe(f))}`, la columna `columnaBaja((f) => animalDe(f))` («murió el dd/mm/aaaa»,
+  «vendido el …», «descartado el …») y los conteos con `textoCuenta(filas, animalDe)` → «120 (sin contar 3 con baja)»
+  (o `contarSinBaja`). CSS: `.tabla tbody tr.fila-baja`. Aplicado en SANIDAD (submódulos por tipo y detalle de un
+  trabajo) y PESAJES (detalle de un trabajo y Día 0: pesados, promedio, mínimo y máximo sin los que tienen baja).
+  **Pendiente al unir**: aplicarlo igual en las listas de REPRODUCCIÓN, JORNADA (avance, historiales) y CAMPAÑAS.
+
+## Vacunas obligatorias (v0.9)
+
+- Tabla `vacunas_obligatorias` (migración **0019**; en `OTRAS_TABLAS`, la importación no la toca; se quita con
+  `anulado = 1`). Comando `guardar_vacuna_obligatoria` (`nueva` | `cambio` con `EDITABLES_VACUNA` | `quitar`, con
+  auditoría) y su espejo en `simulado.ts`. Sin `animal_id`: no hay que re-enlazar al importar.
+- Reglas puras en `packages/reglas/src/vacunasObligatorias.ts` (`REGLAS_BASE` = la siembra de la 0019, generada desde
+  ahí; `reglaAFila`/`reglaDeFila`). Cada regla: a quiénes (sexo, categorías, raza, `sinReglas` = «sin tal vacuna»),
+  cómo se reconoce lo aplicado (`palabras` del nombre/clave del producto sin mayúsculas ni tildes —las de ≤ 3 letras como
+  palabra entera—, `excluir`, o `tipoProducto`) y la **serie de dosis**: cada dosis en una ventana de edad (meses),
+  N–M días después de la anterior o N–M días antes del servicio; luego `cadaDias` y/o `refuerzoAntesServicio`.
+- Calendario sembrado y **confirmado** por el veterinario (25/10/2026): clostridiales (2–3 meses + refuerzo 21–30 días),
+  rabia paresiante (3–4 meses + 30–45 días, luego cada año), brucelosis B19 (solo hembras, 3–8 meses, única; fuera de
+  la ventana ya no se aplica; no cuenta lo que diga RB51), brucelosis RB51 (hembras mayores de 8 meses sin B19 ni RB51)
+  y reproductiva IBR-DVB-leptospirosis (nulíparas, vacas y toros: 1.ª dosis 60–30 días antes del servicio, 2.ª 21–35 días
+  después, luego cada año y antes de cada servicio programado; sin servicio programado, a los 18 meses, editable).
+  El usuario quitó el antiparasitario, el destete y el control de peso: no los vuelvas a poner.
+- Estados: **vencida** (ventana pasada, hasta 180 días; los refuerzos periódicos sin límite) › **ya** › **pronto** (30
+  días) › fuera (pasó la edad sin registro: no alerta) › sin fecha. Si la primera aplicación registrada fue de grande
+  (6 meses después de la ventana de la 1.ª dosis, o adulta sin fecha de nacimiento), la serie se toma como hecha antes
+  de los registros y solo cuenta el refuerzo periódico. Servicio programado = la primera jornada (o el inicio) de una
+  campaña IATF/FIV abierta del animal (`serviciosProgramados`).
+- Alertas (`alertasVacunas`, de lo más urgente a lo menos): «Tienes 11 terneras a las que ya les puedes aplicar la
+  vacuna de brucelosis cepa 19.», «3 animales necesitan el refuerzo de rabia (la más atrasada venció hace 132 días).».
+  Salen en SANIDAD › Refuerzos y trabajos próximos, en la tarjeta y el submódulo **Vacunas obligatorias** (calendario
+  editable, listas por estado con Excel y «Crear una campaña con estos N» → campaña de Vacunación en JORNADA ›
+  Campañas con las vencidas y las que ya se pueden aplicar) y en INICIO (caja compacta, 3 líneas; abre el submódulo
+  con `pedirVacunasObligatorias`).
