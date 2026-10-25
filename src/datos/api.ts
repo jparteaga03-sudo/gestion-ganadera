@@ -86,6 +86,28 @@ export function guardarRecordatorio(op: { nuevo: { id: string; fecha: string; te
   return llamar('guardar_recordatorio', { datos });
 }
 
+/** Alerta para la próxima pasada de un animal por la manga (texto libre). */
+export interface AlertaManga { id: string; animalId: string; texto: string; fecha: string; jornada: string; pasadaId: string; vista: boolean; vistaEn: string; vistaJornada: string; creadoEn: string }
+
+export async function alertasManga(): Promise<AlertaManga[]> {
+  return (await llamar<Fila[]>('listar', { tabla: 'alertas_manga' })).map((f) => ({
+    id: String(f.id), animalId: String(f.animal_id), texto: String(f.texto ?? ''), fecha: String(f.fecha ?? ''), jornada: String(f.jornada ?? ''), pasadaId: String(f.pasada_id ?? ''),
+    vista: Number(f.vista) === 1, vistaEn: String(f.vista_en ?? ''), vistaJornada: String(f.vista_jornada ?? ''), creadoEn: String(f.creado_en ?? ''),
+  }));
+}
+
+/** Alerta nueva, marcada como vista (en la jornada de hoy) o quitada. */
+export function guardarAlertaManga(op: { nueva: { id: string; animalId: string; texto: string; fecha: string; jornada: string; pasadaId: string; cabanaId: string; dispositivoId: string } } | { vista: { id: string; jornada: string } } | { quitar: string }): Promise<{ id: string }> {
+  const cuando = ahoraLocal();
+  const datos: Record<string, unknown> = { cuando, usuario: '' };
+  if ('nueva' in op) {
+    const n = op.nueva;
+    datos.nueva = { id: n.id, cabana_id: n.cabanaId, animal_id: n.animalId, texto: n.texto, fecha: n.fecha, jornada: n.jornada, pasada_id: n.pasadaId, vista: 0, creado_en: cuando, creado_por: '', dispositivo_id: n.dispositivoId, anulado: 0 };
+  } else if ('vista' in op) datos.vista = op.vista;
+  else datos.quitar = op.quitar;
+  return llamar('guardar_alerta_manga', { datos });
+}
+
 export function silenciarAlerta(datos: { cuando: string; usuario: string; silenciar: Fila }): Promise<{ id: string }> {
   return llamar('guardar_alerta', { datos });
 }

@@ -738,3 +738,14 @@ pasado, días en leche y alertas se calculan al fin del rango.
   editable, listas por estado con Excel y «Crear una campaña con estos N» → campaña de Vacunación en JORNADA ›
   Campañas con las vencidas y las que ya se pueden aplicar) y en INICIO (caja compacta, 3 líneas; abre el submódulo
   con `pedirVacunasObligatorias`).
+
+## Alertas para la próxima pasada y ASOCEBÚ compacto (v0.9)
+- Manga: «+ Alerta próxima pasada» (src/pantallas/jornada/AlertasManga.tsx) deja un aviso en texto libre. Sale en
+  ámbar arriba de los datos del animal la próxima vez que pase (otra pasada, cualquier jornada, sea cuando sea) hasta
+  tocar «Visto»; en la pasada en que se dejó se ve como «Para la próxima pasada» (con «Quitar»). Migración 0021
+  `alertas_manga` (vista, vista_en, vista_jornada), comando `guardar_alerta_manga` (nueva / vista / quitar, con
+  auditoría y prueba Rust), espejo en simulado.ts, se vuelve a enlazar al importar.
+- ASOCEBÚ en la manga (PanelAsocebu): formulario de listas desplegables (etapa, decisión, motivo, ADN, marca) con una
+  nota de por qué se descartó o queda pendiente (va en `observacion`) y, en Girolando, el arete ASOCEBÚ asignado (va al
+  estado ARETE y a la ficha del animal, `areteA`). Un solo botón «Guardar ASOCEBÚ».
+- Hemolab = preventivo (`esPreventivo` en sanidad.ts): sigue con su retiro, pero no cuenta como animal enfermo.

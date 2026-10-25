@@ -23,6 +23,7 @@ import { estadosActuales } from '../../../packages/reglas/src/asocebu.ts';
 import { leerAsocebu } from '../../datos/asocebu.ts';
 import { DiasEnLeche } from '../leche/MangaLeche.tsx'; // v0.9 días en leche en el control lechero
 import MangaAsocebu from '../asocebu/MangaAsocebu.tsx';
+import { AvisosAlertaManga, BotonAlertaManga } from './AlertasManga.tsx';
 import type { TabHistorial } from './Historiales.tsx';
 import { BloqueCria, LineaAspiracion, LineaGenealogia, LineaProtocolo, PanelHistorial, TABS_HISTORIAL, estadoAsocebu } from './Historiales.tsx';
 import type { Animal, EventoTrabajo } from '../../datos/tipos.ts';
@@ -584,8 +585,12 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                       {[animal.raza + (animal.grado ? ` ${animal.grado}` : ''), animal.sexo || 'sexo sin dato', animal.nacimiento ? `nació el ${fmt(animal.nacimiento)}` : 'sin fecha de nacimiento'].join(' · ')}
                     </span>
                   </div>
-                  <button className="boton chico verde" onClick={() => setFichaAbierta(true)}>Ver ficha completa</button>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+                    <button className="boton chico verde" onClick={() => setFichaAbierta(true)}>Ver ficha completa</button>
+                    <BotonAlertaManga animalId={animal.id} pasadaId={actual.id} jornada={j.nombre} fecha={j.fecha} equipo={equipo} />
+                  </div>
                 </div>
+                <AvisosAlertaManga animalId={animal.id} pasadaId={actual.id} jornada={j.nombre} />
                 <div className="losetas">
                   <span className={'loseta' + (d.fueraDeLista ? ' alerta' : '')} style={{ '--c': colorTropa(animal.lote, lotesTodos) } as CSSProperties}>
                     <span className="k">Tropa{d.fueraDeLista ? ' · ¡no es de esta jornada!' : ''}</span><span className="v">{animal.lote || 'sin tropa'}</span>

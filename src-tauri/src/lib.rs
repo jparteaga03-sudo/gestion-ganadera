@@ -34,6 +34,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0016_planes_pesaje.sql"),
     include_str!("../migraciones/0019_vacunas_obligatorias.sql"),
     include_str!("../migraciones/0020_partos_categoria.sql"),
+    include_str!("../migraciones/0021_alertas_manga.sql"),
 ];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.
@@ -54,7 +55,7 @@ const TABLAS: &[&str] = &[
 /// Otras tablas que se llenan desde la app y que una importación no anula.
 const OTRAS_TABLAS: &[&str] = &[
     "productos_sanitarios", "jornadas", "pasadas", "alertas_silenciadas", "campanas", "campana_animales", "asocebu_documentos", "asocebu_estados", "embriones_fiv",
-    "asocebu_plantillas", "partos", "recordatorios", "planes_pesaje", "plan_animales", "vacunas_obligatorias",
+    "asocebu_plantillas", "partos", "recordatorios", "planes_pesaje", "plan_animales", "vacunas_obligatorias", "alertas_manga",
 ];
 
 /// Tablas de ASOCEBÚ que se llenan desde su pantalla (guardar_asocebu).
@@ -342,6 +343,7 @@ fn listar(estado: State<'_, Estado>, tabla: String) -> Result<Vec<Value>, String
         "planes_pesaje" => "SELECT * FROM planes_pesaje WHERE anulado = 0 ORDER BY desde DESC, creado_en DESC",
         "plan_animales" => "SELECT * FROM plan_animales WHERE anulado = 0 ORDER BY plan_id",
         "vacunas_obligatorias" => "SELECT * FROM vacunas_obligatorias WHERE anulado = 0 ORDER BY creado_en, vacuna",
+        "alertas_manga" => "SELECT * FROM alertas_manga WHERE anulado = 0 ORDER BY creado_en",
         _ => return Err(format!("Tabla desconocida: {tabla}")),
     };
     filas(&con, sql, [])
@@ -414,6 +416,8 @@ fn aplicar_importacion(con: &mut Connection, datos: &Value, dispositivo: &str, r
             .map_err(e)?;
         tx.execute("UPDATE plan_animales SET animal_id = ?2 WHERE animal_id = ?1 AND anulado = 0", params![antes, despues])
             .map_err(e)?;
+        tx.execute("UPDATE alertas_manga SET animal_id = ?2 WHERE animal_id = ?1 AND anulado = 0", params![antes, despues])
+            .map_err(e)?;
         tx.execute("UPDATE partos SET madre_id = ?2 WHERE madre_id = ?1 AND anulado = 0", params![antes, despues])
             .map_err(e)?;
         tx.execute("UPDATE asocebu_estados SET animal_id = ?2 WHERE animal_id = ?1 AND anulado = 0", params![antes, despues])
@@ -422,7 +426,7 @@ fn aplicar_importacion(con: &mut Connection, datos: &Value, dispositivo: &str, r
             .map_err(e)?;
     }
     let mut sin_animal = 0usize;
-    for t in ["eventos_trabajo", "eventos_sanidad", "pasadas", "alertas_silenciadas", "campana_animales", "asocebu_estados", "plan_animales"] {
+    for t in ["eventos_trabajo", "eventos_sanidad", "pasadas", "alertas_silenciadas", "campana_animales", "asocebu_estados", "plan_animales", "alertas_manga"] {
         sin_animal += tx
             .execute(
                 &format!(
@@ -1138,6 +1142,57 @@ async fn guardar_parto(estado: State<'_, Estado>, datos: Value) -> Result<Value,
     aplicar_parto(&mut con, &datos, &dispositivo)
 }
 
+/// Alerta para la próxima pasada: `nueva` (fila), `vista` ({ id, jornada }: ya se vio en una pasada siguiente) o
+/// `quitar` (id), con auditoría.
+fn aplicar_alerta_manga(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let tx = con.transaction().map_err(e)?;
+    let id = if let Some(f) = datos.get("nueva").and_then(Value::as_object) {
+        if f.get("texto").and_then(Value::as_str).map(str::trim).unwrap_or("").is_empty() {
+            return Err("Escribe qué dice la alerta".into());
+        }
+        insertar(&tx, "alertas_manga", f)?;
+        let id = f.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        auditar(&tx, &q, "alerta_manga_nueva", "alertas_manga", &id, &json!({ "animal": f.get("animal_id"), "texto": f.get("texto") }))?;
+        id
+    } else if let Some(v) = datos.get("vista").and_then(Value::as_object) {
+        let id = v.get("id").and_then(Value::as_str).ok_or("Alerta sin id")?.to_string();
+        let jornada = v.get("jornada").and_then(Value::as_str).unwrap_or("");
+        let n = tx
+            .execute(
+                "UPDATE alertas_manga SET vista = 1, vista_en = ?2, vista_jornada = ?3, modificado_en = ?2 WHERE id = ?1 AND anulado = 0 AND vista = 0",
+                params![id, cuando, jornada],
+            )
+            .map_err(e)?;
+        if n == 0 {
+            return Err("No se encontró la alerta".into());
+        }
+        auditar(&tx, &q, "alerta_manga_vista", "alertas_manga", &id, &json!({ "jornada": jornada }))?;
+        id
+    } else {
+        let id = texto_de(datos, "quitar");
+        let n = tx
+            .execute("UPDATE alertas_manga SET anulado = 1, modificado_en = ?2 WHERE id = ?1 AND anulado = 0", params![id, cuando])
+            .map_err(e)?;
+        if n == 0 {
+            return Err("No se encontró la alerta".into());
+        }
+        auditar(&tx, &q, "alerta_manga_quitada", "alertas_manga", &id, &json!({}))?;
+        id
+    };
+    tx.commit().map_err(e)?;
+    Ok(json!({ "id": id }))
+}
+
+#[tauri::command]
+async fn guardar_alerta_manga(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    aplicar_alerta_manga(&mut con, &datos, &dispositivo)
+}
+
 /// Recordatorio del calendario: `nuevo` (fila), `hecho` ({ id, hecho }) o `quitar` (id), con auditoría.
 fn aplicar_recordatorio(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
     let cuando = texto_de(datos, "cuando");
@@ -1544,6 +1599,7 @@ pub fn run() {
             guardar_recordatorio,
             guardar_plan_pesaje,
             guardar_vacuna_obligatoria,
+            guardar_alerta_manga,
             info,
             listar,
             importar,
@@ -2077,6 +2133,22 @@ mod pruebas {
         assert_eq!(contar(&con, "SELECT COUNT(*) FROM vacunas_obligatorias WHERE anulado = 1").unwrap(), 1, "no se borra: queda anulada");
         assert!(aplicar_vacuna_obligatoria(&mut con, &json!({ "cuando": "c5", "quitar": "v1" }), "eq").is_err());
         assert_eq!(contar(&con, "SELECT COUNT(*) FROM auditoria WHERE tabla = 'vacunas_obligatorias'").unwrap(), 3);
+    }
+
+    #[test]
+    fn alerta_de_manga_nueva_vista_y_quitada() {
+        let mut con = base_en_memoria();
+        con.pragma_update(None, "foreign_keys", 1).unwrap();
+        insertar(&con, "animales", animal("a1", "Nelore").as_object().unwrap()).unwrap();
+        let f = json!({ "id": "m1", "cabana_id": "el-reino", "animal_id": "a1", "texto": "Revisar la pata trasera", "fecha": "2026-10-25", "jornada": "Pesaje", "pasada_id": "p1", "creado_en": "c" });
+        aplicar_alerta_manga(&mut con, &json!({ "cuando": "c", "nueva": f }), "eq").unwrap();
+        assert!(aplicar_alerta_manga(&mut con, &json!({ "cuando": "c", "nueva": { "id": "m2", "cabana_id": "el-reino", "animal_id": "a1", "texto": " ", "fecha": "2026-10-25", "creado_en": "c" } }), "eq").is_err());
+        aplicar_alerta_manga(&mut con, &json!({ "cuando": "c2", "vista": { "id": "m1", "jornada": "Día 0" } }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM alertas_manga WHERE vista = 1 AND vista_jornada = 'Día 0'").unwrap(), 1);
+        assert!(aplicar_alerta_manga(&mut con, &json!({ "cuando": "c3", "vista": { "id": "m1", "jornada": "x" } }), "eq").is_err(), "ya estaba vista");
+        aplicar_alerta_manga(&mut con, &json!({ "cuando": "c4", "quitar": "m1" }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM alertas_manga WHERE anulado = 0").unwrap(), 0);
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM auditoria WHERE tabla = 'alertas_manga'").unwrap(), 3);
     }
 
     #[test]

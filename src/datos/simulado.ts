@@ -7,12 +7,12 @@ type Fila = Record<string, unknown>;
 const tablas: Record<string, Fila[]> = {
   importaciones: [], animales: [], funciones: [], registros_asocebu: [], toros: [], eventos_repro: [], eventos_sanidad: [], productos_sanitarios: [], eventos_trabajo: [],
   jornadas: [], pasadas: [], alertas_silenciadas: [], campanas: [], campana_animales: [],
-  asocebu_documentos: [], asocebu_estados: [], embriones_fiv: [], asocebu_plantillas: [], partos: [], recordatorios: [], planes_pesaje: [], plan_animales: [],
+  asocebu_documentos: [], asocebu_estados: [], embriones_fiv: [], asocebu_plantillas: [], partos: [], recordatorios: [], planes_pesaje: [], plan_animales: [], alertas_manga: [],
   // la migración 0019 siembra el calendario sanitario (el mismo REGLAS_BASE)
   vacunas_obligatorias: REGLAS_BASE.map((r) => ({ id: r.id, cabana_id: 'el-reino', ...reglaAFila(r), creado_en: '2026-10-25T00:00:00', anulado: 0 })),
 };
 /** Una importación nueva no anula los productos sanitarios ni las jornadas y pasadas (como en lib.rs). */
-const NO_SE_ANULAN = new Set(['productos_sanitarios', 'jornadas', 'pasadas', 'alertas_silenciadas', 'campanas', 'campana_animales', 'asocebu_documentos', 'asocebu_estados', 'embriones_fiv', 'asocebu_plantillas', 'partos', 'recordatorios', 'planes_pesaje', 'plan_animales', 'vacunas_obligatorias']);
+const NO_SE_ANULAN = new Set(['productos_sanitarios', 'jornadas', 'pasadas', 'alertas_silenciadas', 'campanas', 'campana_animales', 'asocebu_documentos', 'asocebu_estados', 'embriones_fiv', 'asocebu_plantillas', 'partos', 'recordatorios', 'planes_pesaje', 'plan_animales', 'vacunas_obligatorias', 'alertas_manga']);
 const TABLAS_ASOCEBU = ['asocebu_documentos', 'asocebu_estados', 'embriones_fiv', 'asocebu_plantillas'];
 const esManga = (f: Fila) => String(f.origen ?? '').startsWith('Manga');
 const config: Record<string, string> = {};
@@ -80,12 +80,13 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
         for (const f of vivos('alertas_silenciadas')) if (f.animal_id === r.antes) f.animal_id = r.despues;
         for (const f of vivos('campana_animales')) if (f.animal_id === r.antes) f.animal_id = r.despues;
         for (const f of vivos('plan_animales')) if (f.animal_id === r.antes) f.animal_id = r.despues;
+        for (const f of vivos('alertas_manga')) if (f.animal_id === r.antes) f.animal_id = r.despues;
         for (const f of vivos('partos')) if (f.madre_id === r.antes) f.madre_id = r.despues;
         for (const f of vivos('asocebu_estados')) if (f.animal_id === r.antes) f.animal_id = r.despues;
         for (const f of vivos('embriones_fiv')) if (f.donante_id === r.antes) f.donante_id = r.despues;
       }
       const activos = new Set(vivos('animales').map((a) => a.id));
-      for (const t of ['eventos_trabajo', 'eventos_sanidad', 'pasadas', 'alertas_silenciadas', 'campana_animales', 'asocebu_estados', 'plan_animales']) for (const f of vivos(t)) if (!activos.has(f.animal_id)) { f.anulado = 1; mangaSinAnimal++; }
+      for (const t of ['eventos_trabajo', 'eventos_sanidad', 'pasadas', 'alertas_silenciadas', 'campana_animales', 'asocebu_estados', 'plan_animales', 'alertas_manga']) for (const f of vivos(t)) if (!activos.has(f.animal_id)) { f.anulado = 1; mangaSinAnimal++; }
       for (const f of vivos('partos')) if (!activos.has(f.madre_id)) { f.anulado = 1; mangaSinAnimal++; }
       return { insertados, anulados, respaldo, mangaReenlazados, mangaSinAnimal };
     }
@@ -189,6 +190,20 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       tablas.eventos_trabajo.push(...d.eventos.map((f) => ({ ...f })));
       if (typeof d.preferencias === 'string') config.pesos_pasar = d.preferencias;
       return { insertados: d.eventos.length, anulados, respaldo };
+    }
+    case 'guardar_alerta_manga': {
+      const d = args.datos as { cuando: string; nueva?: Fila; vista?: { id: string; jornada: string }; quitar?: string };
+      if (d.nueva) {
+        if (!String(d.nueva.texto ?? '').trim()) throw new Error('Escribe qué dice la alerta');
+        tablas.alertas_manga.push({ ...d.nueva, vista: 0, anulado: 0 });
+        return { id: d.nueva.id };
+      }
+      const id = d.vista ? d.vista.id : d.quitar;
+      const f = vivos('alertas_manga').find((x) => x.id === id && (!d.vista || !Number(x.vista)));
+      if (!f) throw new Error('No se encontró la alerta');
+      if (d.vista) { f.vista = 1; f.vista_en = d.cuando; f.vista_jornada = d.vista.jornada; } else f.anulado = 1;
+      f.modificado_en = d.cuando;
+      return { id };
     }
     case 'guardar_recordatorio': {
       const d = args.datos as { cuando: string; nuevo?: Fila; hecho?: { id: string; hecho: boolean }; quitar?: string };
