@@ -3,6 +3,7 @@
 // las fechas (sin venir al corral, parto probable) y el producto recibido; la franja con lo filtrado. Abajo la planilla
 // tipo Excel con todos los campos: editar, pegar comparando con Excel, agregar o anular filas, deshacer, ficha y guardado
 // con registro de cambios.
+import { BotonResumenHato } from './ResumenHato.tsx';
 import { useCallback, useContext, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { EditorAnimal } from './editorContexto.ts';
@@ -500,6 +501,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
             Mover {selMover.length > 1 ? `${num(selMover.length)} seleccionados` : 'a otra tropa'}…
           </button>
           <button className="boton chico" onClick={() => edicion.empujar((x) => ({ ...x, nuevos: [...x.nuevos, crearFila()] }))}>+ Nuevo animal</button>
+          <BotonResumenHato datos={datos} texto="Resumen en imagen" />
         </div>
       </div>
       <div className="anim-tropas">

@@ -19,6 +19,7 @@ import { historialViejo } from './Reproduccion.tsx';
 import { LIMITE_ABIERTOS } from '../../packages/reglas/src/leche.ts';
 import { alertasLeche } from './leche/estado.ts';
 import Preguntar from './Preguntar.tsx';
+import { BotonResumenHato } from './ResumenHato.tsx';
 import { PREFIJO_TROPA } from '../datos/preguntar.ts';
 import { estadosPlanes, pedirAbrirPlan } from './pesajes/planesComun.ts';
 
@@ -198,6 +199,7 @@ export default function Inicio({ datos, ir, recargar }: Props) {
       <section className="inicio-titulo">
         <h1>Cabaña El Reino</h1>
         <span className="lugar">Santa Cruz, Bolivia · {fechaLarga(hoy)} · {num(activos.length)} animales activos</span>
+        <span style={{ marginLeft: 'auto' }}><BotonResumenHato datos={datos} /></span>
       </section>
 
       {/* la franja de jornada: acceso directo a la manga */}

@@ -829,3 +829,15 @@ pasado, días en leche y alertas se calculan al fin del rango.
   ámbar con «✎ Corregir». Trabajo: servicio de la madre más cercano a 283 días dentro de 240–320; si no, el de su último
   servicio antes del parto; si no, se junta con terneros de la misma raza/método/padre a ±20 días. Hijos de madre
   comercial (sin RGN, RGD, L.A., arete -A ni ASOCRALE) no se muestran. Se llenan RGN madre, RGD padre y receptora.
+
+## Resumen del hato en una imagen (v0.9.3)
+- Botón «Resumen del hato (imagen)» en INICIO (junto al título) y «Resumen en imagen» en ANIMALES: abre
+  `src/pantallas/ResumenHato.tsx`. Elegir fecha de corte (dd/mm/aaaa, por defecto hoy) y mes de nacimientos.
+- Números: `resumirHato` (packages/reglas/src/resumenHato.ts, con pruebas). Vientres = hembras que no son crías
+  (`aplicaRepro`); clases IATF / FIV (incluye TE) / otra («PREÑADA» sin tipo) / Pendiente de confirmación / Vacía /
+  Sin diagnóstico; lactantes, destetes y machos van a «Otros», nunca a vacías. Lotes (más de 14: «Otras N tropas»),
+  categorías, nacimientos del mes (por día, sexo, raza, peso al nacer, lote, madres por la familia, toros), partos en
+  30 días, preñadas por mes de parto probable (fecha cumplida y sin fecha), bajas y mortalidad del año, carimbos.
+- Dibujo: un SVG de 2000 × 1490 con coordenadas fijas (sin librerías). PNG = SVG → <img> → lienzo al doble (4000 ×
+  2980) → `api.guardarArchivo` (Descargas). También «Copiar imagen» (portapapeles) e «Imprimir o PDF» (imprimirHtml).
+- Revisión: rec/res_rec.py (números del SVG = INICIO; 0 errores); imagen en rec/capturas/res-resumen.png.
