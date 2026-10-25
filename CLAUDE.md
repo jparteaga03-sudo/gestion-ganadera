@@ -774,3 +774,19 @@ pasado, días en leche y alertas se calculan al fin del rango.
   partos, 0021 alertas de manga, 0022 carimbo (0017, 0018 no se usaron).
 - Revisión: qa_piloto.py (53 pantallas, 0 errores, sin desborde) y los recorridos de jornada, pesajes, nacimientos,
   ANIMALES, leche y alertas sobre la vista unida: 0 errores; la manga cabe en 1366×768.
+
+## Plan editable y resultados de pruebas (v0.9.1)
+- Campañas: «Editar el plan» en DetalleCampana (src/pantallas/jornada/EditarPlan.tsx › EditarPlanCampana): nombre,
+  nota, fechas (agregar, quitar, mover), detalle y trabajos de cada día, tropas de destino (no se quita una ya asignada)
+  y lo que se ve en la manga. Reglas puras en `cambiosDelPlan` (tipoTrabajo.ts, días con `orig`): un día con jornada la
+  conserva; si la jornada sigue abierta toma la fecha/trabajos nuevos (confirmación); si terminó queda igual; un día
+  cuya jornada tiene animales pasados no se quita ni se mueve (EditorPlan desactiva «Quitar el día» con `bloqueo`).
+- Jornada abierta: «Editar trabajos» en la lista de jornadas (EditarTrabajosJornada): trabajos, nombre, nota, lo que
+  se ve en la manga y la fecha (solo si no pasó nadie). Lo ya registrado se conserva.
+- Pruebas sanitarias: en la manga solo «Muestra tomada» (decisión del 25/10/2026: el resultado nunca va en la manga).
+  SANIDAD › «Resultados de pruebas» (sanidad/Resultados.tsx): pruebas sin resultado por trabajo, lista Negativo /
+  Positivo / Sospechoso + nota (va en `motivo`), «Poner a todas» las filtradas y «Pegar resultados desde Excel»
+  (`leerResultadosPegados`: identificación y RESULTADO por título; se buscan con `buscar` entre las pendientes).
+  Comando `guardar_resultados_pruebas` (una transacción, auditoría con lo anterior, prueba Rust; espejo en simulado).
+  `ultimaPrueba` ya no deja que una prueba pendiente tape la última con resultado. Ojo: los resultados cargados sobre
+  pruebas del Excel se pierden si se vuelve a pasar lo sanitario del Excel (las de la manga se conservan).

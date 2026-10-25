@@ -4,7 +4,7 @@
 // catálogo, qué se carga en la manga por la unión de los trabajos, las jornadas viejas (sin trabajos) como trabajos,
 // lo sanitario de cada pasada, la tropa recomendada por rangos de peso y los datos extra que se ven en la manga.
 import type { Fecha } from './texto.ts';
-import { sumarDias } from './texto.ts';
+import { fmt, sumarDias } from './texto.ts';
 
 export type ClaseTrabajo = 'reproductivo' | 'sanitario' | 'pesaje' | 'leche' | 'asocebu' | 'baja' | 'alta' | 'asistencia' | 'dividir';
 
@@ -90,7 +90,7 @@ export const CATALOGO_TRABAJOS: ClaseCatalogo[] = [
   },
   {
     clase: 'sanitario', nombre: 'Sanitario', ayuda: 'Vacuna, desparasitación, suplemento o vitamina, tratamiento o prueba (producto y dosis del catálogo).',
-    subs: TIPOS_PRODUCTO_SAN.map((t) => ({ sub: t, nombre: t, ayuda: 'Queda en SANIDAD de cada animal que pasa (se puede desmarcar si no se aplicó).', datos: ['aplicacion'] as DatoTrabajo[], opcionales: [] })),
+    subs: TIPOS_PRODUCTO_SAN.map((t) => ({ sub: t, nombre: t, ayuda: t === 'Prueba' ? 'En la manga solo se marca la muestra tomada; el resultado se anota después en SANIDAD › Resultados de pruebas.' : 'Queda en SANIDAD de cada animal que pasa (se puede desmarcar si no se aplicó).', datos: ['aplicacion'] as DatoTrabajo[], opcionales: [] })),
   },
   {
     clase: 'pesaje', nombre: 'Pesaje', ayuda: 'Peso y condición corporal.',
@@ -378,4 +378,70 @@ export function trabajadaEn(t: TrabajoJornada, d: DatosHechos): boolean {
       default: return false;
     }
   });
+}
+
+// ---------------------------------------------------------------- cambiar el plan de una campaña ya creada
+
+/** Un día del plan mientras se edita: `orig` = la fecha que tenía al abrir el editor (vacío = día nuevo). */
+export interface DiaEditado extends DiaPlan {
+  orig?: Fecha;
+}
+
+export interface JornadaDelPlan {
+  id: string;
+  fecha: Fecha;
+  estado: 'abierta' | 'cerrada';
+  nombre: string;
+}
+
+export interface CambiosPlan {
+  /** Lo que no se puede hacer (no se guarda nada mientras haya alguno). */
+  errores: string[];
+  /** Lo que se hace además y hay que confirmar (jornadas abiertas que cambian). */
+  confirmar: string[];
+  /** Avisos que no frenan (jornadas ya terminadas que quedan como estaban…). */
+  avisos: string[];
+  /** Jornadas abiertas de la campaña que se actualizan con los trabajos (y la fecha) nuevos de su día. */
+  jornadas: { id: string; fecha: Fecha; trabajos: TrabajoJornada[]; detalle: string }[];
+  /** El plan nuevo, ordenado por fecha. */
+  dias: DiaPlan[];
+}
+
+const igualesTrabajos = (a: TrabajoJornada[], b: TrabajoJornada[]) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Qué pasa al guardar el plan cambiado. Un día que ya tiene su jornada la conserva: si sus trabajos cambian y la
+ * jornada sigue abierta, la jornada se actualiza (se pide confirmación); si ya terminó, queda como estaba. Un día cuya
+ * jornada ya tiene animales pasados no se puede quitar ni cambiar de fecha (lo hecho en la manga es de esa fecha).
+ * `pasadas` = cuántos animales pasaron en cada jornada.
+ */
+export function cambiosDelPlan(viejo: DiaPlan[], nuevo: DiaEditado[], jornadas: JornadaDelPlan[], pasadas: Map<string, number>): CambiosPlan {
+  const r: CambiosPlan = { errores: [], confirmar: [], avisos: [], jornadas: [], dias: [] };
+  const fechas = nuevo.map((d) => d.fecha);
+  const repetidas = [...new Set(fechas.filter((f, i) => fechas.indexOf(f) !== i))];
+  for (const f of repetidas) r.errores.push(`La fecha ${fmt(f)} está dos veces: cada día del plan va en una fecha distinta.`);
+  for (const d of nuevo) for (const e of revisarTrabajos(d.trabajos).filter((x) => x !== 'Elige al menos un trabajo.')) r.errores.push(`${fmt(d.fecha)}: ${e}`);
+  const jDe = (f: Fecha) => jornadas.find((j) => j.fecha === f);
+  for (const v of viejo) {
+    const j = jDe(v.fecha);
+    const n = nuevo.find((d) => (d.orig ?? null) === v.fecha);
+    const pas = j ? pasadas.get(j.id) ?? 0 : 0;
+    if (!n) {
+      if (j && pas) r.errores.push(`No se puede quitar el día ${fmt(v.fecha)}: su jornada «${j.nombre}» ya tiene ${pas} ${pas === 1 ? 'animal pasado' : 'animales pasados'} por la manga (lo trabajado ese día queda guardado con esa fecha).`);
+      else if (j) r.avisos.push(`Se quita el día ${fmt(v.fecha)} del plan; su jornada «${j.nombre}» (sin animales pasados) sigue en la campaña: anúlala o termínala si no se va a usar.`);
+      continue;
+    }
+    if (!j) continue;
+    const mueve = n.fecha !== v.fecha;
+    const cambiaT = !igualesTrabajos(v.trabajos, n.trabajos);
+    if (mueve && pas) { r.errores.push(`No se puede cambiar la fecha del ${fmt(v.fecha)}: su jornada ya tiene ${pas} ${pas === 1 ? 'animal pasado' : 'animales pasados'} por la manga.`); continue; }
+    if (!mueve && !cambiaT && n.detalle === v.detalle) continue;
+    if (j.estado === 'cerrada') { r.avisos.push(`La jornada del ${fmt(v.fecha)} ya terminó: queda como estaba (el cambio vale para el plan).`); continue; }
+    r.jornadas.push({ id: j.id, fecha: n.fecha, trabajos: n.trabajos, detalle: n.detalle });
+    r.confirmar.push(`La jornada abierta del ${fmt(v.fecha)} («${j.nombre}») pasa a ${[mueve ? `la fecha ${fmt(n.fecha)}` : '', cambiaT ? `los trabajos ${n.trabajos.map(nombreTrabajo).join(', ') || 'solo asistencia'}` : '', !mueve && !cambiaT ? 'el detalle nuevo' : ''].filter(Boolean).join(' y ')}.${cambiaT && pas ? ` Lo ya registrado de ${pas} ${pas === 1 ? 'animal' : 'animales'} se conserva.` : ''}`);
+  }
+  // un día nuevo en una fecha que ya tiene jornada (de un día quitado o suelta de la campaña): la toma
+  for (const d of nuevo) if (!d.orig && jDe(d.fecha) && !viejo.some((v) => v.fecha === d.fecha)) r.avisos.push(`El ${fmt(d.fecha)} ya tiene una jornada de la campaña: el día nuevo la usa.`);
+  r.dias = nuevo.map(({ orig: _o, ...d }) => d).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  return r;
 }

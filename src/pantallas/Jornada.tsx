@@ -17,6 +17,7 @@ import Manga from './jornada/Manga.tsx';
 import { DetalleCampana, ListaCampanas } from './jornada/Campanas.tsx';
 import type { InicialJornada } from './jornada/TipoTrabajo.tsx';
 import { NuevoTrabajo } from './jornada/TipoTrabajo.tsx';
+import { EditarTrabajosJornada } from './jornada/EditarPlan.tsx';
 
 interface Props {
   datos: Datos;
@@ -24,7 +25,7 @@ interface Props {
   recargar: () => Promise<void>;
 }
 
-type Vista = 'lista' | 'nueva' | 'manga' | 'avance' | 'campanas' | 'campana' | 'nuevaCampana';
+type Vista = 'lista' | 'nueva' | 'manga' | 'avance' | 'campanas' | 'campana' | 'nuevaCampana' | 'editar';
 
 export default function JornadaPantalla({ datos, ir, recargar }: Props) {
   const hoy = datos.hoy;
@@ -138,6 +139,14 @@ export default function JornadaPantalla({ datos, ir, recargar }: Props) {
     );
   }
   const campana = datos.campanas.find((x) => x.id === campanaId) ?? null;
+  if (vista === 'editar' && activa) {
+    return (
+      <>
+        {subnav}
+        <EditarTrabajosJornada key={activa.id} datos={datos} jornada={activa} cancelar={() => setVista('lista')} listo={async (t) => { await recargar(); setAviso({ ok: true, t }); setVista('lista'); }} />
+      </>
+    );
+  }
   if (vista === 'campanas') return <>{subnav}<ListaCampanas datos={datos} nueva={() => setVista('nuevaCampana')} abrir={(id) => { setCampanaId(id); setVista('campana'); }} /></>;
   const campanaCreada = async (id: string) => { await recargar(); setCampanaId(id); setVista('campana'); };
   if (vista === 'campana' && campana) {
@@ -212,6 +221,7 @@ export default function JornadaPantalla({ datos, ir, recargar }: Props) {
                   <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                     <button className="boton chico primario" onClick={() => { setActivaId(x.id); setVista('manga'); }}>Abrir la manga</button>
                     <button className="boton chico" onClick={() => { setActivaId(x.id); setVista('avance'); }}>Avance</button>
+                    <button className="boton chico" onClick={() => { setActivaId(x.id); setVista('editar'); }}>Editar trabajos</button>
                     <button className="boton chico" onClick={() => cerrar(x)}>Terminar</button>
                   </span>
                 </div>

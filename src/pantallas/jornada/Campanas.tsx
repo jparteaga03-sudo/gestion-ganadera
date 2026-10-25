@@ -24,6 +24,7 @@ import { BotonExcel } from '../sanidad/comun.tsx';
 import type { DiaPlan, VerManga } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { nombreTrabajo, revisarTrabajos } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { EditorPlan, VerEnManga } from './TipoTrabajo.tsx';
+import { EditarPlanCampana } from './EditarPlan.tsx';
 
 const equipoDe = (datos: Datos) => ({ cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' });
 
@@ -242,6 +243,7 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
   const [toro, setToro] = useState('');
   const [tropaNueva, setTropaNueva] = useState('');
   const [aviso, setAviso] = useState<{ ok: boolean; t: string } | null>(null);
+  const [editando, setEditando] = useState(false);
   const porId = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
   const miembros = useMemo(() => datos.miembros.filter((m) => m.campanaId === c.id).map((m) => ({ ...m, a: porId.get(m.animalId)! })).filter((m) => m.a), [datos.miembros, c.id, porId]);
   const jornadas = useMemo(() => datos.jornadas.filter((j) => j.campanaId === c.id).sort((x, y) => x.fecha.localeCompare(y.fecha)), [datos.jornadas, c.id]);
@@ -292,6 +294,13 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
     { titulo: 'Toro asignado', valor: (m) => m.toro },
     ...jornadas.map((j) => ({ titulo: fmt(j.fecha) + ' · ' + j.tipo, valor: (m: MiembroCampana & { a: Animal }) => marca(j.id, m.animalId), clase: (m: MiembroCampana & { a: Animal }) => (marca(j.id, m.animalId) === '✓' ? 'resultado ok' : marca(j.id, m.animalId) === '·' ? 'resultado falta' : '') })),
   ];
+  if (editando) {
+    return (
+      <div className="pagina" style={{ gap: 12 }}>
+        <EditarPlanCampana datos={datos} campana={c} cancelar={() => setEditando(false)} listo={async (t) => { await recargar(); setEditando(false); setAviso({ ok: true, t }); }} />
+      </div>
+    );
+  }
   return (
     <div className="pagina" style={{ gap: 12 }}>
       <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
@@ -305,6 +314,7 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
             datos: excelLista([{ nombre: 'Animales', titulos: ['Tropa de destino', 'Toro asignado', ...jornadas.map((j) => `${fmt(j.fecha)} ${j.tipo}`)], filas: miembros.map((m) => ({ a: m.a, resto: [m.tropaDestino, m.toro, ...jornadas.map((j) => marca(j.id, m.animalId) === '✓' ? 'Trabajado' : marca(j.id, m.animalId) === '·' ? 'Vino sin trabajarse' : 'No vino')] })) }]),
           })} />
           {c.estado === 'abierta' && <button className="boton chico primario" onClick={() => nuevaJornada()}>+ Jornada de esta campaña</button>}
+          <button className="boton chico" onClick={() => { setAviso(null); setEditando(true); }}>Editar el plan</button>
           {c.estado === 'abierta'
             ? <button className="boton chico" onClick={() => void terminar()}>Terminar la campaña</button>
             : <button className="boton chico" onClick={() => void guardar({ estado: 'abierta', cerradaEn: null }, [], 'Campaña abierta otra vez.')}>Volver a abrir</button>}
