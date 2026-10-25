@@ -3,7 +3,14 @@
 App de escritorio para registrar y trazar el ganado de registro de la Cabaña El Reino (Santa Cruz, Bolivia).
 Funciona sin internet: los datos quedan en una base SQLite en la computadora donde se instala.
 
-**Versión 0.8.0 (prueba piloto):** importa el Excel de la cabaña (INVENTARIO GENERAL, MUERTES-VENTAS) y el
+**Versión 0.9.0 (prueba piloto):** TIPO DE TRABAJO (jornada, campaña o trabajo programado, con varios trabajos a la
+vez: reproductivo, sanitario, pesaje, control lechero, ASOCEBÚ, baja, alta, solo asistencia y dividir tropas) y datos
+extra configurables en la manga; ANIMALES como el boceto (solo activos de entrada) y «Preguntar a la app»; NACIMIENTOS
+con filtros y planilla para el potrero; PRODUCCIÓN LECHERA, ASOCEBÚ y BAJAS por submódulos; planes de pesaje;
+calendario con lo pasado; vacunas obligatorias con alertas; categoría por número de partos; carimbo; alertas para la
+próxima pasada; animales con baja en rojo en todas las listas.
+
+**Desde la 0.8.0:** importa el Excel de la cabaña (INVENTARIO GENERAL, MUERTES-VENTAS) y el
 registro de terneros de ASOCEBÚ buscando cada columna por su título y mostrando de dónde sale cada dato
 antes de guardar. Los animales se ven y se corrigen en una planilla tipo Excel (filtrar, ordenar, copiar,
 pegar, deshacer). REPRODUCCIÓN arma la hoja de vida reproductiva (IATF, FIV, aspiraciones, controles) y

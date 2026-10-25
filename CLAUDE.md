@@ -765,3 +765,12 @@ pasado, días en leche y alertas se calculan al fin del rango.
   ya existen), columna CARIMBO del Excel si la hay (`carimboCelda`), campo editable al final de la planilla, el parto
   registrado lo pone solo. `carimboDe(a)` = carimbo o año de nacimiento: se ve en la manga, se filtra en ANIMALES
   («Carimbo (año de nacimiento)») y en «Preguntar a la app» («carimbo 2022», «nacidas en 2023»).
+
+## Versión 0.9.0
+- Une los 8 trabajos en paralelo de esta ronda (ANIMALES/tablas/Preguntar, TIPO DE TRABAJO, planes de pesaje y
+  calendario, NACIMIENTOS, PRODUCCIÓN LECHERA, ASOCEBÚ, BAJAS/vacunas, filas rojas) más lo hecho en la principal
+  (categoría por partos, estado repro al terminar, alertas de manga, ASOCEBÚ compacto, Hemolab, carimbo).
+- Migraciones en orden: 0015 tipo de trabajo, 0016 planes de pesaje, 0019 vacunas obligatorias, 0020 categoría de
+  partos, 0021 alertas de manga, 0022 carimbo (0017, 0018 no se usaron).
+- Revisión: qa_piloto.py (53 pantallas, 0 errores, sin desborde) y los recorridos de jornada, pesajes, nacimientos,
+  ANIMALES, leche y alertas sobre la vista unida: 0 errores; la manga cabe en 1366×768.
