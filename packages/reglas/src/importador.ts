@@ -77,6 +77,8 @@ export interface AnimalImportado {
   fechaIngreso?: Fecha | null;
   /** Carimbo: columna CARIMBO o el año de la fecha de nacimiento. */
   carimbo?: number | null;
+  /** Nombre (el de la comunicación de nacimiento de ASOCEBÚ); el Excel no lo trae. */
+  nombre?: string;
   alertas: string[];
   /** Celdas originales de la fila, tal cual (para trabajos futuros sin volver a importar). Vacío en los animales que solo
    *  están en MUERTES-VENTAS (su fila es negativa: −3 = fila 3 de esa hoja). */

@@ -39,6 +39,8 @@ export interface AnimalCampos {
   fechaIngreso?: Fecha | null;
   /** Carimbo: año de nacimiento que lleva marcado (de la fecha de nacimiento o escrito a mano). */
   carimbo?: number | null;
+  /** Nombre del animal (el de la comunicación de nacimiento de ASOCEBÚ: «AURORA DEL REINO»). */
+  nombre?: string;
 }
 
 export type ClaveCampo = keyof AnimalCampos;
@@ -420,6 +422,8 @@ export const CAMPOS_ANIMAL: DefCampoAnimal[] = [
     revisar: (a, hoy) => (a.carimbo && a.carimbo > Number(hoy.slice(0, 4)) ? { aviso: 'Carimbo de un año que todavía no llegó' } : a.carimbo && a.nacimiento && Number(a.nacimiento.slice(0, 4)) !== a.carimbo ? { aviso: `El carimbo no coincide con el año de nacimiento (${a.nacimiento.slice(0, 4)})` } : null),
     orden: (a) => String(a.carimbo ?? ''),
   },
+  // el nombre que se le da al comunicar el nacimiento a ASOCEBÚ
+  txt('nombre', 'Nombre', 170, true, 'El nombre que se le dio en la comunicación de nacimiento de ASOCEBÚ.'),
 ];
 
 export const CAMPO_POR_CLAVE = new Map(CAMPOS_ANIMAL.map((c) => [c.clave, c]));

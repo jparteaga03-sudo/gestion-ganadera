@@ -28,3 +28,10 @@ export function indiceToros(toros: Toro[]): IndiceToros {
     texto: (nombre) => (nombre.trim() ? nombre.split(' / ').map(uno).join(' / ') : ''),
   };
 }
+
+/** El toro del catálogo por su nombre (como lo escribe el inventario), para anotarle el RGD. */
+export function buscarToro(toros: Toro[], nombre: string): Toro | undefined {
+  const n = nombre.trim();
+  if (!n) return undefined;
+  return toros.find((t) => t.clave === toroKey(n)) ?? toros.find((t) => k(t.nombre) === k(n));
+}
