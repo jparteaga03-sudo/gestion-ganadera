@@ -21,7 +21,7 @@ test('servicios y diagnósticos de la manga cambian el estado reproductivo al te
     pas('d', 5, { noTrab: { motivo: 'se lastimó' } }),
   ], (id) => animales[id], (id) => (id === 'b' ? { tipo: 'transferencia', fecha: '2026-09-01' } : null));
   const por = new Map(r.map((x) => [x.animalId, x]));
-  assert.deepEqual(por.get('a'), { animalId: 'a', estadoRepro: 'Vacía', fechaServicio: '2026-10-25', partoProbable: null, que: 'inseminada' });
+  assert.deepEqual(por.get('a'), { animalId: 'a', estadoRepro: 'Pendiente de confirmación', fechaServicio: '2026-10-25', partoProbable: null, que: 'inseminada' });
   assert.equal(por.get('b')!.estadoRepro, 'Preñada (FIV)');
   assert.equal(por.get('b')!.partoProbable, '2027-06-04', 'transferencia: 276 días desde el servicio');
   assert.equal(por.get('c')!.estadoRepro, 'Vacía');

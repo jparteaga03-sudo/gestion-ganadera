@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { alertasDe, contextoAlertas } from '../packages/reglas/src/alertas.ts';
 import { hoyLocal } from '../packages/reglas/src/texto.ts';
+import { aplicaRepro } from '../packages/reglas/src/campos.ts';
+import { indiceFamilia, ultimoParto } from '../packages/reglas/src/familia.ts';
+import { ESTADO_PENDIENTE, pendienteConfirmacion, reproDeManga } from '../packages/reglas/src/reproManga.ts';
 import * as api from './datos/api.ts';
 import { hayPendientes, useEdicion } from './planilla/edicion.ts';
 import type { AlertaSilenciada, Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, Info, Jornada, Pasada, ProductoSanitario, RegistroAsocebuBD, Toro } from './datos/tipos.ts';
@@ -144,10 +147,39 @@ export default function App() {
   }, [recargar]);
 
   // Las alertas se calculan con los datos actuales: siguen mientras su causa siga.
+  // lo reproductivo de la manga (inseminaciones, transferencias, diagnósticos) entra a la hoja de vida reproductiva:
+  // aparece en REPRODUCCIÓN, la ficha, los toros, NACIMIENTOS… como los eventos del Excel
+  const eventosEf = useMemo((): EventoRepro[] => {
+    const deManga = trabajos.filter((t) => (t.tipo === 'servicio' || t.tipo === 'diagnostico') && t.origen.startsWith('Manga'));
+    if (!deManga.length) return eventos;
+    const nombreCampana = new Map(campanas.map((c) => [c.id, c.nombre]));
+    const programa = new Map(jornadas.map((j) => [j.nombre, j.campanaId ? nombreCampana.get(j.campanaId) ?? j.nombre : j.nombre]));
+    const m = reproDeManga(deManga, (n) => programa.get(n) ?? n, eventos.map((e) => ({ id: e.id, animalId: e.animalId, fecha: e.fecha, tipo: e.tipo, toro: e.toro })));
+    return [...eventos, ...m.map((x) => ({ ...x, importacionId: '', fechaAprox: false, donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: '', detalle: 'Registrado en la manga', datos: {} }))];
+  }, [eventos, trabajos, jornadas, campanas]);
+  // servida y sin diagnóstico: «Pendiente de confirmación» con la fecha del servicio (no se guarda: se calcula)
+  const animalesEf = useMemo(() => {
+    const por = new Map<string, EventoRepro[]>();
+    for (const e of eventosEf) { const l = por.get(e.animalId); if (l) l.push(e); else por.set(e.animalId, [e]); }
+    const familia = indiceFamilia(animales);
+    const porId = new Map(animales.map((a) => [a.id, a]));
+    const partosApp = new Map<string, string>();
+    for (const p of partos) if (!partosApp.get(p.madreId) || partosApp.get(p.madreId)! < p.fecha) partosApp.set(p.madreId, p.fecha);
+    let cambio = false;
+    const l = animales.map((a) => {
+      if (a.estado !== 'Activo' || !aplicaRepro(a) || /pre/i.test(a.estadoRepro) || !por.has(a.id)) return a;
+      const up = [ultimoParto(a, familia, porId), partosApp.get(a.id) ?? null].filter(Boolean).sort().pop() ?? null;
+      const p = pendienteConfirmacion(por.get(a.id)!, hoy, up);
+      if (!p) return a;
+      cambio = true;
+      return { ...a, estadoRepro: ESTADO_PENDIENTE, fechaServicio: p.fecha, partoProbable: null };
+    });
+    return cambio ? l : animales;
+  }, [animales, eventosEf, partos, hoy]);
   const alertasTodas = useMemo(() => {
-    const ctx = contextoAlertas(animales, hoy);
-    return new Map(animales.map((a) => [a.id, alertasDe(a, ctx, { incluirBaja: false })]));
-  }, [animales, hoy]);
+    const ctx = contextoAlertas(animalesEf, hoy);
+    return new Map(animalesEf.map((a) => [a.id, alertasDe(a, ctx, { incluirBaja: false })]));
+  }, [animalesEf, hoy]);
   // las desactivadas por el dueño (lápiz) no se muestran
   const alertas = useMemo(() => {
     if (!silenciadas.length) return alertasTodas;
@@ -164,7 +196,7 @@ export default function App() {
   }, [jornadas, miembros]);
   // cada tropa con el mismo color en toda la app (píldoras de las tablas)
   useMemo(() => fijarTropas(animales.map((a) => a.lote)), [animales]);
-  const datos: Datos = { info, animales, alertas, asocebu, importaciones, eventos, toros, sanidad, productos, trabajos, jornadas: jornadasEf, pasadas, silenciadas, campanas, miembros, partos, planes, hoy };
+  const datos: Datos = { info, animales: animalesEf, alertas, asocebu, importaciones, eventos: eventosEf, toros, sanidad, productos, trabajos, jornadas: jornadasEf, pasadas, silenciadas, campanas, miembros, partos, planes, hoy };
   const ir = (p: Pantalla, alerta = '') => {
     setFiltroAlerta(alerta);
     if (p !== pantalla) setHistorial((h) => [...h.slice(-20), pantalla]);

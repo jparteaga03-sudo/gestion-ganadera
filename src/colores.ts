@@ -34,6 +34,7 @@ export const COLOR_FUNCION: Record<string, string> = {
 
 export function colorRepro(e: string): string {
   if (!e) return '#64748B';
+  if (/pendiente/i.test(e)) return '#B7791F';
   if (/vac/i.test(e)) return '#475569';
   if (/IATF/i.test(e)) return '#1E7A4C';
   if (/FIV/i.test(e)) return '#7C3AED';

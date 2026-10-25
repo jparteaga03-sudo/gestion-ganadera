@@ -86,7 +86,7 @@ test('cuántas tropas; total del hato; vacías y pendientes de diagnóstico; baj
   assert.equal(t.ok, true);
   assert.equal(t.entendi, 'Animales activos');
   assert.deepEqual(preg('¿cuántas vacías hay?').filtro.repro, ['Vacía']);
-  assert.deepEqual(preg('servidas pendientes de diagnóstico').filtro.repro, ['Pendiente de diagnóstico']);
+  assert.deepEqual(preg('servidas pendientes de diagnóstico').filtro.repro, ['Pendiente de confirmación']);
   assert.deepEqual(preg('¿Cuántos muertos este año?').filtro.estados, ['Muerto']);
   assert.match(preg('dados de baja').entendi, /^Animales dados de baja/);
 });
@@ -138,6 +138,6 @@ test('cumple: corral, partos, productos, solo activos', () => {
 test('grupo reproductivo', () => {
   assert.equal(grupoRepro({ estadoRepro: 'Preñada (FIV)', fechaServicio: null }), 'Preñada');
   assert.equal(grupoRepro({ estadoRepro: 'Vacía', fechaServicio: '2026-01-01' }), 'Vacía');
-  assert.equal(grupoRepro({ estadoRepro: '', fechaServicio: '2026-01-01' }), 'Pendiente de diagnóstico');
+  assert.equal(grupoRepro({ estadoRepro: '', fechaServicio: '2026-01-01' }), 'Pendiente de confirmación');
   assert.equal(grupoRepro({ estadoRepro: '', fechaServicio: null }), 'Sin dato');
 });

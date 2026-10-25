@@ -7,15 +7,16 @@ import type { Fecha } from './texto.ts';
 import { fmt, partes, sumarDias } from './texto.ts';
 
 /** Grupo reproductivo con que se filtra (el detalle IATF / FIV / TE sigue en la columna). */
-export type GrupoRepro = 'Preñada' | 'Vacía' | 'Pendiente de diagnóstico' | 'Sin dato' | 'No aplica';
-export const GRUPOS_REPRO: GrupoRepro[] = ['Preñada', 'Vacía', 'Pendiente de diagnóstico', 'Sin dato', 'No aplica'];
+export type GrupoRepro = 'Preñada' | 'Vacía' | 'Pendiente de confirmación' | 'Sin dato' | 'No aplica';
+export const GRUPOS_REPRO: GrupoRepro[] = ['Preñada', 'Vacía', 'Pendiente de confirmación', 'Sin dato', 'No aplica'];
 
 export function grupoRepro(a: { estadoRepro: string; fechaServicio: string | null; sexo?: string; categoria?: string }): GrupoRepro {
   // lactantes, destetes y machos no son vacías ni preñadas
   if (a.sexo !== undefined && a.categoria !== undefined && !aplicaRepro({ sexo: a.sexo, categoria: a.categoria })) return 'No aplica';
   if (estaPrenada(a.estadoRepro)) return 'Preñada';
+  if (/pendiente/i.test(a.estadoRepro)) return 'Pendiente de confirmación';
   if (/vac/i.test(a.estadoRepro)) return 'Vacía';
-  if (a.fechaServicio) return 'Pendiente de diagnóstico';
+  if (a.fechaServicio) return 'Pendiente de confirmación';
   return 'Sin dato';
 }
 
@@ -224,7 +225,7 @@ export function interpretarPregunta(pregunta: string, ctx: ContextoPregunta): In
   if (!f.repro.length && !atrasado) {
     if (/ prenad/.test(q)) f.repro.push('Preñada');
     if (/ vacias? /.test(q)) f.repro.push('Vacía');
-    if (/ pendientes? (de )?(diagnostico|diagnosticar|ecografia|tacto)/.test(q) || / sin diagnostic/.test(q) || / (servidas|inseminadas) sin /.test(q)) f.repro.push('Pendiente de diagnóstico');
+    if (/ pendientes? (de )?(diagnostico|diagnosticar|ecografia|tacto|confirmacion|confirmar)/.test(q) || / sin diagnostic/.test(q) || / (servidas|inseminadas) sin /.test(q)) f.repro.push('Pendiente de confirmación');
   }
 
   // categorías, sexo, razas, funciones

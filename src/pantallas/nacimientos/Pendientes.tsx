@@ -72,7 +72,7 @@ function Desplegable({ titulo, opciones, sel, cambiar, nombre = (v) => v }: { ti
           <div className="velo" onClick={() => setMenu(null)} />
           <div className="menu-filtro" style={{ left: menu.x, top: menu.top, bottom: menu.bottom, maxHeight: menu.alto }} role="dialog" aria-label={titulo} onKeyDown={(e) => { if (e.key === 'Escape') setMenu(null); }}>
             <strong>{titulo}</strong>
-            {opciones.length > 8 && <input value={q} onChange={(e) => setQ(e.currentTarget.value)} placeholder="Buscar…" autoFocus aria-label={'Buscar en ' + titulo} />}
+            {opciones.length > 8 && <input value={q} onChange={(e) => setQ(e.currentTarget.value)} placeholder="Buscar… (Enter elige lo que coincide)" autoFocus aria-label={'Buscar en ' + titulo} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (q.trim() && vis.length) cambiar(vis.map(([v]) => v)); setMenu(null); } }} />}
             <div className="lista-filtro" style={{ flex: '1 1 auto', minHeight: 60 }}>
               {vis.map(([v, n]) => (
                 <label key={v} className="opcion-filtro">

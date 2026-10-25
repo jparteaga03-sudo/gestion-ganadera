@@ -1,4 +1,6 @@
 import type { Celda } from '../../packages/reglas/src/texto.ts';
+import { ESTADO_PENDIENTE, detallePendiente } from '../../packages/reglas/src/reproManga.ts';
+import { diasEntre, hoyLocal } from '../../packages/reglas/src/texto.ts';
 import { esFechaCelda, fmt } from '../../packages/reglas/src/texto.ts';
 import { noAsistio, ordenarEventos, textoResultado } from '../../packages/reglas/src/historial.ts';
 import type { IndiceToros } from '../datos/toros.ts';
@@ -178,8 +180,8 @@ export default function Ficha({ animal: a, alertas, asocebu, importaciones, madr
           <section>
             <h3>Reproducción</h3>
             <dl className="campos">
-              <Campo k="Estado" v={a.estadoRepro} />
-              <Campo k="Servicio" v={fmt(a.fechaServicio)} />
+              <Campo k="Estado" v={a.estadoRepro === ESTADO_PENDIENTE ? 'PENDIENTE DE CONFIRMACIÓN' : a.estadoRepro} />
+              <Campo k="Servicio" v={fmt(a.fechaServicio) + (detallePendiente(a, hoyLocal()) ? ` (hace ${diasEntre(a.fechaServicio!, hoyLocal())} días, sin diagnóstico)` : '')} />
               <Campo k="Parto probable" v={fmt(a.partoProbable)} />
             </dl>
           </section>

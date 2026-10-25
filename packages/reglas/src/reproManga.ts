@@ -1,0 +1,115 @@
+// Servicios y diagnósticos hechos en la manga como eventos de la hoja de vida reproductiva (v0.9.1): las inseminaciones,
+// transferencias y diagnósticos de la manga se guardan en eventos_trabajo, y aquí se convierten en eventos de
+// REPRODUCCIÓN (mismo formato que los del Excel) para que aparezcan en todos lados: trabajos IATF/FIV, historial del
+// animal, ficha, catálogo de toros, preñadas, nacimientos. El trabajo (programa) es la campaña o la jornada.
+// También el estado «Pendiente de confirmación»: servida y todavía sin diagnóstico.
+import type { Fecha } from './texto.ts';
+import { diasEntre, fmt } from './texto.ts';
+
+export interface TrabajoMangaRepro {
+  id: string;
+  animalId: string;
+  fecha: Fecha | null;
+  /** servicio (datos.tipo inseminacion | transferencia) o diagnostico. */
+  tipo: string;
+  /** Servicio: toro o embrión. Diagnóstico: Preñada o Vacía. */
+  texto: string;
+  resultado: string;
+  /** Nombre de la jornada. */
+  trabajo: string;
+  origen: string;
+  datos?: Record<string, unknown> | null;
+}
+
+export interface EventoReproManga {
+  id: string;
+  animalId: string;
+  fecha: Fecha | null;
+  tipo: 'inseminacion' | 'transferencia' | 'diagnostico';
+  titulo: string;
+  resultado: string;
+  toro: string;
+  programa: string;
+  origen: string;
+  vieneDe: string | null;
+}
+
+/**
+ * Convierte lo reproductivo de la manga. `programaDe(nombreJornada)` = nombre de la campaña o de la jornada.
+ * `servicios` = los servicios que ya están (del Excel) para enlazar un diagnóstico de la manga con su servicio.
+ */
+export function reproDeManga(
+  trabajos: TrabajoMangaRepro[],
+  programaDe: (jornada: string) => string,
+  servicios: { id: string; animalId: string; fecha: Fecha | null; tipo: string; toro: string }[] = [],
+): EventoReproManga[] {
+  const out: EventoReproManga[] = [];
+  const servs = servicios.filter((s) => (s.tipo === 'inseminacion' || s.tipo === 'transferencia') && s.fecha).map((s) => ({ ...s }));
+  const orden = [...trabajos].filter((t) => t.fecha && (t.tipo === 'servicio' || t.tipo === 'diagnostico')).sort((a, b) => a.fecha!.localeCompare(b.fecha!) || (a.tipo === 'servicio' ? -1 : 1));
+  for (const t of orden) {
+    const programa = programaDe(t.trabajo) || t.trabajo;
+    if (t.tipo === 'servicio') {
+      const te = (t.datos as { tipo?: string } | null | undefined)?.tipo === 'transferencia';
+      const e: EventoReproManga = {
+        id: 'manga-' + t.id, animalId: t.animalId, fecha: t.fecha, tipo: te ? 'transferencia' : 'inseminacion',
+        titulo: te ? `Transferencia de embrión${t.texto ? ' · ' + t.texto : ''}` : `IATF · ${t.texto ? 'toro ' + t.texto : 'toro sin anotar'}`,
+        resultado: te ? 'Transferida' : 'Inseminada', toro: te ? '' : t.texto, programa, origen: t.origen, vieneDe: null,
+      };
+      out.push(e);
+      servs.push({ id: e.id, animalId: e.animalId, fecha: e.fecha, tipo: e.tipo, toro: e.toro });
+    } else {
+      const r = /pre/i.test(t.texto || t.resultado) ? 'Preñada' : 'Vacía';
+      const serv = servs.filter((s) => s.animalId === t.animalId && s.fecha! <= t.fecha!).sort((a, b) => a.fecha!.localeCompare(b.fecha!)).pop() ?? null;
+      out.push({
+        id: 'manga-' + t.id, animalId: t.animalId, fecha: t.fecha, tipo: 'diagnostico', titulo: `Diagnóstico: ${r.toLowerCase()}`, resultado: r,
+        toro: serv?.toro ?? '', programa: serv ? programaDeServicio(serv, out, programa) : programa, origen: t.origen, vieneDe: serv?.id ?? null,
+      });
+    }
+  }
+  return out;
+}
+/** El diagnóstico va al mismo trabajo que su servicio (si el servicio también vino de la manga). */
+function programaDeServicio(serv: { id: string }, hechos: EventoReproManga[], porDefecto: string): string {
+  return hechos.find((e) => e.id === serv.id)?.programa ?? porDefecto;
+}
+
+export interface PendienteConfirmacion {
+  tipo: 'inseminacion' | 'transferencia';
+  fecha: Fecha;
+  dias: number;
+  toro: string;
+}
+
+/**
+ * Servida y todavía sin diagnóstico: su último servicio no tiene un diagnóstico (ni un parto) después. Solo con
+ * servicios de los últimos 300 días (uno más viejo sin diagnóstico ya no se confirma por ecografía).
+ */
+export function pendienteConfirmacion(
+  eventos: { tipo: string; fecha: Fecha | null; resultado: string; toro: string }[],
+  hoy: Fecha,
+  ultimoParto: Fecha | null = null,
+): PendienteConfirmacion | null {
+  const con = eventos.filter((e) => e.fecha && e.fecha <= hoy);
+  const serv = con.filter((e) => e.tipo === 'inseminacion' || e.tipo === 'transferencia').sort((a, b) => a.fecha!.localeCompare(b.fecha!)).pop();
+  if (!serv) return null;
+  if (ultimoParto && ultimoParto >= serv.fecha!) return null;
+  const diag = con.some((e) => (e.tipo === 'diagnostico' || e.tipo === 'control') && e.fecha! >= serv.fecha! && !!e.resultado);
+  if (diag) return null;
+  const dias = diasEntre(serv.fecha!, hoy);
+  if (dias > 300) return null;
+  return { tipo: serv.tipo as 'inseminacion' | 'transferencia', fecha: serv.fecha!, dias, toro: serv.toro };
+}
+
+export const ESTADO_PENDIENTE = 'Pendiente de confirmación';
+
+/** «PENDIENTE DE CONFIRMACIÓN · inseminada el 03/10/2026 · hace 22 días». */
+export function textoPendiente(p: PendienteConfirmacion): string {
+  return `${ESTADO_PENDIENTE.toUpperCase()} · ${p.tipo === 'transferencia' ? 'transferida' : 'inseminada'} el ${fmt(p.fecha)} · hace ${p.dias} ${p.dias === 1 ? 'día' : 'días'}`;
+}
+
+/** Para mostrar junto al estado: «servida el 03/10/2026 · hace 22 días» (vacío si no está pendiente de confirmación). */
+export function detallePendiente(a: { estadoRepro: string; fechaServicio: Fecha | null }, hoy: Fecha): string {
+  if (a.estadoRepro !== ESTADO_PENDIENTE || !a.fechaServicio) return '';
+  const d = diasEntre(a.fechaServicio, hoy);
+  return `servida el ${fmt(a.fechaServicio)} · hace ${d} ${d === 1 ? 'día' : 'días'}`;
+}

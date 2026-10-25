@@ -1,6 +1,7 @@
 // Planilla tipo Excel: seleccionar con el mouse o el teclado, copiar (Ctrl+C), pegar (Ctrl+V) bloques
 // copiados de Excel, escribir, borrar, filtrar y ordenar por columna. No guarda nada por sí misma:
 // entrega los textos al dueño de la pantalla, que los interpreta y los deja pendientes hasta «Guardar».
+import type { CSSProperties } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ClipboardEvent as EventoPortapapeles, KeyboardEvent as EventoTecla, ReactNode } from 'react';
 import { escribirTSV, leerTSV } from '../../packages/reglas/src/tsv.ts';
@@ -554,7 +555,11 @@ export default function Planilla<F extends { id: string }>(p: PropsPlanilla<F>) 
   );
 }
 
-/** Menú de filtro de una columna, como en Excel: ordenar, buscar y marcar o desmarcar cada valor (también «(Vacías)»). */
+/**
+ * Menú de filtro de una columna, como en Excel: ordenar, buscar y marcar o desmarcar cada valor (también «(Vacías)»).
+ * Al escribir en «Buscar» la lista muestra solo lo que coincide, todo marcado; Enter (o «Aplicar») deja solo esos
+ * valores (o los suma a lo ya filtrado si se marca «Agregar a lo ya filtrado»).
+ */
 export function MenuFiltro<F>({ col, filas, x, y, seleccion, orden, cerrar, ordenar, filtrar }: {
   col: { titulo: string; texto: (f: F) => string }; filas: F[]; x: number; y: number; seleccion?: Set<string>; orden: number;
   cerrar: () => void; ordenar: (dir: 1 | -1 | 0) => void; filtrar: (s: Set<string> | null) => void;
@@ -568,11 +573,29 @@ export function MenuFiltro<F>({ col, filas, x, y, seleccion, orden, cerrar, orde
     }
     return [...m.entries()].sort((a, b) => (a[0] === VACIAS ? -1 : b[0] === VACIAS ? 1 : a[0].localeCompare(b[0], 'es', { numeric: true })));
   }, [filas, col]);
+  // sin buscar: lo marcado (de entrada, el filtro que ya tiene la columna o todo)
   const [marcados, setMarcados] = useState<Set<string>>(() => new Set(seleccion ?? conteo.map((x) => x[0])));
-  const q = busca.trim().toLowerCase();
-  const lista = q ? conteo.filter(([v]) => v.toLowerCase().includes(q)) : conteo;
+  const q = normBusca(busca);
+  const lista = useMemo(() => (q ? conteo.filter(([v]) => normBusca(v).includes(q)) : conteo), [q, conteo]);
+  // buscando: lo que coincide, todo marcado de entrada (como en Excel)
+  // (se guarda junto con la búsqueda: al cambiar lo escrito, vuelve a «todo lo que coincide»; sin efectos que se repitan)
+  const [selQ, setSelQ] = useState<{ q: string; s: Set<string> } | null>(null);
+  const [sumar, setSumar] = useState(false);
+  const marcadosQ = selQ && selQ.q === q ? selQ.s : new Set(lista.map(([v]) => v));
+  const actuales = q ? marcadosQ : marcados;
+  const setActuales = (m: Set<string>) => (q ? setSelQ({ q, s: m }) : setMarcados(m));
   const visibles = lista.slice(0, 800);
-  const todos = visibles.every(([v]) => marcados.has(v));
+  const todos = visibles.length > 0 && visibles.every(([v]) => actuales.has(v));
+  const elegidos = (): Set<string> => {
+    if (!q) return marcados;
+    const l = [...marcadosQ].filter((v) => lista.some(([x]) => x === v));
+    return sumar ? new Set([...(seleccion ?? []), ...l]) : new Set(l);
+  };
+  const aplicar = () => {
+    const s = elegidos();
+    if (!s.size) return;
+    filtrar(s.size === conteo.length && conteo.every(([v]) => s.has(v)) ? null : s);
+  };
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') cerrar(); };
     window.addEventListener('keydown', esc);
@@ -581,36 +604,44 @@ export function MenuFiltro<F>({ col, filas, x, y, seleccion, orden, cerrar, orde
   return (
     <>
       <div className="velo" onMouseDown={cerrar} />
-      <div className="menu-filtro" style={{ left: x, top: y }}>
+      <div className="menu-filtro" style={posicionMenu(x, y)} role="dialog" aria-label={'Filtro de ' + col.titulo}
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); aplicar(); } else if (e.key === 'Escape') { e.preventDefault(); cerrar(); } }}>
         <strong>{col.titulo}</strong>
         <div className="fila" style={{ gap: 6 }}>
           <button className={'boton chico' + (orden === 1 ? ' primario' : '')} onClick={() => ordenar(orden === 1 ? 0 : 1)}>Ordenar A→Z</button>
           <button className={'boton chico' + (orden === -1 ? ' primario' : '')} onClick={() => ordenar(orden === -1 ? 0 : -1)}>Z→A</button>
         </div>
-        <input autoFocus placeholder="Buscar un valor…" value={busca} onChange={(e) => setBusca(e.currentTarget.value)} />
+        <input autoFocus placeholder="Buscar un valor… (Enter aplica)" aria-label={'Buscar en ' + col.titulo} value={busca} onChange={(e) => setBusca(e.currentTarget.value)} />
+        {q && lista.length === 0 && <span className="suave">Ningún valor coincide con «{busca.trim()}».</span>}
         <label className="opcion-filtro">
           <input
             type="checkbox"
             checked={todos}
             onChange={() => {
-              const m = new Set(marcados);
+              const m = new Set(actuales);
               for (const [v] of visibles) { if (todos) m.delete(v); else m.add(v); }
-              setMarcados(m);
+              setActuales(m);
             }}
           />
-          <span>{q ? 'Todos los que coinciden' : 'Seleccionar todo'}</span>
+          <span>{q ? `Todos los que coinciden (${num(lista.length)})` : 'Seleccionar todo'}</span>
         </label>
+        {q && seleccion && (
+          <label className="opcion-filtro">
+            <input type="checkbox" checked={sumar} onChange={() => setSumar(!sumar)} />
+            <span>Agregar a lo ya filtrado</span>
+          </label>
+        )}
         <div className="lista-filtro">
           {visibles.map(([v, n]) => (
             <label key={v} className="opcion-filtro">
               <input
                 type="checkbox"
-                checked={marcados.has(v)}
+                checked={actuales.has(v)}
                 onChange={() => {
-                  const m = new Set(marcados);
+                  const m = new Set(actuales);
                   if (m.has(v)) m.delete(v);
                   else m.add(v);
-                  setMarcados(m);
+                  setActuales(m);
                 }}
               />
               <span className={v === VACIAS ? 'suave' : ''}>{v}</span>
@@ -621,15 +652,25 @@ export function MenuFiltro<F>({ col, filas, x, y, seleccion, orden, cerrar, orde
         </div>
         <div className="fila" style={{ justifyContent: 'flex-end', gap: 6 }}>
           <button className="boton chico" onClick={() => filtrar(null)}>Quitar filtro</button>
-          <button
-            className="boton chico primario"
-            disabled={marcados.size === 0}
-            onClick={() => filtrar(marcados.size === conteo.length ? null : new Set(q ? [...marcados].filter((v) => lista.some(([x]) => x === v)) : marcados))}
-          >
-            Aplicar
-          </button>
+          <button className="boton chico primario" disabled={elegidos().size === 0} onClick={aplicar}>Aplicar</button>
         </div>
       </div>
     </>
   );
 }
+
+/**
+ * Dónde va el menú de filtro: debajo del título si cabe entero; si no, más arriba, siempre dentro de la ventana (así
+ * «Aplicar» y «Quitar filtro» se ven aunque la columna esté abajo o la ventana sea baja).
+ */
+function posicionMenu(x: number, y: number): CSSProperties {
+  const H = window.innerHeight, W = window.innerWidth;
+  const left = Math.max(8, Math.min(x, W - 300));
+  const debajo = H - y - 10;
+  if (debajo >= 380) return { left, top: y, maxHeight: debajo };
+  const alto = Math.min(H - 20, 560);
+  return { left, top: Math.max(10, H - 10 - alto), maxHeight: alto };
+}
+
+/** Para buscar en el filtro: minúsculas y sin tildes («vacía» encuentra «VACIA»). */
+const normBusca = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();

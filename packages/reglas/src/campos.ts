@@ -83,7 +83,7 @@ export const aplicaRepro = (a: { sexo: string; categoria: string }) => a.sexo !=
 export const esVacia = (a: { sexo: string; categoria: string; estadoRepro: string }) => aplicaRepro(a) && /^vac/i.test(a.estadoRepro);
 /** Carimbo (año de nacimiento): el escrito o, si no, el año de la fecha de nacimiento. */
 export const carimboDe = (a: { carimbo?: number | null; nacimiento: Fecha | null }): number | null => a.carimbo ?? (a.nacimiento ? Number(a.nacimiento.slice(0, 4)) : null);
-export const ESTADOS_REPRO = ['Vacía', 'Preñada (IATF)', 'Preñada (FIV)', 'Preñada (TE)', 'Preñada (monta)', 'Preñada'];
+export const ESTADOS_REPRO = ['Vacía', 'Pendiente de confirmación', 'Preñada (IATF)', 'Preñada (FIV)', 'Preñada (TE)', 'Preñada (monta)', 'Preñada'];
 
 /** Clave para comparar sin tildes, mayúsculas ni espacios de más. */
 const k = (x: string) => normTitulo(x).replace(/ /g, '');
@@ -106,7 +106,7 @@ const ESTADO_ALIAS: Record<string, string> = {
 };
 const REPRO_ALIAS: Record<string, string> = {
   VACIA: 'Vacía', PRENADAIATF: 'Preñada (IATF)', PRENADAFIV: 'Preñada (FIV)', PRENADATE: 'Preñada (TE)',
-  PRENADAMONTA: 'Preñada (monta)', PRENADA: 'Preñada',
+  PRENADAMONTA: 'Preñada (monta)', PRENADA: 'Preñada', PENDIENTEDECONFIRMACION: 'Pendiente de confirmación', PENDIENTE: 'Pendiente de confirmación', SERVIDA: 'Pendiente de confirmación', INSEMINADA: 'Pendiente de confirmación',
 };
 const FUNCION_POR_CLAVE = porClave(FUNCIONES);
 

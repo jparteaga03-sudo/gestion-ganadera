@@ -248,6 +248,8 @@ table.tabla { width: 100%; border-collapse: separate; border-spacing: 0; font-si
   background: var(--superficie); border: 1px solid var(--borde-fuerte); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
 }
 .menu-filtro input[type='text'], .menu-filtro input:not([type]) { height: 32px; border: 1px solid var(--borde-fuerte); border-radius: 6px; padding: 0 8px; }
+.menu-filtro > * { flex-shrink: 0; }
+.menu-filtro > .lista-filtro { flex: 0 1 auto; min-height: 70px; }
 .lista-filtro { overflow: auto; max-height: 300px; display: flex; flex-direction: column; border: 1px solid var(--borde); border-radius: 6px; padding: 4px; }
 .opcion-filtro { display: grid; grid-template-columns: 18px 1fr auto; gap: 6px; align-items: center; font-size: 13px; padding: 3px 4px; border-radius: 4px; cursor: pointer; }
 .opcion-filtro:hover { background: var(--superficie-2); }

@@ -349,7 +349,8 @@ const EMBRION_DIAS = 7;
 
 /**
  * Al terminar la jornada, la última pasada trabajada de cada animal actualiza su estado reproductivo:
- * inseminación o transferencia → fecha de servicio (= fecha de la jornada; sin parto probable hasta el diagnóstico);
+ * inseminación o transferencia → «Pendiente de confirmación» con la fecha de servicio (= fecha de la jornada; sin parto
+ * probable hasta el diagnóstico);
  * diagnóstico «Preñada» → preñada (FIV si el último servicio fue una transferencia, IATF si no) con su parto probable;
  * «Vacía» → vacía, sin parto probable. `ultimoServicio` = tipo y fecha del último servicio conocido (manga o Excel).
  */
@@ -380,7 +381,7 @@ export function cambiosReproDeJornada(
     } else if (d.diag?.resultado === 'Vacía') {
       out.push({ animalId: id, estadoRepro: 'Vacía', partoProbable: null, que: 'vacía' });
     } else if (d.servicio?.toro.trim() || d.transferencia?.embrion.trim()) {
-      out.push({ animalId: id, estadoRepro: 'Vacía', fechaServicio: fecha, partoProbable: null, que: d.transferencia?.embrion.trim() ? 'transferida' : 'inseminada' });
+      out.push({ animalId: id, estadoRepro: 'Pendiente de confirmación', fechaServicio: fecha, partoProbable: null, que: d.transferencia?.embrion.trim() ? 'transferida' : 'inseminada' });
     }
   }
   return out;

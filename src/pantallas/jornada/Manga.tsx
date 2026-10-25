@@ -23,6 +23,7 @@ import { estadosActuales } from '../../../packages/reglas/src/asocebu.ts';
 import { leerAsocebu } from '../../datos/asocebu.ts';
 import { DiasEnLeche } from '../leche/MangaLeche.tsx'; // v0.9 días en leche en el control lechero
 import { carimboDe } from '../../../packages/reglas/src/campos.ts';
+import { ESTADO_PENDIENTE, detallePendiente } from '../../../packages/reglas/src/reproManga.ts';
 import MangaAsocebu from '../asocebu/MangaAsocebu.tsx';
 import { AvisosAlertaManga, BotonAlertaManga } from './AlertasManga.tsx';
 import type { TabHistorial } from './Historiales.tsx';
@@ -602,7 +603,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                     <span className="k">Funciones</span>
                     <span className="v">{animal.funciones.length ? animal.funciones.map((f) => <span key={f} className="fun" style={{ '--c': COLOR_FUNCION[f] ?? '#64748B' } as CSSProperties}>{f}</span>) : 'sin función'}</span>
                   </span>
-                  {animal.estadoRepro && <span className="loseta" style={{ '--c': colorRepro(animal.estadoRepro) } as CSSProperties}><span className="k">Reproductivo</span><span className="v">{animal.estadoRepro}</span></span>}
+                  {animal.estadoRepro && <span className="loseta" style={{ '--c': colorRepro(animal.estadoRepro) } as CSSProperties}><span className="k">Reproductivo{detallePendiente(animal, hoy) ? ` · ${detallePendiente(animal, hoy)}` : ''}</span><span className="v">{animal.estadoRepro === ESTADO_PENDIENTE ? 'PENDIENTE DE CONFIRMACIÓN' : animal.estadoRepro}</span></span>}
                   {campana && destinos.get(animal.id) && <span className="loseta destino" style={{ '--c': colorTropa(destinos.get(animal.id)!, [...lotesTodos, ...campana.tropas]) } as CSSProperties}><span className="k">Va a la tropa</span><span className="v">{destinos.get(animal.id)}</span></span>}
                 </div>
                 <VerExtras animal={animal} ver={j.actividades.ver} trabajos={elegibles} />
