@@ -822,3 +822,20 @@ td.resultado.falta { color: var(--ambar); }
 .destino-manga { display: flex; flex-direction: column; gap: 4px; }
 .loseta.destino { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--c); }
 .estado-asocebu .e.aceptado { background: #d1f0df; color: #0f5132; }
+
+/* tarjetas con dibujo de portada (módulos de INICIO y submódulos) */
+.modulo.con-dibujo { flex-direction: row; align-items: center; gap: 12px; }
+.modulo.con-dibujo .portada { flex: 0 0 auto; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 12px; color: var(--color, var(--primario)); background: color-mix(in srgb, var(--color, var(--primario)) 10%, #fff); }
+.modulo.con-dibujo.grande .portada { width: 64px; height: 64px; }
+.modulo.con-dibujo .texto { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 auto; }
+.modulo.con-dibujo.pronto .portada { opacity: 0.55; }
+.modulo .insignia.alerta { background: var(--rojo-suave); color: var(--rojo-texto); }
+.submodulos { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.submodulos .modulo.grande { grid-column: 1 / -1; min-height: 88px; }
+.submodulos .modulo.grande .nombre span:first-child { font-size: 17px; }
+.cabecera-sub { display: flex; align-items: center; gap: 12px; }
+.cabecera-sub .portada { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 12px; color: var(--color); background: color-mix(in srgb, var(--color) 10%, #fff); flex: 0 0 auto; }
+.cabecera-sub .titulos { display: flex; flex-direction: column; gap: 0; min-width: 0; flex: 1 1 auto; }
+.cabecera-sub h1 { margin: 0; }
+.cabecera-sub .volver-sub { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--primario); font-weight: 700; font-size: 13px; cursor: pointer; font-family: inherit; }
+.cabecera-sub .acciones-sub { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }

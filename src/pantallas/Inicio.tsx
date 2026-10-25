@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import type { NombreDibujo } from '../componentes/Dibujos.tsx';
+import { TarjetaModulo } from '../componentes/Dibujos.tsx';
 import { candidatasDescarte } from '../../packages/reglas/src/descarte.ts';
 import type { CSSProperties } from 'react';
 import { tipoAlerta } from '../../packages/reglas/src/alertas.ts';
@@ -109,19 +111,19 @@ export default function Inicio({ datos, ir, recargar }: Props) {
   const COLR = { A: '#1E7A4C', P: '#C98A12', R: '#B42318', L: '#2F6FC0', S: '#bcc7d3' };
   const listo = { insignia: 'Listo', pronto: false };
   const pronto = { insignia: 'Próximamente', pronto: true };
-  const modulos: { t: string; n: string; color: string; ir?: () => void; insignia: string; pronto: boolean }[] = [
-    { t: 'Animales', n: `${num(activos.length)} activos · ${num(c.lotes.length)} tropas`, color: '#1c5d7a', ir: () => ir('animales'), ...listo },
-    { t: 'Calendario de trabajo', n: 'Campañas, protocolos, partos y plazos', color: '#1F4E9A', ...pronto },
-    { t: 'Jornada de trabajo', n: c.abiertas.length ? `${num(c.abiertas.length)} ${c.abiertas.length === 1 ? 'jornada abierta' : 'jornadas abiertas'}` : 'La manga: nueva jornada y avance', color: '#1E7A4C', ir: () => ir('jornada'), ...listo },
-    { t: 'Candidatas a descarte', n: `${num(c.descartes)} marcadas en la manga`, color: '#B42318', ir: () => ir('descartes'), ...listo },
-    { t: 'Sanidad', n: `${num(c.san30)} aplicaciones en 30 días${c.ref.length ? ` · ${num(c.ref.length)} refuerzos tocan` : ''}`, color: '#1E7A4C', ir: () => ir('sanidad'), ...listo },
-    { t: 'Reproducción', n: `${num(c.prenadas)} preñadas · ${num(c.pendDiag)} servidas sin diagnóstico`, color: '#2F6FC0', ir: () => ir('reproduccion'), ...listo },
-    { t: 'Producción lechera', n: `${num(c.enOrdeno)} en ordeño`, color: '#15807A', ir: () => ir('leche'), ...listo },
-    { t: 'Nacimientos', n: `${num(c.parir.length)} partos esperados en 30 días`, color: '#C2477E', ...pronto },
-    { t: 'ASOCEBÚ', n: datos.asocebu.length ? `${num(c.asoPend)} pendientes · ${num(c.asoRech)} rechazados (en la ficha)` : 'Registro de terneros y decisiones', color: '#C98A12', ir: () => ir('asocebu'), ...listo },
-    { t: 'Muertes, descartes y ventas', n: `${num(c.bajasAnio)} bajas en ${hoy.slice(0, 4)}`, color: '#4a5868', ir: () => ir('bajas'), ...listo },
-    { t: 'Pesajes', n: `${num(c.pes30)} pesados en 30 días`, color: '#6B4FBB', ir: () => ir('pesajes'), ...listo },
-    { t: 'Importar el Excel', n: ult ? `última: ${fechaHora(ult.creadoEn)}` : 'todavía no', color: '#4a5868', ir: () => ir('importar'), ...listo },
+  const modulos: { t: string; n: string; color: string; ir?: () => void; insignia: string; pronto: boolean; dibujo: NombreDibujo }[] = [
+    { t: 'Animales', dibujo: 'vaca', n: `${num(activos.length)} activos · ${num(c.lotes.length)} tropas`, color: '#1c5d7a', ir: () => ir('animales'), ...listo },
+    { t: 'Calendario de trabajo', dibujo: 'calendario', n: 'Campañas, protocolos, partos y plazos', color: '#1F4E9A', ...pronto },
+    { t: 'Jornada de trabajo', dibujo: 'manga', n: c.abiertas.length ? `${num(c.abiertas.length)} ${c.abiertas.length === 1 ? 'jornada abierta' : 'jornadas abiertas'}` : 'La manga: nueva jornada y avance', color: '#1E7A4C', ir: () => ir('jornada'), ...listo },
+    { t: 'Candidatas a descarte', dibujo: 'descarte', n: `${num(c.descartes)} marcadas en la manga`, color: '#B42318', ir: () => ir('descartes'), ...listo },
+    { t: 'Sanidad', dibujo: 'jeringa', n: `${num(c.san30)} aplicaciones en 30 días${c.ref.length ? ` · ${num(c.ref.length)} refuerzos tocan` : ''}`, color: '#1E7A4C', ir: () => ir('sanidad'), ...listo },
+    { t: 'Reproducción', dibujo: 'pajuela', n: `${num(c.prenadas)} preñadas · ${num(c.pendDiag)} servidas sin diagnóstico`, color: '#2F6FC0', ir: () => ir('reproduccion'), ...listo },
+    { t: 'Producción lechera', dibujo: 'leche', n: `${num(c.enOrdeno)} en ordeño`, color: '#15807A', ir: () => ir('leche'), ...listo },
+    { t: 'Nacimientos', dibujo: 'parto', n: `${num(c.parir.length)} partos esperados en 30 días`, color: '#C2477E', ...pronto },
+    { t: 'ASOCEBÚ', dibujo: 'medalla', n: datos.asocebu.length ? `${num(c.asoPend)} pendientes · ${num(c.asoRech)} rechazados (en la ficha)` : 'Registro de terneros y decisiones', color: '#C98A12', ir: () => ir('asocebu'), ...listo },
+    { t: 'Muertes, descartes y ventas', dibujo: 'baja', n: `${num(c.bajasAnio)} bajas en ${hoy.slice(0, 4)}`, color: '#4a5868', ir: () => ir('bajas'), ...listo },
+    { t: 'Pesajes', dibujo: 'balanza', n: `${num(c.pes30)} pesados en 30 días`, color: '#6B4FBB', ir: () => ir('pesajes'), ...listo },
+    { t: 'Importar el Excel', dibujo: 'excel', n: ult ? `última: ${fechaHora(ult.creadoEn)}` : 'todavía no', color: '#4a5868', ir: () => ir('importar'), ...listo },
   ];
   const diaCorto = (f: string) => ({ dia: f.slice(8, 10), mes: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][Number(f.slice(5, 7)) - 1] });
   const proximas: { fecha: string; t: string; d: string; ir: () => void; nivel: 'hoy' | 'atrasado' | 'normal' }[] = [
@@ -187,10 +189,7 @@ export default function Inicio({ datos, ir, recargar }: Props) {
 
       <div className="modulos">
         {modulos.map((m) => (
-          <button key={m.t} className={'modulo' + (m.pronto ? ' pronto' : '')} style={{ '--color': m.color } as CSSProperties} onClick={m.ir} disabled={m.pronto} title={m.pronto ? 'Todavía no está en la app: viene en una próxima versión' : ''}>
-            <span className="nombre"><span>{m.t}</span><span className="insignia">{m.insignia}</span></span>
-            <span className="n">{m.n}</span>
-          </button>
+          <TarjetaModulo key={m.t} m={{ t: m.t, n: m.n, color: m.color, dibujo: m.dibujo, ir: m.pronto ? undefined : m.ir, insignia: m.insignia }} />
         ))}
       </div>
 
