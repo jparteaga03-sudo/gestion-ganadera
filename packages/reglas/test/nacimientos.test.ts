@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { categoriaTrasParto, leerPeso, nacidosPorMes, partosEsperados, pesoNacerPorRazaSexo, propuestaDelServicio, quedaAlPie, revisarParto } from '../src/nacimientos.ts';
+import { categoriaTrasParto, numeroPartos, leerPeso, nacidosPorMes, partosEsperados, pesoNacerPorRazaSexo, propuestaDelServicio, quedaAlPie, revisarParto } from '../src/nacimientos.ts';
 import { pesoNacer } from '../src/importador.ts';
 
 const cria = (x: Partial<{ ternero: string; eid: string; sexo: string; peso: string; viva: boolean; raza: string }> = {}) =>
@@ -54,4 +54,21 @@ test('resúmenes y peso al nacer del Excel', () => {
   assert.equal(pesoNacer('28,5'), 28.5);
   assert.equal(pesoNacer(0), null);
   assert.equal(pesoNacer('SIN DATO'), null);
+});
+
+test('categoría por número de partos (de ahora en adelante)', () => {
+  assert.equal(categoriaTrasParto('Destete', 'Normal'), 'Primípara', 'una vaquilla que pare pasa a primípara');
+  assert.equal(categoriaTrasParto('Nulípara', 'Normal', 2), 'Multípara', 'si la app ya le conoce otro parto');
+  assert.equal(categoriaTrasParto('Primípara', 'Normal', 1), 'Multípara', 'el paso manda aunque falten hijos en el Excel');
+  assert.equal(categoriaTrasParto('Toro', 'Normal'), 'Toro');
+  assert.equal(categoriaTrasParto('Primípara', 'Aborto', 2), 'Primípara', 'un aborto no suma');
+});
+
+test('número de partos sin contar dos veces el mismo', () => {
+  assert.equal(numeroPartos([]), 0);
+  assert.equal(numeroPartos(['2024-08-01', '2024-08-01']), 1, 'mellizos = un parto');
+  assert.equal(numeroPartos(['2023-07-10', '2024-08-01']), 2);
+  assert.equal(numeroPartos(['2024-08-01'], [{ fecha: '2024-08-02', tipo: 'Normal' }]), 1, 'la cría del parto registrado es el mismo parto');
+  assert.equal(numeroPartos(['2024-08-01'], [{ fecha: '2025-09-01', tipo: 'Mortinato' }, { fecha: '2026-03-01', tipo: 'Aborto' }]), 2);
+  assert.equal(numeroPartos([null, '2024-08-01']), 2, 'un hijo sin fecha cuenta aparte');
 });

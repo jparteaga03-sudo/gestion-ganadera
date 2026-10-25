@@ -546,7 +546,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                 <div className="botones-historial">
                   {TABS_HISTORIAL.map((t) => <button key={t.k} onClick={() => setHistorial(t.k)}>{t.t}</button>)}
                 </div>
-                <BloqueCria a={animal} familia={familia} porId={porId} eventos={repro} pasaronHoy={pasaronHoy} lotesDestino={campana ? destinos : undefined} hoy={hoy} />
+                <BloqueCria a={animal} familia={familia} porId={porId} eventos={repro} pasaronHoy={pasaronHoy} lotesDestino={campana ? destinos : undefined} hoy={hoy} partos={datos.partos} />
                 <LineaAspiracion eventos={repro} manga={(trabajosPor.get(animal.id) ?? []).filter((e) => e.fecha && e.fecha < j.fecha)} />
                 <LineaGenealogia a={animal} familia={familia} porId={porId} eventosMadre={madreId ? reproPor.get(madreId) ?? [] : []} />
                 <LineaProtocolo eventos={repro} />

@@ -520,6 +520,7 @@ export function datosPartoNuevo(p: Parto, equipo: Equipo): { cuando: string; usu
     parto: {
       ...comunDe(equipo, cuando), id: p.id, madre_id: p.madreId, fecha: p.fecha, tipo: p.tipo, crias: JSON.stringify(p.crias),
       al_pie: p.alPie ? 1 : 0, separado: p.separado ? 1 : 0, padre: p.padre, metodo: p.metodo, donante: p.donante, nota: p.nota,
+      categoria_antes: p.categoriaAntes ?? null, categoria_despues: p.categoriaDespues ?? null,
     },
   };
 }
@@ -528,6 +529,7 @@ export function partoDeFila(f: Fila): Parto {
   return {
     id: txt(f.id), madreId: txt(f.madre_id), fecha: txt(f.fecha), tipo: txt(f.tipo), crias: json<CriaParto[]>(f.crias, []),
     alPie: Number(f.al_pie) === 1, separado: Number(f.separado) === 1, padre: txt(f.padre), metodo: txt(f.metodo), donante: txt(f.donante), nota: txt(f.nota),
+    categoriaAntes: txt(f.categoria_antes), categoriaDespues: txt(f.categoria_despues),
   };
 }
 

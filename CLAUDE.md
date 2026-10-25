@@ -587,3 +587,13 @@ pasado, días en leche y alertas se calculan al fin del rango.
   las pantallas.
 - Verificación: `scratchpad/rec/anim_qa.py` (activos de entrada, bajas, filtros, barra de tropa, filtro de columna,
   editar y guardar, tres preguntas, «Ver en Animales», píldoras en BAJAS): 0 errores.
+
+## Categoría por número de partos (v0.9)
+- De ahora en adelante (sin recalcular las categorías ya cargadas): nunca parió = Nulípara, un parto = Primípara,
+  varios = Multípara. Se aplica al registrar un parto en NACIMIENTOS (`categoriaTrasParto(categoria, tipo, partos)`);
+  un aborto no suma. Una hembra Lactante/Destete/Por definir que pare pasa a Primípara; Toro/Torillo no se tocan.
+- `numeroPartos` / `partosDeVaca` (packages/reglas/src/nacimientos.ts): hijos paridos (madre o receptora) + partos
+  registrados sin abortos; fechas a menos de 200 días = el mismo parto (mellizos, o la cría del parto registrado).
+- Migración 0020: `partos.categoria_antes` y `categoria_despues`. Al anular un parto, la madre vuelve a la categoría
+  de antes si nadie la cambió y no hay un parto más nuevo.
+- La manga muestra «Partos: N · último el dd/mm/aaaa» (o «nunca parió») en el bloque de cría de cada hembra adulta.

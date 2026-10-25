@@ -2,6 +2,7 @@
 // 70 kg y sexo en cada cría viva), cómo queda la madre (vacía, con un parto más: Nulípara → Primípara → Multípara),
 // qué se propone del último servicio (padre, método, donante en FIV), si las crías quedan al pie (nunca en lechería),
 // los partos esperados y los resúmenes (nacidos por mes, peso al nacer por raza y sexo).
+import type { Familia } from './familia.ts';
 import { esLoteLecheria } from './familia.ts';
 import type { Fecha } from './texto.ts';
 import { diasEntre, sumarDias } from './texto.ts';
@@ -33,6 +34,9 @@ export interface Parto {
   metodo: string;
   donante: string;
   nota: string;
+  /** Categoría de la madre antes y después de este parto (para volver atrás si se anula). */
+  categoriaAntes?: string;
+  categoriaDespues?: string;
 }
 
 export interface CriaForm {
@@ -82,12 +86,43 @@ export function revisarParto(tipo: string, crias: CriaForm[], existentes: { tern
   return errs;
 }
 
-/** Categoría de la madre después de parir (un aborto no le suma un parto). */
-export function categoriaTrasParto(categoria: string, tipo: string): string {
+/**
+ * Categoría de la madre después de parir (de ahora en adelante; las categorías ya cargadas no se recalculan):
+ * nunca parió = Nulípara, un parto = Primípara, varios = Multípara. Un aborto no suma un parto. `partos` = cuántos
+ * partos tiene contando este (numeroPartos); si se sabe, manda cuando dice más que el paso de categoría.
+ */
+export function categoriaTrasParto(categoria: string, tipo: string, partos?: number): string {
   if (tipo === 'Aborto') return categoria;
-  if (categoria === 'Nulípara' || categoria === 'Por definir' || !categoria) return 'Primípara';
-  if (categoria === 'Primípara') return 'Multípara';
-  return categoria;
+  if (categoria === 'Primípara' || categoria === 'Multípara') return 'Multípara';
+  if (!SIN_PARIR.has(categoria)) return categoria; // Toro, Torillo: no se toca
+  return partos !== undefined && partos >= 2 ? 'Multípara' : 'Primípara';
+}
+/** Categorías de hembra que todavía no parió. */
+const SIN_PARIR = new Set(['Nulípara', 'Por definir', '', 'Lactante', 'Destete']);
+
+/** Días mínimos entre dos partos distintos (dos fechas más cercanas son el mismo parto: mellizos o el mismo registrado dos veces). */
+const MISMO_PARTO_DIAS = 200;
+
+/**
+ * Número de partos de una vaca: los nacimientos de sus hijos paridos (madre o receptora; mellizos = un parto) y los
+ * partos registrados en la app (sin abortos), sin contar dos veces el mismo parto. Un hijo sin fecha de nacimiento
+ * cuenta como un parto aparte.
+ */
+export function numeroPartos(fechasHijos: (Fecha | null)[], partos: { fecha: Fecha; tipo: string }[] = []): number {
+  const fechas = [...fechasHijos.filter((f): f is Fecha => !!f), ...partos.filter((p) => p.tipo !== 'Aborto').map((p) => p.fecha)].sort();
+  let n = fechasHijos.filter((f) => !f).length;
+  let ultima: Fecha | null = null;
+  for (const f of fechas) {
+    if (!ultima || diasEntre(ultima, f) >= MISMO_PARTO_DIAS) n++;
+    ultima = f;
+  }
+  return n;
+}
+
+/** Partos de una vaca con lo que sabe la app: sus hijos paridos (del Excel o nacidos en la app) y sus partos registrados. */
+export function partosDeVaca(vaca: { id: string }, familia: Familia, porId: Map<string, { nacimiento: Fecha | null }>, partos: { madreId: string; fecha: Fecha; tipo: string }[] = []): number {
+  const hijos = (familia.hijosParidos.get(vaca.id) ?? []).map((id) => porId.get(id)?.nacimiento ?? null);
+  return numeroPartos(hijos, partos.filter((p) => p.madreId === vaca.id));
 }
 
 /** ¿Las crías quedan al pie? En la tropa de lechería nunca (la madre se ordeña). */

@@ -6,10 +6,10 @@
 import { useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { RAZAS_APP, funcionesSugeridas, identificacionDe, leerFecha, tipoRegistroDe } from '../../packages/reglas/src/campos.ts';
-import { claveRegistro, esLoteLecheria } from '../../packages/reglas/src/familia.ts';
+import { claveRegistro, esLoteLecheria, indiceFamilia } from '../../packages/reglas/src/familia.ts';
 import type { CriaForm, CriaParto, Parto } from '../../packages/reglas/src/nacimientos.ts';
 import {
-  PARTO_SIN_VIVAS, TIPOS_PARTO, categoriaTrasParto, leerPeso, partosEsperados, pesoNacerPorRazaSexo, propuestaDelServicio, quedaAlPie, revisarParto,
+  PARTO_SIN_VIVAS, TIPOS_PARTO, categoriaTrasParto, leerPeso, numeroPartos, partosEsperados, pesoNacerPorRazaSexo, propuestaDelServicio, quedaAlPie, revisarParto,
 } from '../../packages/reglas/src/nacimientos.ts';
 import { fmt } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
@@ -203,14 +203,23 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
       nuevos.push(a);
       return { animalId: a.id, ternero, eid, sexo: c.sexo, peso: pesoOk, viva: c.viva, raza: a.raza };
     });
-    const cambioMadre: Partial<Animal> = { estadoRepro: 'Vacía', fechaServicio: null, partoProbable: null, categoria: categoriaTrasParto(madre.categoria, tipo) };
-    const parto: Parto = { id: nuevoId(), madreId: madre.id, fecha: fechaP, tipo, crias: criasP, alPie: queda, separado: !queda, padre, metodo, donante: metodo === 'FIV' ? donante : '', nota: nota.trim() };
+    // Categoría por número de partos, de ahora en adelante: lo que la app ya sabe de ella más este parto.
+    const familia = indiceFamilia(datos.animales);
+    const porIdF = new Map(datos.animales.map((a) => [a.id, a]));
+    const hijos = (familia.hijosParidos.get(madre.id) ?? []).map((id) => porIdF.get(id)?.nacimiento ?? null);
+    const partosAhora = numeroPartos(hijos, [...datos.partos.filter((p) => p.madreId === madre.id), { fecha: fechaP, tipo }]);
+    const categoriaNueva = categoriaTrasParto(madre.categoria, tipo, partosAhora);
+    const cambioMadre: Partial<Animal> = { estadoRepro: 'Vacía', fechaServicio: null, partoProbable: null, categoria: categoriaNueva };
+    const parto: Parto = {
+      id: nuevoId(), madreId: madre.id, fecha: fechaP, tipo, crias: criasP, alPie: queda, separado: !queda, padre, metodo, donante: metodo === 'FIV' ? donante : '', nota: nota.trim(),
+      categoriaAntes: madre.categoria, categoriaDespues: categoriaNueva,
+    };
     setGuardando(true);
     try {
       await api.guardarCambios(cambiosParaGuardar(new Map([[madre.id, madre]]), new Map([[madre.id, cambioMadre]]), nuevos, new Set(), hoy, equipoDe(datos)));
       await api.guardarParto(datosPartoNuevo(parto, equipoDe(datos)));
       const vivas = criasP.filter((c) => c.viva).length;
-      await guardado(`Parto registrado (${tipo.toLowerCase()}): ${num(vivas)} ${vivas === 1 ? 'cría viva' : 'crías vivas'}${criasP.length > vivas ? `, ${num(criasP.length - vivas)} muerta(s)` : ''}. ${nuevos.length ? `Ya ${nuevos.length === 1 ? 'está' : 'están'} en ANIMALES, en la tropa ${lote || madre.lote}. ` : ''}La madre pasa a vacía (${cambioMadre.categoria}).${queda ? '' : ' Las crías quedan separadas de la madre.'}`);
+      await guardado(`Parto registrado (${tipo.toLowerCase()}): ${num(vivas)} ${vivas === 1 ? 'cría viva' : 'crías vivas'}${criasP.length > vivas ? `, ${num(criasP.length - vivas)} muerta(s)` : ''}. ${nuevos.length ? `Ya ${nuevos.length === 1 ? 'está' : 'están'} en ANIMALES, en la tropa ${lote || madre.lote}. ` : ''}La madre pasa a vacía (${categoriaNueva}${categoriaNueva !== madre.categoria ? `, antes ${madre.categoria || 'sin categoría'}` : ''}, ${num(partosAhora)} ${partosAhora === 1 ? 'parto' : 'partos'}).${queda ? '' : ' Las crías quedan separadas de la madre.'}`);
     } catch (err) {
       fallo('No se guardó el parto: ' + api.textoError(err));
     } finally {
@@ -309,8 +318,13 @@ function HistorialPartos({ datos, porId, recargar, avisar }: { datos: Datos; por
     if (motivo === null) return;
     try {
       await api.anularParto(p.id, motivo.trim());
+      // La madre vuelve a la categoría que tenía antes de este parto (si nadie la cambió después y no hay otro parto más nuevo).
+      const m = porId.get(p.madreId);
+      const otroDespues = datos.partos.some((x) => x.id !== p.id && x.madreId === p.madreId && x.fecha >= p.fecha);
+      const vuelve = m && p.categoriaAntes && p.categoriaDespues && m.categoria === p.categoriaDespues && p.categoriaAntes !== p.categoriaDespues && !otroDespues;
+      if (vuelve) await api.guardarCambios(cambiosParaGuardar(new Map([[m.id, m]]), new Map([[m.id, { categoria: p.categoriaAntes }]]), [], new Set(), datos.hoy, equipoDe(datos)));
       await recargar();
-      avisar(true, 'Parto anulado.');
+      avisar(true, vuelve ? `Parto anulado. La madre vuelve a ${p.categoriaAntes}.` : 'Parto anulado.');
     } catch (err) {
       avisar(false, 'No se pudo anular: ' + api.textoError(err));
     }
