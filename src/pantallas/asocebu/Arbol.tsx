@@ -71,7 +71,7 @@ export function ArbolGenealogico({ ctx }: { ctx: Ctx }) {
           <div style={{ flex: '2 1 360px', display: 'flex', flexDirection: 'column', gap: 4 }}>
             <strong>{textoAnimal(a)}</strong>
             <span className="muted">{a.raza} · {a.sexo} · {a.categoria}{a.nacimiento ? ` · nació el ${fmt(a.nacimiento)}` : ''}{conBaja(a) ? ` · ${a.estado}` : ''}</span>
-            <span className="suave">{comp.length ? `Se conocen ${comp.map((n, i) => `${num(n)} de ${num(2 ** (i + 1))} ${GEN[i + 1].toLowerCase()}`).join(', ')}` : 'No se conocen sus ancestros'} · {num(hijos.length)} hijos ({num(hijos.filter((h) => h.estado === 'Activo').length)} vivos, {num(hijos.filter((h) => h.estado === 'Muerto').length)} muertos) · {num(nietos.length)} nietos</span>
+            <span className="suave">{comp.some((n) => n > 0) ? `Se conocen ${comp.map((n, i) => `${num(n)} de ${num(2 ** (i + 1))} ${GEN[i + 1].toLowerCase()}`).join(', ')}` : 'No se conocen sus ancestros'} · {num(hijos.length)} hijos ({num(hijos.filter((h) => h.estado === 'Activo').length)} vivos, {num(hijos.filter((h) => h.estado === 'Muerto').length)} muertos) · {num(nietos.length)} nietos</span>
           </div>
         )}
       </div>

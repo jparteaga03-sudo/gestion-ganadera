@@ -498,3 +498,14 @@ Mensajes en español. Terminar con las líneas de atribución que indique la ses
   quitar = anulado) con auditoría y prueba Rust; no los toca una importación. Reglas en `packages/reglas/src/calendario.ts`.
 - Al tocar un día: lo que hay ese día y «+ Recordatorio este día»; al tocar un trabajo: detalle y «Abrir en <módulo>».
   Los partos llevan a `nacimientos` si existe la pantalla; si no, a REPRODUCCIÓN.
+
+## Versión 0.8.0: lista para la prueba piloto (25/10/2026)
+- Todos los módulos de INICIO quedan habilitados (CALENDARIO DE TRABAJO y NACIMIENTOS incluidos); tarjetas con dibujo de
+  portada (`src/componentes/Dibujos.tsx`: `Dibujo`, `TarjetaModulo`, `Submodulos`, `CabeceraSub`), también en los
+  submódulos de REPRODUCCIÓN y SANIDAD (el principal, «Historial de un animal», va primero y grande).
+- Decisiones del 25/10: CDS 15 días, CDN 45; «El Criador / Carcaza» = Carcaza; peso al nacer (importado y en NACIMIENTOS,
+  va al CDN); árbol genealógico en ASOCEBÚ; en la manga, jornada «Aspiración» (ovocitos totales y viables) y la última
+  aspiración de cada donante.
+- Migraciones: 0013 nacimientos (peso_nacimiento, separado_madre, partos), 0014 recordatorios del calendario.
+- Revisión antes de la piloto: `scratchpad/rec/qa_piloto.py` recorre cada módulo, submódulo, pestaña y el primer filtro
+  de cada tabla con el Excel real: 0 errores, sin desbordes; más los recorridos de cada módulo.

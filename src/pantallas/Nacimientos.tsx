@@ -116,7 +116,7 @@ export default function Nacimientos({ datos, ir, recargar }: Props) {
             { titulo: 'Tropa', valor: (x) => x.a.lote },
             { titulo: 'Estado reproductivo', valor: (x) => x.a.estadoRepro },
             { titulo: 'Servicio', valor: (x) => x.a.fechaServicio ?? '', celda: (x) => fmt(x.a.fechaServicio) },
-            { titulo: '', sinFiltro: true, valor: () => '', celda: (x) => <button className="boton chico primario" onClick={() => registrar(x.a.id)}>Registrar parto</button> },
+            { titulo: '', sinFiltro: true, valor: () => '', celda: (x) => <button className="boton chico primario" style={{ whiteSpace: 'nowrap' }} onClick={() => registrar(x.a.id)}>Registrar parto</button> },
           ]} />
         </div>
       )}

@@ -175,7 +175,7 @@ export default function Calendario({ datos, ir }: Props) {
     <div className="pagina ancha calendario">
       <section className="cal-cabecera">
         <span className="portada"><Dibujo nombre="calendario" tam={36} /></span>
-        <h1>Calendario de trabajo</h1>
+        <h1>CALENDARIO DE TRABAJO</h1>
         <div className="cal-vistas" role="tablist">
           {([['mes', 'Mes'], ['semana', 'Semana'], ['lista', 'Lista']] as [Vista, string][]).map(([k, t]) => <button key={k} role="tab" aria-selected={vista === k} className={vista === k ? 'on' : ''} onClick={() => setVista(k)}>{t}</button>)}
         </div>

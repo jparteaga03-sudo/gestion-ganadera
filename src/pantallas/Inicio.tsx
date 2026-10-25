@@ -274,8 +274,9 @@ export default function Inicio({ datos, ir, recargar }: Props) {
                 <span className="txt"><span>{x.t}</span><span>{x.d}</span></span>
               </button>
             ))}
-            {!proximas.length && <span className="linea muted" style={{ fontSize: 13 }}>Nada programado en los próximos 30 días.</span>}
+            {!proximas.length && <span className="linea muted" style={{ fontSize: 13 }}>Ninguna jornada ni refuerzo en los próximos 30 días.</span>}
           </div>
+          <div><button className="boton chico" onClick={() => ir('calendario')}>Ver todo en el CALENDARIO (partos, protocolos, plazos…)</button></div>
         </section>
       </div>
 
