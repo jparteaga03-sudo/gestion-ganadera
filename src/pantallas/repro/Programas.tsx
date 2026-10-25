@@ -1,6 +1,7 @@
 // Trabajos de reproducción (IATF, FIV, aspiraciones, controles, diagnósticos): se elige uno en la lista desplegable
 // y se ve primero su resumen (lo que se inseminó, transfirió o aspiró, destacado; el refugo y la asistencia de cada
 // día) y después la lista de sus animales.
+import { textoCuenta, tieneBaja } from '../../componentes/marcaBaja.ts';
 import { useMemo, useState } from 'react';
 import type { DiaAsistencia, Refugo, ResumenPrograma } from '../../../packages/reglas/src/historial.ts';
 import { REFUGADA, SE_PASO, SIN_APLICAR, esServicio, etiquetaDia, ordenarEventos, resumirProgramas, textoResultado } from '../../../packages/reglas/src/historial.ts';
@@ -272,10 +273,11 @@ function AsistenciaPorAnimal({ p, eventos, porId }: { p: ResumenPrograma; evento
     return !q.trim() || (!!f.animal && coincideAnimal(f.animal, q));
   });
   const nNoVino = filas.filter((f) => [...f.dias.values()].some(noSeTrabajo)).length;
+  const nBajaAplic = filas.filter((f) => tieneBaja(f.animal) && ![...f.dias.values()].every((x) => x === SIN_APLICAR || x === REFUGADA)).length;
   return (
     <>
       <div className="fila" style={{ alignItems: 'center' }}>
-        <h3 className="titulo-seccion" style={{ margin: 0 }}>Animales ({num(p.animales)}{p.sinAplicar ? ` + ${num(p.sinAplicar)} que solo vinieron sin aplicar o refugadas` : ''})</h3>
+        <h3 className="titulo-seccion" style={{ margin: 0 }}>Animales ({num(p.animales - nBajaAplic)}{nBajaAplic ? ` sin contar ${num(nBajaAplic)} con baja` : ''}{p.sinAplicar ? ` + ${num(p.sinAplicar)} que solo vinieron sin aplicar o refugadas` : ''})</h3>
         <div style={{ flex: '1 1 300px', maxWidth: 460 }}><Buscador q={q} setQ={setQ} /></div>
         <select value={ver} onChange={(e) => setVer(e.currentTarget.value as typeof ver)} aria-label="Mostrar" style={{ maxWidth: 'none' }}>
           <option value="todas">Todas ({num(filas.length)})</option>
@@ -284,7 +286,7 @@ function AsistenciaPorAnimal({ p, eventos, porId }: { p: ResumenPrograma; evento
         </select>
       </div>
       <TablaDatos<(typeof vis)[number]>
-        filas={vis} clave={(f) => f.id} vacio="Ningún animal coincide."
+        filas={vis} clave={(f) => f.id} vacio="Ningún animal coincide." animal={(f) => f.animal}
         columnas={[
           { titulo: 'Animal', valor: (f) => (f.animal ? textoAnimal(f.animal) : ''), celda: (f) => (f.animal ? <ChipAnimal a={f.animal} /> : '—') },
           ...p.asistencia.map((d) => ({
@@ -341,11 +343,11 @@ function ResultadosPrograma({ p, eventos, porId, toros }: { p: ResumenPrograma; 
   return (
     <>
       <div className="fila" style={{ alignItems: 'center' }}>
-        <h3 className="titulo-seccion" style={{ margin: 0 }}>Animales ({num(filas.length)})</h3>
+        <h3 className="titulo-seccion" style={{ margin: 0 }}>Animales ({textoCuenta(filas, (f) => f.animal)})</h3>
         <div style={{ flex: '1 1 300px', maxWidth: 460 }}><Buscador q={q} setQ={setQ} /></div>
       </div>
       <TablaDatos<FilaResultado>
-        filas={vis} clave={(f) => f.id} vacio={`Ningún animal de este trabajo coincide con «${q.trim()}».`}
+        filas={vis} clave={(f) => f.id} vacio={`Ningún animal de este trabajo coincide con «${q.trim()}».`} animal={(f) => f.animal}
         columnas={[
           { titulo: 'Animal', valor: (f) => (f.animal ? textoAnimal(f.animal) : ''), celda: (f) => (f.animal ? <ChipAnimal a={f.animal} /> : '—') },
           { titulo: 'Fecha', valor: (f) => f.fecha ?? '', celda: (f) => (f.fecha ? fmt(f.fecha) : 'sin fecha') },

@@ -339,7 +339,7 @@ function HistorialPartos({ datos, porId, recargar, avisar }: { datos: Datos; por
           datos: excelLista([{ nombre: 'Partos', titulos: ['Fecha del parto', 'Tipo', 'Crías', 'Vivas', 'Muertas', 'Al pie', 'Padre', 'Método', 'Donante', 'Nota'], filas: datos.partos.map((p) => ({ a: porId.get(p.madreId), resto: [{ fecha: p.fecha }, p.tipo, criasTxt(p), p.crias.filter((c) => c.viva).length, p.crias.filter((c) => !c.viva).length, p.alPie ? 'Sí' : 'Separadas', p.padre, p.metodo, p.donante, p.nota] })) }]),
         })} />
       </div>
-      <TablaDatos filas={datos.partos} clave={(p) => p.id} vacio="Todavía no registraste ningún parto en la app." columnas={[
+      <TablaDatos filas={datos.partos} clave={(p) => p.id} vacio="Todavía no registraste ningún parto en la app." animal={(p) => porId.get(p.madreId)} columnas={[
         { titulo: 'Fecha', valor: (p) => p.fecha, celda: (p) => <strong>{fmt(p.fecha)}</strong> },
         { titulo: 'Madre', valor: (p) => { const m = porId.get(p.madreId); return m ? textoAnimal(m) : ''; }, celda: (p) => { const m = porId.get(p.madreId); return m ? <ChipAnimal a={m} /> : '—'; } },
         { titulo: 'Tipo', valor: (p) => p.tipo, clase: (p) => (PARTO_SIN_VIVAS.has(p.tipo) ? 'resultado mal' : '') },

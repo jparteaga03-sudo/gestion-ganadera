@@ -1,5 +1,6 @@
 // Submódulo Controles: el resumen de cada control (fecha) en el filtro y, al tocar uno, sus vacas con los días en leche
 // que tenían ese día. Y el submódulo Hoja de la vaca.
+import { textoCuenta } from '../../componentes/marcaBaja.ts';
 import { useMemo, useState } from 'react';
 import { ESTADO_PRODUCCION, ESTADO_SECA, diasEnLeche, resumirControles, ultimoPartoHasta } from '../../../packages/reglas/src/leche.ts';
 import type { ContextoVaca } from '../../../packages/reglas/src/leche.ts';
@@ -54,8 +55,8 @@ export function Controles({ leche, porId, ctx, abrir }: { leche: EventoTrabajo[]
       </div>
       {sel && (
         <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <h2>Vacas del control del {fmt(sel)} ({num(vacas.length)})</h2>
-          <TablaDatos filas={vacas.sort((a, b) => (b.valor ?? -1) - (a.valor ?? -1))} clave={(e) => e.id} alFila={(e) => abrir(e.animalId)} columnas={[
+          <h2>Vacas del control del {fmt(sel)}: {textoCuenta(vacas, (e) => porId.get(e.animalId))}</h2>
+          <TablaDatos filas={vacas.sort((a, b) => (b.valor ?? -1) - (a.valor ?? -1))} clave={(e) => e.id} alFila={(e) => abrir(e.animalId)} animal={(e) => porId.get(e.animalId)} columnas={[
             { titulo: 'Vaca', valor: (e) => textoAnimal(porId.get(e.animalId)!), celda: (e) => <ChipAnimal a={porId.get(e.animalId)!} /> },
             { titulo: 'Raza', valor: (e) => porId.get(e.animalId)!.raza },
             { titulo: 'Estado en el control', valor: (e) => e.texto, clase: (e) => (e.texto === ESTADO_SECA ? 'resultado falta' : '') },

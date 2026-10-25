@@ -1144,3 +1144,6 @@ button.linea-preg:hover { background: #fff; }
 .alertas-vacunas-inicio button.ya { color: var(--ambar-texto); }
 .alertas-vacunas-inicio button:hover { text-decoration: underline; }
 .alertas-vacunas-inicio button.mas { font-weight: 500; font-size: 13px; color: var(--texto-2); }
+
+/* cuenta de la tabla: cuántos con baja (no cuentan) */
+.tabla-cuenta .cuenta-baja { color: var(--rojo-texto); font-weight: 600; }

@@ -709,7 +709,13 @@ pasado, días en leche y alertas se calculan al fin del rango.
   «vendido el …», «descartado el …») y los conteos con `textoCuenta(filas, animalDe)` → «120 (sin contar 3 con baja)»
   (o `contarSinBaja`). CSS: `.tabla tbody tr.fila-baja`. Aplicado en SANIDAD (submódulos por tipo y detalle de un
   trabajo) y PESAJES (detalle de un trabajo y Día 0: pesados, promedio, mínimo y máximo sin los que tienen baja).
-  **Pendiente al unir**: aplicarlo igual en las listas de REPRODUCCIÓN, JORNADA (avance, historiales) y CAMPAÑAS.
+  Atajo (v0.9): `TablaDatos animal={(f) => animalDe(f)}` pinta la fila, agrega la columna «Baja» (si la lista no la trae)
+  y la cuenta «N con baja (en rojo, no cuentan)». Aplicado además en REPRODUCCIÓN (asistencia y resultados de cada
+  trabajo con su encabezado sin bajas, donantes, partos, preñadas sin servicio), JORNADA (Avance: pasadas y «sin contar
+  N con baja»; lista de jornadas; `resumirJornada` saca de todo conteo a los que pasaron y hoy tienen baja → `conBaja`),
+  CAMPAÑAS (miembros, conteos por tropa/toro y la lista de campañas), PESAJES › planes (por animal), LECHE (vacas de un
+  control), NACIMIENTOS (historial: la madre), ASOCEBÚ (matrices de una comunicación, registros) y SANIDAD › retiro.
+  Los porcentajes históricos de un trabajo terminado (preñez, etc.) no se recalculan.
 
 ## Vacunas obligatorias (v0.9)
 

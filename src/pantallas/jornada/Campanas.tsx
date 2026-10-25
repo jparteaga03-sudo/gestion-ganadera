@@ -204,7 +204,9 @@ export function NuevaCampana({ datos, creada, cancelar, cabecera }: { datos: Dat
 
 /** Lista de campañas. */
 export function ListaCampanas({ datos, abrir, nueva }: { datos: Datos; abrir: (id: string) => void; nueva: () => void }) {
-  const n = (id: string) => datos.miembros.filter((m) => m.campanaId === id).length;
+  const porIdA = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
+  // los que tienen baja no cuentan
+  const n = (id: string) => datos.miembros.filter((m) => m.campanaId === id && !conBaja(porIdA.get(m.animalId))).length;
   const js = (id: string) => datos.jornadas.filter((j) => j.campanaId === id).length;
   return (
     <div className="pagina">
@@ -253,8 +255,8 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
     return m;
   }, [jornadas, datos.pasadas]);
   const opcionesToro = useMemo(() => datos.toros.map((t) => `${t.nombre} (${t.rgd ? 'RGD ' + t.rgd : 'sin RGD'})`).sort(), [datos.toros]);
-  const porTropa = ordenarConteo(miembros.reduce((m, x) => { const k = x.tropaDestino || 'Sin asignar'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>));
-  const porToro = ordenarConteo(miembros.reduce((m, x) => { const k = x.toro || 'Sin asignar'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>));
+  const porTropa = ordenarConteo(miembros.filter((x) => !conBaja(x.a)).reduce((m, x) => { const k = x.tropaDestino || 'Sin asignar'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>));
+  const porToro = ordenarConteo(miembros.filter((x) => !conBaja(x.a)).reduce((m, x) => { const k = x.toro || 'Sin asignar'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>));
 
   const guardar = async (cambios: Parameters<typeof datosCampanaCambio>[1], asign: { id: string; tropaDestino?: string; toro?: string }[] = [], ok = 'Guardado.') => {
     try {
@@ -312,7 +314,7 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
       {aviso && <div className={'aviso ' + (aviso.ok ? 'ok' : 'error')} onClick={() => setAviso(null)}><span>{aviso.t}</span></div>}
 
       <div className="rejilla">
-        <div className="tarjeta dato"><span className="etiqueta">Animales</span><span className="valor">{num(miembros.length)}</span><span className="detalle">{num(miembros.filter((m) => conBaja(m.a)).length)} con baja</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Animales</span><span className="valor">{num(miembros.filter((m) => !conBaja(m.a)).length)}</span><span className="detalle">{miembros.some((m) => conBaja(m.a)) ? `sin contar ${num(miembros.filter((m) => conBaja(m.a)).length)} con baja (en rojo)` : 'ninguno con baja'}</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Jornadas</span><span className="valor">{num(jornadas.length)}</span><span className="detalle">{jornadas.map((j) => `${fmt(j.fecha)} ${j.tipo}`).join(' · ') || 'todavía ninguna'}</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Por tropa de destino</span><span className="detalle" style={{ fontSize: 14 }}>{porTropa.map(([k, n]) => `${k}: ${num(n)}`).join(' · ')}</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Por toro asignado</span><span className="detalle" style={{ fontSize: 14 }}>{porToro.map(([k, n]) => `${k}: ${num(n)}`).join(' · ')}</span></div>
@@ -361,7 +363,7 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
           <button className="boton chico" disabled={!visibles.length} onClick={() => void guardar({}, visibles.map((m) => ({ id: m.id, toro: '' })), 'Toro quitado.')}>Quitar toro</button>
         </div>
         <span className="suave">Para separar por toro antes de empezar: filtra por «Toro asignado» (▾) y baja el Excel de ese grupo; en la manga, el toro de cada vaca ya aparece escrito.</span>
-        <TablaDatos filas={miembros} clave={(m) => m.id} columnas={columnas} alFiltrar={setVisibles} alto="520px" />
+        <TablaDatos filas={miembros} clave={(m) => m.id} columnas={columnas} alFiltrar={setVisibles} alto="520px" animal={(m) => m.a} />
         <span className="suave">✓ = trabajado ese día · «·» = vino sin trabajarse · vacío = no vino.</span>
       </div>
     </div>
