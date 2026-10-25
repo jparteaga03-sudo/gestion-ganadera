@@ -5,6 +5,7 @@ import { historialDelExcel } from '../../packages/reglas/src/historial.ts';
 import type { EventoTrabajo as EventoTrabajoExcel } from '../../packages/reglas/src/pesajes.ts';
 import type { Jornada, Pasada } from '../../packages/reglas/src/jornada.ts';
 import type { Campana, MiembroCampana } from '../../packages/reglas/src/campanas.ts';
+import type { CriaParto, Parto } from '../../packages/reglas/src/nacimientos.ts';
 import { eventosDePasada } from '../../packages/reglas/src/jornada.ts';
 import type { EventoSanitario } from '../../packages/reglas/src/sanidad.ts';
 import { numNorm, regNorm } from '../../packages/reglas/src/texto.ts';
@@ -275,6 +276,7 @@ export function filasParaGuardar(
       parto_probable: a.partoProbable, ultimo_trabajo: a.ultimoTrabajo, nacimiento: a.nacimiento, nota: a.nota, baja: a.baja,
       baja_fecha: a.bajaFecha, baja_fecha_aprox: a.bajaFechaAprox ? 1 : 0, baja_causa: a.bajaCausa,
       baja_destino: a.bajaDestino, baja_comprador: a.bajaComprador, baja_peso: a.bajaPeso, baja_precio: a.bajaPrecio,
+      peso_nacimiento: a.pesoNacimiento, separado_madre: a.separadoMadre ? 1 : 0,
       alertas_importacion: JSON.stringify(a.alertas), origen: JSON.stringify(a.origen),
     };
   });
@@ -335,6 +337,7 @@ export function animalDeFila(f: Fila): Animal {
     fechaServicio: fecha(f.fecha_servicio), partoProbable: fecha(f.parto_probable), ultimoTrabajo: fecha(f.ultimo_trabajo),
     nacimiento: fecha(f.nacimiento), nota: txt(f.nota), baja: txt(f.baja), bajaFecha: fecha(f.baja_fecha), bajaFechaAprox: Number(f.baja_fecha_aprox) === 1,
     bajaCausa: txt(f.baja_causa), bajaDestino: txt(f.baja_destino), bajaComprador: txt(f.baja_comprador), bajaPeso: numONull(f.baja_peso), bajaPrecio: numONull(f.baja_precio),
+    pesoNacimiento: numONull(f.peso_nacimiento), separadoMadre: Number(f.separado_madre) === 1,
     alertasImportacion: json<string[]>(f.alertas_importacion, []),
     origen: json(f.origen, []),
   };
@@ -386,6 +389,7 @@ export const COLUMNA_BD: Record<string, string> = {
   identificacion: 'identificacion', tipoRegistro: 'tipo_registro', numRegistro: 'num_registro',
   bajaFecha: 'baja_fecha', bajaFechaAprox: 'baja_fecha_aprox', bajaCausa: 'baja_causa', bajaDestino: 'baja_destino',
   bajaComprador: 'baja_comprador', bajaPeso: 'baja_peso', bajaPrecio: 'baja_precio',
+  pesoNacimiento: 'peso_nacimiento', separadoMadre: 'separado_madre',
 };
 
 const valorBD = (v: unknown) => (typeof v === 'boolean' ? (v ? 1 : 0) : v ?? null);
@@ -505,6 +509,25 @@ export function campanaDeFila(f: Fila): Campana {
   return {
     id: txt(f.id), nombre: txt(f.nombre), tipo: txt(f.tipo), desde: fecha(f.desde), hasta: fecha(f.hasta), nota: txt(f.nota), seleccion: txt(f.seleccion),
     tropas: json<string[]>(f.tropas, []), estado: txt(f.estado) === 'cerrada' ? 'cerrada' : 'abierta', cerradaEn: f.cerrada_en ? txt(f.cerrada_en) : null,
+  };
+}
+
+/** NACIMIENTOS: un parto nuevo, listo para `guardar_parto` (las crías y la madre se guardan antes con guardar_cambios). */
+export function datosPartoNuevo(p: Parto, equipo: Equipo): { cuando: string; usuario: string; parto: Fila } {
+  const cuando = ahoraLocal();
+  return {
+    cuando, usuario: '',
+    parto: {
+      ...comunDe(equipo, cuando), id: p.id, madre_id: p.madreId, fecha: p.fecha, tipo: p.tipo, crias: JSON.stringify(p.crias),
+      al_pie: p.alPie ? 1 : 0, separado: p.separado ? 1 : 0, padre: p.padre, metodo: p.metodo, donante: p.donante, nota: p.nota,
+    },
+  };
+}
+
+export function partoDeFila(f: Fila): Parto {
+  return {
+    id: txt(f.id), madreId: txt(f.madre_id), fecha: txt(f.fecha), tipo: txt(f.tipo), crias: json<CriaParto[]>(f.crias, []),
+    alPie: Number(f.al_pie) === 1, separado: Number(f.separado) === 1, padre: txt(f.padre), metodo: txt(f.metodo), donante: txt(f.donante), nota: txt(f.nota),
   };
 }
 

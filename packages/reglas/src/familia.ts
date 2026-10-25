@@ -22,6 +22,8 @@ export interface AnimalFamilia {
   donante: string;
   padre: string;
   raza: string;
+  /** Se separó de su madre al nacer (para llevarla a lechería): no cuenta como ternero al pie. */
+  separadoMadre?: boolean;
 }
 
 export interface Familia {
@@ -104,7 +106,7 @@ export const esLoteLecheria = (lote: string) => /LECHER/i.test(lote);
  */
 export function terneroAlPie<T extends AnimalFamilia>(vaca: T, f: Familia, porId: Map<string, T>, separados: Set<string> = new Set()): T | null {
   if (vaca.sexo !== 'Hembra' || esLoteLecheria(vaca.lote)) return null;
-  const hijos = (f.hijosParidos.get(vaca.id) ?? []).map((id) => porId.get(id)!).filter((h) => h && h.estado === 'Activo' && h.categoria === 'Lactante' && !separados.has(h.id));
+  const hijos = (f.hijosParidos.get(vaca.id) ?? []).map((id) => porId.get(id)!).filter((h) => h && h.estado === 'Activo' && h.categoria === 'Lactante' && !h.separadoMadre && !separados.has(h.id));
   hijos.sort((x, y) => (y.nacimiento ?? '').localeCompare(x.nacimiento ?? ''));
   return hijos[0] ?? null;
 }

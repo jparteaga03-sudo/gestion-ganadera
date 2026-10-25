@@ -3,9 +3,10 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { DatosCampana, DatosCambios, DatosGuardar, DatosHistorial, DatosJornada, DatosPasadaGuardar, DatosProductos, DatosRefuerzo, DatosSanidad, DatosToros, DatosTrabajos } from './convertir.ts';
 import {
-  ahoraLocal, alertaSilenciadaDeFila, campanaDeFila, miembroDeFila, animalDeFila, asocebuDeFila, eventoDeFila, eventoSanidadDeFila, eventoTrabajoDeFila, importacionDeFila, jornadaDeFila, pasadaDeFila, productoDeFila, toroDeFila,
+  ahoraLocal, alertaSilenciadaDeFila, campanaDeFila, miembroDeFila, partoDeFila, animalDeFila, asocebuDeFila, eventoDeFila, eventoSanidadDeFila, eventoTrabajoDeFila, importacionDeFila, jornadaDeFila, pasadaDeFila, productoDeFila, toroDeFila,
 } from './convertir.ts';
 import type { Campana, MiembroCampana } from '../../packages/reglas/src/campanas.ts';
+import type { Parto } from '../../packages/reglas/src/nacimientos.ts';
 import type {
   AlertaSilenciada, Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, Info, Jornada, Pasada, ProductoSanitario, RegistroAsocebuBD, Respaldo, ResultadoCambios, ResultadoGuardar,
   ResultadoHistorialGuardado, Toro,
@@ -72,6 +73,18 @@ export function silenciarAlerta(datos: { cuando: string; usuario: string; silenc
 
 export function reactivarAlerta(id: string): Promise<{ id: string }> {
   return llamar('guardar_alerta', { datos: { cuando: ahoraLocal(), usuario: '', reactivar: id } });
+}
+
+export async function partos(): Promise<Parto[]> {
+  return (await llamar<Fila[]>('listar', { tabla: 'partos' })).map(partoDeFila);
+}
+
+export function guardarParto(datos: { cuando: string; usuario: string; parto: Fila }): Promise<{ id: string }> {
+  return llamar('guardar_parto', { datos });
+}
+
+export function anularParto(id: string, motivo: string): Promise<{ id: string }> {
+  return llamar('guardar_parto', { datos: { cuando: ahoraLocal(), usuario: '', anular: id, motivo } });
 }
 
 export async function campanas(): Promise<Campana[]> {

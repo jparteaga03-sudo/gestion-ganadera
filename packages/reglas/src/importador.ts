@@ -67,6 +67,10 @@ export interface AnimalImportado {
   bajaComprador: string;
   bajaPeso: number | null;
   bajaPrecio: number | null;
+  /** Peso al nacer en kg (columna PESO AL NACIMIENTO o al registrar el parto en NACIMIENTOS). */
+  pesoNacimiento: number | null;
+  /** Se separó de su madre al nacer (la madre va a lechería): no cuenta como ternero al pie. */
+  separadoMadre: boolean;
   alertas: string[];
   /** Celdas originales de la fila, tal cual (para trabajos futuros sin volver a importar). Vacío en los animales que solo
    *  están en MUERTES-VENTAS (su fila es negativa: −3 = fila 3 de esa hoja). */
@@ -260,6 +264,13 @@ export function fechaBaja(v: Celda, hoy?: Fecha): { fecha: Fecha | null; aprox: 
   const mm = /^([A-ZÑ]+)\s+DEL?\s+(\d{4})$/.exec(x);
   if (mm && MESES[mm[1]]) return { fecha: fechaDe(Number(mm[2]), MESES[mm[1]], 1), aprox: true };
   return { fecha: null, aprox: false };
+}
+
+/** Peso al nacer escrito en el Excel (número o texto «32,5»); fuera de 5 a 90 kg no es un peso al nacer. */
+export function pesoNacer(v: Celda): number | null {
+  const t = typeof v === 'number' ? v : Number(s(v).replace(/\s*kg$/i, '').replace(',', '.'));
+  if (!Number.isFinite(t) || t < 5 || t > 90) return null;
+  return Math.round(t * 10) / 10;
 }
 
 const TIPO_BAJA = (t: string): string => (t.includes('MUERT') ? 'Muerto' : t.includes('VEND') || t.includes('VENTA') ? 'Vendido' : t.includes('DESCART') ? 'Descarte' : 'Descarte');
@@ -785,6 +796,7 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
       bajaFechaAprox: a.bajaDe?.aprox ?? false,
       bajaCausa: a.bajaDe?.causa ?? '',
       bajaDestino: destinoDeCausa(a.bajaDe?.causa ?? ''), bajaComprador: '', bajaPeso: null, bajaPrecio: null,
+      pesoNacimiento: pesoNacer(c(a.r, 'pesoNac')), separadoMadre: false,
       alertas: [],
       origen: a.r,
     });
@@ -815,6 +827,7 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
       baja: `${d.tipo.toLowerCase() || 'baja'} · causa ${d.causa.toLowerCase() || 'sin dato'} · fecha ${d.fecha.toLowerCase() || 'sin dato'} (MUERTES-VENTAS fila ${d.fila})`,
       bajaFecha: d.fechaIso, bajaFechaAprox: d.aprox, bajaCausa: d.causa,
       bajaDestino: destinoDeCausa(d.causa), bajaComprador: '', bajaPeso: null, bajaPrecio: null,
+      pesoNacimiento: null, separadoMadre: false,
       alertas: [], origen: [],
     });
     bajasAgregadas.push(`${identificacion}: ${estado.toLowerCase()} (MUERTES-VENTAS fila ${d.fila})`);

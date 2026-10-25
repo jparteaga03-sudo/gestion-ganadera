@@ -861,3 +861,8 @@ td.resultado.falta { color: var(--ambar); }
 .arbol-caja .rol { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texto-2); }
 .arbol-caja .t { font-weight: 700; font-size: 13px; line-height: 1.2; }
 .arbol-caja .d { font-size: 11px; color: var(--texto-2); line-height: 1.25; }
+
+/* NACIMIENTOS: formulario del parto */
+.form-parto .cria-parto { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--borde-tarjeta); border-left: 4px solid #C2477E; border-radius: 10px; background: #fff; }
+.form-parto .caja-al-pie { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--superficie-2); border: 1px solid var(--borde-tarjeta); }
+.form-parto .lotes-elegir button:disabled { opacity: 0.45; cursor: not-allowed; }

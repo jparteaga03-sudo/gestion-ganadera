@@ -28,6 +28,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0010_bajas_destino.sql"),
     include_str!("../migraciones/0011_campanas.sql"),
     include_str!("../migraciones/0012_asocebu.sql"),
+    include_str!("../migraciones/0013_nacimientos.sql"),
 ];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.
@@ -36,6 +37,7 @@ const EDITABLES: &[&str] = &[
     "grado", "sexo", "categoria", "lote", "estado", "tipo_registro", "num_registro", "madre", "madre_eid", "madre_lid",
     "donante", "padre", "estado_repro", "fecha_servicio", "parto_probable", "nacimiento", "nota", "baja",
     "baja_fecha", "baja_fecha_aprox", "baja_causa", "baja_destino", "baja_comprador", "baja_peso", "baja_precio",
+    "peso_nacimiento", "separado_madre",
 ];
 
 /// Tablas que se pueden llenar desde la importación, en el orden en que se insertan. Una importación nueva anula lo
@@ -47,7 +49,7 @@ const TABLAS: &[&str] = &[
 /// Otras tablas que se llenan desde la app y que una importación no anula.
 const OTRAS_TABLAS: &[&str] = &[
     "productos_sanitarios", "jornadas", "pasadas", "alertas_silenciadas", "campanas", "campana_animales", "asocebu_documentos", "asocebu_estados", "embriones_fiv",
-    "asocebu_plantillas",
+    "asocebu_plantillas", "partos",
 ];
 
 /// Tablas de ASOCEBÚ que se llenan desde su pantalla (guardar_asocebu).
@@ -323,6 +325,7 @@ fn listar(estado: State<'_, Estado>, tabla: String) -> Result<Vec<Value>, String
         "alertas_silenciadas" => "SELECT * FROM alertas_silenciadas WHERE anulado = 0 ORDER BY animal_id",
         "campanas" => "SELECT * FROM campanas WHERE anulado = 0 ORDER BY desde DESC, creado_en DESC",
         "campana_animales" => "SELECT * FROM campana_animales WHERE anulado = 0 ORDER BY campana_id",
+        "partos" => "SELECT * FROM partos WHERE anulado = 0 ORDER BY fecha DESC, creado_en DESC",
         "asocebu_documentos" => "SELECT * FROM asocebu_documentos WHERE anulado = 0 ORDER BY tipo, metodo, raza, numero",
         "asocebu_estados" => "SELECT * FROM asocebu_estados WHERE anulado = 0 ORDER BY animal_id, etapa, creado_en",
         "embriones_fiv" => "SELECT * FROM embriones_fiv WHERE anulado = 0 ORDER BY fecha_opu DESC, creado_en DESC",
@@ -397,6 +400,8 @@ fn aplicar_importacion(con: &mut Connection, datos: &Value, dispositivo: &str, r
             .map_err(e)?;
         tx.execute("UPDATE campana_animales SET animal_id = ?2 WHERE animal_id = ?1 AND anulado = 0", params![antes, despues])
             .map_err(e)?;
+        tx.execute("UPDATE partos SET madre_id = ?2 WHERE madre_id = ?1 AND anulado = 0", params![antes, despues])
+            .map_err(e)?;
         tx.execute("UPDATE asocebu_estados SET animal_id = ?2 WHERE animal_id = ?1 AND anulado = 0", params![antes, despues])
             .map_err(e)?;
         tx.execute("UPDATE embriones_fiv SET donante_id = ?2 WHERE donante_id = ?1 AND anulado = 0", params![antes, despues])
@@ -415,6 +420,14 @@ fn aplicar_importacion(con: &mut Connection, datos: &Value, dispositivo: &str, r
             )
             .map_err(e)?;
     }
+    sin_animal += tx
+        .execute(
+            "UPDATE partos SET anulado = 1, modificado_en = ?1 WHERE anulado = 0 \
+             AND madre_id IN (SELECT id FROM animales WHERE anulado = 1) \
+             AND madre_id NOT IN (SELECT id FROM animales WHERE anulado = 0)",
+            params![cuando],
+        )
+        .map_err(e)?;
     // el RGD de cada toro se anota en la app: una importación nueva lo conserva
     tx.execute(
         "UPDATE toros SET rgd = (SELECT t2.rgd FROM toros t2 WHERE t2.anulado = 1 AND t2.clave = toros.clave \
@@ -1000,6 +1013,40 @@ fn aplicar_alerta(con: &mut Connection, datos: &Value, dispositivo: &str) -> Res
     Ok(r)
 }
 
+/// NACIMIENTOS: un parto nuevo (`parto`) o anular uno (`anular` = id, con `motivo`), con auditoría. Las crías y los
+/// cambios de la madre se guardan antes con `guardar_cambios`.
+fn aplicar_parto(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let tx = con.transaction().map_err(e)?;
+    let r = if let Some(f) = datos.get("parto").and_then(Value::as_object) {
+        insertar(&tx, "partos", f)?;
+        let id = f.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        auditar(&tx, &q, "parto", "partos", &id, &json!({ "madre": f.get("madre_id"), "fecha": f.get("fecha"), "tipo": f.get("tipo"), "crias": f.get("crias") }))?;
+        json!({ "id": id })
+    } else {
+        let id = texto_de(datos, "anular");
+        let n = tx
+            .execute("UPDATE partos SET anulado = 1, modificado_en = ?2 WHERE id = ?1 AND anulado = 0", params![id, cuando])
+            .map_err(e)?;
+        if n == 0 {
+            return Err("No se encontró el parto".into());
+        }
+        auditar(&tx, &q, "parto_anulado", "partos", &id, &json!({ "motivo": texto_de(datos, "motivo") }))?;
+        json!({ "id": id })
+    };
+    tx.commit().map_err(e)?;
+    Ok(r)
+}
+
+#[tauri::command]
+async fn guardar_parto(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    aplicar_parto(&mut con, &datos, &dispositivo)
+}
+
 /// ASOCEBÚ: inserta filas y anula otras (por id o por origen) en las tablas de ASOCEBÚ, en una sola transacción, con
 /// auditoría. Datos: { cuando, usuario, accion, insertar: { tabla: [filas] }, anular: { tabla: [ids] },
 /// anular_origen: { tabla, origen } }. Una plantilla nueva reemplaza la anterior de la misma clave.
@@ -1290,6 +1337,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            guardar_parto,
             guardar_campana,
             info,
             listar,
@@ -1700,6 +1748,28 @@ mod pruebas {
         assert_eq!(contar(&con, "SELECT COUNT(*) FROM campana_animales WHERE anulado = 0").unwrap(), 1, "la lista nueva reemplaza la anterior");
         let malo = json!({ "id": "m9", "cabana_id": "el-reino", "campana_id": "c1", "animal_id": "no-existe", "creado_en": "c" });
         assert!(aplicar_campana(&mut con, &json!({ "cuando": "c4", "campana": { "id": "c1" }, "animales": [malo] }), "eq").is_err());
+    }
+
+    #[test]
+    fn parto_con_peso_al_nacer_y_anulacion() {
+        let mut con = base_en_memoria();
+        con.pragma_update(None, "foreign_keys", 1).unwrap();
+        insertar(&con, "animales", animal("m1", "Nelore").as_object().unwrap()).unwrap();
+        let mut cria = animal("c1", "Nelore");
+        cria["peso_nacimiento"] = json!(32.5);
+        cria["separado_madre"] = json!(1);
+        insertar(&con, "animales", cria.as_object().unwrap()).unwrap();
+        let f = json!({ "id": "p1", "cabana_id": "el-reino", "madre_id": "m1", "fecha": "2026-10-25", "tipo": "Normal",
+            "crias": "[{\"animalId\":\"c1\",\"ternero\":\"T-1\",\"peso\":32.5,\"viva\":true}]", "al_pie": 0, "separado": 1, "creado_en": "c" });
+        aplicar_parto(&mut con, &json!({ "cuando": "c", "parto": f }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM partos WHERE anulado = 0").unwrap(), 1);
+        assert_eq!(filas(&con, "SELECT peso_nacimiento FROM animales WHERE id = 'c1'", []).unwrap()[0]["peso_nacimiento"], 32.5);
+        assert!(EDITABLES.contains(&"peso_nacimiento") && EDITABLES.contains(&"separado_madre"));
+        aplicar_parto(&mut con, &json!({ "cuando": "c2", "anular": "p1", "motivo": "error" }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM partos WHERE anulado = 0").unwrap(), 0);
+        assert!(aplicar_parto(&mut con, &json!({ "cuando": "c3", "anular": "p1" }), "eq").is_err());
+        let malo = json!({ "id": "p2", "cabana_id": "el-reino", "madre_id": "no-existe", "fecha": "2026-10-25", "tipo": "Normal", "crias": "[]", "creado_en": "c" });
+        assert!(aplicar_parto(&mut con, &json!({ "cuando": "c", "parto": malo }), "eq").is_err());
     }
 
     #[test]

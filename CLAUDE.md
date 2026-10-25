@@ -462,3 +462,24 @@ Mensajes en español. Terminar con las líneas de atribución que indique la ses
   hato, por su registro en la columna PADRE). Verde = con registro.
 - **Arreglo en `familia.ts`:** los registros de un animal se cuentan sin repetir (RGN = RGD dejaba «ambigua» a la donante):
   las crías enlazadas a su donante pasaron de 8 a 112 con el Excel real.
+## NACIMIENTOS (25/10/2026)
+- Módulo NACIMIENTOS (boceto esNac): partos esperados (parto probable o servicio + 283 días; 15/30/60/90 días y los
+  atrasados hasta 30 días), registrar un parto, historial de partos (anular con motivo) y resúmenes (nacidos por mes,
+  peso al nacer por raza y sexo). Tarjeta de INICIO «Nacimientos» = Listo (dibujo 'parto').
+- Registrar: madre (cualquier identificación), fecha, tipo (Normal, Asistido (distócico), Cesárea, Aborto, Mortinato,
+  Mellizos), cada cría con N.º de ternero, chip, sexo, peso al nacer, viva o muerta, raza (propuesta: la de la donante en
+  FIV o la de la madre); padre, método (IA, MN, TE, FIV) y donante propuestos del último servicio
+  (`propuestaDelServicio`). Validación como el prototipo (`revisarParto`: viva = N.º, peso 10–70 kg y sexo; muerta: peso
+  3–70 o vacío; N.º y chip no repetidos). Cada cría con N.º o chip se crea en ANIMALES (Lactante, tropa elegida, madre
+  por chip y lomo, `separado_madre`); la madre pasa a Vacía, sin servicio ni parto probable, y Nulípara → Primípara →
+  Multípara (un aborto no suma parto). Guarda con guardar_cambios (crías y madre) y luego `guardar_parto`.
+- **Al pie o separado**: decisión del dueño, ninguna vaca parida en lechería tiene ternero al pie (`quedaAlPie`). Una
+  cría separada (`animales.separado_madre = 1`) no cuenta en `terneroAlPie` (familia.ts), que también deja de contar al
+  pasar la cría a DESTETE.
+- Migración 0013: `animales.peso_nacimiento`, `animales.separado_madre` (en EDITABLES y COLUMNA_BD) y tabla `partos`
+  (madre_id, fecha, tipo, crias JSON [{animalId, ternero, eid, sexo, peso, viva, raza}], al_pie, separado, padre, metodo,
+  donante, nota); en OTRAS_TABLAS, se reenlaza por madre al importar. `datos.partos` en App.
+- Peso al nacer: columna «PESO AL NACIMIENTO» del inventario por título (campo `pesoNac`, `pesoNacer`: 5–90 kg),
+  columna editable «Peso al nacer (kg)» en ANIMALES y el lápiz, en la ficha, y en el «Peso» del CDN de ASOCEBÚ.
+- Con el Excel real del 25/10: 33 animales con peso al nacer (promedio 30 kg); 42 partos esperados en 30 días (7 ya
+  atrasados) y 94 en 60 días.
