@@ -19,6 +19,7 @@ import Calendario from './pantallas/Calendario.tsx';
 import JornadaPantalla from './pantallas/Jornada.tsx';
 import EditarAnimal from './pantallas/EditarAnimal.tsx';
 import { EditorAnimal } from './pantallas/editorContexto.ts';
+import type { ModoEditor } from './pantallas/editorContexto.ts';
 import { fijarTropas } from './componentes/Etiqueta.tsx';
 import { tipoAlerta } from '../packages/reglas/src/alertas.ts';
 import type { Campana, MiembroCampana } from '../packages/reglas/src/campanas.ts';
@@ -90,8 +91,8 @@ export default function App() {
   const [miembros, setMiembros] = useState<MiembroCampana[]>([]);
   const [partos, setPartos] = useState<Parto[]>([]);
   const [planes, setPlanes] = useState<PlanPesaje[]>([]);
-  const [editando, setEditandoE] = useState<{ id: string; modo?: 'baja' } | null>(null);
-  const setEditando = useCallback((id: string | null, modo?: 'baja') => setEditandoE(id ? { id, modo } : null), []);
+  const [editando, setEditandoE] = useState<{ id: string; modo?: ModoEditor } | null>(null);
+  const setEditando = useCallback((id: string | null, modo?: ModoEditor) => setEditandoE(id ? { id, modo } : null), []);
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(true);
   const [historial, setHistorial] = useState<Pantalla[]>([]);

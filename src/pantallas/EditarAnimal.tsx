@@ -1,6 +1,7 @@
 // Edición rápida de un animal desde cualquier lista (el lápiz ✎ junto a su identificación): sus datos con las mismas
 // reglas de la planilla de ANIMALES (lo que se escribe se revisa igual) y sus alertas, que se pueden desactivar con un
 // motivo cuando no corresponden (y volver a activar). Cada cambio queda en la auditoría con su valor anterior.
+import type { ModoEditor } from './editorContexto.ts';
 import { useMemo, useState } from 'react';
 import { tipoAlerta } from '../../packages/reglas/src/alertas.ts';
 import type { AnimalCampos } from '../../packages/reglas/src/campos.ts';
@@ -22,7 +23,7 @@ interface Props {
   cerrar: () => void;
   recargar: () => Promise<void>;
   /** «baja»: abre con el formulario para dar de baja. */
-  modo?: 'baja';
+  modo?: ModoEditor;
 }
 
 interface FormBaja { tipo: string; fecha: string; causa: string; destino: string; comprador: string; peso: string; precio: string }
@@ -45,8 +46,8 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
   const [guardando, setGuardando] = useState(false);
   const [motivo, setMotivo] = useState<{ tipo: string; texto: string; m: string } | null>(null);
   const silenciadas = datos.silenciadas.filter((s) => s.animalId === animalId);
-  const [baja, setBaja] = useState<FormBaja | null>(modo === 'baja' && a && a.estado === 'Activo'
-    ? { tipo: 'Descarte', fecha: fmt(datos.hoy), causa: '', destino: '', comprador: '', peso: '', precio: '' } : null);
+  const [baja, setBaja] = useState<FormBaja | null>(modo && a && a.estado === 'Activo'
+    ? { tipo: modo === 'venta' ? 'Venta' : modo === 'muerte' ? 'Muerte' : 'Descarte', fecha: fmt(datos.hoy), causa: '', destino: '', comprador: '', peso: '', precio: '' } : null);
   if (!a) return null;
   const equipo = { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' };
 

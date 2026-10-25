@@ -686,7 +686,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                 <TrabajosManga
                   key={actual.id} ts={ts} d={d} animal={animal} tropas={tropasManga} lotesTodos={lotesTodos} opcionesToro={opcionesToro} enfocarScan={enfocarScan}
                   recomendada={(() => { const rec = dividir?.rangos?.length && d.peso !== null ? tropaPorPeso(dividir.rangos, d.peso) : null; const r = rec ? dividir!.rangos!.find((x) => x.tropa === rec) : null; return rec && r ? { tropa: rec, por: `${fmtN(d.peso)} kg: ${txtRango(r)}` } : null; })()}
-                  darDeBaja={() => editarAnimal?.(animal.id, 'baja')}
+                  darDeBaja={() => editarAnimal?.(animal.id, ts.find((t) => t.clase === 'baja')?.sub === 'venta' ? 'venta' : 'baja')}
                   cambiar={(c) => {
                     cambiar(actual, c);
                     if (c.tropa !== undefined && campana && miembrosCampana.some((m) => m.animalId === actual.animalId)) cambiarDestino(c.tropa);
