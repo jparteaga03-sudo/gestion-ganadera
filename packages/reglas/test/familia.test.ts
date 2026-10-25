@@ -38,3 +38,11 @@ test('último parto, hijos y método de concepción', () => {
   assert.equal(metodoConcepcion(t1, undefined, 'v', [{ tipo: 'inseminacion', fecha: '2025-09-02' }]), 'IA');
   assert.equal(metodoConcepcion(t1, undefined, 'v', []), '');
 });
+
+test('la donante con RGN y RGD iguales no queda «ambigua»', () => {
+  const d = A({ id: 'g', eid: '982000456571153', rgn: 'GRAH-823', rgd: 'GRAH-823', raza: 'Girolando' });
+  const h1 = A({ id: 'h1', categoria: 'Destete', donante: 'GRAH-823', madreLid: '588' });
+  const h2 = A({ id: 'h2', categoria: 'Destete', donante: 'GRAH-0823' });
+  const f2 = indiceFamilia([d, h1, h2]);
+  assert.deepEqual(f2.hijosGeneticos.get('g'), ['h1', 'h2']);
+});

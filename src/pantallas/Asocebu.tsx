@@ -1,5 +1,5 @@
 // ASOCEBÚ: comunicaciones de servicio y de nacimiento armadas por la app a partir de los servicios y nacimientos (solo
-// padre y madre con registro), con su plazo de 45 días y su número correlativo; producción de embriones (FIV); estado de
+// padre y madre con registro), con su plazo (15 días la de servicio, 45 la de nacimiento) y su número correlativo; producción de embriones (FIV); estado de
 // registro de cada animal (RGN y RGD con revisión); donantes con su puntaje; y las plantillas oficiales.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { agruparNacimientos, agruparServicios, nacimientosParaCdn, serviciosParaCds } from '../../packages/reglas/src/asocebu.ts';
@@ -66,7 +66,7 @@ export default function Asocebu({ datos, ir }: Props) {
     <div className="pagina">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <h1>ASOCEBÚ</h1>
-        <span className="muted">Comunicaciones de servicio y de nacimiento armadas desde tus servicios y nacimientos (solo padre y madre con registro), con plazo de 45 días y número correlativo; registros, donantes y embriones.</span>
+        <span className="muted">Comunicaciones de servicio y de nacimiento armadas desde tus servicios y nacimientos (solo padre y madre con registro), con plazo de 15 días (servicio) y 45 días (nacimiento) y número correlativo; registros, donantes y embriones.</span>
       </div>
       {error && <div className="aviso error"><span>{error}</span></div>}
       {plazos && (plazos.vencidos > 0 || plazos.porVencer > 0) && (

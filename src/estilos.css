@@ -839,3 +839,17 @@ td.resultado.falta { color: var(--ambar); }
 .cabecera-sub h1 { margin: 0; }
 .cabecera-sub .volver-sub { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--primario); font-weight: 700; font-size: 13px; cursor: pointer; font-family: inherit; }
 .cabecera-sub .acciones-sub { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+
+/* árbol genealógico (ASOCEBÚ › Donantes y genealogía) */
+.arbol { overflow-x: auto; padding: 4px 2px 8px; }
+.arbol-gen { display: grid; grid-template-columns: repeat(4, 182px); gap: 10px; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texto-2); min-width: 720px; }
+.arbol-rama { display: flex; align-items: center; gap: 10px; }
+.arbol-padres { display: flex; flex-direction: column; gap: 6px; position: relative; padding-left: 10px; border-left: 2px solid #cfd7e0; }
+.arbol-caja { width: 170px; flex: 0 0 170px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--borde-fuerte); border-left: 4px solid #9aa6b2; background: #fff; font: inherit; text-align: left; color: var(--texto); cursor: pointer; }
+.arbol-caja:disabled { cursor: default; }
+.arbol-caja.registrado { border-left-color: #1e7a4c; background: #f1faf4; }
+.arbol-caja.externo { border-style: dashed; border-left-style: solid; }
+.arbol-caja.vacia { color: var(--texto-3); font-size: 12px; border-style: dashed; background: transparent; cursor: default; }
+.arbol-caja .rol { font-size: 10px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texto-2); }
+.arbol-caja .t { font-weight: 700; font-size: 13px; line-height: 1.2; }
+.arbol-caja .d { font-size: 11px; color: var(--texto-2); line-height: 1.25; }

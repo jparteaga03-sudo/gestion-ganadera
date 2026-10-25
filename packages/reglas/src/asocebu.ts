@@ -2,7 +2,8 @@
 // estado de registro de cada animal (RGN y RGD son etapas distintas) y la calificación de las donantes.
 // Decisiones del dueño (25/10/2026): solo entran los cruzamientos con padre Y madre con registro (RGD, L.A., arete
 // ASOCEBÚ de Girolando, Holstein ASOCRALE y RGN cuentan); en la CDS va todo servicio aunque el diagnóstico salga vacía;
-// plazo de 45 días desde el servicio o desde el primer nacimiento de la camada; categoría siempre «PO»; numeración
+// plazo de 15 días desde el servicio (CDS) y de 45 días desde el primer nacimiento de la camada (CDN), decisión del
+// 25/10/2026; categoría siempre «PO»; numeración
 // independiente por documento, método y raza (el primero lo escribe el dueño y la app propone el siguiente).
 import type { AnimalFamilia, Familia } from './familia.ts';
 import { claveRegistro, metodoConcepcion } from './familia.ts';
@@ -19,9 +20,12 @@ export const CRIADOR = {
 };
 export const CODIGO_RAZA: Record<string, string> = { Nelore: 'REI', Gyr: 'REIG', Girolando: 'REIL' };
 export const RAZAS_ASOCEBU = ['Nelore', 'Gyr', 'Girolando'];
-export const PLAZO_DIAS = 45;
+/** Plazos (decisión del 25/10/2026): comunicación de servicio 15 días desde el servicio; de nacimiento 45 días desde el
+ *  primer ternero de la camada. */
+export const PLAZO_DIAS = { CDS: 15, CDN: 45 } as const;
 /** Aviso «por vencer» cuando faltan estos días o menos. */
-export const AVISO_DIAS = 10;
+export const AVISO_DIAS = { CDS: 5, CDN: 10 } as const;
+export type TipoComunicacion = keyof typeof PLAZO_DIAS;
 
 export type MetodoCds = 'IA' | 'MN' | 'FIV';
 export type MetodoCdn = 'IA' | 'MN' | 'TE' | 'FIV';
@@ -87,12 +91,37 @@ export interface Plazo {
   vence: Fecha;
   dias: number;
   estado: 'vencido' | 'por vencer' | 'a tiempo';
+  /** Días de plazo que tiene ese tipo de comunicación (15 o 45). */
+  plazo: number;
+  tipo: TipoComunicacion;
 }
 
-export function plazoDe(desde: Fecha, hoy: Fecha): Plazo {
-  const vence = sumarDias(desde, PLAZO_DIAS);
+/** Plazo de una comunicación: CDS 15 días desde el servicio; CDN 45 días desde el primer ternero de la camada. */
+export function plazoComunicacion(tipo: TipoComunicacion, desde: Fecha, hoy: Fecha): Plazo {
+  const vence = sumarDias(desde, PLAZO_DIAS[tipo]);
   const dias = diasEntre(hoy, vence);
-  return { desde, vence, dias, estado: dias < 0 ? 'vencido' : dias <= AVISO_DIAS ? 'por vencer' : 'a tiempo' };
+  return { desde, vence, dias, plazo: PLAZO_DIAS[tipo], tipo, estado: dias < 0 ? 'vencido' : dias <= AVISO_DIAS[tipo] ? 'por vencer' : 'a tiempo' };
+}
+
+/** Compatibilidad: sin tipo es una comunicación de servicio (15 días). */
+export const plazoDe = (desde: Fecha, hoy: Fecha, tipo: TipoComunicacion = 'CDS'): Plazo => plazoComunicacion(tipo, desde, hoy);
+
+// ---------------------------------------------------------------- servicios con dos toros
+
+/** Toros que mandan cuando un servicio dice dos toros juntos (decisión del 25/10/2026: «El Criador / Carcaza» = Carcaza). */
+export const TOROS_PREFERIDOS = ['CARCAZA'];
+
+/**
+ * Toro de la comunicación cuando el Excel tiene dos toros juntos («El Criador / Carcaza»): si uno de ellos es Carcaza,
+ * va Carcaza; si no, el dueño elige (`elegido`) y mientras tanto quedan los dos y se avisa.
+ */
+export function toroDeComunicacion(toro: string, elegido = ''): { toro: string; dosToros: string[] } {
+  const partes = toro.split('/').map((x) => x.trim()).filter(Boolean);
+  if (partes.length < 2) return { toro: toro.trim(), dosToros: [] };
+  const pref = partes.find((x) => TOROS_PREFERIDOS.some((p) => x.toUpperCase().replace(/^MR\.?\s*/, '').includes(p)));
+  if (pref) return { toro: pref, dosToros: [] };
+  const e = partes.find((x) => x.toUpperCase() === elegido.trim().toUpperCase());
+  return e ? { toro: e, dosToros: [] } : { toro: partes.join(' / '), dosToros: partes };
 }
 
 // ---------------------------------------------------------------- comunicaciones de servicio (IA y MN)
@@ -112,6 +141,10 @@ export interface FilaServicio {
   programa: string;
   /** Resultado del diagnóstico de ese servicio (va igual a la comunicación). */
   diagnostico: string;
+  /** Servicio con dos toros juntos que el dueño todavía tiene que resolver (vacío si no). */
+  dosToros: string[];
+  /** El toro tal como estaba en el Excel. */
+  toroExcel: string;
 }
 
 export interface GrupoServicio {
@@ -126,12 +159,14 @@ export interface GrupoServicio {
   hasta: Fecha;
   filas: FilaServicio[];
   plazo: Plazo;
+  /** Toros juntos sin resolver («elige cuál va en la comunicación»). */
+  dosToros: string[];
 }
 
 const esMonta = (e: EventoAso) => /MONTA|\bMN\b/i.test(e.titulo) || /MONTA/i.test(e.programa);
 
 /** Servicios con matriz registrada y toro conocido (todos los toros de la cabaña tienen registro), sin comunicar. */
-export function serviciosParaCds(animales: AnimalAso[], eventos: EventoAso[], rgdToro: (toro: string) => string, comunicadas: Set<string>): FilaServicio[] {
+export function serviciosParaCds(animales: AnimalAso[], eventos: EventoAso[], rgdToro: (toro: string) => string, comunicadas: Set<string>, elecciones: Record<string, string> = {}): FilaServicio[] {
   const porId = new Map(animales.map((a) => [a.id, a]));
   const diag = new Map<string, string>();
   for (const e of eventos) if (e.vieneDe && (e.tipo === 'diagnostico' || e.tipo === 'control')) diag.set(e.vieneDe, e.resultado);
@@ -145,9 +180,11 @@ export function serviciosParaCds(animales: AnimalAso[], eventos: EventoAso[], rg
     const metodo: MetodoCds = esMonta(e) ? 'MN' : 'IA';
     const clave = `CDS|${metodo}|${identEstable(a)}|${e.fecha}`;
     if (comunicadas.has(clave)) continue;
+    const t = toroDeComunicacion(e.toro, elecciones[e.toro.trim().toUpperCase()] ?? '');
     filas.push({
-      clave, animalId: a.id, fecha: e.fecha, metodo, raza, toro: e.toro.trim(), toroRgd: rgdToro(e.toro),
+      clave, animalId: a.id, fecha: e.fecha, metodo, raza, toro: t.toro, toroRgd: t.dosToros.length ? '' : rgdToro(t.toro),
       rgn: a.rgn, rgd: a.rgd || a.la, la: a.la, areteA: a.areteA, programa: e.programa, diagnostico: diag.get(e.id) ?? '',
+      dosToros: t.dosToros, toroExcel: e.toro.trim(),
     });
   }
   return filas.sort((x, y) => x.fecha.localeCompare(y.fecha));
@@ -161,11 +198,11 @@ export function agruparServicios(filas: FilaServicio[], hoy: Fecha): GrupoServic
     const k = `${f.metodo}|${f.raza}|${f.toro.toUpperCase()}|${mes}`;
     let g = m.get(k);
     if (!g) {
-      g = { clave: k, metodo: f.metodo, raza: f.raza, toro: f.toro, toroRgd: f.toroRgd, mes, desde: f.fecha, hasta: f.fecha, filas: [], plazo: plazoDe(f.fecha, hoy) };
+      g = { clave: k, metodo: f.metodo, raza: f.raza, toro: f.toro, toroRgd: f.toroRgd, mes, desde: f.fecha, hasta: f.fecha, filas: [], plazo: plazoComunicacion('CDS', f.fecha, hoy), dosToros: f.dosToros };
       m.set(k, g);
     }
     g.filas.push(f);
-    if (f.fecha < g.desde) { g.desde = f.fecha; g.plazo = plazoDe(f.fecha, hoy); }
+    if (f.fecha < g.desde) { g.desde = f.fecha; g.plazo = plazoComunicacion('CDS', f.fecha, hoy); }
     if (f.fecha > g.hasta) g.hasta = f.fecha;
   }
   return [...m.values()].sort((a, b) => a.plazo.vence.localeCompare(b.plazo.vence));
@@ -281,12 +318,13 @@ export function nacimientosParaCdn(
     const clave = `CDN|${identEstable(a)}`;
     if (comunicados.has(clave)) continue;
     const servs = madreId ? servPor.get(madreId) ?? [] : [];
+    const padre = toroDeComunicacion(a.padre).toro;
     const m = metodoConcepcion(a, donanteId, madreId, servs);
     const metodo: MetodoCdn | '' = esFiv ? 'FIV' : m === 'IA' ? 'IA' : m === 'TE' ? 'TE' : '';
     const nac = Date.parse(a.nacimiento);
     const serv = servs.find((e) => { const d = (nac - Date.parse(e.fecha!)) / 864e5; return d >= 265 && d <= 300; });
     filas.push({
-      clave, animalId: a.id, nacimiento: a.nacimiento, sexo: a.sexo, raza, metodo, padre: a.padre.trim(), padreRgd: rgdToro(a.padre),
+      clave, animalId: a.id, nacimiento: a.nacimiento, sexo: a.sexo, raza, metodo, padre, padreRgd: rgdToro(padre),
       madreId: genetica?.id ?? '', madreTxt: genetica ? regTxt(genetica) || genetica.eid : a.donante.trim(),
       madreRgn: genetica?.rgn ?? '', madreRgd: genetica ? genetica.rgd || genetica.la : a.donante.trim(),
       receptoraId: esFiv || metodo === 'TE' ? madre?.id ?? '' : '', receptoraTxt: esFiv || metodo === 'TE' ? (madre ? madre.lomo || madre.eid || regTxt(madre) : '') : '',
@@ -305,9 +343,9 @@ export function agruparNacimientos(filas: FilaNacimiento[], hoy: Fecha): GrupoNa
     const trabajo = f.trabajo || `nacidos en ${fmt(f.nacimiento).slice(3)}`;
     const k = `${f.metodo}|${f.raza}|${trabajo}`;
     let g = m.get(k);
-    if (!g) { g = { clave: k, metodo: f.metodo, raza: f.raza, trabajo, desde: f.nacimiento, filas: [], plazo: plazoDe(f.nacimiento, hoy) }; m.set(k, g); }
+    if (!g) { g = { clave: k, metodo: f.metodo, raza: f.raza, trabajo, desde: f.nacimiento, filas: [], plazo: plazoComunicacion('CDN', f.nacimiento, hoy) }; m.set(k, g); }
     g.filas.push(f);
-    if (f.nacimiento < g.desde) { g.desde = f.nacimiento; g.plazo = plazoDe(f.nacimiento, hoy); }
+    if (f.nacimiento < g.desde) { g.desde = f.nacimiento; g.plazo = plazoComunicacion('CDN', f.nacimiento, hoy); }
   }
   return [...m.values()].sort((a, b) => a.plazo.vence.localeCompare(b.plazo.vence));
 }

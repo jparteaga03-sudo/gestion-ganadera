@@ -43,7 +43,8 @@ export function claveRegistro(r: string): string {
   const x = r.trim().toUpperCase().replace(/\s/g, '');
   return /^\d+-?A$/.test(x) ? x.replace(/-?A$/, '') : regNorm(x);
 }
-const regsDe = (a: AnimalFamilia) => [a.rgn, a.rgd, a.la, a.areteA].filter(Boolean).map(claveRegistro);
+/** Registros del animal sin repetir (el RGN y el RGD suelen ser el mismo: si se repitiera, la donante quedaría «ambigua»). */
+const regsDe = (a: AnimalFamilia) => [...new Set([a.rgn, a.rgd, a.la, a.areteA].filter(Boolean).map(claveRegistro))];
 
 function agregar<V>(m: Map<string, V[]>, k: string, v: V) {
   const l = m.get(k);
