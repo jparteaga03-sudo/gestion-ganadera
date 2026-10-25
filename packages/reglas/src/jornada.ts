@@ -17,6 +17,8 @@ export interface ActividadesJornada {
   leche?: boolean;
   /** Aspiración de donantes (OPU): ovocitos totales y viables. */
   opu?: boolean;
+  /** Trabajo de ASOCEBÚ: inspección (RGN, RGD, L.A.), muestra de ADN, marca de fuego y arete ASOCEBÚ. */
+  asocebu?: boolean;
 }
 
 /** Quiénes están en la lista. Sin lotes ni animales = todos los activos. */
@@ -80,6 +82,7 @@ export const TIPOS_JORNADA: { tipo: string; actividades: ActividadesJornada; ayu
   { tipo: 'Pesaje', actividades: { calif: false, peso: true, cc: true }, ayuda: 'Peso y condición corporal.' },
   { tipo: 'Control lechero', actividades: { calif: false, peso: false, cc: false, leche: true }, ayuda: 'Litros de la mañana y de la tarde de cada vaca (o «Seca»).' },
   { tipo: 'Aspiración', actividades: { calif: false, peso: false, cc: false, opu: true }, ayuda: 'Ovocitos totales y viables de cada donante (OPU).' },
+  { tipo: 'ASOCEBÚ', actividades: { calif: false, peso: false, cc: false, asocebu: true }, ayuda: 'Inspección del técnico de ASOCEBÚ: RGN, RGD o libro abierto, muestra de ADN, marca de fuego y arete ASOCEBÚ.' },
   { tipo: 'Asistencia', actividades: { calif: false, peso: false, cc: false }, ayuda: 'Solo quién vino (pre-servicio, Día 8, Día 10, destete…).' },
 ];
 

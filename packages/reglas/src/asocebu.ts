@@ -383,6 +383,8 @@ export function nombreRepetido(nombre: string, usados: string[]): boolean {
 export type EtapaRegistro = 'RGN' | 'RGD' | 'LA';
 export const ETAPAS: EtapaRegistro[] = ['RGN', 'RGD', 'LA'];
 export const ESTADOS_REGISTRO = ['Pendiente', 'Aceptado', 'Descartado'];
+/** Orden de los botones de decisión (lo más común primero). */
+export const BOTONES_REGISTRO = ['Aceptado', 'Descartado', 'Pendiente'];
 
 export interface EstadoRegistro {
   animalId: string;
@@ -573,4 +575,82 @@ export function calificarDonantes(ds: DatosDonante[]): Calificacion[] {
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------- marcadas como enviadas, revisiones en bloque y manga
+
+/**
+ * Comunicación marcada como «ya enviada» (se mandó antes de usar la app o por fuera de ella): no se arma documento, pero
+ * sus claves dejan de estar «por comunicar» y no vuelven a avisar. Si el dueño escribe el N.º, cuenta para la numeración.
+ */
+export const esMarcada = (d: { datos?: Record<string, unknown> | null }): boolean => d.datos?.marcada === true;
+
+/** Título de una marca: «Marcada como enviada · CDS IA · Nelore · Carcaza · marzo 2026 (12)». */
+export function tituloMarcada(tipo: string, metodo: string, raza: string, detalle: string, n: number, numero: number | null): string {
+  return `Marcada como enviada · ${tipo} ${metodo}${numero !== null ? ` N.º ${numero}` : ''} · ${raza}${detalle ? ` · ${detalle}` : ''} (${n})`;
+}
+
+/** Revisión en bloque: a quién se le cambia el estado (sin repetir, y saltando a quienes ya tienen ese estado en esa etapa). */
+export function revisionEnBloque(
+  ids: string[], etapa: EtapaRegistro, estado: string, actuales: Map<string, Partial<Record<EtapaRegistro, EstadoRegistro>>>,
+): { cambian: string[]; yaEstaban: string[] } {
+  const cambian: string[] = [];
+  const yaEstaban: string[] = [];
+  for (const id of new Set(ids)) {
+    if ((actuales.get(id)?.[etapa]?.estado ?? '') === estado) yaEstaban.push(id);
+    else cambian.push(id);
+  }
+  return { cambian, yaEstaban };
+}
+
+/** Etapas extra que se anotan en la manga (en la misma tabla de estados). */
+export const ETAPA_MARCA = 'MARCA';
+export const ETAPA_ARETE = 'ARETE';
+
+export interface PendienteAso { k: 'RGN' | 'RGD' | 'LA' | 'INSPECCION' | 'ADN' | 'MARCA' | 'ARETE'; texto: string }
+export interface SituacionAso {
+  /** Estado actual de cada etapa con dato (para mostrarlo en la manga). */
+  etapas: { etapa: EtapaRegistro; estado: string; motivo: string; fecha: Fecha | null }[];
+  adn: string;
+  marca: boolean;
+  arete: string;
+  pendientes: PendienteAso[];
+  /** El animal no tiene nada que ver con ASOCEBÚ (sin registro ni revisiones). */
+  ajeno: boolean;
+}
+
+const JOVENES = new Set(['Lactante', 'Destete']);
+
+/**
+ * Lo que la manga muestra en un trabajo de ASOCEBÚ: el estado de RGN, RGD y L.A. y lo que le falta al animal
+ * (inspección pendiente, muestra de ADN, marca de fuego cuando el RGD o el L.A. se aceptó en la app, arete ASOCEBÚ en Girolando).
+ */
+export function situacionAsocebu(
+  a: { raza: string; categoria: string; rgn: string; rgd: string; la: string; areteA: string },
+  estados: EstadoRegistro[],
+): SituacionAso {
+  const act = estadosActuales(estados).values().next().value ?? {};
+  const etapas = ETAPAS.filter((k) => act[k]).map((k) => ({ etapa: k, estado: act[k]!.estado, motivo: act[k]!.motivo, fecha: act[k]!.fecha }));
+  const ord = [...estados].sort((x, y) => x.creadoEn.localeCompare(y.creadoEn));
+  const ultimo = <T>(l: T[]): T | undefined => l[l.length - 1];
+  const adn = ultimo(ord.filter((e) => e.adn))?.adn ?? '';
+  const marca = ord.some((e) => e.etapa === ETAPA_MARCA && e.estado === 'Hecha');
+  const arete = a.areteA || (ultimo(ord.filter((e) => e.etapa === ETAPA_ARETE && e.observacion))?.observacion ?? '');
+  const conRegistro = !!(a.rgn || a.rgd || a.la || a.areteA);
+  const ajeno = !conRegistro && !estados.length;
+  const pendientes: PendienteAso[] = [];
+  for (const e of etapas) if (e.estado === 'Pendiente') pendientes.push({ k: e.etapa, texto: `Inspección ${e.etapa === 'LA' ? 'L.A.' : e.etapa} pendiente${e.motivo ? ` (${e.motivo})` : ''}` });
+  const aceptado = (k: EtapaRegistro) => act[k]?.estado === 'Aceptado';
+  const descartado = ETAPAS.some((k) => act[k]?.estado === 'Descartado');
+  const definitivo = !!a.rgd || !!a.la || aceptado('RGD') || aceptado('LA');
+  if (!ajeno && !descartado) {
+    if (!definitivo && !act.RGD && (a.rgn || aceptado('RGN')) && !JOVENES.has(a.categoria)) pendientes.push({ k: 'INSPECCION', texto: 'Le toca la inspección para el RGD' });
+    const enProceso = etapas.some((e) => e.estado === 'Pendiente') || pendientes.some((p) => p.k === 'INSPECCION');
+    if (enProceso && adn !== 'Sí') pendientes.push({ k: 'ADN', texto: adn === 'No' ? 'Sin muestra de ADN: tomarla' : 'Falta la muestra de ADN' });
+    // la marca de fuego se pide cuando el RGD o el L.A. se aceptó en la app o en la manga (lo que vino del Excel ya está marcado)
+    const aceptadoAqui = (['RGD', 'LA'] as EtapaRegistro[]).some((k) => aceptado(k) && !act[k]!.origen.startsWith('Excel'));
+    if (aceptadoAqui && !marca && !JOVENES.has(a.categoria)) pendientes.push({ k: 'MARCA', texto: 'Falta la marca de fuego' });
+    if (/girolando/i.test(a.raza) && !arete) pendientes.push({ k: 'ARETE', texto: 'Falta el arete ASOCEBÚ' });
+  }
+  return { etapas, adn, marca, arete, pendientes, ajeno };
 }

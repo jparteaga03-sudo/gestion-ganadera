@@ -21,6 +21,7 @@ import { indiceToros } from '../../datos/toros.ts';
 import { indiceFamilia } from '../../../packages/reglas/src/familia.ts';
 import { estadosActuales } from '../../../packages/reglas/src/asocebu.ts';
 import { leerAsocebu } from '../../datos/asocebu.ts';
+import MangaAsocebu from '../asocebu/MangaAsocebu.tsx';
 import type { TabHistorial } from './Historiales.tsx';
 import { BloqueCria, LineaAspiracion, LineaGenealogia, LineaProtocolo, PanelHistorial, TABS_HISTORIAL, estadoAsocebu } from './Historiales.tsx';
 import type { Animal, EventoTrabajo } from '../../datos/tipos.ts';
@@ -632,6 +633,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   </div>
                 </div>
               )}
+              {act.asocebu && animal && <MangaAsocebu animal={animal} datos={datos} origen={`Manga · ${j.nombre}`} />}
               {act.opu && (
                 <div className="campos-manga">
                   <label>Ovocitos totales

@@ -1,11 +1,13 @@
 // Comunicaciones de servicio (IA, MN, FIV) y de nacimiento: lo que falta comunicar (agrupado como va en cada documento,
 // con su plazo: 15 días desde el servicio, 45 días desde el primer ternero de la camada) y lo ya emitido. Al crear, la app propone el N.º que sigue en esa serie (tipo, método y raza),
-// llena el formulario oficial y lo guarda en Descargas; lo comunicado ya no vuelve a salir.
+// llena el formulario oficial y lo guarda en Descargas; lo comunicado ya no vuelve a salir. Lo que ya se mandó por fuera de la
+// app (la mayoría de lo viejo) se marca como «ya enviada», de a una o todas las de la lista filtrada, sin armar documento;
+// se puede desmarcar.
 import { useMemo, useState } from 'react';
 import type { FilaNacimiento, GrupoNacimiento, GrupoServicio, MetodoCdn, SesionEmbriones } from '../../../packages/reglas/src/asocebu.ts';
 import {
   FILAS_FORMULARIO, METODOS_CDN, METODOS_CDS, NOMBRE_METODO, RAZAS_ASOCEBU, agruparNacimientos, agruparServicios, enHojas, nacimientosParaCdn, nombreRepetido, plazoComunicacion,
-  razaAsocebu, serviciosParaCds, siguienteNumero,
+  esMarcada, estadosActuales, razaAsocebu, serviciosParaCds, siguienteNumero, tituloMarcada,
 } from '../../../packages/reglas/src/asocebu.ts';
 import { leerFecha } from '../../../packages/reglas/src/campos.ts';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
@@ -40,8 +42,27 @@ function guardarElecciones(e: Record<string, string>) {
   try { localStorage.setItem(CLAVE_DOS_TOROS, JSON.stringify(e)); } catch { /* sin almacenamiento: vale para esta sesión */ }
 }
 
-/** Lo ya comunicado: claves de los documentos emitidos. */
+/** Lo ya comunicado: claves de los documentos emitidos (y de los marcados como ya enviados). */
 const comunicadas = (docs: DocumentoAso[]) => new Set(docs.flatMap((d) => d.claves));
+
+/** Guarda en el estado la lista que deja ver la tabla, sin volver a dibujar si no cambió. */
+function useVisibles<T>(): [T[], (v: T[]) => void] {
+  const [vis, setVis] = useState<T[]>([]);
+  const poner = (v: T[]) => setVis((old) => (old.length === v.length && old.every((x, i) => x === v[i]) ? old : v));
+  return [vis, poner];
+}
+
+/** Un grupo para marcar como ya enviado: sus claves, los animales y cómo se llama. */
+interface ParaMarcar { claves: string[]; animales: string[]; detalle: string }
+
+/** Botón «marcar todas las de la lista» (las que dejan ver los filtros de la tabla). */
+function BotonMarcarLista({ n, marcar }: { n: number; marcar: () => void }) {
+  return (
+    <button className="boton chico" disabled={!n} onClick={marcar} title="Para las que ya mandaste antes de usar la app o por fuera de ella: no se arma documento y dejan de avisar.">
+      {!n ? 'Marcar como ya enviadas' : `Marcar ${n === 1 ? 'la de la lista' : `las ${num(n)} de la lista`} como ya enviadas…`}
+    </button>
+  );
+}
 
 // ---------------------------------------------------------------- servicio
 
@@ -58,6 +79,9 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
   const [metodo, setMetodo] = useState<'IA' | 'MN' | 'FIV'>('IA');
   const [raza, setRaza] = useState('Nelore');
   const [crear, setCrear] = useState<GrupoServicio | GrupoFiv | null>(null);
+  const [marcar, setMarcar] = useState<ParaMarcar[] | null>(null);
+  const [visibles, setVisibles] = useVisibles<GrupoServicio>();
+  const [visiblesFiv, setVisiblesFiv] = useVisibles<GrupoFiv>();
   const hechas = useMemo(() => comunicadas(aso.documentos), [aso.documentos]);
   const [elecciones, setElecciones] = useState<Record<string, string>>(leerElecciones);
   const elegir = (toroExcel: string, toro: string) => { const e = { ...elecciones, [toroExcel.toUpperCase()]: toro }; setElecciones(e); guardarElecciones(e); };
@@ -79,14 +103,21 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
   const lista = grupos.filter((g) => g.metodo === metodo && g.raza === raza);
   const listaFiv = fiv.filter((g) => g.raza === raza);
   const emitidos = aso.documentos.filter((d) => d.tipo === 'CDS' && d.metodo === metodo && d.raza === raza).sort((a, b) => (b.numero ?? 0) - (a.numero ?? 0));
+  const deServicio = (g: GrupoServicio): ParaMarcar => ({ claves: g.filas.map((f) => f.clave), animales: g.filas.map((f) => f.animalId), detalle: `${g.toro} · ${mesTxt(g.mes)}` });
+  const deFiv = (g: GrupoFiv): ParaMarcar => ({ claves: g.sesiones.map((x) => `FIV|${x.id}`), animales: g.sesiones.map((x) => x.donanteId).filter(Boolean), detalle: `OPU ${g.fechaOpu ? fmt(g.fechaOpu) : 'sin fecha'}` });
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <Chips opciones={METODOS_CDS} valor={metodo} poner={setMetodo} cuenta={(m) => cuenta(m)} nombre={(m) => NOMBRE_METODO[m]} />
       <Chips opciones={RAZAS_ASOCEBU} valor={raza} poner={setRaza} cuenta={(r) => cuenta(metodo, r)} />
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <h2>Por comunicar · {NOMBRE_METODO[metodo].toLowerCase()} · {raza}</h2>
+        <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2>Por comunicar · {NOMBRE_METODO[metodo].toLowerCase()} · {raza}</h2>
+          {metodo !== 'FIV'
+            ? <BotonMarcarLista n={visibles.length} marcar={() => setMarcar(visibles.map(deServicio))} />
+            : <BotonMarcarLista n={visiblesFiv.length} marcar={() => setMarcar(visiblesFiv.map(deFiv))} />}
+        </div>
         {metodo !== 'FIV' && (
-          <TablaDatos filas={lista} clave={(g) => g.clave} vacio={metodo === 'MN' ? 'No hay servicios por monta natural anotados.' : 'Nada por comunicar.'} columnas={[
+          <TablaDatos alFiltrar={setVisibles} filas={lista} clave={(g) => g.clave} vacio={metodo === 'MN' ? 'No hay servicios por monta natural anotados.' : 'Nada por comunicar.'} columnas={[
             { titulo: 'Toro', valor: (g) => g.toro, celda: (g) => (g.dosToros.length ? (
               <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <span className="pill ambar">Servicio con dos toros: elige cuál va en la comunicación</span>
@@ -102,16 +133,26 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
             { titulo: 'Vacas', num: true, valor: (g) => g.filas.length },
             { titulo: 'Vence', valor: (g) => g.plazo.vence, celda: (g) => fmt(g.plazo.vence) },
             { titulo: 'Plazo', valor: (g) => g.plazo.estado, celda: (g) => <BadgePlazo p={g.plazo} /> },
-            { titulo: '', sinFiltro: true, valor: () => '', celda: (g) => <button className="boton chico primario" disabled={g.dosToros.length > 0} title={g.dosToros.length ? 'Primero elige el toro' : ''} onClick={() => setCrear(g)}>Crear CDS…</button> },
+            { titulo: '', sinFiltro: true, valor: () => '', celda: (g) => (
+              <span className="fila" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                <button className="boton chico primario" disabled={g.dosToros.length > 0} title={g.dosToros.length ? 'Primero elige el toro' : ''} onClick={() => setCrear(g)}>Crear CDS…</button>
+                <button className="boton chico" onClick={() => setMarcar([deServicio(g)])}>Ya enviada</button>
+              </span>
+            ) },
           ]} />
         )}
         {metodo === 'FIV' && (
-          <TablaDatos filas={listaFiv} clave={(g) => g.clave} vacio="No hay sesiones de embriones por comunicar. Anótalas en la pestaña «Embriones (FIV)»." columnas={[
+          <TablaDatos alFiltrar={setVisiblesFiv} filas={listaFiv} clave={(g) => g.clave} vacio="No hay sesiones de embriones por comunicar. Anótalas en la pestaña «Embriones (FIV)»." columnas={[
             { titulo: 'Aspiración (OPU)', valor: (g) => g.fechaOpu, celda: (g) => (g.fechaOpu ? fmt(g.fechaOpu) : <span className="pill ambar">sin fecha</span>) },
             { titulo: 'Donantes', num: true, valor: (g) => g.sesiones.length },
             { titulo: 'Receptoras', num: true, valor: (g) => g.sesiones.reduce((a, s) => a + s.receptoras.length, 0) },
             { titulo: 'Plazo', valor: (g) => desdeFiv(g) ?? '', celda: (g) => (desdeFiv(g) ? <BadgePlazo p={plazoComunicacion('CDS', desdeFiv(g)!, datos.hoy)} /> : '') },
-            { titulo: '', sinFiltro: true, valor: () => '', celda: (g) => <button className="boton chico primario" onClick={() => setCrear(g)}>Crear CDS FIV…</button> },
+            { titulo: '', sinFiltro: true, valor: () => '', celda: (g) => (
+              <span className="fila" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                <button className="boton chico primario" onClick={() => setCrear(g)}>Crear CDS FIV…</button>
+                <button className="boton chico" onClick={() => setMarcar([deFiv(g)])}>Ya enviada</button>
+              </span>
+            ) },
           ]} />
         )}
         <span className="suave">Entran las vacas con registro (RGD, L.A., RGN, arete ASOCEBÚ o ASOCRALE) servidas con toro conocido, aunque el diagnóstico haya salido vacía. Plazo: 15 días desde el servicio (en FIV, desde la primera transferencia). Si el Excel dice dos toros juntos y uno es Carcaza, va Carcaza; en otros casos eliges tú.</span>
@@ -119,6 +160,7 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
       <Emitidos ctx={ctx} docs={emitidos} />
       {crear && 'filas' in crear && <CrearCds ctx={ctx} g={crear} cerrar={() => setCrear(null)} />}
       {crear && 'sesiones' in crear && <CrearFiv ctx={ctx} g={crear} cerrar={() => setCrear(null)} />}
+      {marcar && <MarcarEnviadas ctx={ctx} tipo="CDS" metodo={metodo} raza={raza} grupos={marcar} cerrar={() => setMarcar(null)} />}
     </div>
   );
 }
@@ -265,6 +307,8 @@ export function PestanaNacimientos({ ctx }: { ctx: Ctx }) {
   const [metodo, setMetodo] = useState<string>('IA');
   const [raza, setRaza] = useState('Nelore');
   const [crear, setCrear] = useState<GrupoNacimiento | null>(null);
+  const [marcar, setMarcar] = useState<ParaMarcar[] | null>(null);
+  const [visibles, setVisibles] = useVisibles<GrupoNacimiento>();
   const hechas = useMemo(() => comunicadas(aso.documentos), [aso.documentos]);
   const yaEnAsocebu = useMemo(() => new Set(datos.asocebu.map((r) => r.animalId).filter((x): x is string => !!x)), [datos.asocebu]);
   const grupos = useMemo(() => agruparNacimientos(nacimientosParaCdn(datos.animales, datos.eventos, ctx.familia, ctx.toros.rgd, hechas, yaEnAsocebu), datos.hoy), [datos.animales, datos.eventos, ctx.familia, ctx.toros, hechas, yaEnAsocebu, datos.hoy]);
@@ -272,24 +316,34 @@ export function PestanaNacimientos({ ctx }: { ctx: Ctx }) {
   const metodos = [...METODOS_CDN, POR_DEFINIR];
   const lista = grupos.filter((g) => met(g) === metodo && g.raza === raza);
   const emitidos = aso.documentos.filter((d) => d.tipo === 'CDN' && (d.metodo === metodo) && d.raza === raza).sort((a, b) => (b.numero ?? 0) - (a.numero ?? 0));
+  const deCamada = (g: GrupoNacimiento): ParaMarcar => ({ claves: g.filas.map((f) => f.clave), animales: g.filas.map((f) => f.animalId), detalle: g.trabajo });
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <Chips opciones={metodos} valor={metodo} poner={setMetodo} cuenta={(m) => grupos.filter((g) => met(g) === m).reduce((a, g) => a + g.filas.length, 0)} nombre={(m) => NOMBRE_METODO[m] ?? m} />
       <Chips opciones={RAZAS_ASOCEBU} valor={raza} poner={setRaza} cuenta={(r) => grupos.filter((g) => met(g) === metodo && g.raza === r).reduce((a, g) => a + g.filas.length, 0)} />
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <h2>Por comunicar · {(NOMBRE_METODO[metodo] ?? metodo).toLowerCase()} · {raza}</h2>
-        <TablaDatos filas={lista} clave={(g) => g.clave} vacio="Ningún ternero por comunicar." columnas={[
+        <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2>Por comunicar · {(NOMBRE_METODO[metodo] ?? metodo).toLowerCase()} · {raza}</h2>
+          <BotonMarcarLista n={visibles.length} marcar={() => setMarcar(visibles.map(deCamada))} />
+        </div>
+        <TablaDatos alFiltrar={setVisibles} filas={lista} clave={(g) => g.clave} vacio="Ningún ternero por comunicar." columnas={[
           { titulo: 'Camada (trabajo)', valor: (g) => g.trabajo, celda: (g) => <strong>{g.trabajo}</strong> },
           { titulo: 'Terneros', num: true, valor: (g) => g.filas.length },
           { titulo: 'Primer nacimiento', valor: (g) => g.desde, celda: (g) => fmt(g.desde) },
           { titulo: 'Vence', valor: (g) => g.plazo.vence, celda: (g) => fmt(g.plazo.vence) },
           { titulo: 'Plazo', valor: (g) => g.plazo.estado, celda: (g) => <BadgePlazo p={g.plazo} /> },
-          { titulo: '', sinFiltro: true, valor: () => '', celda: (g) => <button className="boton chico primario" onClick={() => setCrear(g)}>Crear CDN…</button> },
+          { titulo: '', sinFiltro: true, valor: () => '', celda: (g) => (
+            <span className="fila" style={{ gap: 6, flexWrap: 'nowrap' }}>
+              <button className="boton chico primario" onClick={() => setCrear(g)}>Crear CDN…</button>
+              <button className="boton chico" onClick={() => setMarcar([deCamada(g)])}>Ya enviada</button>
+            </span>
+          ) },
         ]} />
         <span className="suave">Solo terneros de padre y madre con registro (en FIV, la donante), que todavía no están en tu archivo de terneros de ASOCEBÚ. Plazo: 45 días desde el primer ternero de la camada. «Por definir»: la app no encontró el servicio de la madre; eliges el método al crear.</span>
       </div>
       <Emitidos ctx={ctx} docs={emitidos} />
       {crear && <CrearCdn ctx={ctx} g={crear} cerrar={() => setCrear(null)} />}
+      {marcar && <MarcarEnviadas ctx={ctx} tipo="CDN" metodo={metodo} raza={raza} grupos={marcar} cerrar={() => setMarcar(null)} />}
     </div>
   );
 }
@@ -390,10 +444,95 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
   );
 }
 
+// ---------------------------------------------------------------- marcar como ya enviadas
+
+const ORIGEN_MARCA = 'Marcada como enviada';
+
+/**
+ * Marca uno o varios grupos como ya enviados a ASOCEBÚ sin armar el documento: queda un documento «marcado» por grupo
+ * (con sus claves, para que no vuelvan a salir ni avisar). Con un solo grupo se puede anotar el N.º que tuvo, y así la
+ * app sigue la numeración. En las de nacimiento, cada ternero sin revisión queda con su RGN pendiente.
+ */
+function MarcarEnviadas({ ctx, tipo, metodo, raza, grupos, cerrar }: { ctx: Ctx; tipo: 'CDS' | 'CDN'; metodo: string; raza: string; grupos: ParaMarcar[]; cerrar: () => void }) {
+  const [fecha, setFecha] = useState('');
+  const [n, setN] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const filasTotal = grupos.reduce((a, g) => a + g.claves.length, 0);
+  const uno = grupos.length === 1;
+  const sugerido = siguienteNumero(ctx.aso.documentos, tipo, metodo, raza);
+  const marcar = async () => {
+    let f: string | null = null;
+    if (fecha.trim()) {
+      const x = leerFecha(fecha);
+      if (!x || x === 'error') { setMsg({ ok: false, t: 'Escribe la fecha de envío como dd/mm/aaaa, o déjala vacía si no la sabes.' }); return; }
+      f = x;
+    }
+    let numero: number | null = null;
+    if (uno && n.trim()) {
+      numero = Number(n);
+      if (!Number.isInteger(numero) || numero <= 0) { setMsg({ ok: false, t: 'El N.º tiene que ser un número entero (o déjalo vacío).' }); return; }
+    }
+    setGuardando(true);
+    try {
+      const docs = [];
+      const estados = [];
+      const actuales = estadosActuales(ctx.aso.estados);
+      for (const g of grupos) {
+        const doc = filaDocumento({ tipo, metodo, raza, numero, fecha: f, titulo: tituloMarcada(tipo, metodo, raza, g.detalle, g.claves.length, numero), datos: { marcada: true, animales: g.animales }, claves: g.claves }, ctx.equipo);
+        docs.push(doc);
+        if (tipo === 'CDN') {
+          for (const id of g.animales) {
+            if (actuales.get(id)?.RGN || !ctx.porId.has(id)) continue;
+            estados.push(filaEstado({ animalId: id, etapa: 'RGN', estado: 'Pendiente', motivo: '', fecha: f ?? ctx.datos.hoy, adn: '', observacion: 'Comunicado a ASOCEBÚ (marcado como enviado)', origen: `${ORIGEN_MARCA} · ${String(doc.id)}` }, ctx.equipo));
+          }
+        }
+      }
+      await guardar(tipo === 'CDS' ? 'cds_marcar_enviada' : 'cdn_marcar_enviada', { insertar: { asocebu_documentos: docs, ...(estados.length ? { asocebu_estados: estados } : {}) } });
+      await ctx.recargarAso();
+      setMsg({ ok: true, t: `Listo: ${uno ? 'quedó marcada' : `${num(grupos.length)} quedaron marcadas`} como ya ${uno ? 'enviada' : 'enviadas'} (${num(filasTotal)} ${tipo === 'CDS' ? 'servicios' : 'terneros'}).${estados.length ? ` ${num(estados.length)} terneros quedan con su RGN pendiente.` : ''} Se puede desmarcar abajo, en «Ya emitidas».` });
+      setTimeout(cerrar, 2200);
+    } catch (err) {
+      setMsg({ ok: false, t: 'No se guardó: ' + api.textoError(err) });
+    } finally {
+      setGuardando(false);
+    }
+  };
+  return (
+    <div className="dialogo-fondo" onMouseDown={cerrar}>
+      <div className="dialogo" style={{ width: 'min(640px, 100%)' }} onMouseDown={(e) => e.stopPropagation()}>
+        <h2 style={{ margin: 0 }}>Marcar como ya {uno ? 'enviada' : 'enviadas'}</h2>
+        <span className="muted">
+          {uno ? grupos[0].detalle : `${num(grupos.length)} grupos`} · {num(filasTotal)} {tipo === 'CDS' ? 'servicios' : 'terneros'} · {tipo} {NOMBRE_METODO[metodo] ?? metodo} · {raza}.
+          No se arma ningún documento: solo dejan de estar «por comunicar» y no vuelven a avisar.
+        </span>
+        <div className="rejilla-editar">
+          <label className="campo-editar"><span className="k">Fecha de envío (si la sabes)</span><input type="text" value={fecha} placeholder="dd/mm/aaaa" onChange={(e) => setFecha(e.currentTarget.value)} /></label>
+          {uno && (
+            <label className="campo-editar"><span className="k">N.º que tuvo (si lo sabes)</span>
+              <input type="text" inputMode="numeric" value={n} placeholder={sugerido ? `el siguiente sería ${sugerido}` : ''} onChange={(e) => setN(e.currentTarget.value)} />
+              <span className="suave">Si lo escribes, la app sigue la numeración desde ahí.</span>
+            </label>
+          )}
+        </div>
+        {tipo === 'CDN' && <span className="suave">Cada ternero que todavía no tiene revisión queda con su RGN pendiente (lo cambias en «Registros»).</span>}
+        {msg && <div className={'aviso ' + (msg.ok ? 'ok' : 'error')}><span>{msg.t}</span></div>}
+        <div className="fila" style={{ justifyContent: 'flex-end', gap: 8 }}>
+          <button className="boton" onClick={cerrar}>Cancelar</button>
+          <button className="boton primario" disabled={guardando || !!msg?.ok} onClick={() => void marcar()}>{guardando ? 'Guardando…' : uno ? 'Marcar como enviada' : `Marcar las ${num(grupos.length)} como enviadas`}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- emitidos
 
 function Emitidos({ ctx, docs }: { ctx: Ctx; docs: DocumentoAso[] }) {
   const [msg, setMsg] = useState('');
+  const [preguntar, setPreguntar] = useState<DocumentoAso[] | null>(null);
+  const [visibles, setVisibles] = useVisibles<DocumentoAso>();
+  const marcadasVis = visibles.filter(esMarcada);
   const otraVez = async (d: DocumentoAso) => {
     try {
       const datos = d.datos as unknown;
@@ -405,22 +544,52 @@ function Emitidos({ ctx, docs }: { ctx: Ctx; docs: DocumentoAso[] }) {
       setMsg('No se pudo: ' + api.textoError(err));
     }
   };
-  const anular = async (d: DocumentoAso) => {
-    if (!window.confirm(`¿Anular «${d.titulo}»? Lo que tenía vuelve a «Por comunicar».`)) return;
-    await guardar('asocebu_documento_anular', { anular: { asocebu_documentos: [d.id] } });
-    await ctx.recargarAso();
+  const anular = async (ds: DocumentoAso[]) => {
+    try {
+      // al desmarcar una de nacimiento también se quitan los RGN pendientes que puso la marca
+      const marcadas = ds.filter(esMarcada);
+      await guardar(marcadas.length === ds.length ? 'asocebu_desmarcar' : 'asocebu_documento_anular', { anular: { asocebu_documentos: ds.map((d) => d.id) } });
+      for (const d of marcadas.filter((x) => x.tipo === 'CDN')) await guardar('asocebu_desmarcar', { anular_origen: { tabla: 'asocebu_estados', origen: `${ORIGEN_MARCA} · ${d.id}` } });
+      await ctx.recargarAso();
+      setMsg(ds.length === 1 ? `«${ds[0].titulo}» volvió a «Por comunicar».` : `${num(ds.length)} volvieron a «Por comunicar».`);
+    } catch (err) {
+      setMsg('No se pudo: ' + api.textoError(err));
+    }
+    setPreguntar(null);
   };
+  const nMarcadas = docs.filter(esMarcada).length;
   return (
     <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <h2>Ya emitidas ({num(docs.length)})</h2>
-      <TablaDatos sinCuenta alto="320px" filas={docs} clave={(d) => d.id} vacio="Todavía ninguna." columnas={[
+      <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2>Ya emitidas ({num(docs.length - nMarcadas)}){nMarcadas ? ` · marcadas como enviadas (${num(nMarcadas)})` : ''}</h2>
+        {marcadasVis.length > 0 && <button className="boton chico" onClick={() => setPreguntar(marcadasVis)}>Desmarcar {marcadasVis.length === 1 ? 'la marcada' : `las ${num(marcadasVis.length)} marcadas`} de la lista…</button>}
+      </div>
+      <TablaDatos sinCuenta alto="320px" alFiltrar={setVisibles} filas={docs} clave={(d) => d.id} vacio="Todavía ninguna." columnas={[
         { titulo: 'N.º', num: true, valor: (d) => d.numero },
-        { titulo: 'Fecha', valor: (d) => d.fecha ?? '', celda: (d) => fmt(d.fecha) },
+        { titulo: 'Fecha', valor: (d) => d.fecha ?? '', celda: (d) => (d.fecha ? fmt(d.fecha) : <span className="suave">sin fecha</span>) },
+        { titulo: 'Cómo', valor: (d) => (esMarcada(d) ? 'Marcada como enviada' : 'Armada en la app'), celda: (d) => (esMarcada(d) ? <span className="pill por">marcada como enviada</span> : <span className="pill verde">armada en la app</span>) },
         { titulo: 'Documento', valor: (d) => d.titulo },
         { titulo: 'Filas', num: true, valor: (d) => d.claves.length },
-        { titulo: '', sinFiltro: true, valor: () => '', celda: (d) => <span className="fila" style={{ gap: 6 }}><button className="boton chico" onClick={() => void otraVez(d)}>Descargar</button><button className="boton chico" onClick={() => void anular(d)}>Anular</button></span> },
+        { titulo: '', sinFiltro: true, valor: () => '', celda: (d) => (
+          <span className="fila" style={{ gap: 6, flexWrap: 'nowrap' }}>
+            {!esMarcada(d) && <button className="boton chico" onClick={() => void otraVez(d)}>Descargar</button>}
+            <button className="boton chico" onClick={() => setPreguntar([d])}>{esMarcada(d) ? 'Desmarcar' : 'Anular'}</button>
+          </span>
+        ) },
       ]} />
       {msg && <span className="suave">{msg}</span>}
+      {preguntar && (
+        <div className="dialogo-fondo" onMouseDown={() => setPreguntar(null)}>
+          <div className="dialogo" style={{ width: 'min(560px, 100%)' }} onMouseDown={(e) => e.stopPropagation()}>
+            <h2 style={{ margin: 0 }}>{preguntar.every(esMarcada) ? (preguntar.length === 1 ? '¿Desmarcar?' : `¿Desmarcar las ${num(preguntar.length)}?`) : '¿Anular?'}</h2>
+            <span className="muted">{preguntar.length === 1 ? `«${preguntar[0].titulo}»` : `${num(preguntar.length)} marcadas`}: lo que tenía vuelve a «Por comunicar» y a avisar por su plazo.</span>
+            <div className="fila" style={{ justifyContent: 'flex-end', gap: 8 }}>
+              <button className="boton" onClick={() => setPreguntar(null)}>Cancelar</button>
+              <button className="boton primario" onClick={() => void anular(preguntar)}>{preguntar.every(esMarcada) ? 'Desmarcar' : 'Anular'}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
