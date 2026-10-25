@@ -37,24 +37,25 @@ function nombres(fs: FilaInforme[], vaca: (id: string) => VacaInforme, max = 6):
 const plural = (n: number, uno: string, varios: string) => `${ent(n)} ${n === 1 ? uno : varios}`;
 
 /**
- * La producción con el paso del tiempo: una barra por control (litros del día, el de hoy más oscuro) y, debajo de
- * cada fecha, cuántas vacas y el promedio por vaca. Simple, para leer de un vistazo.
+ * La producción con el paso del tiempo: una barra por control (el de hoy más oscuro), con el valor encima y la fecha
+ * debajo. Se usa dos veces, lado a lado: litros del día y promedio diario por vaca. Simple, para leer de un vistazo.
  */
-function graficoTiempo(h: ResumenControl[], hoy: string): string {
+function graficoTiempo(h: ResumenControl[], hoy: string, valor: (c: ResumenControl) => number | null, sub: (c: ResumenControl) => string): string {
   if (h.length < 2) return '<p class="vacio">Todavía hay un solo control: la evolución se ve desde el segundo.</p>';
-  const ancho = 720, alto = 210, arriba = 22, abajo = 46, izq = 6;
-  const max = Math.max(1, ...h.map((c) => c.total));
-  const paso = (ancho - izq) / h.length, barra = Math.min(56, paso * 0.6);
+  const ancho = 360, alto = 200, arriba = 22, abajo = 40, izq = 2;
+  const max = Math.max(1, ...h.map((c) => valor(c) ?? 0));
+  const paso = (ancho - izq) / h.length, barra = Math.min(40, paso * 0.62);
   const cuerpo = h.map((c, i) => {
+    const v = valor(c) ?? 0;
     const x = izq + i * paso + (paso - barra) / 2;
-    const hb = ((alto - arriba - abajo) * c.total) / max;
+    const hb = ((alto - arriba - abajo) * v) / max;
     const y = alto - abajo - hb;
     const cx = x + barra / 2;
     const f = c.fecha;
     return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barra.toFixed(1)}" height="${Math.max(1, hb).toFixed(1)}" rx="3" fill="${f === hoy ? C.verde : C.claro}"/>`
-      + `<text x="${cx.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="800" fill="${C.texto}">${n1(c.total)} L</text>`
-      + `<text x="${cx.toFixed(1)}" y="${alto - abajo + 16}" text-anchor="middle" font-size="12" font-weight="${f === hoy ? 800 : 600}" fill="${C.texto}">${fmt(f).slice(0, 6)}${f.slice(2, 4)}</text>`
-      + `<text x="${cx.toFixed(1)}" y="${alto - abajo + 32}" text-anchor="middle" font-size="10.5" fill="${C.suave}">${ent(c.enProduccion)} vacas · ${n1(c.promedio)} L/vaca</text>`;
+      + `<text x="${cx.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="800" fill="${C.texto}">${n1(valor(c))}</text>`
+      + `<text x="${cx.toFixed(1)}" y="${alto - abajo + 15}" text-anchor="middle" font-size="10.5" font-weight="${f === hoy ? 800 : 600}" fill="${C.texto}">${fmt(f).slice(0, 5)}</text>`
+      + `<text x="${cx.toFixed(1)}" y="${alto - abajo + 29}" text-anchor="middle" font-size="9.5" fill="${C.suave}">${sub(c)}</text>`;
   }).join('');
   return `<svg viewBox="0 0 ${ancho} ${alto}" width="100%" style="max-height:${alto}px"><line x1="0" y1="${alto - abajo}" x2="${ancho}" y2="${alto - abajo}" stroke="${C.linea}" stroke-width="1.5"/>${cuerpo}</svg>`;
 }
@@ -139,6 +140,7 @@ h2 { font-size: 13px; letter-spacing: .16em; color: ${C.verde}; margin: 4px 0 10
 .notas ul { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.6; }
 .vacio { color: ${C.suave}; }
 .p2 { break-before: page; }
+.dos-graf { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 table { width: 100%; border-collapse: collapse; font-size: 12px; }
 td.sin-corte { white-space: nowrap; }
 th { text-align: left; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: ${C.suave}; border-bottom: 2px solid ${C.verde}; padding: 5px 5px; }
@@ -154,8 +156,10 @@ tr.seca td { background: #fdecea; } thead { display: table-header-group; } tr { 
 <div class="num"><div class="k">Promedio por vaca</div><div class="v">${L(r?.promedio)}</div><div class="d">por día</div></div>
 </div>
 ${frase}
-<h2>La producción en cada control (litros del día)</h2>
-${graficoTiempo(inf.historia, inf.fecha)}
+<div class="dos-graf">
+<div><h2>Litros del día en cada control</h2>${graficoTiempo(inf.historia, inf.fecha, (c) => c.total, (c) => `${ent(c.enProduccion)} vacas`)}</div>
+<div><h2>Promedio diario por vaca (litros)</h2>${graficoTiempo(inf.historia, inf.fecha, (c) => c.promedio, (c) => `${fmt(c.fecha).slice(6)}`)}</div>
+</div>
 <h2>Las ${inf.top.length} vacas que más produjeron</h2>
 ${barrasTop(inf.top, vaca)}
 ${notas.length ? `<div class="notas"><h2 style="color:#8a5300">Para tener en cuenta</h2><ul>${notas.map((x) => `<li>${x}</li>`).join('')}</ul></div>` : ''}
