@@ -418,6 +418,30 @@ Mensajes en español. Terminar con las líneas de atribución que indique la ses
 - Migración 0012 (`asocebu_documentos`, `asocebu_estados`, `embriones_fiv`, `asocebu_plantillas`); comando
   `guardar_asocebu` (insertar / anular / anular_origen solo en estados); al importar se re-enlazan estados y donantes.
 
+## ASOCEBÚ por submódulos, marcadas como enviadas y la manga (25/10/2026; ronda 0.9.0)
+- Se entra por submódulos con dibujo (como SANIDAD y REPRODUCCIÓN): Comunicaciones de servicio, Comunicaciones de
+  nacimiento, Registros (RGN · RGD · L.A.), Trabajo ASOCEBÚ en la manga, Donantes y genealogía, Embriones FIV,
+  Plantillas y datos. El aviso de plazos va en el hub; cada tarjeta dice cuántas hay por comunicar o pendientes.
+- **Marcar como ya enviada** (la mayoría de lo viejo ya se mandó): botón «Ya enviada» por grupo y «Marcar las N de la
+  lista como ya enviadas…» (las que deja ver el filtro de la tabla). Sin migración: es una fila de `asocebu_documentos`
+  con `datos.marcada = true`, las claves del grupo y N.º vacío (`esMarcada`, `tituloMarcada`); deja de estar «por
+  comunicar» y de avisar. Con un solo grupo se puede anotar el N.º que tuvo y la fecha: si hay N.º, cuenta para
+  `siguienteNumero`. En nacimientos, cada ternero sin revisión queda con RGN pendiente (origen «Marcada como enviada ·
+  id»). En «Ya emitidas» salen con la etiqueta «marcada como enviada», sin «Descargar»; «Desmarcar» (de a una o las de
+  la lista) anula el documento y los RGN que puso → vuelven a «por comunicar».
+- **Registros**: eliges la etapa (RGN, RGD, L.A.) y cada fila tiene ✓ (Aceptado, un toque) ✕ (Descartado) … (Pendiente),
+  estos dos con motivo; en bloque, «Cambiar el RGD de las N de la lista a: ✓/✕/…» (`revisionEnBloque` salta a los que ya
+  tenían ese estado). Cada cambio es una fila nueva en `asocebu_estados` (origen «Revisión en la app» o «Revisión en
+  bloque…») y queda en la auditoría: el historial no se pierde («Ver…»).
+- **Manga**: tipo de jornada «ASOCEBÚ» (`actividades.asocebu`); al leer el chip aparece `MangaAsocebu`
+  (`src/pantallas/asocebu/MangaAsocebu.tsx`, enganchado con una línea en `Manga.tsx`): estado de RGN, RGD, L.A., ADN,
+  marca y arete (Girolando), lo que le falta (`situacionAsocebu`: inspección pendiente, le toca RGD —adulta con RGN y sin
+  RGD—, muestra de ADN si está en proceso, marca de fuego si el RGD o el L.A. se aceptó en la app —lo aceptado en el
+  Excel se da por marcado—, arete ASOCEBÚ en Girolando) y botones grandes: decisión del técnico (con motivos rápidos),
+  ADN Tomada/No/Pendiente, marca hecha, arete. Se guarda en `asocebu_estados` (etapas extra `MARCA` y `ARETE`; ADN en
+  fila sin estado) con origen «Manga · nombre de la jornada». El submódulo «Trabajo ASOCEBÚ en la manga» muestra el mismo
+  panel con la lista de animales con algo pendiente.
+
 ## SANIDAD por submódulos (25/10/2026)
 - Al entrar a SANIDAD se ven tarjetas con dibujo (`Submodulos` de `src/componentes/Dibujos.tsx`), en este orden:
   **Historial sanitario de un animal** (el principal, tarjeta grande), Vacunas, Desparasitaciones, Suplementos y

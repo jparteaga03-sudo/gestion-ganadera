@@ -1066,3 +1066,44 @@ td.resultado.falta { color: var(--ambar); }
 button.linea-preg { cursor: pointer; justify-content: space-between; }
 button.linea-preg:hover { background: #fff; }
 .linea-preg span { color: var(--texto-2); }
+/* ASOCEBÚ: estado de registro con un toque (Registros y manga) */
+.pill.verde { background: var(--primario-suave); color: #14532d; }
+.boton.estado-aso.on.bien, .boton.estado-aso.bien:hover:not(:disabled) { background: var(--primario-suave); border-color: var(--verde-ok); color: #14532d; }
+.boton.estado-aso.on.mal, .boton.estado-aso.mal:hover:not(:disabled) { background: var(--rojo-suave); border-color: var(--rojo); color: #7a1a12; }
+.boton.estado-aso.on.falta, .boton.estado-aso.falta:hover:not(:disabled) { background: var(--ambar-suave); border-color: var(--ambar); color: #6b4705; }
+.boton.estado-aso.on { font-weight: 700; }
+
+/* ASOCEBÚ en la manga */
+.manga-aso { display: flex; flex-direction: column; gap: 10px; }
+.aso-etapas { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 6px; }
+.aso-etapa { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border-radius: 10px; border: 2px solid #d6dde5; background: #f6f8fa; min-width: 0; }
+.aso-etapa .k { font-size: 11px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--texto-2); }
+.aso-etapa .v { font-size: 14px; font-weight: 700; color: var(--texto); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aso-etapa .d { font-size: 12px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aso-etapa.bien { border-color: var(--verde-ok); background: var(--primario-suave); }
+.aso-etapa.bien .v { color: #14532d; }
+.aso-etapa.mal { border-color: var(--rojo); background: var(--rojo-suave); }
+.aso-etapa.mal .v { color: #7a1a12; }
+.aso-etapa.falta { border-color: var(--ambar); background: var(--ambar-suave); }
+.aso-etapa.falta .v { color: #6b4705; }
+.aso-pendientes { margin: 0; padding: 8px 12px 8px 28px; border-radius: 10px; background: var(--ambar-suave); color: var(--ambar-texto); font-size: 15px; font-weight: 600; display: flex; flex-direction: column; gap: 2px; }
+.aso-nada { padding: 8px 12px; border-radius: 10px; background: var(--primario-suave); color: #14532d; font-weight: 600; }
+.aso-bloque { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.aso-dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.aso-botones { display: flex; flex-wrap: wrap; gap: 8px; }
+.aso-grande { flex: 1 1 120px; min-height: 52px; border-radius: 10px; border: 2px solid #a7b3c1; background: #fff; color: var(--texto); font-family: inherit; font-size: 17px; font-weight: 700; cursor: pointer; padding: 0 12px; }
+.aso-grande.chico { min-height: 44px; font-size: 15px; flex-basis: 60px; padding: 0 6px; }
+.aso-grande:disabled { cursor: default; opacity: 0.85; }
+.aso-grande.bien { border-color: var(--verde-ok); color: #14532d; }
+.aso-grande.mal { border-color: var(--rojo); color: #7a1a12; }
+.aso-grande.falta { border-color: var(--ambar); color: #6b4705; }
+.aso-grande.bien.on { background: var(--verde-ok); color: #fff; }
+.aso-grande.mal.on { background: var(--rojo); color: #fff; }
+.aso-grande.falta.on { background: var(--ambar); color: #fff; }
+.campo-aviso.ok { background: var(--primario-suave); color: #14532d; }
+.manga-aso-vista { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr); gap: 12px; align-items: start; }
+.manga-aso-marco { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; border: 2px solid #c9d2dc; background: #fff; box-shadow: 0 2px 10px rgba(16, 24, 40, 0.06); min-width: 0; }
+.manga-aso-marco .marco-cabeza { display: flex; flex-direction: column; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid #e3e8ee; }
+.fila-elegida td { background: var(--azul-suave) !important; }
+@media (max-width: 1000px) { .manga-aso-vista { grid-template-columns: 1fr; } }
+.texto-corto { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }

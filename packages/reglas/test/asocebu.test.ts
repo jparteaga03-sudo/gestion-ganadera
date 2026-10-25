@@ -134,3 +134,54 @@ test('puntaje de donantes: percentiles dentro de la raza, solo con lo que tiene 
   assert.equal(p.get('b'), 0);
   assert.equal(p.get('c'), null, 'sin datos no hay puntaje');
 });
+
+// ---------------------------------------------------------------- marcadas, revisión en bloque y manga
+import { esMarcada, revisionEnBloque, situacionAsocebu, tituloMarcada, ETAPA_MARCA, ETAPA_ARETE } from '../src/asocebu.ts';
+import type { EstadoRegistro } from '../src/asocebu.ts';
+
+const Es = (x: Partial<EstadoRegistro>): EstadoRegistro => ({ animalId: 'a', etapa: 'RGN', estado: '', motivo: '', fecha: null, adn: '', observacion: '', origen: '', creadoEn: '2026-10-01 10:00:00', ...x });
+
+test('una comunicación marcada como enviada no arma documento y solo cuenta en la numeración si tiene N.º', () => {
+  assert.equal(esMarcada({ datos: { marcada: true } }), true);
+  assert.equal(esMarcada({ datos: {} }), false);
+  const docs = [
+    { tipo: 'CDS', metodo: 'IA', raza: 'Nelore', numero: null },
+    { tipo: 'CDS', metodo: 'IA', raza: 'Nelore', numero: 41 },
+  ];
+  assert.equal(siguienteNumero(docs, 'CDS', 'IA', 'Nelore'), 42);
+  assert.equal(siguienteNumero([docs[0]], 'CDS', 'IA', 'Nelore'), null);
+  assert.equal(tituloMarcada('CDS', 'IA', 'Nelore', 'Carcaza · marzo 2026', 12, null), 'Marcada como enviada · CDS IA · Nelore · Carcaza · marzo 2026 (12)');
+  assert.equal(tituloMarcada('CDN', 'FIV', 'Gyr', '', 3, 7), 'Marcada como enviada · CDN FIV N.º 7 · Gyr (3)');
+});
+
+test('la revisión en bloque salta a quienes ya tienen ese estado y no repite', () => {
+  const act = estadosActuales([Es({ animalId: 'a', estado: 'Aceptado' }), Es({ animalId: 'b', estado: 'Pendiente' })]);
+  const r = revisionEnBloque(['a', 'b', 'c', 'b'], 'RGN', 'Aceptado', act);
+  assert.deepEqual(r.cambian, ['b', 'c']);
+  assert.deepEqual(r.yaEstaban, ['a']);
+});
+
+test('la manga de ASOCEBÚ muestra lo que le falta a cada animal', () => {
+  const vaca = { raza: 'Nelore', categoria: 'Multípara', rgn: 'REI 120', rgd: '', la: '', areteA: '' };
+  // con RGN y adulta: le toca la inspección para RGD y la muestra de ADN
+  let s = situacionAsocebu(vaca, []);
+  assert.deepEqual(s.pendientes.map((p) => p.k), ['INSPECCION', 'ADN']);
+  // RGD pendiente con motivo y ADN ya tomado
+  s = situacionAsocebu(vaca, [Es({ etapa: 'RGD', estado: 'Pendiente', motivo: 'hernia umbilical' }), Es({ etapa: 'RGD', adn: 'Sí', creadoEn: '2026-10-02 10:00:00' })]);
+  assert.deepEqual(s.pendientes.map((p) => p.texto), ['Inspección RGD pendiente (hernia umbilical)']);
+  // RGD aceptado: falta la marca de fuego; con la marca, nada
+  s = situacionAsocebu(vaca, [Es({ etapa: 'RGD', estado: 'Aceptado' })]);
+  assert.deepEqual(s.pendientes.map((p) => p.k), ['MARCA']);
+  s = situacionAsocebu(vaca, [Es({ etapa: 'RGD', estado: 'Aceptado' }), Es({ etapa: ETAPA_MARCA, estado: 'Hecha' })]);
+  assert.equal(s.pendientes.length, 0);
+  assert.equal(s.marca, true);
+  // aceptado en la hoja de adultas del Excel: la marca ya está hecha
+  assert.equal(situacionAsocebu(vaca, [Es({ etapa: 'RGD', estado: 'Aceptado', origen: 'Excel · TRABAJOS_DONANTES · ASOCEBÚ fila 3' })]).pendientes.length, 0);
+  // Girolando sin arete ASOCEBÚ; con el arete anotado en la manga ya no falta
+  const giro = { ...vaca, raza: 'Girolando 3/4', categoria: 'Lactante', rgn: 'REIG 5' };
+  assert.deepEqual(situacionAsocebu(giro, [Es({ estado: 'Pendiente' })]).pendientes.map((p) => p.k), ['RGN', 'ADN', 'ARETE']);
+  assert.equal(situacionAsocebu(giro, [Es({ estado: 'Aceptado' }), Es({ etapa: ETAPA_ARETE, observacion: '1234-A' })]).arete, '1234-A');
+  // descartado: no se le pide nada; sin registro ni revisiones: ajeno
+  assert.equal(situacionAsocebu(vaca, [Es({ etapa: 'RGD', estado: 'Descartado' })]).pendientes.length, 0);
+  assert.equal(situacionAsocebu({ ...vaca, rgn: '' }, []).ajeno, true);
+});

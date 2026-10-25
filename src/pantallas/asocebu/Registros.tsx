@@ -1,10 +1,12 @@
 // Trabajos ASOCEBÚ: el estado de registro de cada animal por etapa (RGN, RGD, L.A.) con su muestra de ADN, y la revisión
 // (aceptado, descartado o pendiente con su motivo, por ejemplo hernia umbilical hasta que se opere). Todo ternero
 // comunicado queda con RGN pendiente; el RGD, pendiente hasta que lo revise el técnico. La hoja «ASOCEBÚ» de
-// TRABAJOS_DONANTES (adultas) se pasa una vez desde aquí.
+// TRABAJOS_DONANTES (adultas) se pasa una vez desde aquí. El cambio de estado es de un toque por fila (en la etapa elegida
+// arriba) o en bloque para todas las de la lista filtrada; cada cambio queda como una revisión nueva (con fecha y origen) y
+// en la auditoría, así el historial no se pierde.
 import { useMemo, useState } from 'react';
 import type { EtapaRegistro } from '../../../packages/reglas/src/asocebu.ts';
-import { ESTADOS_REGISTRO, ETAPAS, enlazarAdultas, estadoDelArchivo, estadosActuales, leerAdultasAsocebu } from '../../../packages/reglas/src/asocebu.ts';
+import { BOTONES_REGISTRO, ESTADOS_REGISTRO, ETAPAS, enlazarAdultas, estadoDelArchivo, estadosActuales, leerAdultasAsocebu, revisionEnBloque } from '../../../packages/reglas/src/asocebu.ts';
 import { leerFecha } from '../../../packages/reglas/src/campos.ts';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
 import * as api from '../../datos/api.ts';
@@ -28,11 +30,21 @@ interface FilaRegistro {
 
 const ORIGEN_ADULTAS = 'Excel · TRABAJOS_DONANTES · ASOCEBÚ';
 const NOMBRE_ETAPA: Record<string, string> = { RGN: 'RGN (nacimiento)', RGD: 'RGD (definitivo)', LA: 'L.A. (libro abierto)' };
+const CORTO_ETAPA: Record<string, string> = { RGN: 'RGN', RGD: 'RGD', LA: 'L.A.' };
+const CAMPO_ETAPA: Record<EtapaRegistro, 'rgn' | 'rgd' | 'la'> = { RGN: 'rgn', RGD: 'rgd', LA: 'la' };
+const BOTON_ESTADO: Record<string, { t: string; clase: string }> = {
+  Aceptado: { t: '✓ Aceptado', clase: 'bien' }, Descartado: { t: '✕ Descartado', clase: 'mal' }, Pendiente: { t: '… Pendiente', clase: 'falta' },
+};
 
 export function PestanaRegistros({ ctx }: { ctx: Ctx }) {
   const { datos, aso } = ctx;
   const [revisar, setRevisar] = useState<string | null>(null);
   const [pasar, setPasar] = useState(false);
+  const [etapa, setEtapa] = useState<EtapaRegistro>('RGN');
+  const [cambio, setCambio] = useState<{ ids: string[]; estado: string } | null>(null);
+  const [visibles, setVisibles] = useState<FilaRegistro[]>([]);
+  const [aviso, setAviso] = useState('');
+  const ponerVisibles = (v: FilaRegistro[]) => setVisibles((old) => (old.length === v.length && old.every((x, i) => x === v[i]) ? old : v));
   const filas = useMemo((): FilaRegistro[] => {
     const act = estadosActuales(aso.estados);
     const ids = new Set<string>([...act.keys(), ...aso.estados.map((e) => e.animalId)]);
@@ -53,6 +65,20 @@ export function PestanaRegistros({ ctx }: { ctx: Ctx }) {
   }, [aso.estados, datos.asocebu, ctx.porId]);
   const cuenta = (k: keyof FilaRegistro, v: string) => filas.filter((f) => f[k] === v).length;
   const clase = (v: string) => (v === 'Aceptado' ? 'resultado bien' : v === 'Descartado' ? 'resultado mal' : v === 'Pendiente' ? 'resultado falta' : '');
+  const campo = CAMPO_ETAPA[etapa];
+  // Aceptado es un toque; Descartado y Pendiente piden el motivo
+  const tocar = async (id: string, estado: string) => {
+    if (estado !== 'Aceptado') { setCambio({ ids: [id], estado }); return; }
+    const f = filas.find((x) => x.id === id);
+    if (f?.[campo] === 'Aceptado') return;
+    try {
+      await guardar('asocebu_revision', { insertar: { asocebu_estados: [filaEstado({ animalId: id, etapa, estado, motivo: '', fecha: datos.hoy, adn: '', observacion: '', origen: 'Revisión en la app' }, ctx.equipo)] } });
+      await ctx.recargarAso();
+      setAviso(`${textoAnimal(ctx.porId.get(id)!)}: ${CORTO_ETAPA[etapa]} aceptado.`);
+    } catch (err) {
+      setAviso('No se guardó: ' + api.textoError(err));
+    }
+  };
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div className="rejilla">
@@ -66,7 +92,17 @@ export function PestanaRegistros({ ctx }: { ctx: Ctx }) {
           <h2>Registros ({num(filas.length)})</h2>
           <button className="boton chico" onClick={() => setPasar(true)}>Pasar la hoja ASOCEBÚ de TRABAJOS_DONANTES…</button>
         </div>
-        <TablaDatos filas={filas} clave={(f) => f.id} columnas={[
+        <div className="fila" style={{ gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span className="etiqueta-seccion">Etapa que revisas</span>
+          <div className="lotes-elegir">{ETAPAS.map((x) => <button key={x} className={etapa === x ? 'on' : ''} onClick={() => setEtapa(x)}>{NOMBRE_ETAPA[x]} · {num(cuenta(CAMPO_ETAPA[x], 'Pendiente'))} pendientes</button>)}</div>
+        </div>
+        <div className="fila" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span className="etiqueta-seccion">En bloque</span>
+          <span className="suave">Cambiar el {CORTO_ETAPA[etapa]} de {visibles.length === filas.length ? `las ${num(visibles.length)}` : `las ${num(visibles.length)} que deja ver el filtro`} a:</span>
+          {BOTONES_REGISTRO.map((x) => <button key={x} className={'boton chico estado-aso ' + BOTON_ESTADO[x].clase} disabled={!visibles.length} onClick={() => setCambio({ ids: visibles.map((f) => f.id), estado: x })}>{BOTON_ESTADO[x].t}…</button>)}
+        </div>
+        {aviso && <div className="aviso ok"><span>{aviso}</span></div>}
+        <TablaDatos alFiltrar={ponerVisibles} filas={filas} clave={(f) => f.id} columnas={[
           { titulo: 'Animal', valor: (f) => textoAnimal(ctx.porId.get(f.id)!), celda: (f) => <ChipAnimal a={ctx.porId.get(f.id)!} /> },
           { titulo: 'Raza', valor: (f) => ctx.porId.get(f.id)?.raza ?? '' },
           { titulo: 'Categoría', valor: (f) => ctx.porId.get(f.id)?.categoria ?? '' },
@@ -75,14 +111,72 @@ export function PestanaRegistros({ ctx }: { ctx: Ctx }) {
           { titulo: 'L.A.', valor: (f) => f.la, clase: (f) => clase(f.la) },
           { titulo: 'Motivo', valor: (f) => f.motivo },
           { titulo: 'ADN', valor: (f) => f.adn },
-          { titulo: 'Observación', valor: (f) => f.observacion },
+          { titulo: 'Observación', valor: (f) => f.observacion, celda: (f) => <span className="texto-corto" title={f.observacion}>{f.observacion}</span> },
           { titulo: 'Última revisión', valor: (f) => f.ultima ?? '', celda: (f) => fmt(f.ultima) },
-          { titulo: '', sinFiltro: true, valor: () => '', celda: (f) => <button className="boton chico" onClick={() => setRevisar(f.id)}>Revisar…</button> },
+          { titulo: `Cambiar ${CORTO_ETAPA[etapa]}`, sinFiltro: true, valor: () => '', celda: (f) => (
+            <span className="fila" style={{ gap: 4, flexWrap: 'nowrap' }}>
+              {BOTONES_REGISTRO.map((x) => (
+                <button key={x} className={'boton chico estado-aso ' + BOTON_ESTADO[x].clase + (f[campo] === x ? ' on' : '')} aria-pressed={f[campo] === x} title={`${CORTO_ETAPA[etapa]} ${x.toLowerCase()}`} onClick={() => void tocar(f.id, x)}>{BOTON_ESTADO[x].t.split(' ')[0]}</button>
+              ))}
+              <button className="boton chico" title="Historial y revisión completa" onClick={() => setRevisar(f.id)}>Ver…</button>
+            </span>
+          ) },
         ]} />
         <span className="suave">El RGN sale de las comunicaciones de nacimiento que arma la app (pendiente hasta que se revise) y, para los terneros anteriores, de tu archivo de terneros de ASOCEBÚ. El RGD y el libro abierto, de las revisiones y de la hoja de adultas.</span>
       </div>
       {revisar && <Revisar ctx={ctx} animalId={revisar} cerrar={() => setRevisar(null)} />}
+      {cambio && <CambiarEstado ctx={ctx} ids={cambio.ids} etapa={etapa} estado={cambio.estado} cerrar={() => setCambio(null)} listo={(t) => { setAviso(t); setCambio(null); }} />}
       {pasar && <PasarAdultas ctx={ctx} cerrar={() => setPasar(false)} />}
+    </div>
+  );
+}
+
+/**
+ * Cambio de estado de uno o de muchos (los de la lista filtrada). Aceptado de un solo animal se guarda con un toque; con
+ * motivo (obligatorio en Descartado y Pendiente) o en bloque, se confirma aquí. Los que ya tenían ese estado se saltan.
+ */
+function CambiarEstado({ ctx, ids, etapa, estado, cerrar, listo }: { ctx: Ctx; ids: string[]; etapa: EtapaRegistro; estado: string; cerrar: () => void; listo: (t: string) => void }) {
+  const [motivo, setMotivo] = useState('');
+  const [fecha, setFecha] = useState(fmt(ctx.datos.hoy));
+  const [msg, setMsg] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  const { cambian, yaEstaban } = useMemo(() => revisionEnBloque(ids, etapa, estado, estadosActuales(ctx.aso.estados)), [ids, etapa, estado, ctx.aso.estados]);
+  const uno = ids.length === 1 ? ctx.porId.get(ids[0]) : undefined;
+  const pideMotivo = estado !== 'Aceptado';
+  const hacer = async () => {
+    const f = leerFecha(fecha);
+    if (!f || f === 'error') { setMsg('Escribe la fecha como dd/mm/aaaa.'); return; }
+    if (pideMotivo && !motivo.trim()) { setMsg(estado === 'Pendiente' ? 'Escribe por qué sigue pendiente (por ejemplo: hernia umbilical, hasta que se opere).' : 'Escribe el motivo del descarte.'); return; }
+    if (!cambian.length) { cerrar(); return; }
+    setGuardando(true);
+    try {
+      const origen = cambian.length > 1 ? `Revisión en bloque en la app (${num(cambian.length)})` : 'Revisión en la app';
+      const filas = cambian.map((id) => filaEstado({ animalId: id, etapa, estado, motivo: motivo.trim(), fecha: f, adn: '', observacion: '', origen }, ctx.equipo));
+      await guardar(cambian.length > 1 ? 'asocebu_revision_bloque' : 'asocebu_revision', { insertar: { asocebu_estados: filas } });
+      await ctx.recargarAso();
+      listo(`${uno ? textoAnimal(uno) : `${num(cambian.length)} animales`}: ${CORTO_ETAPA[etapa]} ${estado.toLowerCase()}${motivo.trim() ? ` (${motivo.trim()})` : ''}.${yaEstaban.length ? ` ${num(yaEstaban.length)} ya lo tenían.` : ''}`);
+    } catch (err) {
+      setMsg('No se guardó: ' + api.textoError(err));
+      setGuardando(false);
+    }
+  };
+  return (
+    <div className="dialogo-fondo" onMouseDown={cerrar}>
+      <div className="dialogo" style={{ width: 'min(560px, 100%)' }} onMouseDown={(e) => e.stopPropagation()}>
+        <h2 style={{ margin: 0 }}>{uno ? <ChipAnimal a={uno} sinLapiz /> : `${num(ids.length)} animales de la lista`} → {CORTO_ETAPA[etapa]} {estado.toLowerCase()}</h2>
+        <span className="muted">{num(cambian.length)} cambian{yaEstaban.length ? ` · ${num(yaEstaban.length)} ya estaban así (se saltan)` : ''}. Queda como una revisión nueva: el historial anterior no se borra.</span>
+        {pideMotivo && (
+          <label className="campo-editar ancho"><span className="k">Motivo</span>
+            <input type="text" autoFocus value={motivo} onChange={(e) => setMotivo(e.currentTarget.value)} placeholder={estado === 'Pendiente' ? 'Hernia umbilical: pendiente hasta que se opere' : 'Despigmentación, prognatismo, falta de tipo…'} onKeyDown={(e) => { if (e.key === 'Enter') void hacer(); }} />
+          </label>
+        )}
+        <label className="campo-editar"><span className="k">Fecha de la revisión</span><input type="text" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} /></label>
+        {msg && <div className="aviso error"><span>{msg}</span></div>}
+        <div className="fila" style={{ justifyContent: 'flex-end', gap: 8 }}>
+          <button className="boton" onClick={cerrar}>Cancelar</button>
+          <button className={'boton primario'} disabled={guardando} autoFocus={!pideMotivo} onClick={() => void hacer()}>{guardando ? 'Guardando…' : cambian.length > 1 ? `Cambiar ${num(cambian.length)}` : 'Guardar'}</button>
+        </div>
+      </div>
     </div>
   );
 }
