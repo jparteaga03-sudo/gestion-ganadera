@@ -123,7 +123,8 @@ export function htmlInformeLeche(inf: InformeControl, vaca: (id: string) => Vaca
 body { font-family: Inter, "Segoe UI", Arial, sans-serif; color: ${C.texto}; margin: 0; font-size: 12px; }
 .cab { border-bottom: 3px solid ${C.verde}; padding-bottom: 8px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: flex-end; }
 .cab h1 { font-family: Georgia, "Times New Roman", serif; font-size: 30px; margin: 0; }
-.cab .sub { font-size: 16px; font-weight: 700; color: ${C.verde}; margin-top: 2px; }
+.cab .sub { font-size: 26px; font-weight: 800; color: ${C.verde}; margin-top: 4px; letter-spacing: .04em; }
+.cab .sub .f { font-size: 18px; font-weight: 700; letter-spacing: 0; color: ${C.texto}; }
 .cab .der { text-align: right; font-size: 12px; color: ${C.suave}; line-height: 1.5; }
 .tres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
 .num { border: 1.5px solid ${C.linea}; border-radius: 12px; padding: 14px 16px; }
@@ -148,7 +149,7 @@ td { padding: 4px 5px; border-bottom: 1px solid ${C.linea}; } td.n, th.n { text-
 tr.seca td { background: #fdecea; } thead { display: table-header-group; } tr { break-inside: avoid; }
 .pie { margin-top: 12px; font-size: 10px; color: ${C.suave}; display: flex; justify-content: space-between; }
 </style></head><body>
-<div class="cab"><div><h1>CABAÑA EL REINO</h1><div class="sub">Control lechero del ${fmt(inf.fecha)}</div></div>
+<div class="cab"><div><h1>CABAÑA EL REINO</h1><div class="sub">CONTROL LECHERO <span class="f">· ${fmt(inf.fecha)}</span></div></div>
 <div class="der">${esc(titulo)}<br>Elaborado por: ${esc(elaborado)}</div></div>
 <div class="tres">
 <div class="num fuerte"><div class="k">Litros del día</div><div class="v">${L(r?.total)}</div><div class="d">mañana ${L(r?.totalAm)} · tarde ${L(r?.totalPm)}</div></div>
