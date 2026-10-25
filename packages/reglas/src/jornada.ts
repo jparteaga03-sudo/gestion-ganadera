@@ -33,6 +33,8 @@ export interface Jornada {
   nota: string;
   estado: 'abierta' | 'cerrada';
   cerradaEn: string | null;
+  /** Campaña a la que pertenece (sus animales son la lista); vacío = jornada suelta. */
+  campanaId?: string | null;
 }
 
 export interface NoTrabajar {

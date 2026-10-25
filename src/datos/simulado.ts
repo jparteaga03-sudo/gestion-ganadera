@@ -4,10 +4,10 @@ type Fila = Record<string, unknown>;
 
 const tablas: Record<string, Fila[]> = {
   importaciones: [], animales: [], funciones: [], registros_asocebu: [], toros: [], eventos_repro: [], eventos_sanidad: [], productos_sanitarios: [], eventos_trabajo: [],
-  jornadas: [], pasadas: [], alertas_silenciadas: [],
+  jornadas: [], pasadas: [], alertas_silenciadas: [], campanas: [], campana_animales: [],
 };
 /** Una importación nueva no anula los productos sanitarios ni las jornadas y pasadas (como en lib.rs). */
-const NO_SE_ANULAN = new Set(['productos_sanitarios', 'jornadas', 'pasadas', 'alertas_silenciadas']);
+const NO_SE_ANULAN = new Set(['productos_sanitarios', 'jornadas', 'pasadas', 'alertas_silenciadas', 'campanas', 'campana_animales']);
 const esManga = (f: Fila) => String(f.origen ?? '').startsWith('Manga');
 const config: Record<string, string> = {};
 const archivosRespaldo: { nombre: string; bytes: number; modificado: number }[] = [];
@@ -72,9 +72,10 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
         for (const t of ['eventos_trabajo', 'eventos_sanidad']) for (const f of vivos(t)) if (f.animal_id === r.antes && esManga(f)) { f.animal_id = r.despues; mangaReenlazados++; }
         for (const f of vivos('pasadas')) if (f.animal_id === r.antes) f.animal_id = r.despues;
         for (const f of vivos('alertas_silenciadas')) if (f.animal_id === r.antes) f.animal_id = r.despues;
+        for (const f of vivos('campana_animales')) if (f.animal_id === r.antes) f.animal_id = r.despues;
       }
       const activos = new Set(vivos('animales').map((a) => a.id));
-      for (const t of ['eventos_trabajo', 'eventos_sanidad', 'pasadas', 'alertas_silenciadas']) for (const f of vivos(t)) if (!activos.has(f.animal_id)) { f.anulado = 1; mangaSinAnimal++; }
+      for (const t of ['eventos_trabajo', 'eventos_sanidad', 'pasadas', 'alertas_silenciadas', 'campana_animales']) for (const f of vivos(t)) if (!activos.has(f.animal_id)) { f.anulado = 1; mangaSinAnimal++; }
       return { insertados, anulados, respaldo, mangaReenlazados, mangaSinAnimal };
     }
     case 'guardar_cambios': {
@@ -172,10 +173,34 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       const d = args.datos as { cuando: string; jornada: Fila };
       const ya = tablas.jornadas.find((j) => j.id === d.jornada.id);
       if (!ya) { tablas.jornadas.push({ ...d.jornada }); return { id: d.jornada.id, nueva: true }; }
-      const EDIT = ['nombre', 'tipo', 'fecha', 'actividades', 'alcance', 'nota', 'estado', 'cerrada_en'];
+      const EDIT = ['nombre', 'tipo', 'fecha', 'actividades', 'alcance', 'nota', 'estado', 'cerrada_en', 'campana_id'];
       for (const k of Object.keys(d.jornada)) { if (k === 'id') continue; if (!EDIT.includes(k)) throw new Error(`El campo ${k} no se puede cambiar`); ya[k] = d.jornada[k]; }
       ya.modificado_en = d.cuando;
       return { id: d.jornada.id, nueva: false };
+    }
+    case 'guardar_campana': {
+      const d = args.datos as { cuando: string; campana: Fila; animales?: Fila[]; cambios_animales?: Fila[] };
+      const id = String(d.campana.id);
+      const ya = tablas.campanas.find((c) => c.id === id);
+      if (!ya) tablas.campanas.push({ ...d.campana });
+      else {
+        const EDIT = ['nombre', 'tipo', 'desde', 'hasta', 'nota', 'seleccion', 'tropas', 'estado', 'cerrada_en'];
+        for (const k of Object.keys(d.campana)) { if (k === 'id') continue; if (!EDIT.includes(k)) throw new Error(`El campo ${k} no se puede cambiar`); ya[k] = d.campana[k]; }
+        ya.modificado_en = d.cuando;
+      }
+      let animales = 0, cambiados = 0;
+      if (d.animales) {
+        if (d.animales.some((f) => !vivos('animales').some((a) => a.id === f.animal_id))) throw new Error('FOREIGN KEY constraint failed');
+        for (const f of vivos('campana_animales')) if (f.campana_id === id) f.anulado = 1;
+        tablas.campana_animales.push(...d.animales.map((f) => ({ ...f })));
+        animales = d.animales.length;
+      }
+      for (const ch of d.cambios_animales ?? []) {
+        const f = vivos('campana_animales').find((x) => x.id === ch.id && x.campana_id === id);
+        if (!f) continue;
+        for (const col of ['tropa_destino', 'toro']) if (col in ch) { f[col] = ch[col]; cambiados++; }
+      }
+      return { id, nueva: !ya, animales, cambiados };
     }
     case 'guardar_pasada': {
       const d = args.datos as { cuando: string; pasada: Fila; eventos: Fila[] };

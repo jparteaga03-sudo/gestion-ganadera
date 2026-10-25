@@ -808,3 +808,16 @@ td.resultado.falta { color: var(--ambar); }
 .manga-pagina .pie-trabajo .otras-acciones { min-height: 36px; }
 .cajon.historial { width: min(720px, 100%); }
 .lista-simple { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+
+/* campañas: elegir trabajos, tropa de destino */
+.elegir-trabajos { display: flex; flex-direction: column; gap: 8px; }
+.elegir-trabajos .buscar-trabajo { flex: 1 1 320px; max-width: 480px; height: 36px; border: 1px solid var(--borde-fuerte); border-radius: 8px; padding: 0 10px; font-family: inherit; font-size: 14px; }
+.elegir-trabajos select { height: 36px; border: 1px solid var(--borde-fuerte); border-radius: 8px; padding: 0 8px; font-family: inherit; }
+.lista-trabajos { display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; border: 1px solid var(--borde-tarjeta); border-radius: 8px; background: #fff; }
+.lista-trabajos label { display: grid; grid-template-columns: 22px 1fr; gap: 0 8px; padding: 6px 10px; border-bottom: 1px solid #eef1f4; cursor: pointer; align-items: baseline; }
+.lista-trabajos label.on { background: var(--primario-suave); }
+.lista-trabajos .n { font-weight: 700; font-size: 14px; }
+.lista-trabajos .m { grid-column: 2; font-size: 12px; color: var(--texto-2); }
+.lotes-elegir button.nueva { border-style: dashed; }
+.destino-manga { display: flex; flex-direction: column; gap: 4px; }
+.loseta.destino { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--c); }

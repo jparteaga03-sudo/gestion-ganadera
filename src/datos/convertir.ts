@@ -4,6 +4,7 @@ import type { AnimalHistorial, EventoExcel, ResultadoHistorial } from '../../pac
 import { historialDelExcel } from '../../packages/reglas/src/historial.ts';
 import type { EventoTrabajo as EventoTrabajoExcel } from '../../packages/reglas/src/pesajes.ts';
 import type { Jornada, Pasada } from '../../packages/reglas/src/jornada.ts';
+import type { Campana, MiembroCampana } from '../../packages/reglas/src/campanas.ts';
 import { eventosDePasada } from '../../packages/reglas/src/jornada.ts';
 import type { EventoSanitario } from '../../packages/reglas/src/sanidad.ts';
 import { numNorm, regNorm } from '../../packages/reglas/src/texto.ts';
@@ -464,9 +465,51 @@ export function datosJornadaNueva(j: Jornada, equipo: Equipo): DatosJornada {
     cuando, usuario: '',
     jornada: {
       ...comunDe(equipo, cuando), id: j.id, nombre: j.nombre, tipo: j.tipo, fecha: j.fecha, actividades: JSON.stringify(j.actividades),
-      alcance: JSON.stringify(j.alcance), nota: j.nota, estado: j.estado, cerrada_en: j.cerradaEn,
+      alcance: JSON.stringify(j.alcance), nota: j.nota, estado: j.estado, cerrada_en: j.cerradaEn, campana_id: j.campanaId ?? null,
     },
   };
+}
+
+export interface DatosCampana {
+  cuando: string;
+  usuario: string;
+  campana: Fila;
+  animales?: Fila[];
+  cambios_animales?: Fila[];
+}
+
+/** Una campaña nueva con sus animales (y la tropa de destino o el toro de cada uno, si ya se saben). */
+export function datosCampanaNueva(c: Campana, miembros: Omit<MiembroCampana, 'id' | 'campanaId'>[], equipo: Equipo): DatosCampana {
+  const cuando = ahoraLocal();
+  const comun = comunDe(equipo, cuando);
+  return {
+    cuando, usuario: '',
+    campana: { ...comun, id: c.id, nombre: c.nombre, tipo: c.tipo, desde: c.desde, hasta: c.hasta, nota: c.nota, seleccion: c.seleccion, tropas: JSON.stringify(c.tropas), estado: c.estado, cerrada_en: c.cerradaEn },
+    animales: miembros.map((m) => ({ ...comun, id: nuevoId(), campana_id: c.id, animal_id: m.animalId, tropa_destino: m.tropaDestino, toro: m.toro })),
+  };
+}
+
+/** Cambios a una campaña: sus datos y la tropa de destino o el toro de algunos de sus animales. */
+export function datosCampanaCambio(id: string, cambios: Partial<Pick<Campana, 'nombre' | 'tipo' | 'desde' | 'hasta' | 'nota' | 'tropas' | 'estado' | 'cerradaEn'>>, asignaciones: { id: string; tropaDestino?: string; toro?: string }[] = []): DatosCampana {
+  const c: Fila = { id };
+  for (const k of ['nombre', 'tipo', 'desde', 'hasta', 'nota', 'estado'] as const) if (cambios[k] !== undefined) c[k] = cambios[k];
+  if (cambios.tropas !== undefined) c.tropas = JSON.stringify(cambios.tropas);
+  if (cambios.cerradaEn !== undefined) c.cerrada_en = cambios.cerradaEn;
+  return {
+    cuando: ahoraLocal(), usuario: '', campana: c,
+    cambios_animales: asignaciones.map((x) => ({ id: x.id, ...(x.tropaDestino !== undefined ? { tropa_destino: x.tropaDestino } : {}), ...(x.toro !== undefined ? { toro: x.toro } : {}) })),
+  };
+}
+
+export function campanaDeFila(f: Fila): Campana {
+  return {
+    id: txt(f.id), nombre: txt(f.nombre), tipo: txt(f.tipo), desde: fecha(f.desde), hasta: fecha(f.hasta), nota: txt(f.nota), seleccion: txt(f.seleccion),
+    tropas: json<string[]>(f.tropas, []), estado: txt(f.estado) === 'cerrada' ? 'cerrada' : 'abierta', cerradaEn: f.cerrada_en ? txt(f.cerrada_en) : null,
+  };
+}
+
+export function miembroDeFila(f: Fila): MiembroCampana {
+  return { id: txt(f.id), campanaId: txt(f.campana_id), animalId: txt(f.animal_id), tropaDestino: txt(f.tropa_destino), toro: txt(f.toro) };
 }
 
 /** Cambios a una jornada que existe (solo lo que se manda). */
@@ -489,6 +532,7 @@ export function jornadaDeFila(f: Fila): Jornada {
     actividades: { calif: false, peso: false, cc: false, ...json<Partial<Jornada['actividades']>>(f.actividades, {}) },
     alcance: { lotes: [], animales: [], ...json<Partial<Jornada['alcance']>>(f.alcance, {}) },
     nota: txt(f.nota), estado: txt(f.estado) === 'cerrada' ? 'cerrada' : 'abierta', cerradaEn: f.cerrada_en ? txt(f.cerrada_en) : null,
+    campanaId: f.campana_id ? txt(f.campana_id) : null,
   };
 }
 

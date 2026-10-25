@@ -1,10 +1,11 @@
 // Acceso a la base. Dentro de la app de escritorio usa los comandos de Tauri (SQLite local);
 // en un navegador común usa una base simulada en memoria, solo para probar pantallas.
 import { invoke } from '@tauri-apps/api/core';
-import type { DatosCambios, DatosGuardar, DatosHistorial, DatosJornada, DatosPasadaGuardar, DatosProductos, DatosRefuerzo, DatosSanidad, DatosToros, DatosTrabajos } from './convertir.ts';
+import type { DatosCampana, DatosCambios, DatosGuardar, DatosHistorial, DatosJornada, DatosPasadaGuardar, DatosProductos, DatosRefuerzo, DatosSanidad, DatosToros, DatosTrabajos } from './convertir.ts';
 import {
-  ahoraLocal, alertaSilenciadaDeFila, animalDeFila, asocebuDeFila, eventoDeFila, eventoSanidadDeFila, eventoTrabajoDeFila, importacionDeFila, jornadaDeFila, pasadaDeFila, productoDeFila, toroDeFila,
+  ahoraLocal, alertaSilenciadaDeFila, campanaDeFila, miembroDeFila, animalDeFila, asocebuDeFila, eventoDeFila, eventoSanidadDeFila, eventoTrabajoDeFila, importacionDeFila, jornadaDeFila, pasadaDeFila, productoDeFila, toroDeFila,
 } from './convertir.ts';
+import type { Campana, MiembroCampana } from '../../packages/reglas/src/campanas.ts';
 import type {
   AlertaSilenciada, Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, Info, Jornada, Pasada, ProductoSanitario, RegistroAsocebuBD, Respaldo, ResultadoCambios, ResultadoGuardar,
   ResultadoHistorialGuardado, Toro,
@@ -71,6 +72,18 @@ export function silenciarAlerta(datos: { cuando: string; usuario: string; silenc
 
 export function reactivarAlerta(id: string): Promise<{ id: string }> {
   return llamar('guardar_alerta', { datos: { cuando: ahoraLocal(), usuario: '', reactivar: id } });
+}
+
+export async function campanas(): Promise<Campana[]> {
+  return (await llamar<Fila[]>('listar', { tabla: 'campanas' })).map(campanaDeFila);
+}
+
+export async function miembrosCampanas(): Promise<MiembroCampana[]> {
+  return (await llamar<Fila[]>('listar', { tabla: 'campana_animales' })).map(miembroDeFila);
+}
+
+export function guardarCampana(datos: DatosCampana): Promise<{ id: string; nueva: boolean; animales: number; cambiados: number }> {
+  return llamar('guardar_campana', { datos });
 }
 
 export async function jornadas(): Promise<Jornada[]> {

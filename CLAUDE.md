@@ -371,3 +371,21 @@ Mensajes en español. Terminar con las líneas de atribución que indique la ses
 - Familia (`packages/reglas/src/familia.ts`): ternero al pie = hijo vivo LACTANTE parido por la vaca; nunca en tropa de
   lechería; deja de serlo al pasar a DESTETE. Pendiente de confirmar con el dueño (preguntas del 25/10).
 - Gráficos propios en SVG (`src/componentes/Graficos.tsx`): una serie, línea 2 px, puntos, dato al pasar el mouse.
+
+## CAMPAÑAS, selección por trabajos y por datos, gestación (25/10/2026; v0.7.0)
+- Respuestas del dueño (25/10): una campaña no es solo un protocolo, es cualquier trabajo de varios días. Selección con dos
+  bloques que se combinan: **por trabajos** (solo los TRABAJADOS o solo los NO trabajados en los trabajos elegidos;
+  trabajado = se le aplicó algo, la sola asistencia no cuenta) y **por datos** (cada columna con su lista tipo Excel,
+  con «(En blanco)»). Tropas de destino existentes o creadas al empezar. Toro: a veces se asigna en la manga y a veces
+  antes, separando por toro (para no buscar pajuelas de distintas canastillas). Ternero al pie, deducir método de
+  concepción: aprobados. Preñada en la manga: tiempo de gestación y fecha esperada de parto.
+- Migración 0011: `campanas` (nombre, tipo libre, desde, hasta, nota, seleccion = texto, tropas = JSON, estado) y
+  `campana_animales` (tropa_destino, toro); `jornadas.campana_id`. Comando `guardar_campana` (nueva / cambios /
+  `animales` reemplaza la lista / `cambios_animales`), con auditoría; `campana_animales` se reenlaza al importar.
+- La lista de una jornada de campaña son los animales de la campaña: App la calcula (`jornadasEf`), así sigue al animal
+  aunque se reimporte. Reglas en `packages/reglas/src/campanas.ts` (`trabajosElegibles`, `seleccionarPorTrabajos`,
+  `pasadaTrabajada`, `gestacion` = servicio + 283 días si no hay parto probable).
+- Pantallas: JORNADA › Campañas (lista, nueva, detalle con asignar tropa/toro a los filtrados, asistencia por jornada,
+  terminar = confirmar cambios de tropa → cambia el lote con auditoría). En la manga: loseta «Va a la tropa», botones de
+  tropa de destino, toro de la campaña ya escrito (y si se cambia en la manga, se guarda en la campaña), aviso rojo si
+  la madre y su ternero van a tropas distintas, «No aplica: no es de la campaña».

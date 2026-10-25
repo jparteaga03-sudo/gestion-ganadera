@@ -3,6 +3,7 @@
 // donante y receptora, hijos) y el estado de registro en ASOCEBÚ.
 import type { Familia } from '../../../packages/reglas/src/familia.ts';
 import { contarHijos, metodoConcepcion, terneroAlPie, ultimoParto } from '../../../packages/reglas/src/familia.ts';
+import { gestacion } from '../../../packages/reglas/src/campanas.ts';
 import { SE_PASO, SIN_APLICAR, REFUGADA, etiquetaDia, esServicio, noAsistio, ordenarEventos, textoResultado } from '../../../packages/reglas/src/historial.ts';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
@@ -116,27 +117,38 @@ export function LineaProtocolo({ eventos }: { eventos: EventoRepro[] }) {
 }
 
 /** Ternero al pie, último parto y último servicio (vaca), o la madre (ternero lactante). */
-export function BloqueCria({ a, familia, porId, eventos, pasaronHoy, lotesDestino }: {
+export function BloqueCria({ a, familia, porId, eventos, pasaronHoy, lotesDestino, hoy }: {
   a: Animal; familia: Familia; porId: Map<string, Animal>; eventos: EventoRepro[];
   /** Hora de la pasada de hoy de cada animal de esta jornada. */
   pasaronHoy: Map<string, string>;
+  /** Campaña: tropa de destino de cada animal (para no separar a la madre de su ternero). */
   lotesDestino?: Map<string, string>;
+  hoy: string;
 }) {
   const L: { k: string; v: string; n?: 'ok' | 'ambar' | 'rojo' }[] = [];
+  const destinoPropio = lotesDestino?.get(a.id) ?? '';
   const madreId = familia.madreId.get(a.id);
   if (a.categoria === 'Lactante' && madreId) {
     const m = porId.get(madreId);
     if (m) {
       const h = pasaronHoy.get(m.id);
-      L.push({ k: 'Su madre', v: `…${partesChip(m)[1]}${registroDe(m) ? ' · ' + registroDe(m) : ''} · tropa ${lotesDestino?.get(m.id) ?? m.lote}${h ? ` · pasó hoy ${h}` : ' · todavía no pasó hoy'}`, n: h ? 'ok' : 'ambar' });
+      const dm = lotesDestino?.get(m.id) ?? '';
+      L.push({ k: 'Su madre', v: `…${partesChip(m)[1]}${registroDe(m) ? ' · ' + registroDe(m) : ''} · ${dm ? `va a ${dm}` : `tropa ${m.lote}`}${h ? ` · pasó hoy ${h}` : ' · todavía no pasó hoy'}`, n: h ? 'ok' : 'ambar' });
+      if (dm && destinoPropio && dm !== destinoPropio) L.push({ k: '¡Cuidado!', v: `Su madre va a ${dm} y este ternero a ${destinoPropio}: quedarían separados`, n: 'rojo' });
     }
   }
   if (a.sexo === 'Hembra' && a.categoria !== 'Lactante' && a.categoria !== 'Destete') {
     const t = terneroAlPie(a, familia, porId);
     const up = ultimoParto(a, familia, porId);
+    if (/preñ/i.test(a.estadoRepro)) {
+      const g = gestacion(a.fechaServicio, a.partoProbable, hoy);
+      L.push({ k: 'Gestación', v: g ? `${g.texto} (${g.dias} días) · parto esperado el ${fmt(g.parto)}` : 'preñada · sin fecha de servicio', n: 'ok' });
+    }
     if (t) {
       const h = pasaronHoy.get(t.id);
-      L.push({ k: 'Ternero al pie', v: `…${partesChip(t)[1]} · ${t.sexo === 'Macho' ? 'macho' : 'hembra'} · nació el ${fmt(t.nacimiento)}${h ? ` · pasó hoy ${h}` : ' · todavía no pasó hoy'}`, n: h ? 'ok' : 'ambar' });
+      const dt = lotesDestino?.get(t.id) ?? '';
+      L.push({ k: 'Ternero al pie', v: `…${partesChip(t)[1]} · ${t.sexo === 'Macho' ? 'macho' : 'hembra'} · nació el ${fmt(t.nacimiento)}${dt ? ` · va a ${dt}` : ''}${h ? ` · pasó hoy ${h}` : ' · todavía no pasó hoy'}`, n: h ? 'ok' : 'ambar' });
+      if (dt && destinoPropio && dt !== destinoPropio) L.push({ k: '¡Cuidado!', v: `Su ternero va a ${dt} y ella a ${destinoPropio}: quedarían separados`, n: 'rojo' });
     } else {
       L.push({ k: 'Ternero al pie', v: up ? `no tiene (último parto ${fmt(up)})` : 'no tiene' });
       const serv = ordenarEventos(eventos.filter((e) => esServicio(e) && e.tipo !== 'aspiracion' && e.fecha)).pop();

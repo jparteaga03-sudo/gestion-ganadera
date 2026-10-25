@@ -15,7 +15,7 @@ import { ultimaPrueba } from '../../../packages/reglas/src/sanidad.ts';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import * as api from '../../datos/api.ts';
-import { datosPasada, nuevoId } from '../../datos/convertir.ts';
+import { datosCampanaCambio, datosPasada, nuevoId } from '../../datos/convertir.ts';
 import { partesChip, registroDe } from '../../datos/identidad.ts';
 import { indiceToros } from '../../datos/toros.ts';
 import { indiceFamilia } from '../../../packages/reglas/src/familia.ts';
@@ -100,6 +100,9 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     return m;
   }, [datos.eventos]);
   const pasaronHoy = useMemo(() => new Map(suyas.map((p) => [p.animalId, p.hora.slice(0, 5)])), [suyas]);
+  const campana = j.campanaId ? datos.campanas.find((c) => c.id === j.campanaId) ?? null : null;
+  const miembrosCampana = useMemo(() => (j.campanaId ? datos.miembros.filter((m) => m.campanaId === j.campanaId) : []), [datos.miembros, j.campanaId]);
+  const destinos = useMemo(() => new Map(miembrosCampana.filter((m) => m.tropaDestino).map((m) => [m.animalId, m.tropaDestino])), [miembrosCampana]);
   const toros = useMemo(() => indiceToros(datos.toros), [datos.toros]);
   const opcionesToro = useMemo(() => datos.toros.map((t) => `${t.nombre} (${t.rgd ? 'RGD ' + t.rgd : 'sin RGD'})`).sort((a, b) => a.localeCompare(b)), [datos.toros]);
 
@@ -149,7 +152,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     if (ya) {
       setPesoTxt(fmtN(ya.datos.peso));
       setCcTxt(fmtN(ya.datos.cc));
-      setToroTxt(ya.datos.toro ?? '');
+      setToroTxt(ya.datos.toro || (j.campanaId ? datos.miembros.find((m) => m.campanaId === j.campanaId && m.animalId === a.id)?.toro ?? '' : ''));
       setAmTxt(fmtN(ya.datos.leche?.am ?? null));
       setPmTxt(fmtN(ya.datos.leche?.pm ?? null));
       if (ya.datos.noTrab?.escapo) {
@@ -175,12 +178,12 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     setPesoTxt('');
     setCcTxt('');
     setNotaTxt('');
-    setToroTxt('');
+    setToroTxt(j.campanaId ? datos.miembros.find((m) => m.campanaId === j.campanaId && m.animalId === a.id)?.toro ?? '' : '');
     setAmTxt('');
     setPmTxt('');
     const cuando = `N.º ${num(p.orden)} de hoy · ${p.hora.slice(0, 5)}`;
     if (conBaja(a)) setBanda({ n: 'rojo', t: `No aplica: tiene baja (${a.estado.toLowerCase()})`, d: cuando });
-    else if (!enLista(j, a)) setBanda({ n: 'rojo', t: `No aplica: es de otra tropa (${a.lote || 'sin tropa'})`, d: cuando });
+    else if (!enLista(j, a)) setBanda({ n: 'rojo', t: j.campanaId ? `No aplica: no es de la campaña (tropa ${a.lote || 'sin tropa'})` : `No aplica: es de otra tropa (${a.lote || 'sin tropa'})`, d: cuando });
     else setBanda({ n: 'verde', t: cuando, d: '' });
     void guardar(p);
     enfocarSiguiente('scan');
@@ -323,6 +326,14 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const commitToro = () => {
     if (!actual) return;
     if (toroTxt.trim() !== (actual.datos.toro ?? '')) cambiar(actual, { toro: toroTxt.trim() });
+    const m = miembrosCampana.find((x) => x.animalId === actual.animalId);
+    if (m && m.toro !== toroTxt.trim()) void api.guardarCampana(datosCampanaCambio(j.campanaId!, {}, [{ id: m.id, toro: toroTxt.trim() }])).then(recargar);
+  };
+  const cambiarDestino = (t: string) => {
+    if (!actual) return;
+    const m = miembrosCampana.find((x) => x.animalId === actual.animalId);
+    if (!m) { setCampoAviso('Este animal no es de la campaña: no tiene tropa de destino.'); return; }
+    void api.guardarCampana(datosCampanaCambio(j.campanaId!, {}, [{ id: m.id, tropaDestino: t }])).then(recargar).catch((err) => setErrorGuardar('No se guardó la tropa: ' + api.textoError(err)));
   };
   const otraAccion = (v: string) => {
     if (!actual) return;
@@ -510,11 +521,12 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                     <span className="v">{animal.funciones.length ? animal.funciones.map((f) => <span key={f} className="fun" style={{ '--c': COLOR_FUNCION[f] ?? '#64748B' } as CSSProperties}>{f}</span>) : 'sin función'}</span>
                   </span>
                   {animal.estadoRepro && <span className="loseta" style={{ '--c': colorRepro(animal.estadoRepro) } as CSSProperties}><span className="k">Reproductivo</span><span className="v">{animal.estadoRepro}</span></span>}
+                  {campana && destinos.get(animal.id) && <span className="loseta destino" style={{ '--c': colorTropa(destinos.get(animal.id)!, [...lotesTodos, ...campana.tropas]) } as CSSProperties}><span className="k">Va a la tropa</span><span className="v">{destinos.get(animal.id)}</span></span>}
                 </div>
                 <div className="botones-historial">
                   {TABS_HISTORIAL.map((t) => <button key={t.k} onClick={() => setHistorial(t.k)}>{t.t}</button>)}
                 </div>
-                <BloqueCria a={animal} familia={familia} porId={porId} eventos={repro} pasaronHoy={pasaronHoy} />
+                <BloqueCria a={animal} familia={familia} porId={porId} eventos={repro} pasaronHoy={pasaronHoy} lotesDestino={campana ? destinos : undefined} hoy={hoy} />
                 <LineaGenealogia a={animal} familia={familia} porId={porId} eventosMadre={madreId ? reproPor.get(madreId) ?? [] : []} />
                 <LineaProtocolo eventos={repro} />
                 {avisosAnimal(animal).length > 0 && (
@@ -589,6 +601,14 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   <div className="acciones">
                     <button className="principal" onClick={confirmarMotivo}>{motivoForm.tipo === 'Refugo' ? 'Refugar' : motivoForm.tipo === 'Descarte' ? 'Descartar' : 'No trabajar'}</button>
                     <button className="boton" onClick={() => { setMotivoForm(null); setCampoAviso(''); enfocarScan(); }}>Cancelar</button>
+                  </div>
+                </div>
+              )}
+              {campana && campana.tropas.length > 0 && (
+                <div className="destino-manga">
+                  <span className="etiqueta-seccion">Tropa de destino (campaña «{campana.nombre}»)</span>
+                  <div className="lotes-elegir">
+                    {campana.tropas.map((t) => <button key={t} type="button" className={destinos.get(actual.animalId) === t ? 'on' : ''} onClick={() => cambiarDestino(destinos.get(actual.animalId) === t ? '' : t)}>{t}</button>)}
                   </div>
                 </div>
               )}

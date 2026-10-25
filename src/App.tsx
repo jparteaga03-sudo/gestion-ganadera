@@ -17,6 +17,7 @@ import JornadaPantalla from './pantallas/Jornada.tsx';
 import EditarAnimal from './pantallas/EditarAnimal.tsx';
 import { EditorAnimal } from './pantallas/editorContexto.ts';
 import { tipoAlerta } from '../packages/reglas/src/alertas.ts';
+import type { Campana, MiembroCampana } from '../packages/reglas/src/campanas.ts';
 
 export type Pantalla = 'inicio' | 'jornada' | 'animales' | 'reproduccion' | 'sanidad' | 'pesajes' | 'bajas' | 'descartes' | 'leche' | 'importar';
 
@@ -54,6 +55,9 @@ export interface Datos {
   pasadas: Pasada[];
   /** Alertas que el dueño desactivó (no corresponden); ya no salen en `alertas`. */
   silenciadas: AlertaSilenciada[];
+  /** CAMPAÑAS (trabajos de varios días) y sus animales con tropa de destino y toro. */
+  campanas: Campana[];
+  miembros: MiembroCampana[];
   hoy: string;
 }
 
@@ -72,6 +76,8 @@ export default function App() {
   const [jornadas, setJornadas] = useState<Jornada[]>([]);
   const [pasadas, setPasadas] = useState<Pasada[]>([]);
   const [silenciadas, setSilenciadas] = useState<AlertaSilenciada[]>([]);
+  const [campanas, setCampanas] = useState<Campana[]>([]);
+  const [miembros, setMiembros] = useState<MiembroCampana[]>([]);
   const [editando, setEditandoE] = useState<{ id: string; modo?: 'baja' } | null>(null);
   const setEditando = useCallback((id: string | null, modo?: 'baja') => setEditandoE(id ? { id, modo } : null), []);
   const [error, setError] = useState('');
@@ -84,9 +90,10 @@ export default function App() {
 
   const recargar = useCallback(async () => {
     try {
-      const [i, a, r, imp, ev, t, san, prod, trab, jor, pas, sil] = await Promise.all([
+      const [i, a, r, imp, ev, t, san, prod, trab, jor, pas, sil, cam, mie] = await Promise.all([
         api.info(), api.animales(), api.registrosAsocebu(), api.importaciones(), api.eventosRepro(), api.toros(),
         api.eventosSanidad(), api.productosSanitarios(), api.eventosTrabajo(), api.jornadas(), api.pasadas(), api.alertasSilenciadas(),
+        api.campanas(), api.miembrosCampanas(),
       ]);
       setInfo(i);
       setAnimales(a);
@@ -100,6 +107,8 @@ export default function App() {
       setJornadas(jor);
       setPasadas(pas);
       setSilenciadas(sil);
+      setCampanas(cam);
+      setMiembros(mie);
       setError('');
     } catch (err) {
       setError(api.textoError(err));
@@ -131,7 +140,14 @@ export default function App() {
     return new Map([...alertasTodas].map(([id, l]) => [id, l.filter((t) => !sil.has(id + '|' + tipoAlerta(t)))]));
   }, [alertasTodas, silenciadas]);
 
-  const datos: Datos = { info, animales, alertas, asocebu, importaciones, eventos, toros, sanidad, productos, trabajos, jornadas, pasadas, silenciadas, hoy };
+  // una jornada de campaña tiene como lista a los animales de su campaña (se calcula: sigue al animal tras importar)
+  const jornadasEf = useMemo(() => {
+    if (!jornadas.some((j) => j.campanaId)) return jornadas;
+    const por = new Map<string, string[]>();
+    for (const m of miembros) por.set(m.campanaId, [...(por.get(m.campanaId) ?? []), m.animalId]);
+    return jornadas.map((j) => (j.campanaId ? { ...j, alcance: { lotes: [], animales: por.get(j.campanaId) ?? [] } } : j));
+  }, [jornadas, miembros]);
+  const datos: Datos = { info, animales, alertas, asocebu, importaciones, eventos, toros, sanidad, productos, trabajos, jornadas: jornadasEf, pasadas, silenciadas, campanas, miembros, hoy };
   const ir = (p: Pantalla, alerta = '') => {
     setFiltroAlerta(alerta);
     if (p !== pantalla) setHistorial((h) => [...h.slice(-20), pantalla]);

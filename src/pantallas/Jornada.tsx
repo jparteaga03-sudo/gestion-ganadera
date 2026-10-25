@@ -12,6 +12,8 @@ import { num, ordenarConteo } from '../util.ts';
 import TablaDatos from '../componentes/TablaDatos.tsx';
 import Avance from './jornada/Avance.tsx';
 import Manga from './jornada/Manga.tsx';
+import { DetalleCampana, ListaCampanas, NuevaCampana } from './jornada/Campanas.tsx';
+import type { Campana } from '../../packages/reglas/src/campanas.ts';
 
 interface Props {
   datos: Datos;
@@ -19,7 +21,7 @@ interface Props {
   recargar: () => Promise<void>;
 }
 
-type Vista = 'lista' | 'nueva' | 'manga' | 'avance';
+type Vista = 'lista' | 'nueva' | 'manga' | 'avance' | 'campanas' | 'campana' | 'nuevaCampana';
 
 export default function JornadaPantalla({ datos, ir, recargar }: Props) {
   const hoy = datos.hoy;
@@ -29,6 +31,8 @@ export default function JornadaPantalla({ datos, ir, recargar }: Props) {
   const [vista, setVista] = useState<Vista>(abiertas.length ? 'manga' : 'lista');
   const [activaId, setActivaId] = useState<string | null>(abiertas[0]?.id ?? null);
   const [aviso, setAviso] = useState<{ ok: boolean; t: string } | null>(null);
+  const [campanaId, setCampanaId] = useState<string | null>(null);
+  const [jornadaDeCampana, setJornadaDeCampana] = useState<Campana | null>(null);
   const equipo = { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' };
   const resumenDe = useMemo(() => new Map(jornadas.map((j) => [j.id, resumirJornada(j, datos.pasadas, datos.animales)])), [jornadas, datos.pasadas, datos.animales]);
   const activa = jornadas.find((x) => x.id === activaId) ?? abiertas[0] ?? null;
@@ -72,7 +76,7 @@ export default function JornadaPantalla({ datos, ir, recargar }: Props) {
       <button className={vista === 'nueva' ? 'activo' : ''} onClick={() => setVista('nueva')}>+ Nueva jornada</button>
       <button className={vista === 'avance' ? 'activo' : ''} onClick={() => setVista(activa ? 'avance' : 'lista')}>Avance</button>
       <button className={vista === 'lista' ? 'activo' : ''} onClick={() => setVista('lista')}>Jornadas</button>
-      <button className="punteado" disabled title="Próximamente">Nueva campaña</button>
+      <button className={vista === 'campanas' || vista === 'campana' || vista === 'nuevaCampana' ? 'activo' : ''} onClick={() => setVista('campanas')}>Campañas</button>
       <span className="derecha">{activa ? `Jornada activa: ${activa.nombre} · ${activa.estado === 'abierta' ? 'en curso' : 'cerrada'}` : 'Sin jornada activa'}</span>
     </div>
   );
@@ -96,17 +100,35 @@ export default function JornadaPantalla({ datos, ir, recargar }: Props) {
       </>
     );
   }
+  const campana = datos.campanas.find((x) => x.id === campanaId) ?? null;
+  if (vista === 'campanas') return <>{subnav}<ListaCampanas datos={datos} nueva={() => setVista('nuevaCampana')} abrir={(id) => { setCampanaId(id); setVista('campana'); }} /></>;
+  if (vista === 'nuevaCampana') {
+    return <>{subnav}<NuevaCampana datos={datos} cancelar={() => setVista('campanas')} creada={async (id) => { await recargar(); setCampanaId(id); setVista('campana'); }} /></>;
+  }
+  if (vista === 'campana' && campana) {
+    return (
+      <>
+        {subnav}
+        <DetalleCampana
+          datos={datos} campana={campana} recargar={recargar} volver={() => setVista('campanas')}
+          nuevaJornada={() => { setJornadaDeCampana(campana); setVista('nueva'); }}
+          abrirJornada={(id) => { setActivaId(id); setVista('manga'); }}
+        />
+      </>
+    );
+  }
   if (vista === 'nueva') {
     return (
       <>
         {subnav}
         <NuevaJornada
-          datos={datos} cancelar={() => setVista(activa ? 'manga' : 'lista')}
+          datos={datos} campana={jornadaDeCampana} cancelar={() => { setJornadaDeCampana(null); setVista(activa ? 'manga' : 'lista'); }}
           crear={async (nueva) => {
             try {
               await api.guardarJornada(datosJornadaNueva(nueva, equipo));
               await recargar();
               setAviso(null);
+              setJornadaDeCampana(null);
               setActivaId(nueva.id);
               setVista('manga');
             } catch (err) {
@@ -187,7 +209,7 @@ export default function JornadaPantalla({ datos, ir, recargar }: Props) {
   );
 }
 
-function NuevaJornada({ datos, crear, cancelar }: { datos: Datos; crear: (j: Jornada) => Promise<void>; cancelar: () => void }) {
+function NuevaJornada({ datos, crear, cancelar, campana }: { datos: Datos; crear: (j: Jornada) => Promise<void>; cancelar: () => void; campana?: Campana | null }) {
   const [tipo, setTipo] = useState('Día 0');
   const [fechaTxt, setFechaTxt] = useState(fmt(datos.hoy));
   const [lotes, setLotes] = useState<string[]>([]);
@@ -197,8 +219,9 @@ function NuevaJornada({ datos, crear, cancelar }: { datos: Datos; crear: (j: Jor
   const fecha = toDate(fechaTxt.trim());
   const lotesHato = useMemo(() => ordenarConteo(datos.animales.filter((a) => a.estado === 'Activo').reduce((m, a) => { const k = a.lote || 'Sin lote'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>)), [datos.animales]);
   const act = actividadesDe(tipo);
-  const sugerido = fecha ? nombreJornada(tipo, fecha, lotes) : '';
-  const enLista = datos.animales.filter((a) => a.estado === 'Activo' && (!lotes.length || lotes.includes(a.lote || 'Sin lote'))).length;
+  const miembros = campana ? datos.miembros.filter((m) => m.campanaId === campana.id) : [];
+  const sugerido = fecha ? (campana ? `${campana.nombre} · ${tipo} · ${fmt(fecha)}` : nombreJornada(tipo, fecha, lotes)) : '';
+  const enLista = campana ? miembros.length : datos.animales.filter((a) => a.estado === 'Activo' && (!lotes.length || lotes.includes(a.lote || 'Sin lote'))).length;
   const toggle = (l: string) => setLotes((x) => (x.includes(l) ? x.filter((y) => y !== l) : [...x, l]));
   const puede = !!fecha && (nombre.trim() || sugerido);
   return (
@@ -222,24 +245,30 @@ function NuevaJornada({ datos, crear, cancelar }: { datos: Datos; crear: (j: Jor
           </label>
         </div>
         <h2 style={{ fontSize: 22 }}>2. Quiénes están en la lista</h2>
-        <div className="lotes-elegir">
-          {lotesHato.map(([l, n]) => <button key={l} className={lotes.includes(l) ? 'on' : ''} onClick={() => toggle(l)}>{l} ({num(n)})</button>)}
-        </div>
-        <span className="muted" style={{ fontSize: 14 }}>{lotes.length ? `${num(enLista)} animales en lista.` : `Sin elegir lotes, la lista son todos los activos (${num(enLista)}).`} Un animal de otro lote se puede trabajar igual: queda marcado «fuera de lista».</span>
+        {campana ? (
+          <span className="muted" style={{ fontSize: 14 }}>Jornada de la campaña «{campana.nombre}»: la lista son sus {num(enLista)} animales (con su tropa de destino y su toro asignado).</span>
+        ) : (
+          <>
+            <div className="lotes-elegir">
+              {lotesHato.map(([l, n]) => <button key={l} className={lotes.includes(l) ? 'on' : ''} onClick={() => toggle(l)}>{l} ({num(n)})</button>)}
+            </div>
+            <span className="muted" style={{ fontSize: 14 }}>{lotes.length ? `${num(enLista)} animales en lista.` : `Sin elegir lotes, la lista son todos los activos (${num(enLista)}).`} Un animal de otro lote se puede trabajar igual: queda marcado «fuera de lista».</span>
+          </>
+        )}
         <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
           <button
             className="boton oscuro" style={{ height: 46, fontSize: 16 }} disabled={!puede || guardando}
             onClick={async () => {
               if (!fecha) return;
               setGuardando(true);
-              await crear({ id: nuevoId(), nombre: nombre.trim() || sugerido, tipo, fecha, actividades: act, alcance: { lotes: lotes.filter((l) => l !== 'Sin lote'), animales: [] }, nota: nota.trim(), estado: 'abierta', cerradaEn: null });
+              await crear({ id: nuevoId(), nombre: nombre.trim() || sugerido, tipo, fecha, actividades: act, alcance: { lotes: campana ? [] : lotes.filter((l) => l !== 'Sin lote'), animales: [] }, nota: nota.trim(), estado: 'abierta', cerradaEn: null, campanaId: campana?.id ?? null });
               setGuardando(false);
             }}
           >
             {guardando ? 'Creando…' : 'Crear y abrir la manga'}
           </button>
           <button className="boton" onClick={cancelar} disabled={guardando}>Cancelar</button>
-          <span className="muted" style={{ fontSize: 14 }}>{sugerido ? `Se llamará «${nombre.trim() || sugerido}»: ` : ''}{act.calif ? 'calificación 1/2/3, ' : ''}{act.peso ? 'peso, ' : ''}{act.cc ? 'condición corporal, ' : ''}asistencia.</span>
+          <span className="muted" style={{ fontSize: 14 }}>{sugerido ? `Se llamará «${nombre.trim() || sugerido}»: ` : ''}{act.calif ? 'calificación, ' : ''}{act.leche ? 'leche, ' : ''}{act.peso ? 'peso, ' : ''}{act.cc ? 'condición corporal, ' : ''}asistencia.</span>
         </div>
       </div>
     </div>

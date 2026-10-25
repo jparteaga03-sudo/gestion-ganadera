@@ -1,0 +1,138 @@
+// CAMPAÑAS: trabajos de varios días (protocolos, vacunaciones, destete, apartes, diagnósticos…). Reglas puras: qué
+// trabajos se pueden usar para elegir animales, quién fue «trabajado» en cada uno (no basta la asistencia: tiene que
+// habérsele aplicado algo) y la selección «solo los trabajados» o «solo los NO trabajados». Los filtros por datos del
+// animal los hace la tabla (cada columna con su lista, como en Excel).
+import type { Pasada } from './jornada.ts';
+import { esServicio, noAsistio, SE_PASO, SIN_APLICAR, REFUGADA, TRABAJADA } from './historial.ts';
+import type { Fecha } from './texto.ts';
+import { diasEntre, sumarDias } from './texto.ts';
+
+export interface Campana {
+  id: string;
+  nombre: string;
+  tipo: string;
+  desde: Fecha | null;
+  hasta: Fecha | null;
+  nota: string;
+  /** Cómo se eligieron los animales, en palabras (para la historia). */
+  seleccion: string;
+  /** Tropas de destino que usa (existentes o creadas al empezar). */
+  tropas: string[];
+  estado: 'abierta' | 'cerrada';
+  cerradaEn: string | null;
+}
+
+export interface MiembroCampana {
+  id: string;
+  campanaId: string;
+  animalId: string;
+  tropaDestino: string;
+  toro: string;
+}
+
+export const TIPOS_CAMPANA = ['Protocolo IATF', 'Protocolo FIV', 'Aspiración', 'Diagnóstico de preñez', 'Vacunación', 'Desparasitación', 'Pesaje', 'Destete', 'Aparte de tropas', 'Control lechero', 'Otro'];
+
+export interface TrabajoElegible {
+  clave: string;
+  nombre: string;
+  /** Jornada, Campaña, Reproducción, Sanidad, Pesajes. */
+  modulo: string;
+  fecha: Fecha | null;
+  /** Animales a los que se les aplicó algo (no solo vinieron). */
+  trabajados: Set<string>;
+  /** Todos los que vinieron (trabajados o no). */
+  vinieron: Set<string>;
+}
+
+/** Una pasada por la manga cuenta como trabajada si no se marcó «No trabajar» ni «Se escapó» (el refugo sí se trabajó). */
+export const pasadaTrabajada = (p: Pasada) => !p.datos.noTrab || !!p.datos.noTrab.refugo;
+
+interface Entrada {
+  jornadas: { id: string; nombre: string; fecha: Fecha; campanaId?: string | null }[];
+  pasadas: Pasada[];
+  campanas: { id: string; nombre: string; desde: Fecha | null }[];
+  /** Eventos reproductivos del Excel (por programa). */
+  repro: { animalId: string; programa: string; tipo: string; resultado: string; fecha: string | null }[];
+  /** Vacunas, tratamientos y pruebas (por trabajo). */
+  sanidad: { animalId: string; trabajo: string; fecha: string | null }[];
+  /** Pesos, condición, calificación y asistencias del Excel (por trabajo). */
+  trabajos: { animalId: string; trabajo: string; tipo: string; valor: number | null; texto: string; fecha: string | null; pasadaId: string }[];
+}
+
+function nuevo(m: Map<string, TrabajoElegible>, clave: string, nombre: string, modulo: string): TrabajoElegible {
+  let t = m.get(clave);
+  if (!t) { t = { clave, nombre, modulo, fecha: null, trabajados: new Set(), vinieron: new Set() }; m.set(clave, t); }
+  return t;
+}
+const masNueva = (t: TrabajoElegible, f: string | null) => { if (f && (!t.fecha || f > t.fecha)) t.fecha = f; };
+
+/** Todos los trabajos que sirven para elegir animales, lo más nuevo primero. */
+export function trabajosElegibles(e: Entrada): TrabajoElegible[] {
+  const m = new Map<string, TrabajoElegible>();
+  const porJornada = new Map<string, Pasada[]>();
+  for (const p of e.pasadas) porJornada.set(p.jornadaId, [...(porJornada.get(p.jornadaId) ?? []), p]);
+  const nomCampana = new Map(e.campanas.map((c) => [c.id, c]));
+  for (const j of e.jornadas) {
+    const t = nuevo(m, 'j:' + j.id, j.nombre, 'Jornada');
+    t.fecha = j.fecha;
+    const c = j.campanaId ? nomCampana.get(j.campanaId) : undefined;
+    const tc = c ? nuevo(m, 'c:' + c.id, c.nombre, 'Campaña') : null;
+    if (tc) masNueva(tc, j.fecha);
+    for (const p of porJornada.get(j.id) ?? []) {
+      for (const x of [t, tc]) {
+        if (!x) continue;
+        x.vinieron.add(p.animalId);
+        if (pasadaTrabajada(p)) x.trabajados.add(p.animalId);
+      }
+    }
+  }
+  for (const ev of e.repro) {
+    if (!ev.programa) continue;
+    const t = nuevo(m, 'r:' + ev.programa, ev.programa, 'Reproducción');
+    masNueva(t, ev.fecha);
+    if (noAsistio(ev.resultado)) continue;
+    t.vinieron.add(ev.animalId);
+    // vino sin aplicar, refugo o se pasó: vino, pero no se trabajó
+    if ([SIN_APLICAR, REFUGADA, SE_PASO, 'Descarte'].includes(ev.resultado)) continue;
+    if (esServicio(ev) || ev.tipo === 'diagnostico' || ev.tipo === 'control' || ev.resultado === TRABAJADA) t.trabajados.add(ev.animalId);
+  }
+  for (const ev of e.sanidad) {
+    if (!ev.trabajo) continue;
+    const t = nuevo(m, 's:' + ev.trabajo, ev.trabajo, 'Sanidad');
+    masNueva(t, ev.fecha);
+    t.vinieron.add(ev.animalId);
+    t.trabajados.add(ev.animalId);
+  }
+  for (const ev of e.trabajos) {
+    if (!ev.trabajo || ev.pasadaId) continue; // lo de la manga ya está en su jornada
+    const t = nuevo(m, 'p:' + ev.trabajo, ev.trabajo, ev.tipo === 'leche' ? 'Producción lechera' : 'Pesajes');
+    masNueva(t, ev.fecha);
+    t.vinieron.add(ev.animalId);
+    if (ev.tipo !== 'asistencia' && (ev.valor !== null || ev.texto)) t.trabajados.add(ev.animalId);
+  }
+  return [...m.values()].sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? '') || a.nombre.localeCompare(b.nombre));
+}
+
+/**
+ * Selección por trabajos: «trabajados» = los que fueron trabajados en al menos uno de los elegidos; «no trabajados» =
+ * los que no fueron trabajados en ninguno (aunque hayan venido). Sin trabajos elegidos, no filtra.
+ */
+export function seleccionarPorTrabajos(ids: string[], elegidos: TrabajoElegible[], modo: 'trabajados' | 'no'): string[] {
+  if (!elegidos.length) return ids;
+  const hechos = new Set<string>();
+  for (const t of elegidos) for (const a of t.trabajados) hechos.add(a);
+  return ids.filter((id) => (modo === 'trabajados' ? hechos.has(id) : !hechos.has(id)));
+}
+
+/** Días de gestación de una vaca preñada y su fecha esperada de parto (283 días si no hay otra). */
+export function gestacion(servicio: Fecha | null, partoProbable: Fecha | null, hoy: Fecha): { dias: number; texto: string; parto: Fecha } | null {
+  const parto = partoProbable ?? (servicio ? sumarDias(servicio, 283) : null);
+  if (!parto) return null;
+  const inicio = servicio ?? sumarDias(parto, -283);
+  const dias = diasEntre(inicio, hoy);
+  if (dias < 0) return null;
+  const meses = Math.floor(dias / 30.4);
+  const resto = Math.round(dias - meses * 30.4);
+  const texto = meses ? `${meses} ${meses === 1 ? 'mes' : 'meses'}${resto ? ` y ${resto} ${resto === 1 ? 'día' : 'días'}` : ''}` : `${dias} ${dias === 1 ? 'día' : 'días'}`;
+  return { dias, texto, parto };
+}

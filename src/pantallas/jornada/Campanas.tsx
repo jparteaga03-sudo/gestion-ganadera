@@ -1,0 +1,330 @@
+// CAMPAÑAS: trabajos de varios días (protocolos, vacunaciones, destete, apartes…). La campaña nueva elige sus animales
+// con dos bloques que se combinan: por trabajos («solo los trabajados» o «solo los NO trabajados» en los trabajos que
+// elijas; la sola asistencia no cuenta) y por datos del animal (cada columna con su lista de casillas, como en Excel,
+// también «(En blanco)»). En la campaña: tropas de destino (existentes o nuevas), toro asignado antes de empezar, sus
+// jornadas de manga y la asistencia de cada animal a cada jornada. Al terminarla, se confirman los cambios de tropa.
+import { useMemo, useState } from 'react';
+import type { Campana, MiembroCampana, TrabajoElegible } from '../../../packages/reglas/src/campanas.ts';
+import { TIPOS_CAMPANA, pasadaTrabajada, seleccionarPorTrabajos, trabajosElegibles } from '../../../packages/reglas/src/campanas.ts';
+import type { AnimalCampos } from '../../../packages/reglas/src/campos.ts';
+import { CAMPOS_ANIMAL } from '../../../packages/reglas/src/campos.ts';
+import { fmt, toDate } from '../../../packages/reglas/src/texto.ts';
+import type { Datos } from '../../App.tsx';
+import * as api from '../../datos/api.ts';
+import { cambiosParaGuardar, datosCampanaCambio, datosCampanaNueva, nuevoId } from '../../datos/convertir.ts';
+import { excelLista, nombreArchivo } from '../../datos/exportarSanidad.ts';
+import { conBaja } from '../../datos/identidad.ts';
+import type { Animal } from '../../datos/tipos.ts';
+import { num, ordenarConteo } from '../../util.ts';
+import TablaDatos from '../../componentes/TablaDatos.tsx';
+import type { ColumnaTabla } from '../../componentes/TablaDatos.tsx';
+import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
+import { BotonExcel } from '../sanidad/comun.tsx';
+
+const equipoDe = (datos: Datos) => ({ cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' });
+
+/** Columnas de datos del animal (todas las de la planilla), cada una con su filtro tipo Excel. */
+const columnasDatos = (): ColumnaTabla<Animal>[] => [
+  { titulo: 'Animal', valor: (a) => textoAnimal(a), celda: (a) => <ChipAnimal a={a} /> },
+  ...CAMPOS_ANIMAL.filter((d) => d.clave !== 'eid').map((d) => ({ titulo: d.titulo, valor: (a: Animal) => d.texto(a as unknown as AnimalCampos) })),
+];
+
+export function useTrabajos(datos: Datos): TrabajoElegible[] {
+  return useMemo(() => trabajosElegibles({
+    jornadas: datos.jornadas, pasadas: datos.pasadas, campanas: datos.campanas,
+    repro: datos.eventos.map((e) => ({ animalId: e.animalId, programa: e.programa, tipo: e.tipo, resultado: e.resultado, fecha: e.fecha })),
+    sanidad: datos.sanidad.map((e) => ({ animalId: e.animalId, trabajo: e.trabajo, fecha: e.fecha })),
+    trabajos: datos.trabajos.map((e) => ({ animalId: e.animalId, trabajo: e.trabajo, tipo: e.tipo, valor: e.valor, texto: e.texto, fecha: e.fecha, pasadaId: e.pasadaId })),
+  }), [datos.jornadas, datos.pasadas, datos.campanas, datos.eventos, datos.sanidad, datos.trabajos]);
+}
+
+/** Elegir trabajos (con buscador) y si se quieren los trabajados o los no trabajados. */
+export function ElegirTrabajos({ trabajos, elegidos, setElegidos, modo, setModo }: {
+  trabajos: TrabajoElegible[]; elegidos: Set<string>; setElegidos: (s: Set<string>) => void; modo: 'trabajados' | 'no'; setModo: (m: 'trabajados' | 'no') => void;
+}) {
+  const [q, setQ] = useState('');
+  const [modulo, setModulo] = useState('');
+  const modulos = [...new Set(trabajos.map((t) => t.modulo))];
+  const vis = trabajos.filter((t) => (!modulo || t.modulo === modulo) && (!q.trim() || t.nombre.toLowerCase().includes(q.trim().toLowerCase())));
+  const tog = (k: string) => { const s = new Set(elegidos); if (s.has(k)) s.delete(k); else s.add(k); setElegidos(s); };
+  return (
+    <div className="elegir-trabajos">
+      <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
+        <div className="lotes-elegir">
+          <button type="button" className={modo === 'trabajados' ? 'on' : ''} onClick={() => setModo('trabajados')}>Solo los TRABAJADOS en lo elegido</button>
+          <button type="button" className={modo === 'no' ? 'on' : ''} onClick={() => setModo('no')}>Solo los NO trabajados en lo elegido</button>
+        </div>
+        {elegidos.size > 0 && <button className="boton chico" onClick={() => setElegidos(new Set())}>Quitar los {num(elegidos.size)} elegidos</button>}
+      </div>
+      <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
+        <input type="search" className="buscar-trabajo" value={q} onChange={(e) => setQ(e.currentTarget.value)} placeholder="Buscar un trabajo (ej. pesaje, aftosa, IATF)" aria-label="Buscar un trabajo" />
+        <select value={modulo} onChange={(e) => setModulo(e.currentTarget.value)} aria-label="Módulo">
+          <option value="">Todos los módulos</option>
+          {modulos.map((m) => <option key={m} value={m}>{m}</option>)}
+        </select>
+      </div>
+      <div className="lista-trabajos">
+        {vis.slice(0, 200).map((t) => (
+          <label key={t.clave} className={elegidos.has(t.clave) ? 'on' : ''}>
+            <input type="checkbox" checked={elegidos.has(t.clave)} onChange={() => tog(t.clave)} />
+            <span className="n">{t.nombre}</span>
+            <span className="m">{t.modulo}{t.fecha ? ` · ${fmt(t.fecha)}` : ''} · {num(t.trabajados.size)} trabajados{t.vinieron.size > t.trabajados.size ? ` · ${num(t.vinieron.size - t.trabajados.size)} vinieron sin trabajarse` : ''}</span>
+          </label>
+        ))}
+        {!vis.length && <span className="suave">Ningún trabajo con ese nombre.</span>}
+      </div>
+      <span className="suave">«Trabajado» = se le aplicó algo ese día (vacuna, peso, servicio, calificación…). Si solo vino y no se trabajó, cuenta como NO trabajado.</span>
+    </div>
+  );
+}
+
+/** Campaña nueva: qué es, sus animales (por trabajos y por datos) y sus tropas de destino. */
+export function NuevaCampana({ datos, creada, cancelar }: { datos: Datos; creada: (id: string) => Promise<void>; cancelar: () => void }) {
+  const [nombre, setNombre] = useState('');
+  const [tipo, setTipo] = useState(TIPOS_CAMPANA[0]);
+  const [desdeTxt, setDesdeTxt] = useState(fmt(datos.hoy));
+  const [hastaTxt, setHastaTxt] = useState('');
+  const [nota, setNota] = useState('');
+  const [elegidos, setElegidos] = useState<Set<string>>(new Set());
+  const [modo, setModo] = useState<'trabajados' | 'no'>('no');
+  const [visibles, setVisibles] = useState<Animal[]>([]);
+  const [tropas, setTropas] = useState<string[]>([]);
+  const [tropaNueva, setTropaNueva] = useState('');
+  const [error, setError] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  const trabajos = useTrabajos(datos);
+  const activos = useMemo(() => datos.animales.filter((a) => !conBaja(a)), [datos.animales]);
+  const elegidosT = trabajos.filter((t) => elegidos.has(t.clave));
+  const candidatos = useMemo(() => {
+    const ids = new Set(seleccionarPorTrabajos(activos.map((a) => a.id), elegidosT, modo));
+    return activos.filter((a) => ids.has(a.id));
+  }, [activos, elegidosT.map((t) => t.clave).join('|'), modo]);
+  const columnas = useMemo(columnasDatos, []);
+  const lotes = useMemo(() => ordenarConteo(activos.reduce((m, a) => { const k = a.lote || 'Sin tropa'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>)), [activos]);
+  const desde = toDate(desdeTxt.trim());
+  const hasta = hastaTxt.trim() ? toDate(hastaTxt.trim()) : null;
+  const sugerido = `${tipo}${desde ? ' · ' + fmt(desde) : ''}`;
+
+  const crear = async () => {
+    if (!desde) { setError('Escribe la fecha de inicio como dd/mm/aaaa.'); return; }
+    if (hastaTxt.trim() && !hasta) { setError('Escribe la fecha de fin como dd/mm/aaaa (o déjala vacía).'); return; }
+    if (!visibles.length) { setError('La campaña no tiene animales: revisa los filtros.'); return; }
+    const sel = [
+      elegidosT.length ? `${modo === 'trabajados' ? 'Trabajados' : 'NO trabajados'} en: ${elegidosT.map((t) => t.nombre).join('; ')}` : 'Todos los activos',
+      visibles.length < candidatos.length ? `filtrados por datos: ${num(visibles.length)} de ${num(candidatos.length)}` : '',
+    ].filter(Boolean).join(' · ');
+    const c: Campana = { id: nuevoId(), nombre: nombre.trim() || sugerido, tipo, desde, hasta, nota: nota.trim(), seleccion: sel, tropas, estado: 'abierta', cerradaEn: null };
+    setGuardando(true);
+    try {
+      await api.guardarCampana(datosCampanaNueva(c, visibles.map((a) => ({ animalId: a.id, tropaDestino: '', toro: '' })), equipoDe(datos)));
+      await creada(c.id);
+    } catch (err) {
+      setError('No se creó la campaña: ' + api.textoError(err));
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <div className="pagina">
+      <div className="panel form-jornada" style={{ padding: 18, gap: 14 }}>
+        <h2 style={{ fontSize: 22 }}>1. Qué campaña es</h2>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>
+          <label className="campo">Tipo
+            <select value={tipo} onChange={(e) => setTipo(e.currentTarget.value)} aria-label="Tipo de campaña">{TIPOS_CAMPANA.map((t) => <option key={t} value={t}>{t}</option>)}</select>
+          </label>
+          <label className="campo" style={{ gridColumn: 'span 2' }}>Nombre
+            <input type="text" value={nombre} onChange={(e) => setNombre(e.currentTarget.value)} placeholder={sugerido} aria-label="Nombre de la campaña" style={{ maxWidth: 'none' }} />
+          </label>
+          <label className="campo">Desde
+            <input type="text" value={desdeTxt} onChange={(e) => setDesdeTxt(e.currentTarget.value)} placeholder="dd/mm/aaaa" aria-label="Desde" style={{ fontFamily: 'var(--mono)' }} />
+          </label>
+          <label className="campo">Hasta (opcional)
+            <input type="text" value={hastaTxt} onChange={(e) => setHastaTxt(e.currentTarget.value)} placeholder="dd/mm/aaaa" aria-label="Hasta" style={{ fontFamily: 'var(--mono)' }} />
+          </label>
+          <label className="campo" style={{ gridColumn: '1 / -1' }}>Nota
+            <input type="text" value={nota} onChange={(e) => setNota(e.currentTarget.value)} placeholder="opcional" aria-label="Nota de la campaña" style={{ maxWidth: 'none' }} />
+          </label>
+        </div>
+
+        <h2 style={{ fontSize: 22 }}>2. Qué animales: por trabajos</h2>
+        <ElegirTrabajos trabajos={trabajos} elegidos={elegidos} setElegidos={setElegidos} modo={modo} setModo={setModo} />
+
+        <h2 style={{ fontSize: 22 }}>3. Qué animales: por datos</h2>
+        <span className="muted" style={{ fontSize: 14 }}>
+          {elegidosT.length ? `${num(candidatos.length)} activos ${modo === 'trabajados' ? 'trabajados' : 'NO trabajados'} en lo elegido.` : `${num(candidatos.length)} animales activos.`}
+          {' '}Usa ▾ en cada columna para dejar solo los que quieras (como en Excel, también «(En blanco)»). La campaña se crea con los que quedan en la lista.
+        </span>
+        <TablaDatos filas={candidatos} clave={(a) => a.id} columnas={columnas} alto="420px" alFiltrar={setVisibles} />
+
+        <h2 style={{ fontSize: 22 }}>4. Tropas de destino (opcional)</h2>
+        <span className="muted" style={{ fontSize: 14 }}>Si en esta campaña se van a separar, elige las tropas que ya existen o crea nuevas. A cada animal se le asigna su tropa en la campaña o en la manga.</span>
+        <div className="lotes-elegir">
+          {lotes.map(([l]) => <button key={l} type="button" className={tropas.includes(l) ? 'on' : ''} onClick={() => setTropas((x) => (x.includes(l) ? x.filter((y) => y !== l) : [...x, l]))}>{l}</button>)}
+          {tropas.filter((t) => !lotes.some(([l]) => l === t)).map((t) => <button key={t} type="button" className="on nueva" onClick={() => setTropas((x) => x.filter((y) => y !== t))}>{t} (nueva) ×</button>)}
+        </div>
+        <div className="fila" style={{ gap: 8 }}>
+          <input type="text" value={tropaNueva} onChange={(e) => setTropaNueva(e.currentTarget.value.toUpperCase())} placeholder="Nombre de una tropa nueva" aria-label="Tropa nueva" style={{ maxWidth: 320 }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && tropaNueva.trim()) { setTropas((x) => [...new Set([...x, tropaNueva.trim()])]); setTropaNueva(''); } }} />
+          <button className="boton chico" disabled={!tropaNueva.trim()} onClick={() => { setTropas((x) => [...new Set([...x, tropaNueva.trim()])]); setTropaNueva(''); }}>Agregar tropa</button>
+        </div>
+
+        {error && <div className="aviso error" onClick={() => setError('')}><span>{error}</span></div>}
+        <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
+          <button className="boton oscuro" style={{ height: 46, fontSize: 16 }} disabled={guardando || !visibles.length} onClick={() => void crear()}>
+            {guardando ? 'Creando…' : `Crear la campaña con ${num(visibles.length)} animales`}
+          </button>
+          <button className="boton" onClick={cancelar} disabled={guardando}>Cancelar</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Lista de campañas. */
+export function ListaCampanas({ datos, abrir, nueva }: { datos: Datos; abrir: (id: string) => void; nueva: () => void }) {
+  const n = (id: string) => datos.miembros.filter((m) => m.campanaId === id).length;
+  const js = (id: string) => datos.jornadas.filter((j) => j.campanaId === id).length;
+  return (
+    <div className="pagina">
+      <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <h1>Campañas</h1>
+          <span className="muted">Trabajos de varios días: protocolos, vacunaciones, destete, apartes… Cada una con sus animales y sus jornadas de manga.</span>
+        </div>
+        <button className="boton primario" onClick={nueva}>+ Nueva campaña</button>
+      </div>
+      <div className="panel">
+        <TablaDatos filas={datos.campanas} clave={(c) => c.id} vacio="Todavía no hay campañas." alFila={(c) => abrir(c.id)} columnas={[
+          { titulo: 'Campaña', valor: (c) => c.nombre, celda: (c) => <strong>{c.nombre}</strong> },
+          { titulo: 'Tipo', valor: (c) => c.tipo },
+          { titulo: 'Desde', valor: (c) => c.desde ?? '', celda: (c) => fmt(c.desde) },
+          { titulo: 'Hasta', valor: (c) => c.hasta ?? '', celda: (c) => fmt(c.hasta) },
+          { titulo: 'Animales', num: true, valor: (c) => n(c.id) },
+          { titulo: 'Jornadas', num: true, valor: (c) => js(c.id) },
+          { titulo: 'Estado', valor: (c) => (c.estado === 'abierta' ? 'En curso' : 'Terminada') },
+        ]} />
+        <span className="suave">Toca una campaña para ver sus animales, asignar tropas y toros, y crear sus jornadas.</span>
+      </div>
+    </div>
+  );
+}
+
+/** Una campaña: sus animales con tropa de destino y toro, sus jornadas y la asistencia de cada animal. */
+export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abrirJornada, volver }: {
+  datos: Datos; campana: Campana; recargar: () => Promise<void>; nuevaJornada: () => void; abrirJornada: (id: string) => void; volver: () => void;
+}) {
+  const [visibles, setVisibles] = useState<(MiembroCampana & { a: Animal })[]>([]);
+  const [tropa, setTropa] = useState('');
+  const [toro, setToro] = useState('');
+  const [tropaNueva, setTropaNueva] = useState('');
+  const [aviso, setAviso] = useState<{ ok: boolean; t: string } | null>(null);
+  const porId = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
+  const miembros = useMemo(() => datos.miembros.filter((m) => m.campanaId === c.id).map((m) => ({ ...m, a: porId.get(m.animalId)! })).filter((m) => m.a), [datos.miembros, c.id, porId]);
+  const jornadas = useMemo(() => datos.jornadas.filter((j) => j.campanaId === c.id).sort((x, y) => x.fecha.localeCompare(y.fecha)), [datos.jornadas, c.id]);
+  const pasadasDe = useMemo(() => {
+    const m = new Map<string, Map<string, boolean>>();
+    for (const j of jornadas) {
+      const x = new Map<string, boolean>();
+      for (const p of datos.pasadas.filter((p) => p.jornadaId === j.id)) x.set(p.animalId, pasadaTrabajada(p));
+      m.set(j.id, x);
+    }
+    return m;
+  }, [jornadas, datos.pasadas]);
+  const opcionesToro = useMemo(() => datos.toros.map((t) => `${t.nombre} (${t.rgd ? 'RGD ' + t.rgd : 'sin RGD'})`).sort(), [datos.toros]);
+  const porTropa = ordenarConteo(miembros.reduce((m, x) => { const k = x.tropaDestino || 'Sin asignar'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>));
+  const porToro = ordenarConteo(miembros.reduce((m, x) => { const k = x.toro || 'Sin asignar'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>));
+
+  const guardar = async (cambios: Parameters<typeof datosCampanaCambio>[1], asign: { id: string; tropaDestino?: string; toro?: string }[] = [], ok = 'Guardado.') => {
+    try {
+      await api.guardarCampana(datosCampanaCambio(c.id, cambios, asign));
+      await recargar();
+      setAviso({ ok: true, t: ok });
+    } catch (err) {
+      setAviso({ ok: false, t: 'No se guardó: ' + api.textoError(err) });
+    }
+  };
+  const terminar = async () => {
+    const mover = miembros.filter((m) => m.tropaDestino && m.tropaDestino !== m.a.lote && !conBaja(m.a));
+    if (mover.length) {
+      if (!window.confirm(`Al terminar, ${num(mover.length)} animales cambian de tropa según lo asignado (${ordenarConteo(mover.reduce((m, x) => { m[x.tropaDestino] = (m[x.tropaDestino] ?? 0) + 1; return m; }, {} as Record<string, number>)).map(([k, n]) => `${k}: ${num(n)}`).join(', ')}). ¿Confirmas los cambios de tropa?`)) return;
+      try {
+        await api.guardarCambios(cambiosParaGuardar(new Map(mover.map((m) => [m.a.id, m.a])), new Map(mover.map((m) => [m.a.id, { lote: m.tropaDestino }])), [], new Set(), datos.hoy, equipoDe(datos)));
+      } catch (err) {
+        setAviso({ ok: false, t: 'No se cambiaron las tropas: ' + api.textoError(err) });
+        return;
+      }
+    } else if (!window.confirm(`¿Terminar «${c.nombre}»? Se puede volver a abrir.`)) return;
+    await guardar({ estado: 'cerrada', cerradaEn: new Date().toISOString().slice(0, 19), hasta: c.hasta ?? datos.hoy }, [], mover.length ? `Campaña terminada: ${num(mover.length)} animales cambiaron de tropa.` : 'Campaña terminada.');
+  };
+
+  const marca = (jid: string, aid: string) => { const x = pasadasDe.get(jid)?.get(aid); return x === undefined ? '' : x ? '✓' : '·'; };
+  const columnas: ColumnaTabla<MiembroCampana & { a: Animal }>[] = [
+    { titulo: 'Animal', valor: (m) => textoAnimal(m.a), celda: (m) => <ChipAnimal a={m.a} /> },
+    { titulo: 'Tropa actual', valor: (m) => m.a.lote },
+    { titulo: 'Categoría', valor: (m) => m.a.categoria },
+    { titulo: 'Raza', valor: (m) => m.a.raza },
+    { titulo: 'Estado reproductivo', valor: (m) => m.a.estadoRepro },
+    { titulo: 'Tropa de destino', valor: (m) => m.tropaDestino, clase: (m) => (m.tropaDestino && m.tropaDestino !== m.a.lote ? 'resultado ok' : '') },
+    { titulo: 'Toro asignado', valor: (m) => m.toro },
+    ...jornadas.map((j) => ({ titulo: fmt(j.fecha) + ' · ' + j.tipo, valor: (m: MiembroCampana & { a: Animal }) => marca(j.id, m.animalId), clase: (m: MiembroCampana & { a: Animal }) => (marca(j.id, m.animalId) === '✓' ? 'resultado ok' : marca(j.id, m.animalId) === '·' ? 'resultado falta' : '') })),
+  ];
+  return (
+    <div className="pagina" style={{ gap: 12 }}>
+      <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <h1 style={{ margin: 0 }}>{c.nombre}</h1>
+          <span className="muted">{c.tipo} · {fmt(c.desde)}{c.hasta ? ` al ${fmt(c.hasta)}` : ''} · {c.estado === 'abierta' ? 'en curso' : 'terminada'}{c.seleccion ? ` · ${c.seleccion}` : ''}</span>
+        </div>
+        <div className="fila" style={{ gap: 8 }}>
+          <BotonExcel texto="Descargar Excel" armar={() => ({
+            nombre: nombreArchivo(c.nombre, datos.hoy),
+            datos: excelLista([{ nombre: 'Animales', titulos: ['Tropa de destino', 'Toro asignado', ...jornadas.map((j) => `${fmt(j.fecha)} ${j.tipo}`)], filas: miembros.map((m) => ({ a: m.a, resto: [m.tropaDestino, m.toro, ...jornadas.map((j) => marca(j.id, m.animalId) === '✓' ? 'Trabajado' : marca(j.id, m.animalId) === '·' ? 'Vino sin trabajarse' : 'No vino')] })) }]),
+          })} />
+          {c.estado === 'abierta' && <button className="boton chico primario" onClick={nuevaJornada}>+ Jornada de esta campaña</button>}
+          {c.estado === 'abierta'
+            ? <button className="boton chico" onClick={() => void terminar()}>Terminar la campaña</button>
+            : <button className="boton chico" onClick={() => void guardar({ estado: 'abierta', cerradaEn: null }, [], 'Campaña abierta otra vez.')}>Volver a abrir</button>}
+          <button className="boton chico" onClick={volver}>Volver</button>
+        </div>
+      </div>
+      {aviso && <div className={'aviso ' + (aviso.ok ? 'ok' : 'error')} onClick={() => setAviso(null)}><span>{aviso.t}</span></div>}
+
+      <div className="rejilla">
+        <div className="tarjeta dato"><span className="etiqueta">Animales</span><span className="valor">{num(miembros.length)}</span><span className="detalle">{num(miembros.filter((m) => conBaja(m.a)).length)} con baja</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Jornadas</span><span className="valor">{num(jornadas.length)}</span><span className="detalle">{jornadas.map((j) => `${fmt(j.fecha)} ${j.tipo}`).join(' · ') || 'todavía ninguna'}</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Por tropa de destino</span><span className="detalle" style={{ fontSize: 14 }}>{porTropa.map(([k, n]) => `${k}: ${num(n)}`).join(' · ')}</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Por toro asignado</span><span className="detalle" style={{ fontSize: 14 }}>{porToro.map(([k, n]) => `${k}: ${num(n)}`).join(' · ')}</span></div>
+      </div>
+
+      {jornadas.length > 0 && (
+        <div className="panel">
+          <span className="etiqueta-seccion">Jornadas de la campaña</span>
+          <div className="lotes-elegir">{jornadas.map((j) => <button key={j.id} onClick={() => abrirJornada(j.id)}>{fmt(j.fecha)} · {j.nombre} {j.estado === 'abierta' ? '(en curso)' : ''}</button>)}</div>
+        </div>
+      )}
+
+      <div className="panel" style={{ gap: 10 }}>
+        <span className="etiqueta-seccion">Asignar a los {num(visibles.length)} animales que se ven en la lista (filtra con ▾)</span>
+        <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
+          <select value={tropa} onChange={(e) => setTropa(e.currentTarget.value)} aria-label="Tropa de destino">
+            <option value="">Tropa de destino…</option>
+            {c.tropas.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+          <button className="boton chico" disabled={!tropa || !visibles.length} onClick={() => void guardar({}, visibles.map((m) => ({ id: m.id, tropaDestino: tropa })), `Tropa «${tropa}» asignada a ${num(visibles.length)} animales.`)}>Asignar tropa</button>
+          <input type="text" value={tropaNueva} onChange={(e) => setTropaNueva(e.currentTarget.value.toUpperCase())} placeholder="o crea una tropa nueva" aria-label="Tropa nueva" style={{ maxWidth: 220 }} />
+          <button className="boton chico" disabled={!tropaNueva.trim()} onClick={() => { const t = tropaNueva.trim(); setTropaNueva(''); setTropa(t); void guardar({ tropas: [...new Set([...c.tropas, t])] }, [], `Tropa «${t}» creada para esta campaña.`); }}>Crear tropa</button>
+        </div>
+        <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
+          <input list="toros-campana" value={toro} onChange={(e) => setToro(e.currentTarget.value)} placeholder="Toro o semen (del catálogo o escrito)" aria-label="Toro a asignar" style={{ maxWidth: 360 }} />
+          <datalist id="toros-campana">{opcionesToro.map((t) => <option key={t} value={t} />)}</datalist>
+          <button className="boton chico" disabled={!toro.trim() || !visibles.length} onClick={() => void guardar({}, visibles.map((m) => ({ id: m.id, toro: toro.trim() })), `Toro asignado a ${num(visibles.length)} animales.`)}>Asignar toro</button>
+          <button className="boton chico" disabled={!visibles.length} onClick={() => void guardar({}, visibles.map((m) => ({ id: m.id, toro: '' })), 'Toro quitado.')}>Quitar toro</button>
+        </div>
+        <span className="suave">Para separar por toro antes de empezar: filtra por «Toro asignado» (▾) y baja el Excel de ese grupo; en la manga, el toro de cada vaca ya aparece escrito.</span>
+        <TablaDatos filas={miembros} clave={(m) => m.id} columnas={columnas} alFiltrar={setVisibles} alto="520px" />
+        <span className="suave">✓ = trabajado ese día · «·» = vino sin trabajarse · vacío = no vino.</span>
+      </div>
+    </div>
+  );
+}

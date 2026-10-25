@@ -26,6 +26,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0008_jornadas.sql"),
     include_str!("../migraciones/0009_alertas_silenciadas.sql"),
     include_str!("../migraciones/0010_bajas_destino.sql"),
+    include_str!("../migraciones/0011_campanas.sql"),
 ];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.
@@ -43,13 +44,16 @@ const TABLAS: &[&str] = &[
 ];
 
 /// Otras tablas que se llenan desde la app y que una importación no anula.
-const OTRAS_TABLAS: &[&str] = &["productos_sanitarios", "jornadas", "pasadas", "alertas_silenciadas"];
+const OTRAS_TABLAS: &[&str] = &["productos_sanitarios", "jornadas", "pasadas", "alertas_silenciadas", "campanas", "campana_animales"];
 
 /// Lo que carga la manga (origen «Manga …») sobrevive a una importación nueva: se vuelve a enlazar con el animal nuevo.
 const ORIGEN_MANGA: &str = "Manga";
 
 /// Datos de una jornada que se pueden cambiar después de crearla.
-const EDITABLES_JORNADA: &[&str] = &["nombre", "tipo", "fecha", "actividades", "alcance", "nota", "estado", "cerrada_en"];
+const EDITABLES_JORNADA: &[&str] = &["nombre", "tipo", "fecha", "actividades", "alcance", "nota", "estado", "cerrada_en", "campana_id"];
+
+/// Datos de una campaña que se pueden cambiar después de crearla.
+const EDITABLES_CAMPANA: &[&str] = &["nombre", "tipo", "desde", "hasta", "nota", "seleccion", "tropas", "estado", "cerrada_en"];
 
 /// Datos de un producto sanitario que se pueden cambiar en SANIDAD › Productos.
 const EDITABLES_PRODUCTO: &[&str] = &["nombre", "tipo", "laboratorio", "dosis", "retiro_leche", "retiro_carne", "nota"];
@@ -310,6 +314,8 @@ fn listar(estado: State<'_, Estado>, tabla: String) -> Result<Vec<Value>, String
         "jornadas" => "SELECT * FROM jornadas WHERE anulado = 0 ORDER BY fecha DESC, creado_en DESC",
         "pasadas" => "SELECT * FROM pasadas WHERE anulado = 0 ORDER BY jornada_id, orden",
         "alertas_silenciadas" => "SELECT * FROM alertas_silenciadas WHERE anulado = 0 ORDER BY animal_id",
+        "campanas" => "SELECT * FROM campanas WHERE anulado = 0 ORDER BY desde DESC, creado_en DESC",
+        "campana_animales" => "SELECT * FROM campana_animales WHERE anulado = 0 ORDER BY campana_id",
         _ => return Err(format!("Tabla desconocida: {tabla}")),
     };
     filas(&con, sql, [])
@@ -378,9 +384,11 @@ fn aplicar_importacion(con: &mut Connection, datos: &Value, dispositivo: &str, r
             .map_err(e)?;
         tx.execute("UPDATE alertas_silenciadas SET animal_id = ?2 WHERE animal_id = ?1 AND anulado = 0", params![antes, despues])
             .map_err(e)?;
+        tx.execute("UPDATE campana_animales SET animal_id = ?2 WHERE animal_id = ?1 AND anulado = 0", params![antes, despues])
+            .map_err(e)?;
     }
     let mut sin_animal = 0usize;
-    for t in ["eventos_trabajo", "eventos_sanidad", "pasadas", "alertas_silenciadas"] {
+    for t in ["eventos_trabajo", "eventos_sanidad", "pasadas", "alertas_silenciadas", "campana_animales"] {
         sin_animal += tx
             .execute(
                 &format!(
@@ -811,6 +819,77 @@ async fn guardar_jornada(estado: State<'_, Estado>, datos: Value) -> Result<Valu
     aplicar_jornada(&mut con, &datos, &dispositivo)
 }
 
+/// Una campaña: nueva o cambios (nombre, fechas, estado…); si trae `animales`, reemplaza la lista de sus animales
+/// (los anteriores se anulan); si trae `cambios_animales`, cambia la tropa de destino o el toro de algunos.
+fn aplicar_campana(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let c = datos.get("campana").and_then(Value::as_object).ok_or("Falta la campaña")?;
+    let id = c.get("id").and_then(Value::as_str).ok_or("Campaña sin id")?.to_string();
+    let tx = con.transaction().map_err(e)?;
+    let ya = contar(&tx, &format!("SELECT COUNT(*) FROM campanas WHERE id = '{}'", id.replace('\'', "''")))?;
+    if ya == 0 {
+        insertar(&tx, "campanas", c)?;
+        auditar(&tx, &q, "campana_nueva", "campanas", &id, &json!({ "nombre": c.get("nombre"), "desde": c.get("desde") }))?;
+    } else {
+        let cols: Vec<&str> = c.keys().map(|k| k.as_str()).filter(|k| EDITABLES_CAMPANA.contains(k)).collect();
+        if !cols.is_empty() {
+            let antes = filas(&tx, &format!("SELECT {} FROM campanas WHERE id = ?1", cols.join(", ")), params![id])?
+                .into_iter()
+                .next()
+                .ok_or("No se encontró la campaña")?;
+            let sets: Vec<String> = cols.iter().map(|k| format!("{k} = ?")).collect();
+            let sql = format!("UPDATE campanas SET {}, modificado_en = ? WHERE id = ?", sets.join(", "));
+            let mut vals: Vec<SqlValor> = cols.iter().map(|k| a_sql(&c[*k])).collect();
+            vals.push(SqlValor::Text(cuando.clone()));
+            vals.push(SqlValor::Text(id.clone()));
+            tx.execute(&sql, rusqlite::params_from_iter(vals.iter())).map_err(e)?;
+            let despues: Map<String, Value> = cols.iter().map(|k| (k.to_string(), c[*k].clone())).collect();
+            auditar(&tx, &q, "campana_cambio", "campanas", &id, &json!({ "antes": antes, "despues": despues }))?;
+        }
+    }
+    let mut animales = 0usize;
+    if let Some(lista) = datos.get("animales").and_then(Value::as_array) {
+        tx.execute(
+            "UPDATE campana_animales SET anulado = 1, modificado_en = ?1 WHERE campana_id = ?2 AND anulado = 0",
+            params![cuando, id],
+        )
+        .map_err(e)?;
+        for f in lista {
+            insertar(&tx, "campana_animales", f.as_object().ok_or("Animal de campaña no válido")?)?;
+            animales += 1;
+        }
+        auditar(&tx, &q, "campana_animales", "campanas", &id, &json!({ "animales": animales }))?;
+    }
+    let mut cambiados = 0usize;
+    for ch in lista_de(datos, "cambios_animales") {
+        let mid = ch.get("id").and_then(Value::as_str).ok_or("Animal de campaña sin id")?;
+        for col in ["tropa_destino", "toro"] {
+            if let Some(v) = ch.get(col) {
+                cambiados += tx
+                    .execute(
+                        &format!("UPDATE campana_animales SET {col} = ?1, modificado_en = ?2 WHERE id = ?3 AND campana_id = ?4"),
+                        params![v.as_str().unwrap_or(""), cuando, mid, id],
+                    )
+                    .map_err(e)?;
+            }
+        }
+    }
+    if cambiados > 0 {
+        auditar(&tx, &q, "campana_asignaciones", "campanas", &id, &json!({ "cambios": lista_de(datos, "cambios_animales") }))?;
+    }
+    tx.commit().map_err(e)?;
+    Ok(json!({ "id": id, "nueva": ya == 0, "animales": animales, "cambiados": cambiados }))
+}
+
+#[tauri::command]
+async fn guardar_campana(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    aplicar_campana(&mut con, &datos, &dispositivo)
+}
+
 /// Una pasada por la manga (nueva o corregida) con lo que deja en la hoja de vida: los eventos anteriores de esa
 /// pasada se anulan y entran los nuevos, todo en una transacción.
 fn aplicar_pasada(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
@@ -1129,6 +1208,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            guardar_campana,
             info,
             listar,
             importar,
@@ -1514,6 +1594,29 @@ mod pruebas {
         let r = aplicar_importacion(&mut con, &datos, "eq", None).unwrap();
         assert_eq!(r["mangaSinAnimal"], 5, "2 pasadas y 3 eventos sin animal en el Excel nuevo");
         assert!(OTRAS_TABLAS.contains(&"jornadas") && OTRAS_TABLAS.contains(&"pasadas"));
+    }
+
+    #[test]
+    fn campana_con_sus_animales_tropas_y_toros() {
+        let mut con = base_en_memoria();
+        con.pragma_update(None, "foreign_keys", 1).unwrap();
+        insertar(&con, "animales", animal("a1", "Nelore").as_object().unwrap()).unwrap();
+        insertar(&con, "animales", animal("a2", "Nelore").as_object().unwrap()).unwrap();
+        let c = json!({ "id": "c1", "cabana_id": "el-reino", "nombre": "IATF octubre", "tipo": "Protocolo IATF", "desde": "2026-10-25", "tropas": "[\"TORO A\"]", "creado_en": "c" });
+        let m = |id: &str, a: &str| json!({ "id": id, "cabana_id": "el-reino", "campana_id": "c1", "animal_id": a, "tropa_destino": "", "toro": "", "creado_en": "c" });
+        let r = aplicar_campana(&mut con, &json!({ "cuando": "c", "campana": c, "animales": [m("m1", "a1"), m("m2", "a2")] }), "eq").unwrap();
+        assert_eq!(r["nueva"], true);
+        assert_eq!(r["animales"], 2);
+        let r = aplicar_campana(&mut con, &json!({ "cuando": "c2", "campana": { "id": "c1", "estado": "cerrada" },
+            "cambios_animales": [{ "id": "m1", "toro": "Tsunami (RGD REI-5120)", "tropa_destino": "TORO A" }] }), "eq").unwrap();
+        assert_eq!(r["cambiados"], 2);
+        let f = filas(&con, "SELECT toro, tropa_destino FROM campana_animales WHERE id = 'm1'", []).unwrap();
+        assert_eq!(f[0]["toro"], "Tsunami (RGD REI-5120)");
+        assert_eq!(filas(&con, "SELECT estado FROM campanas WHERE id = 'c1'", []).unwrap()[0]["estado"], "cerrada");
+        aplicar_campana(&mut con, &json!({ "cuando": "c3", "campana": { "id": "c1" }, "animales": [m("m3", "a2")] }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM campana_animales WHERE anulado = 0").unwrap(), 1, "la lista nueva reemplaza la anterior");
+        let malo = json!({ "id": "m9", "cabana_id": "el-reino", "campana_id": "c1", "animal_id": "no-existe", "creado_en": "c" });
+        assert!(aplicar_campana(&mut con, &json!({ "cuando": "c4", "campana": { "id": "c1" }, "animales": [malo] }), "eq").is_err());
     }
 
     #[test]
