@@ -3,7 +3,7 @@
 // vacas ordeñadas en la mañana y en la tarde, promedio por vaca), una frase que compara con el control anterior usando
 // solo las mismas vacas, un solo gráfico (las 10 vacas que más produjeron) y «Para tener en cuenta» en frases simples.
 // Página 2, «Detalle por vaca»: una tabla sencilla. A4; se abre en una ventana para imprimir o guardar como PDF.
-import type { FilaInforme, InformeControl } from '../../packages/reglas/src/leche.ts';
+import type { ResumenControl, FilaInforme, InformeControl } from '../../packages/reglas/src/leche.ts';
 import { ESTADO_PRODUCCION, LIMITE_SECAR_LITROS } from '../../packages/reglas/src/leche.ts';
 import { fmt } from '../../packages/reglas/src/texto.ts';
 
@@ -35,6 +35,29 @@ function nombres(fs: FilaInforme[], vaca: (id: string) => VacaInforme, max = 6):
   return l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} y ${l[l.length - 1]}`;
 }
 const plural = (n: number, uno: string, varios: string) => `${ent(n)} ${n === 1 ? uno : varios}`;
+
+/**
+ * La producción con el paso del tiempo: una barra por control (litros del día, el de hoy más oscuro) y, debajo de
+ * cada fecha, cuántas vacas y el promedio por vaca. Simple, para leer de un vistazo.
+ */
+function graficoTiempo(h: ResumenControl[], hoy: string): string {
+  if (h.length < 2) return '<p class="vacio">Todavía hay un solo control: la evolución se ve desde el segundo.</p>';
+  const ancho = 720, alto = 210, arriba = 22, abajo = 46, izq = 6;
+  const max = Math.max(1, ...h.map((c) => c.total));
+  const paso = (ancho - izq) / h.length, barra = Math.min(56, paso * 0.6);
+  const cuerpo = h.map((c, i) => {
+    const x = izq + i * paso + (paso - barra) / 2;
+    const hb = ((alto - arriba - abajo) * c.total) / max;
+    const y = alto - abajo - hb;
+    const cx = x + barra / 2;
+    const f = c.fecha;
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barra.toFixed(1)}" height="${Math.max(1, hb).toFixed(1)}" rx="3" fill="${f === hoy ? C.verde : C.claro}"/>`
+      + `<text x="${cx.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="800" fill="${C.texto}">${n1(c.total)} L</text>`
+      + `<text x="${cx.toFixed(1)}" y="${alto - abajo + 16}" text-anchor="middle" font-size="12" font-weight="${f === hoy ? 800 : 600}" fill="${C.texto}">${fmt(f).slice(0, 6)}${f.slice(2, 4)}</text>`
+      + `<text x="${cx.toFixed(1)}" y="${alto - abajo + 32}" text-anchor="middle" font-size="10.5" fill="${C.suave}">${ent(c.enProduccion)} vacas · ${n1(c.promedio)} L/vaca</text>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${ancho} ${alto}" width="100%" style="max-height:${alto}px"><line x1="0" y1="${alto - abajo}" x2="${ancho}" y2="${alto - abajo}" stroke="${C.linea}" stroke-width="1.5"/>${cuerpo}</svg>`;
+}
 
 /** Barras horizontales: las vacas que más produjeron (nombre, RGD y raza a la izquierda; litros al final de la barra). */
 function barrasTop(fs: FilaInforme[], vaca: (id: string) => VacaInforme): string {
@@ -89,7 +112,7 @@ export function htmlInformeLeche(inf: InformeControl, vaca: (id: string) => Vaca
     const v = vaca(f.animalId);
     const prod = f.texto === ESTADO_PRODUCCION;
     const ant = f.anterior ? (f.anterior.texto === ESTADO_PRODUCCION ? L(f.anterior.total) : f.anterior.texto.toLowerCase()) : '—';
-    return `<tr class="${f.secadaHoy ? 'seca' : ''}"><td class="c">${i + 1}</td><td><b>${esc(nombreVaca(v))}</b></td><td>${esc(v.registro || '—')}</td><td>${esc(v.raza)}</td>`
+    return `<tr class="${f.secadaHoy ? 'seca' : ''}"><td class="c">${i + 1}</td><td class="sin-corte"><b>${esc(nombreVaca(v))}</b></td><td class="sin-corte">${esc(v.registro || '—')}</td><td class="sin-corte">${esc(v.raza)}</td>`
       + `<td class="n">${prod ? n1(f.am) : '—'}</td><td class="n">${prod ? n1(f.pm) : '—'}</td><td class="n"><b>${prod ? n1(f.total) : esc(f.texto)}</b></td>`
       + `<td class="n">${ant}</td><td class="n">${f.diferencia === null ? '' : signo(f.diferencia)}</td><td>${esc(obs(f))}</td></tr>`;
   }).join('');
@@ -116,7 +139,8 @@ h2 { font-size: 13px; letter-spacing: .16em; color: ${C.verde}; margin: 4px 0 10
 .notas ul { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.6; }
 .vacio { color: ${C.suave}; }
 .p2 { break-before: page; }
-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+td.sin-corte { white-space: nowrap; }
 th { text-align: left; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: ${C.suave}; border-bottom: 2px solid ${C.verde}; padding: 5px 5px; }
 td { padding: 4px 5px; border-bottom: 1px solid ${C.linea}; } td.n, th.n { text-align: right; } td.c, th.c { text-align: center; }
 tr.seca td { background: #fdecea; } thead { display: table-header-group; } tr { break-inside: avoid; }
@@ -130,10 +154,12 @@ tr.seca td { background: #fdecea; } thead { display: table-header-group; } tr { 
 <div class="num"><div class="k">Promedio por vaca</div><div class="v">${L(r?.promedio)}</div><div class="d">por día</div></div>
 </div>
 ${frase}
+<h2>La producción en cada control (litros del día)</h2>
+${graficoTiempo(inf.historia, inf.fecha)}
 <h2>Las ${inf.top.length} vacas que más produjeron</h2>
 ${barrasTop(inf.top, vaca)}
 ${notas.length ? `<div class="notas"><h2 style="color:#8a5300">Para tener en cuenta</h2><ul>${notas.map((x) => `<li>${x}</li>`).join('')}</ul></div>` : ''}
-<div class="p2"><h2>Detalle por vaca (${ent(inf.filas.length)}, de más a menos litros)</h2>
+<div class="p2"><h2>Todas las vacas del control (${ent(inf.filas.length)}), de la más a la menos productiva</h2>
 <table><thead><tr><th class="c">N.º</th><th>Vaca</th><th>RGD</th><th>Raza</th><th class="n">Mañana</th><th class="n">Tarde</th><th class="n">Total</th><th class="n">Control anterior${inf.fechaAnterior ? ' (' + fmt(inf.fechaAnterior).slice(0, 5) + ')' : ''}</th><th class="n">Diferencia</th><th>Observación</th></tr></thead><tbody>${filas}</tbody></table>
 <div class="pie"><span>Litros por vaca y por día (mañana + tarde).</span><span>Cabaña El Reino · Gestión Ganadera</span></div></div>
 </body></html>`;

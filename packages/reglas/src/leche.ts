@@ -500,6 +500,8 @@ export interface InformeControl {
   difPromedio: number | null;
   /** Las vacas en producción en los dos controles: cuántas y sus litros hoy y en el anterior (la comparación justa). */
   mismas: { vacas: number; hoy: number; antes: number; pct: number | null } | null;
+  /** Los controles hasta este (los últimos 10, del más viejo al más nuevo): la producción con el paso del tiempo. */
+  historia: ResumenControl[];
   /** Turnos: vacas de la mañana y de la tarde y las que faltaron a uno (v0.9.5). */
   turnos: TurnosControl;
   filas: FilaInforme[];
@@ -553,6 +555,7 @@ export function informeControl(todos: (EventoLeche & { animalId: string })[], fe
   const prod = filas.filter((f) => f.texto === ESTADO_PRODUCCION && f.total !== null);
   return {
     fecha, fechaAnterior, resumen: res, resumenAnterior: resAnt, controladas: filas.length,
+    historia: resumirControles(todos.filter((e) => e.fecha && e.fecha <= fecha)).sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(-10),
     difTotal: res && resAnt ? red(res.total - resAnt.total) : null,
     difTotalPct: res && resAnt && resAnt.total ? red(((res.total - resAnt.total) * 100) / resAnt.total) : null,
     difPromedio: res?.promedio !== null && res?.promedio !== undefined && resAnt?.promedio !== null && resAnt?.promedio !== undefined ? red(res.promedio - resAnt.promedio) : null,
