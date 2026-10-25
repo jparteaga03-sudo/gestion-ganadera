@@ -47,7 +47,7 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
   const [motivo, setMotivo] = useState<{ tipo: string; texto: string; m: string } | null>(null);
   const silenciadas = datos.silenciadas.filter((s) => s.animalId === animalId);
   const [baja, setBaja] = useState<FormBaja | null>(modo && a && a.estado === 'Activo'
-    ? { tipo: modo === 'venta' ? 'Venta' : modo === 'muerte' ? 'Muerte' : 'Descarte', fecha: fmt(datos.hoy), causa: '', destino: '', comprador: '', peso: '', precio: '' } : null);
+    ? { tipo: modo === 'venta' ? 'Vendido' : modo === 'muerte' ? 'Muerto' : 'Descarte', fecha: fmt(datos.hoy), causa: '', destino: '', comprador: '', peso: '', precio: '' } : null);
   if (!a) return null;
   const equipo = { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' };
 
