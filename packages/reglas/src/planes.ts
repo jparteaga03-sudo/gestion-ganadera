@@ -3,6 +3,7 @@
 // próxima fecha que toca, si está atrasado, la evolución del grupo en el tiempo (promedios, ganancia o pérdida contra la
 // sesión anterior y contra el inicio, ganancia diaria) sobre los MISMOS animales pesados en ambas fechas, el detalle por
 // animal, la mortalidad del grupo desde el inicio de la etapa y los animales enfermos (tratamientos o pruebas positivas).
+import { esPreventivo } from './sanidad.ts';
 import type { Fecha } from './texto.ts';
 import { diasEntre, fmt, sumarDias } from './texto.ts';
 
@@ -238,7 +239,7 @@ export function saludPlan(
   const prod = new Map<string, Set<string>>();
   for (const e of sanidad) {
     if (!del.has(e.animalId) || !e.fecha || e.fecha < plan.desde || e.fecha > fin) continue;
-    const es = e.tipo === 'tratamiento' || (e.tipo === 'prueba' && e.resultado === 'Positivo');
+    const es = (e.tipo === 'tratamiento' && !esPreventivo(e.producto ?? '')) || (e.tipo === 'prueba' && e.resultado === 'Positivo');
     if (!es) continue;
     if (e.tipo === 'tratamiento') tratamientos++;
     else positivos++;

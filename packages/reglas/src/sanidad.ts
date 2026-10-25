@@ -42,9 +42,15 @@ export const PRODUCTOS_BASE: ProductoBase[] = [
   P('VIT-COMPLEJO-B', 'Complejo B (Bplex)', 'Vitamina o mineral'),
   P('TRAT-FORTBIOTICO', 'Fortbiótico', 'Tratamiento', '', 'Leptospirosis'),
   P('TRAT-IMIDOCARB', 'Imidocarb', 'Tratamiento', '', 'Piroplasmosis'),
-  P('TRAT-HEMOLAB', 'Hemolab (antibiótico)', 'Tratamiento'),
+  P('TRAT-HEMOLAB', 'Hemolab (antibiótico, preventivo)', 'Tratamiento'),
   P('PRUEBA-BRUCELOSIS', 'Prueba de brucelosis (sangre)', 'Prueba'),
 ];
+/**
+ * Tratamientos que en la cabaña se dan de forma preventiva (decisión del 25/10/2026: el Hemolab fue preventivo): siguen
+ * con su retiro de leche y carne, pero no cuentan como animal enfermo.
+ */
+const PREVENTIVOS = [/HEMOLAB/i];
+export const esPreventivo = (producto: string) => PREVENTIVOS.some((r) => r.test(producto));
 export const productoBase = (clave: string) => PRODUCTOS_BASE.find((p) => p.clave === clave);
 
 export const CLAVE_VACUNA_BRUCELOSIS = 'VAC-BRUCELOSIS-C19';

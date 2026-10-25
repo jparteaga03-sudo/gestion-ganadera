@@ -3,7 +3,7 @@
 // refuerzos y trabajos próximos, animales enfermos— y al final pasar lo sanitario del Excel, productos, todos los
 // trabajos y el resumen de hoy. Lo aplicado sale de tu Excel (se pasa una vez) y de la manga.
 import { useMemo, useState } from 'react';
-import { refuerzos, resumirTrabajosSanidad, ultimaPrueba } from '../../packages/reglas/src/sanidad.ts';
+import { esPreventivo, refuerzos, resumirTrabajosSanidad, ultimaPrueba } from '../../packages/reglas/src/sanidad.ts';
 import { diasEntre, fmt } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import { num } from '../util.ts';
@@ -63,7 +63,7 @@ export default function Sanidad({ datos, ir, recargar }: Props) {
     if (ya) { insignia.refuerzos = num(ya); alerta.refuerzos = true; }
     const pos = [...ultimaPrueba(ix.resumen.filter((r) => esPruebaBrucelosis(ix, r.e))).values()].filter((e) => e.resultado === 'Positivo' && ix.esActual(e.animal));
     const fuera = pos.filter((e) => !esLoteAislado(ix.porId.get(e.animal)?.lote ?? '')).length;
-    const trat = datos.sanidad.filter((e) => e.tipo === 'tratamiento' && e.fecha && diasEntre(e.fecha, hoy) <= 30 && ix.esActual(e.animalId));
+    const trat = datos.sanidad.filter((e) => e.tipo === 'tratamiento' && !esPreventivo(e.producto) && e.fecha && diasEntre(e.fecha, hoy) <= 30 && ix.esActual(e.animalId));
     linea.enfermos = `${num(pos.length)} positivas a brucelosis${fuera ? ` (${num(fuera)} fuera del lote aislado)` : ''} · ${num(new Set(trat.map((e) => e.animalId)).size)} en tratamiento`;
     if (pos.length) { insignia.enfermos = num(pos.length); alerta.enfermos = fuera > 0 || pos.some((e) => enOrdeno(ix.porId.get(e.animal))); }
     linea.trabajos = `${num(resumirTrabajosSanidad(ix.resumen).length)} trabajos (todos los tipos)`;
@@ -207,7 +207,7 @@ function EnTratamiento({ datos, ix }: { datos: Datos; ix: ReturnType<typeof indi
     const trat = new Set(datos.sanidad.filter((e) => e.tipo === 'tratamiento').map((e) => e.id));
     return retirosHoy(ix, hoy).filter((r) => trat.has(r.evento));
   }, [datos.sanidad, ix, hoy]);
-  const ultimos = useMemo(() => datos.sanidad.filter((e) => e.tipo === 'tratamiento' && e.fecha && diasEntre(e.fecha, hoy) <= 30 && ix.esActual(e.animalId)), [datos.sanidad, ix, hoy]);
+  const ultimos = useMemo(() => datos.sanidad.filter((e) => e.tipo === 'tratamiento' && !esPreventivo(e.producto) && e.fecha && diasEntre(e.fecha, hoy) <= 30 && ix.esActual(e.animalId)), [datos.sanidad, ix, hoy]);
   return (
     <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <h2>En tratamiento ({num(new Set([...filas.map((r) => r.animal), ...ultimos.map((e) => e.animalId)]).size)})</h2>
