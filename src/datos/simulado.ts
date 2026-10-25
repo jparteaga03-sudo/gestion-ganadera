@@ -46,6 +46,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
         cabanaId: 'el-reino',
         preferenciasSanidad: config.sanidad_pasar ?? null,
         preferenciasPesos: config.pesos_pasar ?? null,
+        lecheQuitados: config.leche_quitados ?? null,
       };
     }
     case 'listar': {
@@ -183,7 +184,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       return { insertados: d.eventos.length, anulados, productosNuevos, respaldo };
     }
     case 'guardar_trabajos': {
-      const d = args.datos as { importacion_id: string; eventos: Fila[]; anular_origen: string; preferencias?: string };
+      const d = args.datos as { importacion_id: string; eventos: Fila[]; anular_origen: string; preferencias?: string; anular_ids?: string[]; leche_quitados?: string };
       const respaldo = d.anular_origen ? respaldar('antes-de-pasar-pesos') : null;
       if (d.eventos.some((ev) => !vivos('animales').some((a) => a.id === ev.animal_id))) throw new Error('FOREIGN KEY constraint failed');
       let anulados = 0;
@@ -192,7 +193,14 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
           if (f.importacion_id === d.importacion_id && String(f.origen ?? '').startsWith(d.anular_origen)) { f.anulado = 1; anulados++; }
         }
       }
+      for (const id of d.anular_ids ?? []) {
+        const f = vivos('eventos_trabajo').find((x) => x.id === id);
+        if (!f) throw new Error('No se encontró el dato ' + id);
+        f.anulado = 1;
+        anulados++;
+      }
       tablas.eventos_trabajo.push(...d.eventos.map((f) => ({ ...f })));
+      if (typeof d.leche_quitados === 'string') config.leche_quitados = d.leche_quitados;
       if (typeof d.preferencias === 'string') config.pesos_pasar = d.preferencias;
       return { insertados: d.eventos.length, anulados, respaldo };
     }

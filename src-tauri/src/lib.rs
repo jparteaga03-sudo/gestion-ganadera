@@ -312,6 +312,7 @@ fn info(estado: State<'_, Estado>) -> Result<Value, String> {
         "cabanaId": config(&con, "cabana_id")?,
         "preferenciasSanidad": config(&con, "sanidad_pasar")?,
         "preferenciasPesos": config(&con, "pesos_pasar")?,
+        "lecheQuitados": config(&con, "leche_quitados")?,
     }))
 }
 
@@ -801,11 +802,34 @@ fn aplicar_trabajos(con: &mut Connection, datos: &Value, dispositivo: &str) -> R
         )
         .map_err(e)?
     };
+    // quitar animales de un control (p. ej. una Nelore que no es de lechería): se anulan, no se borran
+    let motivo = texto_de(datos, "motivo");
+    let mut quitados = 0usize;
+    for id in lista_de(datos, "anular_ids") {
+        let id = id.as_str().ok_or("Id no válido")?;
+        let n = tx
+            .execute(
+                "UPDATE eventos_trabajo SET anulado = 1, modificado_en = ?1 WHERE id = ?2 AND anulado = 0",
+                params![cuando, id],
+            )
+            .map_err(e)?;
+        if n == 0 {
+            return Err(format!("No se encontró el dato {id}"));
+        }
+        auditar(&tx, &q, "quitar_de_control", "eventos_trabajo", id, &json!({ "motivo": motivo }))?;
+        quitados += n;
+    }
+    let anulados = anulados + quitados;
     let mut insertados = 0usize;
     for ev in lista_de(datos, "eventos") {
         let obj = ev.as_object().ok_or("Dato no válido")?;
         insertar(&tx, "eventos_trabajo", obj)?;
         insertados += 1;
+    }
+    // las vacas quitadas de un control no vuelven al pasar otra vez el Excel
+    if let Some(q2) = datos.get("leche_quitados").and_then(Value::as_str) {
+        tx.execute("INSERT OR REPLACE INTO config (clave, valor) VALUES ('leche_quitados', ?1)", params![q2])
+            .map_err(e)?;
     }
     if let Some(pref) = datos.get("preferencias").and_then(Value::as_str) {
         tx.execute("INSERT OR REPLACE INTO config (clave, valor) VALUES ('pesos_pasar', ?1)", params![pref])
@@ -2196,6 +2220,24 @@ mod pruebas {
         assert_eq!(contar(&con, "SELECT COUNT(*) FROM vacunas_obligatorias WHERE anulado = 1").unwrap(), 1, "no se borra: queda anulada");
         assert!(aplicar_vacuna_obligatoria(&mut con, &json!({ "cuando": "c5", "quitar": "v1" }), "eq").is_err());
         assert_eq!(contar(&con, "SELECT COUNT(*) FROM auditoria WHERE tabla = 'vacunas_obligatorias'").unwrap(), 3);
+    }
+
+    #[test]
+    fn quitar_vacas_de_un_control_lechero() {
+        let mut con = base_en_memoria();
+        con.pragma_update(None, "foreign_keys", 1).unwrap();
+        insertar(&con, "animales", animal("a1", "Nelore").as_object().unwrap()).unwrap();
+        let ev = json!({ "id": "l1", "cabana_id": "el-reino", "animal_id": "a1", "importacion_id": null, "fecha": "2026-09-11", "fecha_aprox": 0,
+            "tipo": "leche", "trabajo": "Control lechero · 11/09/2026", "valor": 9.5, "texto": "En producción", "nota": "", "resultado": "",
+            "origen": "Leche · Excel · LECHERÍA · fila 8", "creado_en": "c" });
+        aplicar_trabajos(&mut con, &json!({ "cuando": "c", "importacion_id": "", "eventos": [ev], "anular_origen": "" }), "eq").unwrap();
+        let r = aplicar_trabajos(&mut con, &json!({ "cuando": "c2", "importacion_id": "", "eventos": [], "anular_origen": "", "accion": "quitar_de_control",
+            "anular_ids": ["l1"], "motivo": "Nelore: no es de lechería", "leche_quitados": "[\"a1|2026-09-11\"]" }), "eq").unwrap();
+        assert_eq!(r["anulados"], 1);
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM eventos_trabajo WHERE anulado = 0").unwrap(), 0);
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM auditoria WHERE accion = 'quitar_de_control' AND registro_id = 'l1'").unwrap(), 1);
+        assert_eq!(config(&con, "leche_quitados").unwrap().as_deref(), Some("[\"a1|2026-09-11\"]"));
+        assert!(aplicar_trabajos(&mut con, &json!({ "cuando": "c3", "importacion_id": "", "eventos": [], "anular_origen": "", "anular_ids": ["l1"] }), "eq").is_err(), "ya estaba quitada");
     }
 
     #[test]

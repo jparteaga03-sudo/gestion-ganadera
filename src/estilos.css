@@ -98,7 +98,7 @@ h3, .titulo-seccion { font-size: 11px; font-weight: 700; letter-spacing: 0.07em;
 .boton.primario { background: var(--primario); border-color: var(--primario); color: #fff; }
 .boton.oscuro { background: var(--cabecera); border-color: var(--cabecera); color: #fff; }
 .boton.verde { border-color: var(--primario); color: var(--primario); }
-.boton.rojo { border: 2px solid var(--rojo); color: var(--rojo); }
+.boton.rojo { border: 2px solid var(--rojo); background: var(--rojo); color: #fff; } /* igual que en tipo-trabajo.css: antes el texto rojo sobre fondo rojo no se veía */
 .boton.azul { border-color: var(--azul); color: var(--azul); }
 .boton.primario:hover { background: var(--primario-hover); }
 .boton:disabled { opacity: 0.55; cursor: default; }
@@ -1209,3 +1209,13 @@ button.linea-preg:hover { background: #fff; }
 @keyframes guardado-entra { 0% { opacity: 0; transform: translate(-50%, -12px) scale(0.96); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -6px); } }
 @keyframes guardado-check { 0% { transform: scale(0); } 70% { transform: scale(1.25); } 100% { transform: scale(1); } }
 .boton:active:not(:disabled) { transform: translateY(1px); filter: brightness(0.95); }
+/* PRODUCCIÓN LECHERA (v0.9.4): filas de raza dudosa para lechería (Nelore…) y avisos de la manga */
+.tabla tbody tr.fila-ambar td { background: #fff4dc; }
+.tabla tbody tr.fila-ambar:hover td { background: #ffeac2; }
+.leche-anterior { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 5px 10px; border-radius: 8px; background: var(--superficie-2); font-size: 13px; }
+.leche-anterior .k { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texto-2); }
+.leche-anterior .dif.sube { color: #1e7a4c; font-weight: 700; } .leche-anterior .dif.baja { color: var(--rojo); font-weight: 700; }
+.leche-anterior.nuevo { background: #e6effa; color: #1e3a5f; }
+.aviso-secar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 6px 10px; border-radius: 8px; font-size: 13px; }
+.aviso-secar.parto { background: var(--ambar-suave); border: 1px solid #ecd08a; color: var(--ambar-texto); }
+.aviso-secar.bajo { background: #fdeceb; border: 2px solid #f1b8b3; color: var(--rojo-texto); }
