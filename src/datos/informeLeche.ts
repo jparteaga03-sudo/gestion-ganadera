@@ -65,8 +65,8 @@ export function htmlInformeLeche(inf: InformeControl, vaca: (id: string) => Vaca
   const amVsPm = barras([
     { etiqueta: 'Mañana', valor: r?.totalAm ?? 0, texto: L(r?.totalAm), color: C.verde },
     { etiqueta: 'Tarde', valor: r?.totalPm ?? 0, texto: L(r?.totalPm), color: C.claro },
-    ...(ra ? [{ etiqueta: `Día ${fmt(inf.fechaAnterior).slice(0, 5)}`, valor: ra.total, texto: L(ra.total), color: '#a3abb1' }, { etiqueta: 'Día hoy', valor: r?.total ?? 0, texto: L(r?.total), color: C.verde }] : []),
-  ], 330, 150, 'Litros: mañana, tarde y total del día');
+    ...(inf.mismas ? [{ etiqueta: `Mismas ${inf.mismas.vacas} el ${fmt(inf.fechaAnterior).slice(0, 5)}`, valor: inf.mismas.antes, texto: L(inf.mismas.antes), color: '#a3abb1' }, { etiqueta: `Mismas ${inf.mismas.vacas} hoy`, valor: inf.mismas.hoy, texto: L(inf.mismas.hoy), color: C.verde }] : []),
+  ], 330, 150, inf.mismas ? 'Litros: mañana y tarde · las mismas vacas que el control anterior' : 'Litros: mañana y tarde');
   const dist = barras(inf.rangos.map((x) => ({ etiqueta: x.etiqueta, valor: x.valor, color: C.verde2 })), 330, 150, 'Vacas por litros al día');
   const porDel = barras(inf.porDel.map((x) => ({ etiqueta: x.etiqueta.replace(' (pico)', '★'), valor: x.promedio ?? 0, texto: x.promedio === null ? '—' : `${n1(x.promedio)} (${x.vacas})`, color: x.etiqueta.includes('pico') ? C.ambar : C.azul })), 330, 150, `Litros promedio por días en leche (vacas) · ★ pico ${PICO_DESDE}–${PICO_HASTA}`);
   const filas = inf.filas.map((f, i) => filaHtml(f, vaca(f.animalId), i)).join('');
@@ -95,7 +95,7 @@ ol.mini { margin: 0; padding-left: 16px; } ol.mini li { margin: 1px 0; } .vacio 
 <div class="cab"><div><div class="sup">INFORME DE CONTROL LECHERO</div><h1>CABAÑA EL REINO</h1></div>
 <div class="der"><b>Control del ${fmt(inf.fecha)}</b><br>${esc(titulo)}<br>Elaborado por: ${esc(elaborado)}</div></div>
 <div class="kpis">
-${kpi('Litros del día', L(r?.total), `mañana ${L(r?.totalAm)} · tarde ${L(r?.totalPm)}<br>${comp(r?.total, ra?.total)}${inf.difTotalPct !== null ? ` (${signo(inf.difTotalPct, ' %')})` : ''}${ra ? `<br>${ent(r?.enProduccion ?? 0)} vacas hoy · ${ent(ra.enProduccion)} el ${fmt(inf.fechaAnterior)}` : ''}`, true)}
+${kpi('Litros del día', L(r?.total), `mañana ${L(r?.totalAm)} · tarde ${L(r?.totalPm)}${inf.mismas ? `<br>las mismas ${ent(inf.mismas.vacas)} vacas: ${comp(inf.mismas.hoy, inf.mismas.antes)}${inf.mismas.pct !== null ? ` (${signo(inf.mismas.pct, ' %')})` : ''}` : ''}${ra ? `<br>${ent(r?.enProduccion ?? 0)} en producción hoy · ${ent(ra.enProduccion)} el ${fmt(inf.fechaAnterior)}` : ''}`, true)}
 ${kpi('Vacas controladas', ent(inf.controladas), `${ent(r?.enProduccion ?? 0)} en producción · ${ent(r?.secas ?? 0)} secas`)}
 ${kpi('Promedio por vaca', L(r?.promedio), `mañana ${L(r?.promedioAm)} · tarde ${L(r?.promedioPm)}<br>${comp(r?.promedio, ra?.promedio)}`)}
 ${kpi('Secadas hoy', ent(inf.secadasHoy.length), `${ent(inf.bajoLimite.length)} con menos de ${LIMITE_SECAR_LITROS} L/día<br>${ent(inf.aSecarPorParto.length)} para secar por su parto`)}

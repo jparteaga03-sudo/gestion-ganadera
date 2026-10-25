@@ -3,7 +3,12 @@
 App de escritorio para registrar y trazar el ganado de registro de la Cabaña El Reino (Santa Cruz, Bolivia).
 Funciona sin internet: los datos quedan en una base SQLite en la computadora donde se instala.
 
-**Versión 0.9.3 (prueba piloto):** comunicación de nacimiento igual a la del criador (ARETE, nombre «DEL REINO»,
+**Versión 0.9.4 (prueba piloto):** PRODUCCIÓN LECHERA lista para el piloto (pico 75–105 días en leche, quitar vacas
+de un control, secar con menos de 6 L o 60 días antes del parto, control anterior o nuevo ingreso en la manga,
+informe en PDF para el dueño), FIV de punta a punta (sesión → CDS FIV → partos → CDN), Volver regresa a los
+submódulos y «✓ Guardado» en toda la app.
+
+**Versión 0.9.3:** comunicación de nacimiento igual a la del criador (ARETE, nombre «DEL REINO»,
 RGD del toro, columna CDS como «IA-17») y el resumen del hato en una sola imagen (PNG, copiar o PDF).
 
 **Versión 0.9.2:** documentos de ASOCEBÚ idénticos a los formularios oficiales (PDF, con hojas extra

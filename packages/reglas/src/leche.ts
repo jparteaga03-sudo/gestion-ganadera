@@ -496,6 +496,8 @@ export interface InformeControl {
   difTotal: number | null;
   difTotalPct: number | null;
   difPromedio: number | null;
+  /** Las vacas en producción en los dos controles: cuántas y sus litros hoy y en el anterior (la comparación justa). */
+  mismas: { vacas: number; hoy: number; antes: number; pct: number | null } | null;
   filas: FilaInforme[];
   top: FilaInforme[];
   secadasHoy: FilaInforme[];
@@ -548,6 +550,12 @@ export function informeControl(todos: (EventoLeche & { animalId: string })[], fe
     difTotal: res && resAnt ? red(res.total - resAnt.total) : null,
     difTotalPct: res && resAnt && resAnt.total ? red(((res.total - resAnt.total) * 100) / resAnt.total) : null,
     difPromedio: res?.promedio !== null && res?.promedio !== undefined && resAnt?.promedio !== null && resAnt?.promedio !== undefined ? red(res.promedio - resAnt.promedio) : null,
+    mismas: (() => {
+      const l = prod.filter((f) => f.anterior && f.anterior.texto === ESTADO_PRODUCCION && f.anterior.total !== null);
+      if (!fechaAnterior || !l.length) return null;
+      const hoy = red(l.reduce((x, f) => x + f.total!, 0)), antes = red(l.reduce((x, f) => x + f.anterior!.total!, 0));
+      return { vacas: l.length, hoy, antes, pct: antes ? red(((hoy - antes) * 100) / antes) : null };
+    })(),
     filas, top: prod.slice(0, top),
     secadasHoy: filas.filter((f) => f.secadaHoy), bajoLimite: filas.filter((f) => f.bajoLimite),
     aSecarPorParto: filas.filter((f) => f.secarPorParto), nuevos: filas.filter((f) => f.nuevoIngreso), enPico: filas.filter((f) => f.pico),
