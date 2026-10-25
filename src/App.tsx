@@ -22,6 +22,7 @@ import { EditorAnimal } from './pantallas/editorContexto.ts';
 import { tipoAlerta } from '../packages/reglas/src/alertas.ts';
 import type { Campana, MiembroCampana } from '../packages/reglas/src/campanas.ts';
 import type { Parto } from '../packages/reglas/src/nacimientos.ts';
+import type { PlanPesaje } from '../packages/reglas/src/planes.ts';
 
 export type Pantalla = 'inicio' | 'jornada' | 'animales' | 'reproduccion' | 'sanidad' | 'pesajes' | 'bajas' | 'descartes' | 'leche' | 'asocebu' | 'nacimientos' | 'calendario' | 'importar';
 
@@ -64,6 +65,8 @@ export interface Datos {
   miembros: MiembroCampana[];
   /** NACIMIENTOS: partos registrados en la app (con sus crías). */
   partos: Parto[];
+  /** PESAJES: planes de pesaje (un grupo que se pesa cada tantos días) con sus animales. */
+  planes: PlanPesaje[];
   hoy: string;
 }
 
@@ -85,6 +88,7 @@ export default function App() {
   const [campanas, setCampanas] = useState<Campana[]>([]);
   const [miembros, setMiembros] = useState<MiembroCampana[]>([]);
   const [partos, setPartos] = useState<Parto[]>([]);
+  const [planes, setPlanes] = useState<PlanPesaje[]>([]);
   const [editando, setEditandoE] = useState<{ id: string; modo?: 'baja' } | null>(null);
   const setEditando = useCallback((id: string | null, modo?: 'baja') => setEditandoE(id ? { id, modo } : null), []);
   const [error, setError] = useState('');
@@ -117,6 +121,7 @@ export default function App() {
       setCampanas(cam);
       setMiembros(mie);
       setPartos(par);
+      setPlanes(await api.planesPesaje().catch(() => []));
       setError('');
     } catch (err) {
       setError(api.textoError(err));
@@ -155,7 +160,7 @@ export default function App() {
     for (const m of miembros) por.set(m.campanaId, [...(por.get(m.campanaId) ?? []), m.animalId]);
     return jornadas.map((j) => (j.campanaId ? { ...j, alcance: { lotes: [], animales: por.get(j.campanaId) ?? [] } } : j));
   }, [jornadas, miembros]);
-  const datos: Datos = { info, animales, alertas, asocebu, importaciones, eventos, toros, sanidad, productos, trabajos, jornadas: jornadasEf, pasadas, silenciadas, campanas, miembros, partos, hoy };
+  const datos: Datos = { info, animales, alertas, asocebu, importaciones, eventos, toros, sanidad, productos, trabajos, jornadas: jornadasEf, pasadas, silenciadas, campanas, miembros, partos, planes, hoy };
   const ir = (p: Pantalla, alerta = '') => {
     setFiltroAlerta(alerta);
     if (p !== pantalla) setHistorial((h) => [...h.slice(-20), pantalla]);

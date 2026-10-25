@@ -13,7 +13,7 @@ import type { IndicePesos } from './comun.tsx';
 import { gananciaTxt } from './comun.tsx';
 import { GraficoLinea } from '../../componentes/Graficos.tsx';
 
-export type PestanaPes = 'panel' | 'trabajos' | 'dia0' | 'hoja';
+export type PestanaPes = 'panel' | 'trabajos' | 'dia0' | 'hoja' | 'planes';
 
 export function PestanaPanel({ datos, ix, ir }: { datos: Datos; ix: IndicePesos; ir: (p: PestanaPes) => void }) {
   const hoy = datos.hoy;

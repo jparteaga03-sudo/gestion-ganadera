@@ -30,6 +30,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0012_asocebu.sql"),
     include_str!("../migraciones/0013_nacimientos.sql"),
     include_str!("../migraciones/0014_recordatorios.sql"),
+    include_str!("../migraciones/0016_planes_pesaje.sql"),
 ];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.
@@ -50,7 +51,7 @@ const TABLAS: &[&str] = &[
 /// Otras tablas que se llenan desde la app y que una importación no anula.
 const OTRAS_TABLAS: &[&str] = &[
     "productos_sanitarios", "jornadas", "pasadas", "alertas_silenciadas", "campanas", "campana_animales", "asocebu_documentos", "asocebu_estados", "embriones_fiv",
-    "asocebu_plantillas", "partos", "recordatorios",
+    "asocebu_plantillas", "partos", "recordatorios", "planes_pesaje", "plan_animales",
 ];
 
 /// Tablas de ASOCEBÚ que se llenan desde su pantalla (guardar_asocebu).
@@ -64,6 +65,9 @@ const EDITABLES_JORNADA: &[&str] = &["nombre", "tipo", "fecha", "actividades", "
 
 /// Datos de una campaña que se pueden cambiar después de crearla.
 const EDITABLES_CAMPANA: &[&str] = &["nombre", "tipo", "desde", "hasta", "nota", "seleccion", "tropas", "estado", "cerrada_en"];
+
+/// Datos de un plan de pesaje que se pueden cambiar después de crearlo.
+const EDITABLES_PLAN: &[&str] = &["nombre", "frecuencia", "desde", "hasta", "peso", "cc", "nota", "seleccion", "estado"];
 
 /// Datos de un producto sanitario que se pueden cambiar en SANIDAD › Productos.
 const EDITABLES_PRODUCTO: &[&str] = &["nombre", "tipo", "laboratorio", "dosis", "retiro_leche", "retiro_carne", "nota"];
@@ -332,6 +336,8 @@ fn listar(estado: State<'_, Estado>, tabla: String) -> Result<Vec<Value>, String
         "embriones_fiv" => "SELECT * FROM embriones_fiv WHERE anulado = 0 ORDER BY fecha_opu DESC, creado_en DESC",
         "asocebu_plantillas" => "SELECT * FROM asocebu_plantillas WHERE anulado = 0 ORDER BY clave",
         "recordatorios" => "SELECT * FROM recordatorios WHERE anulado = 0 ORDER BY fecha",
+        "planes_pesaje" => "SELECT * FROM planes_pesaje WHERE anulado = 0 ORDER BY desde DESC, creado_en DESC",
+        "plan_animales" => "SELECT * FROM plan_animales WHERE anulado = 0 ORDER BY plan_id",
         _ => return Err(format!("Tabla desconocida: {tabla}")),
     };
     filas(&con, sql, [])
@@ -402,6 +408,8 @@ fn aplicar_importacion(con: &mut Connection, datos: &Value, dispositivo: &str, r
             .map_err(e)?;
         tx.execute("UPDATE campana_animales SET animal_id = ?2 WHERE animal_id = ?1 AND anulado = 0", params![antes, despues])
             .map_err(e)?;
+        tx.execute("UPDATE plan_animales SET animal_id = ?2 WHERE animal_id = ?1 AND anulado = 0", params![antes, despues])
+            .map_err(e)?;
         tx.execute("UPDATE partos SET madre_id = ?2 WHERE madre_id = ?1 AND anulado = 0", params![antes, despues])
             .map_err(e)?;
         tx.execute("UPDATE asocebu_estados SET animal_id = ?2 WHERE animal_id = ?1 AND anulado = 0", params![antes, despues])
@@ -410,7 +418,7 @@ fn aplicar_importacion(con: &mut Connection, datos: &Value, dispositivo: &str, r
             .map_err(e)?;
     }
     let mut sin_animal = 0usize;
-    for t in ["eventos_trabajo", "eventos_sanidad", "pasadas", "alertas_silenciadas", "campana_animales", "asocebu_estados"] {
+    for t in ["eventos_trabajo", "eventos_sanidad", "pasadas", "alertas_silenciadas", "campana_animales", "asocebu_estados", "plan_animales"] {
         sin_animal += tx
             .execute(
                 &format!(
@@ -920,6 +928,62 @@ async fn guardar_campana(estado: State<'_, Estado>, datos: Value) -> Result<Valu
     aplicar_campana(&mut con, &datos, &dispositivo)
 }
 
+/// Un plan de pesaje: nuevo o cambios (nombre, frecuencia, fechas, qué se registra, estado); si trae `animales`,
+/// reemplaza la lista de sus animales (los anteriores se anulan, no se borran).
+fn aplicar_plan_pesaje(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let p = datos.get("plan").and_then(Value::as_object).ok_or("Falta el plan de pesaje")?;
+    let id = p.get("id").and_then(Value::as_str).ok_or("Plan de pesaje sin id")?.to_string();
+    if let Some(f) = p.get("frecuencia") {
+        if f.as_i64().unwrap_or(0) < 1 {
+            return Err("La frecuencia del plan debe ser de 1 día o más".into());
+        }
+    }
+    let tx = con.transaction().map_err(e)?;
+    let ya = contar(&tx, &format!("SELECT COUNT(*) FROM planes_pesaje WHERE id = '{}'", id.replace('\'', "''")))?;
+    if ya == 0 {
+        insertar(&tx, "planes_pesaje", p)?;
+        auditar(&tx, &q, "plan_pesaje_nuevo", "planes_pesaje", &id, &json!({ "nombre": p.get("nombre"), "frecuencia": p.get("frecuencia"), "desde": p.get("desde") }))?;
+    } else {
+        let cols: Vec<&str> = p.keys().map(|k| k.as_str()).filter(|k| EDITABLES_PLAN.contains(k)).collect();
+        if !cols.is_empty() {
+            let antes = filas(&tx, &format!("SELECT {} FROM planes_pesaje WHERE id = ?1 AND anulado = 0", cols.join(", ")), params![id])?
+                .into_iter()
+                .next()
+                .ok_or("No se encontró el plan de pesaje")?;
+            let sets: Vec<String> = cols.iter().map(|k| format!("{k} = ?")).collect();
+            let sql = format!("UPDATE planes_pesaje SET {}, modificado_en = ? WHERE id = ?", sets.join(", "));
+            let mut vals: Vec<SqlValor> = cols.iter().map(|k| a_sql(&p[*k])).collect();
+            vals.push(SqlValor::Text(cuando.clone()));
+            vals.push(SqlValor::Text(id.clone()));
+            tx.execute(&sql, rusqlite::params_from_iter(vals.iter())).map_err(e)?;
+            let despues: Map<String, Value> = cols.iter().map(|k| (k.to_string(), p[*k].clone())).collect();
+            auditar(&tx, &q, "plan_pesaje_cambio", "planes_pesaje", &id, &json!({ "antes": antes, "despues": despues }))?;
+        }
+    }
+    let mut animales = 0usize;
+    if let Some(lista) = datos.get("animales").and_then(Value::as_array) {
+        tx.execute("UPDATE plan_animales SET anulado = 1, modificado_en = ?1 WHERE plan_id = ?2 AND anulado = 0", params![cuando, id])
+            .map_err(e)?;
+        for f in lista {
+            insertar(&tx, "plan_animales", f.as_object().ok_or("Animal del plan no válido")?)?;
+            animales += 1;
+        }
+        auditar(&tx, &q, "plan_pesaje_animales", "planes_pesaje", &id, &json!({ "animales": animales }))?;
+    }
+    tx.commit().map_err(e)?;
+    Ok(json!({ "id": id, "nuevo": ya == 0, "animales": animales }))
+}
+
+#[tauri::command]
+async fn guardar_plan_pesaje(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    aplicar_plan_pesaje(&mut con, &datos, &dispositivo)
+}
+
 /// Una pasada por la manga (nueva o corregida) con lo que deja en la hoja de vida: los eventos anteriores de esa
 /// pasada se anulan y entran los nuevos, todo en una transacción.
 fn aplicar_pasada(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
@@ -1386,6 +1450,7 @@ pub fn run() {
             guardar_parto,
             guardar_campana,
             guardar_recordatorio,
+            guardar_plan_pesaje,
             info,
             listar,
             importar,
@@ -1817,6 +1882,37 @@ mod pruebas {
         assert!(aplicar_parto(&mut con, &json!({ "cuando": "c3", "anular": "p1" }), "eq").is_err());
         let malo = json!({ "id": "p2", "cabana_id": "el-reino", "madre_id": "no-existe", "fecha": "2026-10-25", "tipo": "Normal", "crias": "[]", "creado_en": "c" });
         assert!(aplicar_parto(&mut con, &json!({ "cuando": "c", "parto": malo }), "eq").is_err());
+    }
+
+    #[test]
+    fn plan_de_pesaje_con_sus_animales_y_reenlace() {
+        let mut con = base_en_memoria();
+        for id in ["a1", "a2"] {
+            insertar(&con, "animales", animal(id, "Nelore").as_object().unwrap()).unwrap();
+        }
+        let p = json!({ "id": "p1", "cabana_id": "el-reino", "nombre": "Destetes cada 15 días", "frecuencia": 15, "desde": "2026-10-01",
+            "peso": 1, "cc": 1, "estado": "activo", "creado_en": "c" });
+        let m = |id: &str, a: &str| json!({ "id": id, "cabana_id": "el-reino", "plan_id": "p1", "animal_id": a, "creado_en": "c" });
+        let r = aplicar_plan_pesaje(&mut con, &json!({ "cuando": "c", "plan": p, "animales": [m("m1", "a1"), m("m2", "a2")] }), "eq").unwrap();
+        assert_eq!(r["nuevo"], true);
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM plan_animales WHERE anulado = 0").unwrap(), 2);
+        aplicar_plan_pesaje(&mut con, &json!({ "cuando": "c2", "plan": { "id": "p1", "frecuencia": 21, "estado": "terminado" } }), "eq").unwrap();
+        let f = filas(&con, "SELECT frecuencia, estado FROM planes_pesaje WHERE id = 'p1'", []).unwrap();
+        assert_eq!((f[0]["frecuencia"].as_i64(), f[0]["estado"].as_str()), (Some(21), Some("terminado")));
+        assert!(aplicar_plan_pesaje(&mut con, &json!({ "cuando": "c3", "plan": { "id": "p1", "frecuencia": 0 } }), "eq").is_err());
+        aplicar_plan_pesaje(&mut con, &json!({ "cuando": "c4", "plan": { "id": "p1" }, "animales": [m("m3", "a2")] }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM plan_animales WHERE anulado = 0").unwrap(), 1, "la lista nueva reemplaza la anterior");
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM plan_animales").unwrap(), 3, "lo anterior queda anulado, no se borra");
+        let malo = json!({ "id": "m9", "cabana_id": "el-reino", "plan_id": "p1", "animal_id": "no-existe", "creado_en": "c" });
+        assert!(aplicar_plan_pesaje(&mut con, &json!({ "cuando": "c5", "plan": { "id": "p1" }, "animales": [malo] }), "eq").is_err());
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM auditoria WHERE accion LIKE 'plan_pesaje%'").unwrap(), 4);
+        // una importación nueva: el plan sigue y su animal se enlaza con el animal nuevo
+        let datos = json!({ "cuando": "2026-10-26T08:00:00", "usuario": "", "reenlaces": [{ "antes": "a2", "despues": "b2" }],
+            "animales": [animal("b2", "Nelore")] });
+        aplicar_importacion(&mut con, &datos, "eq", None).unwrap();
+        assert_eq!(filas(&con, "SELECT animal_id FROM plan_animales WHERE anulado = 0", []).unwrap()[0]["animal_id"], "b2");
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM planes_pesaje WHERE anulado = 0").unwrap(), 1);
+        assert!(OTRAS_TABLAS.contains(&"planes_pesaje") && OTRAS_TABLAS.contains(&"plan_animales"));
     }
 
     #[test]

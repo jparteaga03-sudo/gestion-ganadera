@@ -1,20 +1,23 @@
 // CALENDARIO DE TRABAJO: reglas puras. Arma la grilla del mes (semanas de lunes a domingo) y la de la semana, junta en
 // cada día lo que toca (campañas y jornadas, días de protocolo, partos probables, diagnósticos sugeridos, refuerzos y
 // retiros, destetes, controles lecheros, plazos de ASOCEBÚ y recordatorios) y arma la lista de «Atención»: lo atrasado y
-// lo que viene dentro de los días de aviso.
+// lo que viene dentro de los días de aviso. Desde la v0.9 también lo que YA SE HIZO cada día (jornadas, aplicaciones
+// sanitarias, pesajes, trabajos reproductivos, partos registrados, controles lecheros y comunicaciones de ASOCEBÚ), con su
+// marca de hecho, y los planes de pesaje (las sesiones hechas y las fechas que tocan).
 import type { Fecha } from './texto.ts';
 import { diasEntre, fmt, sumarDias } from './texto.ts';
 
-export type CapaCal = 'campanas' | 'protocolos' | 'partos' | 'diagnosticos' | 'sanidad' | 'manejo' | 'tramites' | 'record';
+export type CapaCal = 'campanas' | 'protocolos' | 'partos' | 'diagnosticos' | 'sanidad' | 'pesajes' | 'manejo' | 'tramites' | 'record';
 
 export const CAPAS_CAL: { k: CapaCal; t: string; color: string }[] = [
   { k: 'campanas', t: 'Campañas y jornadas', color: '#1F4E9A' },
-  { k: 'protocolos', t: 'Protocolos (días obligatorios)', color: '#6B4FBB' },
-  { k: 'partos', t: 'Partos probables', color: '#C2477E' },
+  { k: 'protocolos', t: 'Reproducción y protocolos', color: '#6B4FBB' },
+  { k: 'partos', t: 'Partos (probables y registrados)', color: '#C2477E' },
   { k: 'diagnosticos', t: 'Diagnósticos sugeridos', color: '#0E7490' },
-  { k: 'sanidad', t: 'Refuerzos y retiros', color: '#1E7A4C' },
+  { k: 'sanidad', t: 'Sanidad: aplicaciones, refuerzos y retiros', color: '#1E7A4C' },
+  { k: 'pesajes', t: 'Pesajes y planes de pesaje', color: '#8A5A12' },
   { k: 'manejo', t: 'Destetes y controles lecheros', color: '#C98A12' },
-  { k: 'tramites', t: 'Plazos de ASOCEBÚ', color: '#B42318' },
+  { k: 'tramites', t: 'ASOCEBÚ (plazos y comunicaciones)', color: '#B42318' },
   { k: 'record', t: 'Recordatorios', color: '#475569' },
 ];
 
@@ -231,4 +234,100 @@ export function itemsTramites(plazos: { clave: string; tipo: 'CDS' | 'CDN'; titu
 
 export function itemsRecordatorios(recs: { id: string; fecha: Fecha; texto: string; hecho: boolean }[]): ItemCal[] {
   return recs.map((x) => ({ id: 'rec:' + x.id, capa: 'record' as CapaCal, fecha: x.fecha, titulo: x.texto, detalle: x.hecho ? 'Recordatorio · hecho' : 'Recordatorio', ir: 'calendario', hecho: x.hecho, ref: x.id }));
+}
+
+// ---------------------------------------------------------------- lo que ya se hizo (hecho = true)
+
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+function agrupar<T>(l: T[], clave: (x: T) => string | null): Map<string, T[]> {
+  const m = new Map<string, T[]>();
+  for (const x of l) {
+    const k = clave(x);
+    if (k === null) continue;
+    const g = m.get(k);
+    if (g) g.push(x);
+    else m.set(k, [x]);
+  }
+  return m;
+}
+
+/** Aplicaciones, tratamientos y pruebas que ya se hicieron (del Excel y de la manga), por día y trabajo. */
+export function itemsSanidadHecha(eventos: { animalId: string; fecha: Fecha | null; fechaAprox?: boolean; tipo: string; producto: string; trabajo: string }[]): ItemCal[] {
+  return [...agrupar(eventos, (e) => (e.fecha ? `${e.fecha}|${e.trabajo || e.producto}` : null))].map(([k, l]) => {
+    const [fecha, nombre] = [k.slice(0, 10), k.slice(11)];
+    const productos = [...new Set(l.map((e) => e.producto).filter(Boolean))];
+    const n = new Set(l.map((e) => e.animalId)).size;
+    const que = l.every((e) => e.tipo === 'prueba') ? 'Prueba' : l.every((e) => e.tipo === 'tratamiento') ? 'Tratamiento' : 'Aplicación';
+    return {
+      id: `sh:${k}`, capa: 'sanidad' as CapaCal, fecha, titulo: `${que} · ${nombre || 'sanidad'}`, ir: 'sanidad', hecho: true,
+      detalle: `${plural(n, 'animal', 'animales')}${productos.length ? ' · ' + productos.slice(0, 4).join(', ') + (productos.length > 4 ? '…' : '') : ''}${l.some((e) => e.fechaAprox) ? ' · fecha aprox.' : ''}`,
+    };
+  });
+}
+
+/** Pesajes y tomas de condición corporal que ya se hicieron, por día y trabajo. */
+export function itemsPesajesHechos(eventos: { animalId: string; fecha: Fecha | null; fechaAprox?: boolean; tipo: string; trabajo: string }[]): ItemCal[] {
+  const l = eventos.filter((e) => e.tipo === 'peso' || e.tipo === 'cc' || e.tipo === 'calificacion');
+  return [...agrupar(l, (e) => (e.fecha ? `${e.fecha}|${e.trabajo}` : null))].map(([k, g]) => {
+    const [fecha, trabajo] = [k.slice(0, 10), k.slice(11)];
+    const pesos = new Set(g.filter((e) => e.tipo === 'peso').map((e) => e.animalId)).size;
+    const cc = new Set(g.filter((e) => e.tipo === 'cc').map((e) => e.animalId)).size;
+    const cal = new Set(g.filter((e) => e.tipo === 'calificacion').map((e) => e.animalId)).size;
+    const partes = [pesos ? plural(pesos, 'pesado', 'pesados') : '', cc ? `${cc} con CC` : '', cal ? plural(cal, 'calificada', 'calificadas') : ''].filter(Boolean);
+    return {
+      id: `ph:${k}`, capa: 'pesajes' as CapaCal, fecha, ir: 'pesajes', hecho: true,
+      titulo: /^(pes|d[ií]a 0|calif|condici)/i.test(trabajo) ? trabajo : `${pesos ? 'Pesaje' : cal ? 'Calificación' : 'Condición corporal'} · ${trabajo || 'sin nombre'}`,
+      detalle: partes.join(' · ') + (g.some((e) => e.fechaAprox) ? ' · fecha aprox.' : ''),
+    };
+  });
+}
+
+/** Trabajos reproductivos que ya se hicieron (Día 0, Día 8, inseminaciones, diagnósticos…), por día, trabajo y etapa. */
+export function itemsReproHecha(eventos: { animalId: string; fecha: Fecha | null; programa: string; etapa: string }[]): ItemCal[] {
+  return [...agrupar(eventos, (e) => (e.fecha ? `${e.fecha}|${e.programa}|${e.etapa}` : null))].map(([k, g]) => {
+    const [fecha, programa, etapa] = k.split('|');
+    const n = new Set(g.map((e) => e.animalId)).size;
+    return { id: `rh:${k}`, capa: 'protocolos' as CapaCal, fecha, titulo: `${etapa || 'Reproducción'} · ${programa || 'sin trabajo'}`, detalle: plural(n, 'animal', 'animales'), ir: 'reproduccion', hecho: true };
+  });
+}
+
+/** Partos registrados en la app (NACIMIENTOS), por día. */
+export function itemsPartosRegistrados(partos: { fecha: Fecha; crias: number }[]): ItemCal[] {
+  return [...agrupar(partos, (p) => p.fecha)].map(([fecha, g]) => ({
+    id: `pr:${fecha}`, capa: 'partos' as CapaCal, fecha, titulo: `${plural(g.length, 'parto registrado', 'partos registrados')}`,
+    detalle: `${plural(g.reduce((a, p) => a + p.crias, 0), 'cría', 'crías')} anotadas en NACIMIENTOS`, ir: 'nacimientos', hecho: true,
+  }));
+}
+
+/** Controles lecheros que ya se hicieron, por día. */
+export function itemsControlesHechos(eventos: { animalId: string; fecha: Fecha | null; trabajo: string }[]): ItemCal[] {
+  return [...agrupar(eventos, (e) => e.fecha)].map(([fecha, g]) => ({
+    id: `lh:${fecha}`, capa: 'manejo' as CapaCal, fecha, titulo: 'Control lechero', ir: 'leche', hecho: true,
+    detalle: `${plural(new Set(g.map((e) => e.animalId)).size, 'vaca controlada', 'vacas controladas')}${g[0].trabajo ? ' · ' + g[0].trabajo : ''}`,
+  }));
+}
+
+/** Comunicaciones de ASOCEBÚ (CDS y CDN) ya creadas: en su fecha o, si no tiene, el día en que se crearon. */
+export function itemsAsocebuHechos(docs: { id: string; tipo: string; numero: number | null; titulo: string; fecha: Fecha | null; creadoEn: string; filas: number }[]): ItemCal[] {
+  return docs.filter((d) => d.fecha || d.creadoEn).map((d) => ({
+    id: `ah:${d.id}`, capa: 'tramites' as CapaCal, fecha: (d.fecha || d.creadoEn).slice(0, 10), ir: 'asocebu', hecho: true,
+    titulo: `${d.tipo === 'CDS' ? 'Comunicación de servicio' : 'Comunicación de nacimiento'}${d.numero !== null ? ' N.º ' + d.numero : ''}`,
+    detalle: `${d.titulo}${d.filas ? ' · ' + plural(d.filas, d.tipo === 'CDS' ? 'servicio' : 'ternero', d.tipo === 'CDS' ? 'servicios' : 'terneros') : ''} · creada`,
+  }));
+}
+
+/** Planes de pesaje: las sesiones hechas (hecho) y las fechas que tocan (la próxima, aunque esté atrasada, y las que siguen). */
+export function itemsPlanes(planes: { id: string; nombre: string; frecuencia: number; animales: number; hechas: { fecha: Fecha; pesados: number; conCc: number }[]; tocan: Fecha[] }[]): ItemCal[] {
+  const r: ItemCal[] = [];
+  for (const p of planes) {
+    for (const s of p.hechas) {
+      r.push({ id: `plh:${p.id}:${s.fecha}`, capa: 'pesajes', fecha: s.fecha, titulo: `Plan · ${p.nombre}`, ir: 'pesajes', ref: p.id, hecho: true,
+        detalle: `${[s.pesados ? plural(s.pesados, 'pesado', 'pesados') : '', s.conCc ? `${s.conCc} con CC` : ''].filter(Boolean).join(' · ')} de ${p.animales} del grupo` });
+    }
+    for (const f of p.tocan) {
+      r.push({ id: `pl:${p.id}:${f}`, capa: 'pesajes', fecha: f, titulo: `Pesar · ${p.nombre}`, ir: 'pesajes', ref: p.id,
+        detalle: `Plan de pesaje: ${p.animales} animales · cada ${p.frecuencia} días` });
+    }
+  }
+  return r;
 }

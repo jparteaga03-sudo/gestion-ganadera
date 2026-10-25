@@ -3,10 +3,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { DatosCampana, DatosCambios, DatosGuardar, DatosHistorial, DatosJornada, DatosPasadaGuardar, DatosProductos, DatosRefuerzo, DatosSanidad, DatosToros, DatosTrabajos } from './convertir.ts';
 import {
-  ahoraLocal, alertaSilenciadaDeFila, campanaDeFila, miembroDeFila, partoDeFila, animalDeFila, asocebuDeFila, eventoDeFila, eventoSanidadDeFila, eventoTrabajoDeFila, importacionDeFila, jornadaDeFila, pasadaDeFila, productoDeFila, toroDeFila,
+  ahoraLocal, nuevoId, alertaSilenciadaDeFila, campanaDeFila, miembroDeFila, partoDeFila, animalDeFila, asocebuDeFila, eventoDeFila, eventoSanidadDeFila, eventoTrabajoDeFila, importacionDeFila, jornadaDeFila, pasadaDeFila, productoDeFila, toroDeFila,
 } from './convertir.ts';
 import type { Campana, MiembroCampana } from '../../packages/reglas/src/campanas.ts';
 import type { Parto } from '../../packages/reglas/src/nacimientos.ts';
+import type { PlanPesaje } from '../../packages/reglas/src/planes.ts';
 import type {
   AlertaSilenciada, Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, Info, Jornada, Pasada, ProductoSanitario, RegistroAsocebuBD, Respaldo, ResultadoCambios, ResultadoGuardar,
   ResultadoHistorialGuardado, Toro,
@@ -113,6 +114,38 @@ export async function miembrosCampanas(): Promise<MiembroCampana[]> {
 
 export function guardarCampana(datos: DatosCampana): Promise<{ id: string; nueva: boolean; animales: number; cambiados: number }> {
   return llamar('guardar_campana', { datos });
+}
+
+/** PLANES DE PESAJE con sus animales (los de plan_animales vigentes). */
+export async function planesPesaje(): Promise<PlanPesaje[]> {
+  const [ps, ms] = await Promise.all([llamar<Fila[]>('listar', { tabla: 'planes_pesaje' }), llamar<Fila[]>('listar', { tabla: 'plan_animales' })]);
+  const por = new Map<string, string[]>();
+  for (const m of ms) por.set(String(m.plan_id), [...(por.get(String(m.plan_id)) ?? []), String(m.animal_id)]);
+  return ps.map((f) => ({
+    id: String(f.id), nombre: String(f.nombre ?? ''), frecuencia: Number(f.frecuencia) || 15, desde: String(f.desde ?? ''), hasta: f.hasta ? String(f.hasta) : null,
+    peso: Number(f.peso ?? 1) === 1, cc: Number(f.cc ?? 0) === 1, nota: String(f.nota ?? ''), seleccion: String(f.seleccion ?? ''),
+    estado: f.estado === 'terminado' ? 'terminado' : 'activo', animales: por.get(String(f.id)) ?? [],
+  }));
+}
+
+/** Plan de pesaje nuevo (con sus animales) o cambios a uno (frecuencia, fechas, qué se registra, terminarlo…). */
+export function guardarPlanPesaje(op: { nuevo: PlanPesaje; equipo: { cabanaId: string; dispositivoId: string } } | { cambio: Partial<PlanPesaje> & { id: string } }): Promise<{ id: string; nuevo: boolean; animales: number }> {
+  const cuando = ahoraLocal();
+  if ('nuevo' in op) {
+    const p = op.nuevo;
+    const comun = { cabana_id: op.equipo.cabanaId, creado_en: cuando, creado_por: '', dispositivo_id: op.equipo.dispositivoId, anulado: 0 };
+    return llamar('guardar_plan_pesaje', { datos: {
+      cuando, usuario: '',
+      plan: { ...comun, id: p.id, nombre: p.nombre, frecuencia: p.frecuencia, desde: p.desde, hasta: p.hasta, peso: p.peso ? 1 : 0, cc: p.cc ? 1 : 0, nota: p.nota, seleccion: p.seleccion, estado: p.estado },
+      animales: p.animales.map((a) => ({ ...comun, id: nuevoId(), plan_id: p.id, animal_id: a })),
+    } });
+  }
+  const c = op.cambio;
+  const plan: Fila = { id: c.id };
+  for (const k of ['nombre', 'frecuencia', 'desde', 'hasta', 'nota', 'estado'] as const) if (c[k] !== undefined) plan[k] = c[k];
+  if (c.peso !== undefined) plan.peso = c.peso ? 1 : 0;
+  if (c.cc !== undefined) plan.cc = c.cc ? 1 : 0;
+  return llamar('guardar_plan_pesaje', { datos: { cuando, usuario: '', plan } });
 }
 
 export async function jornadas(): Promise<Jornada[]> {

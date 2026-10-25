@@ -1,8 +1,9 @@
 // PESAJES: los pesos de cada animal (con la ganancia diaria), la condición corporal y la calificación para el servicio
 // del Día 0 (Buena, Regular, Refugo, Preñada). En la versión 0.4.1 salen de tu Excel (se pasan una vez, columna por
-// columna, con la fecha de cada pesaje) y de la manga (JORNADA DE TRABAJO, desde la 0.5.0).
+// columna, con la fecha de cada pesaje) y de la manga (JORNADA DE TRABAJO, desde la 0.5.0). Desde la 0.9: los PLANES DE
+// PESAJE (un grupo que se pesa cada tantos días, con su tablero) y los paneles se filtran por fechas y por trabajo.
 import { useMemo, useState } from 'react';
-import { fmt } from '../../packages/reglas/src/texto.ts';
+import { fmt, sumarDias, toDate } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import { num } from '../util.ts';
 import { indicePesos } from './pesajes/comun.tsx';
@@ -12,6 +13,8 @@ import type { PestanaPes } from './pesajes/Panel.tsx';
 import { PestanaPanel } from './pesajes/Panel.tsx';
 import { PasarPesos } from './pesajes/Pasar.tsx';
 import { PestanaTrabajos } from './pesajes/Trabajos.tsx';
+import { PestanaPlanes } from './pesajes/Planes.tsx';
+import { estadosPlanes, tomarPlanPedido } from './pesajes/planesComun.ts';
 
 interface Props {
   datos: Datos;
@@ -22,10 +25,33 @@ interface Props {
 type Aviso = { ok: boolean; texto: string; ruta?: string };
 
 export default function Pesajes({ datos, ir, recargar }: Props) {
-  const [pestana, setPestana] = useState<PestanaPes>('panel');
+  const [planPedido] = useState(() => tomarPlanPedido());
+  const [pestana, setPestana] = useState<PestanaPes>(planPedido ? 'planes' : 'panel');
   const [pasar, setPasar] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
-  const ix = useMemo(() => indicePesos(datos), [datos.animales, datos.trabajos]);
+  // filtro de los paneles por fechas y por trabajo
+  const [desdeTxt, setDesdeTxt] = useState('');
+  const [hastaTxt, setHastaTxt] = useState('');
+  const [trabajoF, setTrabajoF] = useState('');
+  const desdeF = desdeTxt.trim() ? toDate(desdeTxt.trim()) : null;
+  const hastaF = hastaTxt.trim() ? toDate(hastaTxt.trim()) : null;
+  const hayFiltro = !!(desdeF || hastaF || trabajoF);
+  const nombresTrabajo = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const e of datos.trabajos) {
+      if (e.tipo === 'leche' || e.tipo === 'toro' || e.tipo === 'aspiracion' || !e.trabajo) continue;
+      if ((m.get(e.trabajo) ?? '') < (e.fecha ?? '')) m.set(e.trabajo, e.fecha ?? '');
+      else if (!m.has(e.trabajo)) m.set(e.trabajo, '');
+    }
+    return [...m.entries()].sort((a, b) => b[1].localeCompare(a[1]) || a[0].localeCompare(b[0])).map(([t]) => t);
+  }, [datos.trabajos]);
+  const datosF = useMemo(() => (!hayFiltro ? datos : {
+    ...datos,
+    trabajos: datos.trabajos.filter((e) => (!trabajoF || e.trabajo === trabajoF) && (!desdeF || (!!e.fecha && e.fecha >= desdeF)) && (!hastaF || (!!e.fecha && e.fecha <= hastaF))),
+  }), [datos, hayFiltro, trabajoF, desdeF, hastaF]);
+  const ix = useMemo(() => indicePesos(datosF), [datosF.animales, datosF.trabajos]);
+  const planesTocan = useMemo(() => estadosPlanes(datos).filter((x) => x.estado.nivel === 'atrasado' || x.estado.nivel === 'hoy'), [datos.planes, datos.trabajos, datos.hoy]);
+  const rangoRapido = (dias: number | null) => { setHastaTxt(''); setDesdeTxt(dias === null ? '' : fmt(sumarDias(datos.hoy, -dias))); };
   const imp = datos.importaciones.find((i) => i.id === datos.info?.ultimaImportacion?.id) ?? datos.importaciones[0] ?? null;
   const delExcel = useMemo(() => datos.trabajos.filter((e) => e.origen.startsWith('Excel')).length, [datos.trabajos]);
 
@@ -99,20 +125,50 @@ export default function Pesajes({ datos, ir, recargar }: Props) {
         <button className="boton chico" onClick={() => { setAviso(null); setPasar(true); }}>Volver a pasar los pesos del Excel…</button>
       </div>
       {avisoCaja}
+      {pestana !== 'planes' && planesTocan.map((x) => (
+        <div key={x.plan.id} className={'aviso ' + (x.estado.nivel === 'atrasado' ? 'error' : 'atencion')}>
+          <span><strong>Toca pesar «{x.plan.nombre}»</strong> · {x.estado.texto} · {num(x.plan.animales.length)} animales.</span>
+          <div><button className="boton chico" onClick={() => setPestana('planes')}>Ver los planes de pesaje</button></div>
+        </div>
+      ))}
       <div className="pestanas" role="tablist">
         {([
           ['panel', 'Panel'],
           ['trabajos', 'Pesajes'],
+          ['planes', `Planes de pesaje${planesTocan.length ? ` (${planesTocan.length})` : ''}`],
           ['dia0', 'Día 0 · calificación'],
           ['hoja', 'Hoja de pesos'],
         ] as [PestanaPes, string][]).map(([p, t]) => (
           <button key={p} role="tab" aria-selected={pestana === p} className={pestana === p ? 'activa' : ''} onClick={() => setPestana(p)}>{t}</button>
         ))}
       </div>
-      {pestana === 'panel' && <PestanaPanel datos={datos} ix={ix} ir={setPestana} />}
-      {pestana === 'trabajos' && <PestanaTrabajos datos={datos} ix={ix} />}
-      {pestana === 'dia0' && <PestanaDia0 datos={datos} ix={ix} />}
-      {pestana === 'hoja' && <PestanaHoja datos={datos} ix={ix} />}
+      {pestana !== 'planes' && (
+        <div className="tarjeta selector-trabajo filtro-pesajes">
+          <label className="campo-selector fila-corta"><span>Desde</span><input type="text" value={desdeTxt} onChange={(e) => setDesdeTxt(e.currentTarget.value)} placeholder="dd/mm/aaaa" aria-label="Pesajes desde" style={{ height: 36, width: 130, fontFamily: 'var(--mono)' }} /></label>
+          <label className="campo-selector fila-corta"><span>Hasta</span><input type="text" value={hastaTxt} onChange={(e) => setHastaTxt(e.currentTarget.value)} placeholder="dd/mm/aaaa" aria-label="Pesajes hasta" style={{ height: 36, width: 130, fontFamily: 'var(--mono)' }} /></label>
+          <span className="lotes-elegir" style={{ alignSelf: 'flex-end' }}>
+            {([[30, '30 días'], [90, '90 días'], [365, '1 año'], [null, 'Todo']] as [number | null, string][]).map(([d, t]) => (
+              <button key={t} type="button" className={(d === null ? !desdeTxt && !hastaTxt : desdeF === sumarDias(datos.hoy, -d) && !hastaTxt) ? 'on' : ''} onClick={() => rangoRapido(d)}>{t}</button>
+            ))}
+          </span>
+          <label className="campo-selector fila-corta" style={{ flex: '1 1 260px' }}>
+            <span>Trabajo</span>
+            <select value={trabajoF} onChange={(e) => setTrabajoF(e.currentTarget.value)} aria-label="Filtrar por trabajo">
+              <option value="">Todos los trabajos</option>
+              {nombresTrabajo.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </label>
+          {hayFiltro && <button className="boton chico" style={{ alignSelf: 'flex-end' }} onClick={() => { setDesdeTxt(''); setHastaTxt(''); setTrabajoF(''); }}>Quitar filtros</button>}
+          <span className="suave" style={{ alignSelf: 'center', flexBasis: '100%' }}>
+            {(desdeTxt.trim() && !desdeF) || (hastaTxt.trim() && !hastaF) ? 'Escribe las fechas como dd/mm/aaaa.' : hayFiltro ? `Mostrando ${num(datosF.trabajos.length)} de ${num(datos.trabajos.length)} datos (pesos, CC, calificaciones y asistencias).` : 'Filtra los paneles por fechas y por trabajo.'}
+          </span>
+        </div>
+      )}
+      {pestana === 'panel' && <PestanaPanel datos={datosF} ix={ix} ir={setPestana} />}
+      {pestana === 'trabajos' && <PestanaTrabajos key={trabajoF} datos={datosF} ix={ix} />}
+      {pestana === 'planes' && <PestanaPlanes datos={datos} recargar={recargar} abrirInicial={planPedido} />}
+      {pestana === 'dia0' && <PestanaDia0 datos={datosF} ix={ix} />}
+      {pestana === 'hoja' && <PestanaHoja datos={datosF} ix={ix} />}
     </div>
   );
 }
