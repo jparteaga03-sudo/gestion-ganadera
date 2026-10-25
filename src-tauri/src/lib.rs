@@ -27,6 +27,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0009_alertas_silenciadas.sql"),
     include_str!("../migraciones/0010_bajas_destino.sql"),
     include_str!("../migraciones/0011_campanas.sql"),
+    include_str!("../migraciones/0012_asocebu.sql"),
 ];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.
@@ -44,7 +45,13 @@ const TABLAS: &[&str] = &[
 ];
 
 /// Otras tablas que se llenan desde la app y que una importación no anula.
-const OTRAS_TABLAS: &[&str] = &["productos_sanitarios", "jornadas", "pasadas", "alertas_silenciadas", "campanas", "campana_animales"];
+const OTRAS_TABLAS: &[&str] = &[
+    "productos_sanitarios", "jornadas", "pasadas", "alertas_silenciadas", "campanas", "campana_animales", "asocebu_documentos", "asocebu_estados", "embriones_fiv",
+    "asocebu_plantillas",
+];
+
+/// Tablas de ASOCEBÚ que se llenan desde su pantalla (guardar_asocebu).
+const TABLAS_ASOCEBU: &[&str] = &["asocebu_documentos", "asocebu_estados", "embriones_fiv", "asocebu_plantillas"];
 
 /// Lo que carga la manga (origen «Manga …») sobrevive a una importación nueva: se vuelve a enlazar con el animal nuevo.
 const ORIGEN_MANGA: &str = "Manga";
@@ -316,6 +323,10 @@ fn listar(estado: State<'_, Estado>, tabla: String) -> Result<Vec<Value>, String
         "alertas_silenciadas" => "SELECT * FROM alertas_silenciadas WHERE anulado = 0 ORDER BY animal_id",
         "campanas" => "SELECT * FROM campanas WHERE anulado = 0 ORDER BY desde DESC, creado_en DESC",
         "campana_animales" => "SELECT * FROM campana_animales WHERE anulado = 0 ORDER BY campana_id",
+        "asocebu_documentos" => "SELECT * FROM asocebu_documentos WHERE anulado = 0 ORDER BY tipo, metodo, raza, numero",
+        "asocebu_estados" => "SELECT * FROM asocebu_estados WHERE anulado = 0 ORDER BY animal_id, etapa, creado_en",
+        "embriones_fiv" => "SELECT * FROM embriones_fiv WHERE anulado = 0 ORDER BY fecha_opu DESC, creado_en DESC",
+        "asocebu_plantillas" => "SELECT * FROM asocebu_plantillas WHERE anulado = 0 ORDER BY clave",
         _ => return Err(format!("Tabla desconocida: {tabla}")),
     };
     filas(&con, sql, [])
@@ -386,9 +397,13 @@ fn aplicar_importacion(con: &mut Connection, datos: &Value, dispositivo: &str, r
             .map_err(e)?;
         tx.execute("UPDATE campana_animales SET animal_id = ?2 WHERE animal_id = ?1 AND anulado = 0", params![antes, despues])
             .map_err(e)?;
+        tx.execute("UPDATE asocebu_estados SET animal_id = ?2 WHERE animal_id = ?1 AND anulado = 0", params![antes, despues])
+            .map_err(e)?;
+        tx.execute("UPDATE embriones_fiv SET donante_id = ?2 WHERE donante_id = ?1 AND anulado = 0", params![antes, despues])
+            .map_err(e)?;
     }
     let mut sin_animal = 0usize;
-    for t in ["eventos_trabajo", "eventos_sanidad", "pasadas", "alertas_silenciadas", "campana_animales"] {
+    for t in ["eventos_trabajo", "eventos_sanidad", "pasadas", "alertas_silenciadas", "campana_animales", "asocebu_estados"] {
         sin_animal += tx
             .execute(
                 &format!(
@@ -985,6 +1000,73 @@ fn aplicar_alerta(con: &mut Connection, datos: &Value, dispositivo: &str) -> Res
     Ok(r)
 }
 
+/// ASOCEBÚ: inserta filas y anula otras (por id o por origen) en las tablas de ASOCEBÚ, en una sola transacción, con
+/// auditoría. Datos: { cuando, usuario, accion, insertar: { tabla: [filas] }, anular: { tabla: [ids] },
+/// anular_origen: { tabla, origen } }. Una plantilla nueva reemplaza la anterior de la misma clave.
+fn aplicar_asocebu(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let accion = match texto_de(datos, "accion") {
+        a if a.is_empty() => "asocebu".to_string(),
+        a => a,
+    };
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let tx = con.transaction().map_err(e)?;
+    let mut anulados = 0usize;
+    if let Some(ao) = datos.get("anular_origen").and_then(Value::as_object) {
+        let t = ao.get("tabla").and_then(Value::as_str).unwrap_or("");
+        let origen = ao.get("origen").and_then(Value::as_str).unwrap_or("");
+        if t != "asocebu_estados" || origen.is_empty() {
+            return Err("No se puede anular eso".into());
+        }
+        anulados += tx
+            .execute(&format!("UPDATE {t} SET anulado = 1, modificado_en = ?1 WHERE anulado = 0 AND COALESCE(origen, '') LIKE ?2 || '%'"), params![cuando, origen])
+            .map_err(e)?;
+    }
+    if let Some(an) = datos.get("anular").and_then(Value::as_object) {
+        for (t, ids) in an {
+            if !TABLAS_ASOCEBU.contains(&t.as_str()) {
+                return Err(format!("Tabla no permitida: {t}"));
+            }
+            for id in ids.as_array().cloned().unwrap_or_default() {
+                let id = id.as_str().unwrap_or("");
+                anulados += tx
+                    .execute(&format!("UPDATE {t} SET anulado = 1, modificado_en = ?2 WHERE id = ?1 AND anulado = 0"), params![id, cuando])
+                    .map_err(e)?;
+            }
+        }
+    }
+    let mut insertados = 0usize;
+    if let Some(ins) = datos.get("insertar").and_then(Value::as_object) {
+        for (t, filas_t) in ins {
+            if !TABLAS_ASOCEBU.contains(&t.as_str()) {
+                return Err(format!("Tabla no permitida: {t}"));
+            }
+            for f in filas_t.as_array().cloned().unwrap_or_default() {
+                let obj = f.as_object().ok_or("Fila no válida")?;
+                if t == "asocebu_plantillas" {
+                    let clave = obj.get("clave").and_then(Value::as_str).unwrap_or("");
+                    anulados += tx
+                        .execute("UPDATE asocebu_plantillas SET anulado = 1, modificado_en = ?2 WHERE clave = ?1 AND anulado = 0", params![clave, cuando])
+                        .map_err(e)?;
+                }
+                insertar(&tx, t, obj)?;
+                insertados += 1;
+            }
+        }
+    }
+    auditar(&tx, &q, &accion, "asocebu", "", &json!({ "insertados": insertados, "anulados": anulados }))?;
+    tx.commit().map_err(e)?;
+    Ok(json!({ "insertados": insertados, "anulados": anulados }))
+}
+
+#[tauri::command]
+async fn guardar_asocebu(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    aplicar_asocebu(&mut con, &datos, &dispositivo)
+}
+
 #[tauri::command]
 async fn guardar_alerta(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
     let mut con = estado.bd.lock().map_err(e)?;
@@ -1213,6 +1295,7 @@ pub fn run() {
             listar,
             importar,
             guardar_cambios,
+            guardar_asocebu,
             guardar_historial,
             guardar_archivo,
             guardar_toros,
@@ -1632,6 +1715,31 @@ mod pruebas {
         assert!(aplicar_alerta(&mut con, &json!({ "cuando": "c3", "reactivar": "s1" }), "eq").is_err());
         let malo = json!({ "id": "s2", "cabana_id": "el-reino", "animal_id": "no-existe", "tipo": "x", "creado_en": "c" });
         assert!(aplicar_alerta(&mut con, &json!({ "cuando": "c", "silenciar": malo }), "eq").is_err());
+    }
+
+    #[test]
+    fn asocebu_documentos_estados_y_plantillas() {
+        let mut con = base_en_memoria();
+        con.pragma_update(None, "foreign_keys", 1).unwrap();
+        insertar(&con, "animales", animal("a1", "Nelore").as_object().unwrap()).unwrap();
+        let est = |id: &str, estado: &str, origen: &str| json!({ "id": id, "cabana_id": "el-reino", "animal_id": "a1", "etapa": "RGD", "estado": estado, "origen": origen, "creado_en": "c" });
+        let r = aplicar_asocebu(&mut con, &json!({ "cuando": "c", "insertar": {
+            "asocebu_estados": [est("e1", "Aceptado", "Excel · TRABAJOS_DONANTES · ASOCEBÚ fila 3")],
+            "asocebu_documentos": [{ "id": "d1", "cabana_id": "el-reino", "tipo": "CDS", "metodo": "IA", "raza": "Nelore", "numero": 15, "claves": "[]", "creado_en": "c" }],
+            "asocebu_plantillas": [{ "id": "p1", "cabana_id": "el-reino", "clave": "CDS-IA", "contenido": "UEs=", "creado_en": "c" }] } }), "eq").unwrap();
+        assert_eq!(r["insertados"], 3);
+        // volver a pasar la hoja reemplaza lo del Excel; una revisión en la app se suma
+        aplicar_asocebu(&mut con, &json!({ "cuando": "c2", "anular_origen": { "tabla": "asocebu_estados", "origen": "Excel" },
+            "insertar": { "asocebu_estados": [est("e2", "Aceptado", "Excel · otra vez"), est("e3", "Descartado", "Revisión en la app")] } }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM asocebu_estados WHERE anulado = 0").unwrap(), 2);
+        // una plantilla nueva reemplaza la anterior de la misma clave
+        aplicar_asocebu(&mut con, &json!({ "cuando": "c3", "insertar": { "asocebu_plantillas": [{ "id": "p2", "cabana_id": "el-reino", "clave": "CDS-IA", "contenido": "UEs=", "creado_en": "c" }] } }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM asocebu_plantillas WHERE anulado = 0").unwrap(), 1);
+        aplicar_asocebu(&mut con, &json!({ "cuando": "c4", "anular": { "asocebu_documentos": ["d1"] } }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM asocebu_documentos WHERE anulado = 0").unwrap(), 0);
+        assert!(aplicar_asocebu(&mut con, &json!({ "cuando": "c", "insertar": { "animales": [{ "id": "x" }] } }), "eq").is_err(), "solo tablas de ASOCEBÚ");
+        assert!(aplicar_asocebu(&mut con, &json!({ "cuando": "c", "insertar": { "asocebu_estados": [{ "id": "e9", "cabana_id": "el-reino", "animal_id": "no-existe", "etapa": "RGN", "creado_en": "c" }] } }), "eq").is_err());
+        assert!(contar(&con, "SELECT COUNT(*) FROM auditoria WHERE tabla = 'asocebu'").unwrap() >= 4);
     }
 
     #[test]

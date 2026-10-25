@@ -821,3 +821,4 @@ td.resultado.falta { color: var(--ambar); }
 .lotes-elegir button.nueva { border-style: dashed; }
 .destino-manga { display: flex; flex-direction: column; gap: 4px; }
 .loseta.destino { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--c); }
+.estado-asocebu .e.aceptado { background: #d1f0df; color: #0f5132; }

@@ -73,8 +73,12 @@ export function PanelHistorial({ animal, tab, setTab, cerrar, datos, eventos, tr
   );
 }
 
-/** Estado en ASOCEBÚ por etapa (RGN y RGD son etapas distintas). Provisional hasta definir el módulo ASOCEBÚ. */
-export function estadoAsocebu(a: Animal, registros: RegistroAsocebuBD[]): { rgn: string; rgd: string } {
+/** Estado en ASOCEBÚ por etapa (RGN, RGD y L.A. son etapas distintas): lo revisado en el módulo ASOCEBÚ manda; si
+ *  todavía no hay revisión, lo que dice el registro de terneros o la planilla. */
+export function estadoAsocebu(a: Animal, registros: RegistroAsocebuBD[], revisado?: Partial<Record<string, { estado: string }>>): { rgn: string; rgd: string; la?: string } {
+  if (revisado && (revisado.RGN || revisado.RGD || revisado.LA)) {
+    return { rgn: revisado.RGN?.estado ?? '', rgd: revisado.RGD?.estado ?? '', la: revisado.LA?.estado ?? '' };
+  }
   const r = registros.find((x) => x.animalId === a.id);
   const e = r?.estadoRegistro ?? '';
   const rgn = e === 'Aprobado' || e === 'Aceptado' ? 'Registrado' : e === 'Descarte' || e === 'Rechazado' ? 'Descartado' : e ? 'Pendiente' : a.rgn ? 'Registrado' : '';

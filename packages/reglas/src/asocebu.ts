@@ -1,0 +1,538 @@
+// ASOCEBÚ: reglas puras para las comunicaciones de servicio (CDS) y de nacimiento (CDN), los plazos, la numeración, el
+// estado de registro de cada animal (RGN y RGD son etapas distintas) y la calificación de las donantes.
+// Decisiones del dueño (25/10/2026): solo entran los cruzamientos con padre Y madre con registro (RGD, L.A., arete
+// ASOCEBÚ de Girolando, Holstein ASOCRALE y RGN cuentan); en la CDS va todo servicio aunque el diagnóstico salga vacía;
+// plazo de 45 días desde el servicio o desde el primer nacimiento de la camada; categoría siempre «PO»; numeración
+// independiente por documento, método y raza (el primero lo escribe el dueño y la app propone el siguiente).
+import type { AnimalFamilia, Familia } from './familia.ts';
+import { claveRegistro, metodoConcepcion } from './familia.ts';
+import type { Celda, Fecha, Libro } from './texto.ts';
+import { esFechaCelda, fmt, s, sumarDias, diasEntre } from './texto.ts';
+import { normTitulo } from './columnas.ts';
+
+export const CRIADOR = {
+  nombre: 'Agustin Adolfo Landivar Olmos',
+  cabana: 'EL REINO',
+  departamento: 'Santa Cruz',
+  provincia: 'Ñuflo de Chavez',
+  categoria: 'PO',
+};
+export const CODIGO_RAZA: Record<string, string> = { Nelore: 'REI', Gyr: 'REIG', Girolando: 'REIL' };
+export const RAZAS_ASOCEBU = ['Nelore', 'Gyr', 'Girolando'];
+export const PLAZO_DIAS = 45;
+/** Aviso «por vencer» cuando faltan estos días o menos. */
+export const AVISO_DIAS = 10;
+
+export type MetodoCds = 'IA' | 'MN' | 'FIV';
+export type MetodoCdn = 'IA' | 'MN' | 'TE' | 'FIV';
+export const METODOS_CDS: MetodoCds[] = ['IA', 'MN', 'FIV'];
+export const METODOS_CDN: MetodoCdn[] = ['IA', 'MN', 'TE', 'FIV'];
+export const NOMBRE_METODO: Record<string, string> = { IA: 'Inseminación artificial', MN: 'Monta natural', TE: 'Transferencia de embriones', FIV: 'Fecundación in vitro' };
+/** Filas de cada formulario oficial (las que entran en una hoja). */
+export const FILAS_FORMULARIO = { 'CDS-IA': 20, 'CDS-MN': 20, 'CDS-FIV': 10, CDN: 15, 'CDN-Girolando': 15 } as const;
+
+export interface AnimalAso extends AnimalFamilia {
+  id: string;
+  eid: string;
+  eid4: string;
+  lomo: string;
+  ternero: string;
+  rgn: string;
+  rgd: string;
+  la: string;
+  areteA: string;
+  tipoRegistro: string;
+  raza: string;
+  sexo: string;
+  estado: string;
+  categoria: string;
+  nacimiento: string | null;
+  padre: string;
+  donante: string;
+}
+
+export interface EventoAso {
+  id: string;
+  animalId: string;
+  tipo: string;
+  fecha: string | null;
+  titulo: string;
+  resultado: string;
+  toro: string;
+  donante: string;
+  programa: string;
+  vieneDe: string | null;
+}
+
+/** ¿Tiene registro? RGD, L.A., RGN, arete ASOCEBÚ (Girolando) o Holstein ASOCRALE. */
+export function tieneRegistro(a: Pick<AnimalAso, 'rgd' | 'la' | 'rgn' | 'areteA' | 'tipoRegistro'>): boolean {
+  return !!(a.rgd || a.la || a.rgn || a.areteA) || a.tipoRegistro === 'Holstein (ASOCRALE)';
+}
+
+/** Raza del documento: la Holstein se insemina con Gyr (sale Girolando); las criollas sin raza definida no entran. */
+export function razaAsocebu(raza: string): string {
+  const r = raza.trim();
+  if (r === 'Nelore' || r.startsWith('Nelore')) return 'Nelore';
+  if (r === 'Gyr' || r === 'Criolla de Gyr') return 'Gyr';
+  if (r === 'Girolando' || r === 'Holstein' || r === 'Criolla de Girolando' || r === 'Criolla de Holstein') return 'Girolando';
+  return '';
+}
+
+/** Identificación que no cambia entre importaciones (para saber qué ya se comunicó). */
+export const identEstable = (a: Pick<AnimalAso, 'eid' | 'eid4' | 'ternero' | 'lomo' | 'rgd' | 'la' | 'rgn' | 'id'>): string =>
+  a.eid || (a.eid4 ? '…' + a.eid4 : '') || (a.ternero ? 'T' + a.ternero : '') || (a.lomo ? 'L' + a.lomo : '') || a.rgd || a.la || a.rgn || a.id;
+
+export interface Plazo {
+  desde: Fecha;
+  vence: Fecha;
+  dias: number;
+  estado: 'vencido' | 'por vencer' | 'a tiempo';
+}
+
+export function plazoDe(desde: Fecha, hoy: Fecha): Plazo {
+  const vence = sumarDias(desde, PLAZO_DIAS);
+  const dias = diasEntre(hoy, vence);
+  return { desde, vence, dias, estado: dias < 0 ? 'vencido' : dias <= AVISO_DIAS ? 'por vencer' : 'a tiempo' };
+}
+
+// ---------------------------------------------------------------- comunicaciones de servicio (IA y MN)
+
+export interface FilaServicio {
+  clave: string;
+  animalId: string;
+  fecha: Fecha;
+  metodo: MetodoCds;
+  raza: string;
+  toro: string;
+  toroRgd: string;
+  rgn: string;
+  rgd: string;
+  la: string;
+  areteA: string;
+  programa: string;
+  /** Resultado del diagnóstico de ese servicio (va igual a la comunicación). */
+  diagnostico: string;
+}
+
+export interface GrupoServicio {
+  clave: string;
+  metodo: MetodoCds;
+  raza: string;
+  toro: string;
+  toroRgd: string;
+  /** IA: mes del servicio (aaaa-mm). MN: período desde–hasta. */
+  mes: string;
+  desde: Fecha;
+  hasta: Fecha;
+  filas: FilaServicio[];
+  plazo: Plazo;
+}
+
+const esMonta = (e: EventoAso) => /MONTA|\bMN\b/i.test(e.titulo) || /MONTA/i.test(e.programa);
+
+/** Servicios con matriz registrada y toro conocido (todos los toros de la cabaña tienen registro), sin comunicar. */
+export function serviciosParaCds(animales: AnimalAso[], eventos: EventoAso[], rgdToro: (toro: string) => string, comunicadas: Set<string>): FilaServicio[] {
+  const porId = new Map(animales.map((a) => [a.id, a]));
+  const diag = new Map<string, string>();
+  for (const e of eventos) if (e.vieneDe && (e.tipo === 'diagnostico' || e.tipo === 'control')) diag.set(e.vieneDe, e.resultado);
+  const filas: FilaServicio[] = [];
+  for (const e of eventos) {
+    if (e.tipo !== 'inseminacion' || !e.fecha || !e.toro.trim()) continue;
+    const a = porId.get(e.animalId);
+    if (!a || !tieneRegistro(a)) continue;
+    const raza = razaAsocebu(a.raza);
+    if (!raza) continue;
+    const metodo: MetodoCds = esMonta(e) ? 'MN' : 'IA';
+    const clave = `CDS|${metodo}|${identEstable(a)}|${e.fecha}`;
+    if (comunicadas.has(clave)) continue;
+    filas.push({
+      clave, animalId: a.id, fecha: e.fecha, metodo, raza, toro: e.toro.trim(), toroRgd: rgdToro(e.toro),
+      rgn: a.rgn, rgd: a.rgd || a.la, la: a.la, areteA: a.areteA, programa: e.programa, diagnostico: diag.get(e.id) ?? '',
+    });
+  }
+  return filas.sort((x, y) => x.fecha.localeCompare(y.fecha));
+}
+
+/** Un documento por raza, toro y mes (IA: «durante el mes de … con semen del reproductor …») o por período (MN). */
+export function agruparServicios(filas: FilaServicio[], hoy: Fecha): GrupoServicio[] {
+  const m = new Map<string, GrupoServicio>();
+  for (const f of filas) {
+    const mes = f.metodo === 'IA' ? f.fecha.slice(0, 7) : f.programa || f.fecha.slice(0, 7);
+    const k = `${f.metodo}|${f.raza}|${f.toro.toUpperCase()}|${mes}`;
+    let g = m.get(k);
+    if (!g) {
+      g = { clave: k, metodo: f.metodo, raza: f.raza, toro: f.toro, toroRgd: f.toroRgd, mes, desde: f.fecha, hasta: f.fecha, filas: [], plazo: plazoDe(f.fecha, hoy) };
+      m.set(k, g);
+    }
+    g.filas.push(f);
+    if (f.fecha < g.desde) { g.desde = f.fecha; g.plazo = plazoDe(f.fecha, hoy); }
+    if (f.fecha > g.hasta) g.hasta = f.fecha;
+  }
+  return [...m.values()].sort((a, b) => a.plazo.vence.localeCompare(b.plazo.vence));
+}
+
+// ---------------------------------------------------------------- comunicación de servicio FIV (sesiones de embriones)
+
+export interface ReceptoraEmbrion {
+  animalId: string;
+  fecha: Fecha | null;
+}
+
+export interface SesionEmbriones {
+  id: string;
+  fechaOpu: Fecha | null;
+  fechaFiv: Fecha | null;
+  donanteId: string;
+  /** Registro de la donante cuando no está en la base (o como se escribió). */
+  donanteTxt: string;
+  toro: string;
+  toroRgd: string;
+  dosis: number | null;
+  viables: number | null;
+  transferidos: number | null;
+  congelados: number | null;
+  stock: number | null;
+  receptoras: ReceptoraEmbrion[];
+  empresa: string;
+  nota: string;
+}
+
+/** Propuesta de sesiones a partir de las transferencias del Excel (por trabajo, donante y toro). */
+export function sesionesDeTransferencias(eventos: EventoAso[], animales: AnimalAso[]): Omit<SesionEmbriones, 'id'>[] {
+  const porReg = new Map<string, AnimalAso>();
+  for (const a of animales) for (const r of [a.rgn, a.rgd, a.la, a.areteA]) if (r) porReg.set(claveRegistro(r), a);
+  const m = new Map<string, Omit<SesionEmbriones, 'id'>>();
+  for (const e of eventos) {
+    if (e.tipo !== 'transferencia' || !e.donante.trim()) continue;
+    const k = `${e.programa}|${claveRegistro(e.donante)}|${e.toro.toUpperCase()}`;
+    let x = m.get(k);
+    if (!x) {
+      const d = porReg.get(claveRegistro(e.donante));
+      x = { fechaOpu: null, fechaFiv: null, donanteId: d?.id ?? '', donanteTxt: e.donante.trim(), toro: e.toro.trim(), toroRgd: '', dosis: null, viables: null, transferidos: 0, congelados: null, stock: null, receptoras: [], empresa: '', nota: e.programa };
+      m.set(k, x);
+    }
+    x.receptoras.push({ animalId: e.animalId, fecha: e.fecha });
+    x.transferidos = x.receptoras.length;
+  }
+  return [...m.values()];
+}
+
+// ---------------------------------------------------------------- comunicaciones de nacimiento
+
+export interface FilaNacimiento {
+  clave: string;
+  animalId: string;
+  nacimiento: Fecha;
+  sexo: string;
+  raza: string;
+  metodo: MetodoCdn | '';
+  padre: string;
+  padreRgd: string;
+  /** Madre genética (donante en FIV) con su RGN y RGD; receptora si el embrión lo llevó otra vaca. */
+  madreId: string;
+  madreTxt: string;
+  madreRgn: string;
+  madreRgd: string;
+  receptoraId: string;
+  receptoraTxt: string;
+  rgn: string;
+  areteA: string;
+  /** Trabajo reproductivo del que viene (la camada); vacío si no se sabe. */
+  trabajo: string;
+  /** Clave del servicio que lo originó (para poner el N.º de su CDS). */
+  claveServicio: string;
+}
+
+export interface GrupoNacimiento {
+  clave: string;
+  metodo: MetodoCdn | '';
+  raza: string;
+  trabajo: string;
+  desde: Fecha;
+  filas: FilaNacimiento[];
+  plazo: Plazo;
+}
+
+const regTxt = (a: AnimalAso) => a.rgd || a.la || a.rgn || (a.areteA ? a.areteA : '');
+
+/**
+ * Terneros nacidos de padre y madre con registro que todavía no se comunicaron (ni están en el archivo de terneros de
+ * ASOCEBÚ). El método sale de la familia: FIV si hay donante; si no, el servicio de la madre ~283 días antes.
+ */
+export function nacimientosParaCdn(
+  animales: AnimalAso[], eventos: EventoAso[], familia: Familia, rgdToro: (toro: string) => string, comunicados: Set<string>, yaEnAsocebu: Set<string>,
+): FilaNacimiento[] {
+  const porId = new Map(animales.map((a) => [a.id, a]));
+  const servPor = new Map<string, EventoAso[]>();
+  for (const e of eventos) if ((e.tipo === 'inseminacion' || e.tipo === 'transferencia') && e.fecha) servPor.set(e.animalId, [...(servPor.get(e.animalId) ?? []), e]);
+  const filas: FilaNacimiento[] = [];
+  for (const a of animales) {
+    if (!a.nacimiento || !a.padre.trim() || yaEnAsocebu.has(a.id)) continue;
+    const raza = razaAsocebu(a.raza);
+    if (!raza) continue;
+    const madreId = familia.madreId.get(a.id);
+    const donanteId = familia.donanteId.get(a.id);
+    const madre = madreId ? porId.get(madreId) : undefined;
+    const donante = donanteId ? porId.get(donanteId) : undefined;
+    const esFiv = !!a.donante.trim() && donanteId !== madreId;
+    const genetica = esFiv ? donante : madre;
+    const geneticaRegistrada = genetica ? tieneRegistro(genetica) : esFiv && !!a.donante.trim();
+    if (!geneticaRegistrada) continue;
+    const clave = `CDN|${identEstable(a)}`;
+    if (comunicados.has(clave)) continue;
+    const servs = madreId ? servPor.get(madreId) ?? [] : [];
+    const m = metodoConcepcion(a, donanteId, madreId, servs);
+    const metodo: MetodoCdn | '' = esFiv ? 'FIV' : m === 'IA' ? 'IA' : m === 'TE' ? 'TE' : '';
+    const nac = Date.parse(a.nacimiento);
+    const serv = servs.find((e) => { const d = (nac - Date.parse(e.fecha!)) / 864e5; return d >= 265 && d <= 300; });
+    filas.push({
+      clave, animalId: a.id, nacimiento: a.nacimiento, sexo: a.sexo, raza, metodo, padre: a.padre.trim(), padreRgd: rgdToro(a.padre),
+      madreId: genetica?.id ?? '', madreTxt: genetica ? regTxt(genetica) || genetica.eid : a.donante.trim(),
+      madreRgn: genetica?.rgn ?? '', madreRgd: genetica ? genetica.rgd || genetica.la : a.donante.trim(),
+      receptoraId: esFiv || metodo === 'TE' ? madre?.id ?? '' : '', receptoraTxt: esFiv || metodo === 'TE' ? (madre ? madre.lomo || madre.eid || regTxt(madre) : '') : '',
+      rgn: a.rgn, areteA: a.areteA, trabajo: serv?.programa ?? '',
+      claveServicio: serv && madre ? `CDS|${serv.tipo === 'inseminacion' ? 'IA' : 'FIV'}|${identEstable(madre)}|${serv.fecha}` : '',
+    });
+  }
+  return filas.sort((x, y) => x.nacimiento.localeCompare(y.nacimiento));
+}
+
+/** Un documento por raza, método y camada (trabajo reproductivo); sin trabajo conocido, por mes de nacimiento.
+ *  El plazo corre desde el primer ternero de la camada. */
+export function agruparNacimientos(filas: FilaNacimiento[], hoy: Fecha): GrupoNacimiento[] {
+  const m = new Map<string, GrupoNacimiento>();
+  for (const f of filas) {
+    const trabajo = f.trabajo || `nacidos en ${fmt(f.nacimiento).slice(3)}`;
+    const k = `${f.metodo}|${f.raza}|${trabajo}`;
+    let g = m.get(k);
+    if (!g) { g = { clave: k, metodo: f.metodo, raza: f.raza, trabajo, desde: f.nacimiento, filas: [], plazo: plazoDe(f.nacimiento, hoy) }; m.set(k, g); }
+    g.filas.push(f);
+    if (f.nacimiento < g.desde) { g.desde = f.nacimiento; g.plazo = plazoDe(f.nacimiento, hoy); }
+  }
+  return [...m.values()].sort((a, b) => a.plazo.vence.localeCompare(b.plazo.vence));
+}
+
+// ---------------------------------------------------------------- numeración
+
+export interface DocumentoNumerado {
+  tipo: string;
+  metodo: string;
+  raza: string;
+  numero: number | null;
+}
+
+/** El correlativo que sigue en esa serie (tipo, método y raza); null si todavía no hay ninguno (lo escribe el dueño). */
+export function siguienteNumero(docs: DocumentoNumerado[], tipo: string, metodo: string, raza: string): number | null {
+  const ns = docs.filter((d) => d.tipo === tipo && d.metodo === metodo && d.raza === raza && d.numero !== null).map((d) => d.numero!);
+  return ns.length ? Math.max(...ns) + 1 : null;
+}
+
+/** Parte una lista en hojas del formulario (20 servicios, 15 nacimientos…). */
+export function enHojas<T>(filas: T[], porHoja: number): T[][] {
+  const r: T[][] = [];
+  for (let i = 0; i < filas.length; i += porHoja) r.push(filas.slice(i, i + porHoja));
+  return r.length ? r : [[]];
+}
+
+/** ¿El nombre ya lo tiene otro animal o ya se usó en otra CDN? (sin mayúsculas ni espacios de más) */
+export function nombreRepetido(nombre: string, usados: string[]): boolean {
+  const n = nombre.trim().toUpperCase().replace(/\s+/g, ' ');
+  return !!n && usados.some((u) => u.trim().toUpperCase().replace(/\s+/g, ' ') === n);
+}
+
+// ---------------------------------------------------------------- estado de registro (RGN, RGD, L.A.)
+
+export type EtapaRegistro = 'RGN' | 'RGD' | 'LA';
+export const ETAPAS: EtapaRegistro[] = ['RGN', 'RGD', 'LA'];
+export const ESTADOS_REGISTRO = ['Pendiente', 'Aceptado', 'Descartado'];
+
+export interface EstadoRegistro {
+  animalId: string;
+  etapa: string;
+  estado: string;
+  motivo: string;
+  fecha: Fecha | null;
+  adn: string;
+  observacion: string;
+  origen: string;
+  creadoEn: string;
+}
+
+/** El último estado de cada animal en cada etapa (las filas sin estado solo traen ADN u observación). */
+export function estadosActuales(estados: EstadoRegistro[]): Map<string, Partial<Record<EtapaRegistro, EstadoRegistro>>> {
+  const m = new Map<string, Partial<Record<EtapaRegistro, EstadoRegistro>>>();
+  const ord = [...estados].sort((a, b) => (a.fecha ?? a.creadoEn.slice(0, 10)).localeCompare(b.fecha ?? b.creadoEn.slice(0, 10)) || a.creadoEn.localeCompare(b.creadoEn));
+  for (const e of ord) {
+    if (!e.estado) continue;
+    const x = m.get(e.animalId) ?? {};
+    x[e.etapa as EtapaRegistro] = e;
+    m.set(e.animalId, x);
+  }
+  return m;
+}
+
+/** Estado del registro de nacimiento según el archivo de terneros de ASOCEBÚ (si la app todavía no tiene revisión). */
+export function estadoDelArchivo(estadoRegistro: string): string {
+  const t = estadoRegistro.toUpperCase();
+  if (t.startsWith('REGISTR') || t.startsWith('APROB') || t.startsWith('ACEPT')) return 'Aceptado';
+  if (t.startsWith('DESCART') || t.startsWith('RECHAZ')) return 'Descartado';
+  if (t.startsWith('MUERT')) return '';
+  return 'Pendiente';
+}
+
+// ---------------------------------------------------------------- hoja «ASOCEBÚ» de TRABAJOS_DONANTES (adultas)
+
+export interface AdultaLeida {
+  fila: number;
+  chip: string;
+  registro: string;
+  estadoTxt: string;
+  etapa: EtapaRegistro | '';
+  estado: string;
+  adn: string;
+  observacion: string;
+  fecha: Fecha | null;
+}
+
+const N = (v: Celda) => normTitulo(v).replace(/\s/g, '');
+const fechaEnTexto = (t: string): Fecha | null => {
+  const m = /(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(t);
+  if (!m) return null;
+  const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+  const mm = Number(m[2]), d = Number(m[1]);
+  if (mm < 1 || mm > 12 || d < 1 || d > 31) return null;
+  return `${y}-${String(mm).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+};
+
+/**
+ * Lee la hoja ASOCEBÚ (estado de registro de las adultas). Por títulos: EID, RGN - RGD, ESTADO DE REGISTRO, TOMA DE
+ * MUESTRA DE ADN, OBSERVACIÓN. «INFORMACIÓN PREVIA A REVISIÓN» no se usa (eran anotaciones del dueño). Si la observación
+ * es solo una fecha, ese animal no vino ese día: no se le tomó muestra de ADN aunque diga SI (decisión del 25/10/2026).
+ */
+export function leerAdultasAsocebu(libro: Libro): AdultaLeida[] | null {
+  for (const [nombre, h] of Object.entries(libro)) {
+    if (!N(nombre).startsWith('ASOCEB')) continue;
+    let fT = -1;
+    for (let i = 0; i < Math.min(10, h.length); i++) {
+      const t = (h[i] ?? []).map(N);
+      if (t.includes('EID') && t.some((x) => x.startsWith('ESTADODEREGISTRO'))) { fT = i; break; }
+    }
+    if (fT < 0) continue;
+    const t = (h[fT] ?? []).map(N);
+    const c = {
+      eid: t.indexOf('EID'), reg: t.findIndex((x) => x.startsWith('RGN') || x === 'REGISTRO'), estado: t.findIndex((x) => x.startsWith('ESTADODEREGISTRO')),
+      adn: t.findIndex((x) => x.includes('ADN')), obs: t.findIndex((x) => x.startsWith('OBSERVAC')),
+    };
+    const r: AdultaLeida[] = [];
+    for (let i = fT + 1; i < h.length; i++) {
+      const f = h[i] ?? [];
+      const chipRaw = c.eid >= 0 ? s(f[c.eid]) : '';
+      let chip = chipRaw.replace(/\D/g, '');
+      if (chip.length === 14 && chip.startsWith('82')) chip = '9' + chip; // «82 000456588765»: le falta el 9
+      if (chip === '0') chip = '';
+      const registro = c.reg >= 0 ? s(f[c.reg]).trim() : '';
+      if (!chip && !registro) continue;
+      const estadoTxt = c.estado >= 0 ? s(f[c.estado]).trim().toUpperCase() : '';
+      const adnTxt = c.adn >= 0 ? s(f[c.adn]).trim().toUpperCase() : '';
+      const obsCelda = c.obs >= 0 ? f[c.obs] : null;
+      const observacion = esFechaCelda(obsCelda) ? fmt(obsCelda.f) : s(obsCelda).trim();
+      const soloFecha = /^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(observacion);
+      let etapa: EtapaRegistro | '' = '', estado = '';
+      if (estadoTxt === 'REGISTRADA' || estadoTxt === 'REGISTRADO') { etapa = 'RGD'; estado = 'Aceptado'; }
+      else if (estadoTxt === 'LIBRO ABIERTO') { etapa = 'LA'; estado = 'Aceptado'; }
+      else if (estadoTxt.startsWith('PENDIENTE LA') || estadoTxt === 'PENDIENTE DE LA') { etapa = 'LA'; estado = 'Pendiente'; }
+      else if (estadoTxt.startsWith('PENDIENTE')) { etapa = 'RGD'; estado = 'Pendiente'; }
+      const adn = soloFecha ? 'No' : adnTxt === 'SI' || adnTxt === 'SÍ' ? 'Sí' : adnTxt === 'NO' ? 'No' : adnTxt.startsWith('PEND') ? 'Pendiente' : '';
+      r.push({
+        fila: i + 1, chip, registro, estadoTxt, etapa, estado, adn,
+        observacion: soloFecha ? `No vino el ${fmt(fechaEnTexto(observacion))}: no se le tomó muestra de ADN` : observacion,
+        fecha: fechaEnTexto(observacion),
+      });
+    }
+    return r;
+  }
+  return null;
+}
+
+export interface AnimalEnlace { id: string; eid: string; rgn: string; rgd: string; la: string; areteA: string; estado: string }
+
+/** Enlaza cada adulta por chip y, si no, por su registro. */
+export function enlazarAdultas<T extends AnimalEnlace>(filas: AdultaLeida[], animales: T[]): (AdultaLeida & { animalId: string | null; como: string })[] {
+  const porEid = new Map<string, T>();
+  const porReg = new Map<string, T[]>();
+  for (const a of animales) {
+    if (a.eid.length === 15) porEid.set(a.eid, a);
+    for (const k of new Set([a.rgn, a.rgd, a.la, a.areteA].filter(Boolean).map(claveRegistro))) porReg.set(k, [...(porReg.get(k) ?? []), a]);
+  }
+  return filas.map((f) => {
+    let a: T | undefined = f.chip.length === 15 ? porEid.get(f.chip) : undefined;
+    let como = a ? 'chip' : '';
+    if (!a && f.registro) {
+      const l = porReg.get(claveRegistro(f.registro)) ?? [];
+      const act = l.filter((x) => x.estado === 'Activo');
+      a = l.length === 1 ? l[0] : act.length === 1 ? act[0] : undefined;
+      if (a) como = 'registro';
+    }
+    return { ...f, animalId: a?.id ?? null, como };
+  });
+}
+
+// ---------------------------------------------------------------- calificación de donantes
+
+export interface DatosDonante {
+  id: string;
+  raza: string;
+  /** Ovocitos viables de cada aspiración. */
+  viables: number[];
+  /** Embriones transferidos y preñeces confirmadas (receptoras con diagnóstico). */
+  transferidos: number;
+  prenadas: number;
+  /** Promedio de litros por día de sus hijas (lecheras). */
+  lecheHijas: number | null;
+  /** Ganancia diaria promedio de sus hijos (kg/día). */
+  gananciaHijos: number | null;
+}
+
+export interface Calificacion {
+  id: string;
+  puntaje: number | null;
+  partes: { k: string; valor: number | null; percentil: number | null }[];
+}
+
+function percentil(v: number, todos: number[]): number {
+  if (todos.length <= 1) return 100;
+  const menores = todos.filter((x) => x < v).length;
+  const iguales = todos.filter((x) => x === v).length;
+  return Math.round(((menores + (iguales - 1) / 2) / (todos.length - 1)) * 100);
+}
+
+/**
+ * Puntaje automático de 0 a 100 de cada donante, comparada con las de su raza: ovocitos viables por aspiración, preñez
+ * por embrión transferido y, según la raza, la leche de sus hijas (Gyr y Girolando) o la ganancia de peso de sus hijos
+ * (Nelore). Es el promedio de los percentiles que tienen dato.
+ */
+export function calificarDonantes(ds: DatosDonante[]): Calificacion[] {
+  const porRaza = new Map<string, DatosDonante[]>();
+  for (const d of ds) porRaza.set(razaAsocebu(d.raza) || d.raza, [...(porRaza.get(razaAsocebu(d.raza) || d.raza) ?? []), d]);
+  const out: Calificacion[] = [];
+  for (const [raza, l] of porRaza) {
+    const viab = (d: DatosDonante) => (d.viables.length ? d.viables.reduce((a, b) => a + b, 0) / d.viables.length : null);
+    const pren = (d: DatosDonante) => (d.transferidos ? d.prenadas / d.transferidos : null);
+    const prod = (d: DatosDonante) => (raza === 'Nelore' ? d.gananciaHijos : d.lecheHijas);
+    const metricas: [string, (d: DatosDonante) => number | null][] = [
+      ['Ovocitos viables por aspiración', viab],
+      ['Preñez por embrión', pren],
+      [raza === 'Nelore' ? 'Ganancia de peso de sus hijos' : 'Leche de sus hijas', prod],
+    ];
+    for (const d of l) {
+      const partes = metricas.map(([k, f]) => {
+        const v = f(d);
+        const todos = l.map(f).filter((x): x is number => x !== null);
+        return { k, valor: v, percentil: v === null ? null : percentil(v, todos) };
+      });
+      const con = partes.filter((p) => p.percentil !== null);
+      out.push({ id: d.id, puntaje: con.length ? Math.round(con.reduce((a, p) => a + p.percentil!, 0) / con.length) : null, partes });
+    }
+  }
+  return out;
+}

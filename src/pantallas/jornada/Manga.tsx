@@ -19,6 +19,8 @@ import { datosCampanaCambio, datosPasada, nuevoId } from '../../datos/convertir.
 import { partesChip, registroDe } from '../../datos/identidad.ts';
 import { indiceToros } from '../../datos/toros.ts';
 import { indiceFamilia } from '../../../packages/reglas/src/familia.ts';
+import { estadosActuales } from '../../../packages/reglas/src/asocebu.ts';
+import { leerAsocebu } from '../../datos/asocebu.ts';
 import type { TabHistorial } from './Historiales.tsx';
 import { BloqueCria, LineaGenealogia, LineaProtocolo, PanelHistorial, TABS_HISTORIAL, estadoAsocebu } from './Historiales.tsx';
 import type { Animal, EventoTrabajo } from '../../datos/tipos.ts';
@@ -100,6 +102,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     return m;
   }, [datos.eventos]);
   const pasaronHoy = useMemo(() => new Map(suyas.map((p) => [p.animalId, p.hora.slice(0, 5)])), [suyas]);
+  const [asoRevisado, setAsoRevisado] = useState<Map<string, Partial<Record<string, { estado: string }>>>>(new Map());
+  useEffect(() => { leerAsocebu().then((d) => setAsoRevisado(estadosActuales(d.estados))).catch(() => undefined); }, [datos.animales]);
   const campana = j.campanaId ? datos.campanas.find((c) => c.id === j.campanaId) ?? null : null;
   const miembrosCampana = useMemo(() => (j.campanaId ? datos.miembros.filter((m) => m.campanaId === j.campanaId) : []), [datos.miembros, j.campanaId]);
   const destinos = useMemo(() => new Map(miembrosCampana.filter((m) => m.tropaDestino).map((m) => [m.animalId, m.tropaDestino])), [miembrosCampana]);
@@ -480,7 +484,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
             </div>
           )}
           {actual && animal && d && (() => {
-            const aso = estadoAsocebu(animal, datos.asocebu);
+            const aso = estadoAsocebu(animal, datos.asocebu, asoRevisado.get(animal.id));
             const repro = reproPor.get(animal.id) ?? [];
             const madreId = familia.madreId.get(animal.id);
             return (
@@ -497,11 +501,12 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                       {animal.rgn && animal.rgn !== animal.rgd && <span className="reg reg-rgn"><b>RGN</b><i>{animal.rgn}</i></span>}
                       {animal.areteA && <span className="reg reg-arete"><b>Arete ASOCEBÚ</b><i>{animal.areteA}</i></span>}
                     </div>
-                    {(aso.rgn || aso.rgd) && (
+                    {(aso.rgn || aso.rgd || aso.la) && (
                       <div className="estado-asocebu" title="Estado en ASOCEBÚ por etapa">
                         <span className="k">ASOCEBÚ</span>
                         {aso.rgn && <span className={'e ' + aso.rgn.toLowerCase().replace(/\s/g, '-')}>RGN: {aso.rgn}</span>}
                         {aso.rgd && <span className={'e ' + aso.rgd.toLowerCase().replace(/\s/g, '-')}>RGD: {aso.rgd}</span>}
+                        {aso.la && <span className={'e ' + aso.la.toLowerCase().replace(/\s/g, '-')}>L.A.: {aso.la}</span>}
                       </div>
                     )}
                     <span style={{ fontSize: 14, color: 'var(--texto-2)' }}>

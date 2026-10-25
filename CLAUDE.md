@@ -389,3 +389,31 @@ Mensajes en español. Terminar con las líneas de atribución que indique la ses
   terminar = confirmar cambios de tropa → cambia el lote con auditoría). En la manga: loseta «Va a la tropa», botones de
   tropa de destino, toro de la campaña ya escrito (y si se cambia en la manga, se guarda en la campaña), aviso rojo si
   la madre y su ternero van a tropas distintas, «No aplica: no es de la campaña».
+## ASOCEBÚ (decisiones del 25/10/2026; fase 1)
+- Datos fijos: criador Agustin Adolfo Landivar Olmos; código REI (Nelore), REIG (Gyr), REIL (Girolando); cabaña EL REINO;
+  Santa Cruz; provincia Ñuflo de Chavez; categoría siempre «PO». La columna «OR» no se llena; «Control Asocebu» y el
+  color van vacíos. Nombre del ternero: solo al crear la CDN (la app avisa si ya se usó).
+- Solo entran cruzamientos con padre Y madre con registro (`tieneRegistro`: RGD, L.A., RGN, arete ASOCEBÚ, Holstein
+  ASOCRALE; los toros de la cabaña tienen registro: basta el toro conocido, y si falta su RGD se avisa). En la CDS va todo
+  servicio aunque el diagnóstico salga vacía. Holstein se insemina con Gyr → documento Girolando (`razaAsocebu`).
+- Numeración por tipo (CDS/CDN), método (IA, MN, FIV; TE en CDN) y raza: el primero lo escribe el dueño; después
+  `siguienteNumero`. Más filas que el formulario (20 CDS, 15 CDN, 10 FIV) → varios documentos con números seguidos.
+- Plazo 45 días (`plazoDe`): desde el servicio (CDS) o desde el primer ternero de la camada = trabajo reproductivo del
+  servicio de la madre (CDN); «por vencer» con 10 días o menos. Ojo: el formulario FIV dice 15 días desde la transferencia.
+- CDN: terneros con padre y madre genética registrados (en FIV la donante), que no están en el archivo de terneros de
+  ASOCEBÚ; método por la familia (`metodoConcepcion`); el N.º de su CDS sale del documento que comunicó ese servicio.
+  Al crear una CDN, cada ternero queda con RGN «Pendiente» (`asocebu_estados`).
+- Estados por etapa (RGN, RGD, LA): `asocebu_estados`, el último por fecha vale; revisión en la app con motivo
+  (pendiente por hernia umbilical hasta que se opere, etc.). Hoja «ASOCEBÚ» de TRABAJOS_DONANTES (`leerAdultasAsocebu`):
+  REGISTRADA → RGD aceptado; LIBRO ABIERTO → LA aceptado; PENDIENTE LA → LA pendiente; PENDIENTE → RGD pendiente;
+  «INFORMACIÓN PREVIA A REVISIÓN» no se usa; observación que es solo una fecha = no vino → ADN «No»; chip «82 …» de 14
+  números = le falta el 9. Con el archivo real: 187 filas, todas enlazadas (146 por chip, 41 por registro).
+- Formularios oficiales: NO van en el repositorio. El dueño carga cada plantilla .xlsx una vez (`asocebu_plantillas`, en
+  base64) y la app la llena conservando el formato: ubica cada etiqueta con SheetJS y escribe en el XML de la hoja dentro
+  del zip (`src/datos/plantillaAsocebu.ts`, `formulariosAsocebu.ts`). Sin plantilla: Excel simple con los mismos datos.
+- Embriones FIV (`embriones_fiv`): sesión por donante y toro con OPU, FIV, dosis, viables, transferidos, congelados,
+  stock y receptoras con fecha; se pueden proponer desde las transferencias del Excel. Base de la CDS FIV.
+- Donantes: puntaje automático 0–100 (`calificarDonantes`) = promedio de percentiles dentro de la raza (viables por
+  aspiración, preñez por embrión, leche de las hijas o ganancia de los hijos). Árbol genealógico completo: fase 2.
+- Migración 0012 (`asocebu_documentos`, `asocebu_estados`, `embriones_fiv`, `asocebu_plantillas`); comando
+  `guardar_asocebu` (insertar / anular / anular_origen solo en estados); al importar se re-enlazan estados y donantes.
