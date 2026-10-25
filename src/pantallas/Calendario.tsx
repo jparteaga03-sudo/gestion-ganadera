@@ -2,13 +2,18 @@
 // (campañas y jornadas, días de protocolo, partos probables, diagnósticos sugeridos, refuerzos y retiros, destetes y
 // controles lecheros, plazos de ASOCEBÚ, recordatorios); «Avisar con N días»; a la derecha «Atención» (lo atrasado y lo
 // que viene) y el detalle del día o del trabajo elegido, con el botón para abrirlo en su módulo y los recordatorios.
+// Desde la 0.9 cada día muestra también lo que YA SE HIZO (jornadas, aplicaciones sanitarias, pesajes, trabajos
+// reproductivos, partos registrados, controles lecheros y comunicaciones de ASOCEBÚ), con ✓ y otro aspecto, y los
+// planes de pesaje (las sesiones hechas y las próximas fechas).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { CapaCal, ItemCal } from '../../packages/reglas/src/calendario.ts';
 import {
   CAPAS_CAL, DIAS_SEMANA, atencion, fechaLargaCal, itemControlLechero, itemsCampanas, itemsDestetes, itemsDiagnosticos, itemsPartos, itemsPorDia,
   itemsProtocolos, itemsRecordatorios, itemsSanidad, itemsTramites, lunesDe, rejillaMes, tituloMes, tituloSemana,
+  itemsAsocebuHechos, itemsControlesHechos, itemsPartosRegistrados, itemsPesajesHechos, itemsPlanes, itemsReproHecha, itemsSanidadHecha,
 } from '../../packages/reglas/src/calendario.ts';
+import { fechasQueVienen } from '../../packages/reglas/src/planes.ts';
 import { agruparNacimientos, agruparServicios, nacimientosParaCdn, NOMBRE_METODO, serviciosParaCds } from '../../packages/reglas/src/asocebu.ts';
 import { indiceFamilia } from '../../packages/reglas/src/familia.ts';
 import { esServicio, etiquetaDia } from '../../packages/reglas/src/historial.ts';
@@ -26,6 +31,7 @@ import { indiceToros } from '../datos/toros.ts';
 import { num } from '../util.ts';
 import { Dibujo } from '../componentes/Dibujos.tsx';
 import { indiceSanidad, retirosHoy } from './sanidad/comun.tsx';
+import { estadosPlanes, pedirAbrirPlan } from './pesajes/planesComun.ts';
 
 interface Props {
   datos: Datos;
@@ -47,7 +53,13 @@ export default function Calendario({ datos, ir }: Props) {
   const [anio, setAnio] = useState(Number(hoy.slice(0, 4)));
   const [mes, setMes] = useState(Number(hoy.slice(5, 7)) - 1);
   const [lunes, setLunes] = useState(lunesDe(hoy));
-  const [capasOn, setCapasOn] = useState<CapaCal[]>(() => leerPref<CapaCal[]>('capas', CAPAS_CAL.map((c) => c.k)));
+  // las capas nuevas (de una versión nueva) salen prendidas aunque el dueño ya haya guardado su elección
+  const [capasOn, setCapasOn] = useState<CapaCal[]>(() => {
+    const todas = CAPAS_CAL.map((c) => c.k);
+    const on = leerPref<CapaCal[]>('capas', todas);
+    const conocidas = leerPref<CapaCal[]>('capasConocidas', ['campanas', 'protocolos', 'partos', 'diagnosticos', 'sanidad', 'manejo', 'tramites', 'record']);
+    return [...new Set([...on.filter((k) => todas.includes(k)), ...todas.filter((k) => !conocidas.includes(k))])];
+  });
   const [aviso, setAviso] = useState<number>(() => leerPref('aviso', 3));
   const [sel, setSel] = useState<Sel>(null);
   const [recs, setRecs] = useState<Recordatorio[]>([]);
@@ -56,7 +68,7 @@ export default function Calendario({ datos, ir }: Props) {
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const capas = useMemo(() => new Set(capasOn), [capasOn]);
   useEffect(() => guardarPref('vista', vista), [vista]);
-  useEffect(() => guardarPref('capas', capasOn), [capasOn]);
+  useEffect(() => { guardarPref('capas', capasOn); guardarPref('capasConocidas', CAPAS_CAL.map((c) => c.k)); }, [capasOn]);
   useEffect(() => guardarPref('aviso', aviso), [aviso]);
 
   const cargarRecs = useCallback(async () => { try { setRecs(await api.recordatorios()); } catch { setRecs([]); } }, []);
@@ -114,6 +126,21 @@ export default function Calendario({ datos, ir }: Props) {
       ]));
     }
     L.push(...itemsRecordatorios(recs));
+    // lo que ya se hizo: sanidad (Excel y manga), pesajes, reproducción, partos registrados, controles lecheros, ASOCEBÚ
+    L.push(...itemsSanidadHecha(datos.sanidad.filter((e) => e.fecha && e.fecha <= hoy)));
+    // (lo anotado desde un plan de pesaje sale como «Plan · …», no dos veces)
+    const dePlan = (t: string) => datos.planes.some((p) => t.startsWith(p.nombre + ' · '));
+    L.push(...itemsPesajesHechos(datos.trabajos.filter((e) => e.fecha && e.fecha <= hoy && !dePlan(e.trabajo))));
+    L.push(...itemsReproHecha(datos.eventos.filter((e) => e.fecha && e.fecha <= hoy).map((e) => ({ animalId: e.animalId, fecha: e.fecha, programa: e.programa, etapa: e.tipo === 'diagnostico' || e.tipo === 'control' ? 'Diagnóstico' : etiquetaDia(e) }))));
+    L.push(...itemsPartosRegistrados(datos.partos.map((p) => ({ fecha: p.fecha, crias: p.crias.length }))));
+    L.push(...itemsControlesHechos(datos.trabajos.filter((e) => e.tipo === 'leche' && e.fecha && e.fecha <= hoy)));
+    if (aso) L.push(...itemsAsocebuHechos(aso.documentos.map((d) => ({ id: d.id, tipo: d.tipo, numero: d.numero, titulo: d.titulo, fecha: d.fecha, creadoEn: d.creadoEn, filas: d.claves.length }))));
+    // planes de pesaje: las sesiones hechas y las fechas que tocan (hasta un año)
+    L.push(...itemsPlanes(estadosPlanes(datos).map((x) => ({
+      id: x.plan.id, nombre: x.plan.nombre, frecuencia: x.plan.frecuencia, animales: x.plan.animales.length,
+      hechas: x.sesiones.map((s) => ({ fecha: s.fecha, pesados: s.pesos.size, conCc: s.cc.size })),
+      tocan: fechasQueVienen(x.plan, x.estado, sumarDias(hoy, 365), hoy),
+    }))));
     return L;
   }, [datos, hoy, aso, recs]);
   const porIdItem = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
@@ -135,6 +162,7 @@ export default function Calendario({ datos, ir }: Props) {
   const irHoy = () => { setAnio(Number(hoy.slice(0, 4))); setMes(Number(hoy.slice(5, 7)) - 1); setLunes(lunesDe(hoy)); };
   const abrirModulo = (it: ItemCal) => {
     if (it.ir === 'calendario') return;
+    if (it.capa === 'pesajes' && it.ref) pedirAbrirPlan(it.ref);
     const p = (it.ir in TITULOS ? it.ir : it.ir === 'nacimientos' ? 'reproduccion' : 'inicio') as Pantalla;
     ir(p);
   };
@@ -164,7 +192,7 @@ export default function Calendario({ datos, ir }: Props) {
     <button key={it.id} type="button" className={'cal-item' + (it.hecho ? ' hecho' : '') + (sel?.tipo === 'item' && sel.id === it.id ? ' sel' : '')}
       style={{ '--c': COLOR.get(it.capa) } as CSSProperties} title={`${it.titulo}\n${it.detalle}`}
       onClick={(e) => { e.stopPropagation(); setSel({ tipo: 'item', id: it.id }); setRecForm(null); }}>
-      {corto ? it.titulo : <><span className="t">{it.titulo}</span><span className="d">{it.detalle}</span></>}
+      {corto ? <>{it.hecho && <span className="ok" aria-label="hecho">✓ </span>}{it.titulo}</> : <><span className="t">{it.hecho && <span className="ok" aria-label="hecho">✓ </span>}{it.titulo}</span><span className="d">{it.hecho ? 'Hecho · ' : ''}{it.detalle}</span></>}
     </button>
   );
   const cap = vista === 'mes' ? 3 : 99;
@@ -273,7 +301,7 @@ export default function Calendario({ datos, ir }: Props) {
                   <div>
                     <span className="etiqueta-seccion" style={{ color: COLOR.get(selItem.capa) }}>{CAPAS_CAL.find((c) => c.k === selItem.capa)?.t}</span>
                     <h3 style={{ margin: 0 }}>{selItem.titulo}</h3>
-                    <span className="suave">{fmt(selItem.fecha)}{selItem.hasta && selItem.hasta !== selItem.fecha ? ` al ${fmt(selItem.hasta)}` : ''}{selItem.hecho ? ' · hecho' : ''}</span>
+                    <span className="suave">{fmt(selItem.fecha)}{selItem.hasta && selItem.hasta !== selItem.fecha ? ` al ${fmt(selItem.hasta)}` : ''}{selItem.hecho ? ' · ✓ hecho' : selItem.fecha < hoy ? ' · pendiente' : ''}</span>
                   </div>
                   <button className="boton chico" onClick={() => setSel(null)} aria-label="Cerrar detalle">✕</button>
                 </div>

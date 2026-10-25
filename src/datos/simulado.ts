@@ -5,10 +5,10 @@ type Fila = Record<string, unknown>;
 const tablas: Record<string, Fila[]> = {
   importaciones: [], animales: [], funciones: [], registros_asocebu: [], toros: [], eventos_repro: [], eventos_sanidad: [], productos_sanitarios: [], eventos_trabajo: [],
   jornadas: [], pasadas: [], alertas_silenciadas: [], campanas: [], campana_animales: [],
-  asocebu_documentos: [], asocebu_estados: [], embriones_fiv: [], asocebu_plantillas: [], partos: [], recordatorios: [],
+  asocebu_documentos: [], asocebu_estados: [], embriones_fiv: [], asocebu_plantillas: [], partos: [], recordatorios: [], planes_pesaje: [], plan_animales: [],
 };
 /** Una importación nueva no anula los productos sanitarios ni las jornadas y pasadas (como en lib.rs). */
-const NO_SE_ANULAN = new Set(['productos_sanitarios', 'jornadas', 'pasadas', 'alertas_silenciadas', 'campanas', 'campana_animales', 'asocebu_documentos', 'asocebu_estados', 'embriones_fiv', 'asocebu_plantillas', 'partos', 'recordatorios']);
+const NO_SE_ANULAN = new Set(['productos_sanitarios', 'jornadas', 'pasadas', 'alertas_silenciadas', 'campanas', 'campana_animales', 'asocebu_documentos', 'asocebu_estados', 'embriones_fiv', 'asocebu_plantillas', 'partos', 'recordatorios', 'planes_pesaje', 'plan_animales']);
 const TABLAS_ASOCEBU = ['asocebu_documentos', 'asocebu_estados', 'embriones_fiv', 'asocebu_plantillas'];
 const esManga = (f: Fila) => String(f.origen ?? '').startsWith('Manga');
 const config: Record<string, string> = {};
@@ -75,12 +75,13 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
         for (const f of vivos('pasadas')) if (f.animal_id === r.antes) f.animal_id = r.despues;
         for (const f of vivos('alertas_silenciadas')) if (f.animal_id === r.antes) f.animal_id = r.despues;
         for (const f of vivos('campana_animales')) if (f.animal_id === r.antes) f.animal_id = r.despues;
+        for (const f of vivos('plan_animales')) if (f.animal_id === r.antes) f.animal_id = r.despues;
         for (const f of vivos('partos')) if (f.madre_id === r.antes) f.madre_id = r.despues;
         for (const f of vivos('asocebu_estados')) if (f.animal_id === r.antes) f.animal_id = r.despues;
         for (const f of vivos('embriones_fiv')) if (f.donante_id === r.antes) f.donante_id = r.despues;
       }
       const activos = new Set(vivos('animales').map((a) => a.id));
-      for (const t of ['eventos_trabajo', 'eventos_sanidad', 'pasadas', 'alertas_silenciadas', 'campana_animales', 'asocebu_estados']) for (const f of vivos(t)) if (!activos.has(f.animal_id)) { f.anulado = 1; mangaSinAnimal++; }
+      for (const t of ['eventos_trabajo', 'eventos_sanidad', 'pasadas', 'alertas_silenciadas', 'campana_animales', 'asocebu_estados', 'plan_animales']) for (const f of vivos(t)) if (!activos.has(f.animal_id)) { f.anulado = 1; mangaSinAnimal++; }
       for (const f of vivos('partos')) if (!activos.has(f.madre_id)) { f.anulado = 1; mangaSinAnimal++; }
       return { insertados, anulados, respaldo, mangaReenlazados, mangaSinAnimal };
     }
@@ -253,6 +254,26 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
         for (const col of ['tropa_destino', 'toro']) if (col in ch) { f[col] = ch[col]; cambiados++; }
       }
       return { id, nueva: !ya, animales, cambiados };
+    }
+    case 'guardar_plan_pesaje': {
+      const d = args.datos as { cuando: string; plan: Fila; animales?: Fila[] };
+      const id = String(d.plan.id);
+      if ('frecuencia' in d.plan && !(Number(d.plan.frecuencia) >= 1)) throw new Error('La frecuencia del plan debe ser de 1 día o más');
+      const ya = vivos('planes_pesaje').find((c) => c.id === id);
+      if (!ya) tablas.planes_pesaje.push({ ...d.plan });
+      else {
+        const EDIT = ['nombre', 'frecuencia', 'desde', 'hasta', 'peso', 'cc', 'nota', 'seleccion', 'estado'];
+        for (const k of Object.keys(d.plan)) if (EDIT.includes(k)) ya[k] = d.plan[k];
+        ya.modificado_en = d.cuando;
+      }
+      let animales = 0;
+      if (d.animales) {
+        if (d.animales.some((f) => !vivos('animales').some((a) => a.id === f.animal_id))) throw new Error('FOREIGN KEY constraint failed');
+        for (const f of vivos('plan_animales')) if (f.plan_id === id) f.anulado = 1;
+        tablas.plan_animales.push(...d.animales.map((f) => ({ ...f })));
+        animales = d.animales.length;
+      }
+      return { id, nuevo: !ya, animales };
     }
     case 'guardar_pasada': {
       const d = args.datos as { cuando: string; pasada: Fila; eventos: Fila[] };

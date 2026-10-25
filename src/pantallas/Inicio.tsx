@@ -19,6 +19,7 @@ import { LIMITE_ABIERTOS } from '../../packages/reglas/src/leche.ts';
 import { alertasLeche } from './leche/estado.ts';
 import Preguntar from './Preguntar.tsx';
 import { PREFIJO_TROPA } from '../datos/preguntar.ts';
+import { estadosPlanes, pedirAbrirPlan } from './pesajes/planesComun.ts';
 
 interface Props {
   datos: Datos;
@@ -130,9 +131,13 @@ export default function Inicio({ datos, ir, recargar }: Props) {
     { t: 'Pesajes', dibujo: 'balanza', n: `${num(c.pes30)} pesados en 30 días`, color: '#6B4FBB', ir: () => ir('pesajes'), ...listo },
     { t: 'Importar el Excel', dibujo: 'excel', n: ult ? `última: ${fechaHora(ult.creadoEn)}` : 'todavía no', color: '#4a5868', ir: () => ir('importar'), ...listo },
   ];
+  // planes de pesaje: lo que toca en 30 días (y lo atrasado)
+  const planes = estadosPlanes(datos).filter((x) => x.estado.nivel !== 'terminado' && x.estado.proxima && x.estado.proxima <= en30);
+  const abrirPlan = (id: string) => { pedirAbrirPlan(id); ir('pesajes'); };
   const diaCorto = (f: string) => ({ dia: f.slice(8, 10), mes: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][Number(f.slice(5, 7)) - 1] });
   const proximas: { fecha: string; t: string; d: string; ir: () => void; nivel: 'hoy' | 'atrasado' | 'normal' }[] = [
     ...c.abiertas.map((j) => ({ fecha: j.fecha, t: j.nombre, d: `jornada abierta · ${j.actividades.calif ? 'Día 0' : j.tipo}`, ir: () => ir('jornada'), nivel: (j.fecha === hoy ? 'hoy' : j.fecha < hoy ? 'atrasado' : 'normal') as 'hoy' | 'atrasado' | 'normal' })),
+    ...planes.map((x) => ({ fecha: x.estado.proxima!, t: `Pesar · ${x.plan.nombre}`, d: `plan de pesaje · ${num(x.plan.animales.length)} animales · ${x.estado.texto}`, ir: () => abrirPlan(x.plan.id), nivel: (x.estado.nivel === 'hoy' ? 'hoy' : x.estado.nivel === 'atrasado' ? 'atrasado' : 'normal') as 'hoy' | 'atrasado' | 'normal' })),
     ...c.ref.slice(0, 6).map((g) => ({ fecha: g.toca!, t: `Volver a aplicar ${g.producto}`, d: `${num(g.pendientes.length)} animales · ${g.trabajo}`, ir: () => ir('sanidad'), nivel: (g.toca === hoy ? 'hoy' : g.toca! < hoy ? 'atrasado' : 'normal') as 'hoy' | 'atrasado' | 'normal' })),
   ].sort((x, y) => x.fecha.localeCompare(y.fecha)).slice(0, 8);
   const colorFecha = (n: 'hoy' | 'atrasado' | 'normal') => (n === 'atrasado' ? { background: '#FAD4D1', color: '#7A1A12', borderColor: '#B42318' } : n === 'hoy' ? { background: '#FCE7B2', color: '#5C3B00', borderColor: '#C98A12' } : { background: '#E2E8F5', color: '#1E3A5F', borderColor: '#7A97C9' });
@@ -177,6 +182,13 @@ export default function Inicio({ datos, ir, recargar }: Props) {
           <div><button className="boton chico primario" onClick={() => ir('reproduccion')}>Ir a REPRODUCCIÓN</button></div>
         </div>
       )}
+
+      {planes.filter((x) => x.estado.nivel === 'atrasado' || x.estado.nivel === 'hoy').map((x) => (
+        <div key={x.plan.id} className={'aviso ' + (x.estado.nivel === 'atrasado' ? 'error' : 'atencion')}>
+          <span><strong>Toca pesar «{x.plan.nombre}»</strong> · {x.estado.texto} · {num(x.plan.animales.length)} animales.</span>
+          <div><button className="boton chico" onClick={() => abrirPlan(x.plan.id)}>Abrir el plan en PESAJES</button></div>
+        </div>
+      ))}
 
       <section className="inicio-titulo">
         <h1>Cabaña El Reino</h1>
@@ -277,7 +289,7 @@ export default function Inicio({ datos, ir, recargar }: Props) {
           </div>
         </section>
         <section className="panel raya c4" style={{ '--color': '#1c5d7a' } as CSSProperties}>
-          <div className="cabeza"><span className="etiqueta-seccion">Próximas fechas de trabajo</span><span className="sub">jornadas y refuerzos · 30 días</span></div>
+          <div className="cabeza"><span className="etiqueta-seccion">Próximas fechas de trabajo</span><span className="sub">jornadas, pesajes y refuerzos · 30 días</span></div>
           <div className="lista-lineas">
             {proximas.map((x, i) => (
               <button key={i} className="fila-fecha" onClick={x.ir}>

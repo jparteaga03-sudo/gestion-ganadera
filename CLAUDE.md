@@ -597,3 +597,38 @@ pasado, días en leche y alertas se calculan al fin del rango.
 - Migración 0020: `partos.categoria_antes` y `categoria_despues`. Al anular un parto, la madre vuelve a la categoría
   de antes si nadie la cambió y no hay un parto más nuevo.
 - La manga muestra «Partos: N · último el dd/mm/aaaa» (o «nunca parió») en el bloque de cría de cada hembra adulta.
+## Planes de pesaje y calendario con lo pasado (v0.9)
+- CALENDARIO: cada día muestra también lo que YA SE HIZO, con ✓ y fondo blanco (`.cal-item.hecho`; ya no tachado): jornadas
+  y campañas (como antes), aplicaciones/tratamientos/pruebas de SANIDAD del Excel y de la manga (por día y trabajo),
+  pesajes / CC / calificaciones (por día y trabajo), trabajos reproductivos (por día, programa y etapa: Día 0, Día 8,
+  Inseminación, Diagnóstico…), partos registrados en NACIMIENTOS, controles lecheros y comunicaciones de ASOCEBÚ creadas
+  (su fecha o el día en que se crearon). Cada uno abre su módulo. Lo hecho no entra en «Atención». Capa nueva
+  `pesajes` («Pesajes y planes de pesaje»); las capas que no existían cuando el dueño guardó su elección salen prendidas
+  (`cal.capasConocidas` en localStorage). Reglas: `itemsSanidadHecha`, `itemsPesajesHechos`, `itemsReproHecha`,
+  `itemsPartosRegistrados`, `itemsControlesHechos`, `itemsAsocebuHechos`, `itemsPlanes` en `calendario.ts`.
+- PLANES DE PESAJE (PESAJES › pestaña «Planes de pesaje»): nombre, cada cuántos días, inicio y fin (opcional) de la
+  etapa, qué se registra (peso, CC), nota; el grupo se elige con categoría + `ElegirTrabajos`/`useTrabajos` (trabajados
+  o NO trabajados) + los filtros por columna de TablaDatos (`alFiltrar`), como en CAMPAÑAS. Migración
+  **0016_planes_pesaje** (`planes_pesaje` + `plan_animales`), comando `guardar_plan_pesaje` (nuevo / cambios / reemplazar
+  la lista, con auditoría y prueba Rust), espejo en `simulado.ts`; una importación nueva no los anula y sus animales se
+  vuelven a enlazar (reenlaces) como los de una campaña. `api.planesPesaje()` junta cada plan con sus animales
+  (`Datos.planes`).
+- Reglas puras en `packages/reglas/src/planes.ts` (con pruebas): `sesionesPlan` (días con pesos o CC de al menos el 20 %
+  del grupo y 2 animales, desde el inicio; días seguidos —hasta 3, o frecuencia/3— cuentan como un solo pesaje),
+  `estadoPlan` (próxima = último pesaje + frecuencia, o el inicio; atrasado / hoy / pronto / al día / terminado),
+  `fechasQueVienen`, `evolucionPlan` (por fecha: pesados, peso y CC promedio, ganancia contra la anterior y contra el
+  inicio SOBRE LOS MISMOS ANIMALES, ganancia diaria; filtrando por fechas, el inicio es la primera del período),
+  `porAnimalPlan` (primer y último peso, kg, días, GDP, última CC), `saludPlan` (mortalidad = muertos del grupo con baja
+  desde el inicio o sin fecha ÷ grupo al empezar; ventas y descartes aparte; enfermos = tratamiento o prueba positiva en
+  SANIDAD durante la etapa).
+- Tablero del plan: aviso de cuándo toca, filtro desde/hasta, cuadros (grupo, peso promedio, desde el inicio, contra el
+  anterior, mortalidad, enfermos), gráficos de peso y CC (`GraficoLinea`), evolución por fecha y cada animal (bajas en
+  rojo, `tr.plan-baja`). «Anotar el pesaje de hoy»: peso y CC de cada animal del grupo → `eventos_trabajo` tipo `peso` /
+  `cc` (la CC se guarda como siempre) con origen «Manga · plan de pesaje …» para que sobreviva a una importación nueva.
+  Terminar / reabrir la etapa.
+- Avisos: INICIO (franja «Toca pesar…» si está atrasado o es hoy, y en «Próximas fechas de trabajo»), PESAJES (aviso y
+  cuenta en la pestaña) y el CALENDARIO (la próxima fecha, aunque esté atrasada, y las que siguen; las sesiones hechas con
+  ✓). Desde el calendario o el inicio se abre ese plan (`pedirAbrirPlan` en sessionStorage).
+- Los paneles de PESAJES (Panel, Pesajes, Día 0, Hoja) se filtran por fechas (desde/hasta, 30 días, 90 días, 1 año) y
+  por trabajo.
+- División de tropas por rangos de peso en la manga: la hace JORNADA (fork jorn), no PESAJES.
