@@ -28,6 +28,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0010_bajas_destino.sql"),
     include_str!("../migraciones/0011_campanas.sql"),
     include_str!("../migraciones/0012_asocebu.sql"),
+    include_str!("../migraciones/0017_recordatorios.sql"),
 ];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.
@@ -47,7 +48,7 @@ const TABLAS: &[&str] = &[
 /// Otras tablas que se llenan desde la app y que una importación no anula.
 const OTRAS_TABLAS: &[&str] = &[
     "productos_sanitarios", "jornadas", "pasadas", "alertas_silenciadas", "campanas", "campana_animales", "asocebu_documentos", "asocebu_estados", "embriones_fiv",
-    "asocebu_plantillas",
+    "asocebu_plantillas", "recordatorios",
 ];
 
 /// Tablas de ASOCEBÚ que se llenan desde su pantalla (guardar_asocebu).
@@ -327,6 +328,7 @@ fn listar(estado: State<'_, Estado>, tabla: String) -> Result<Vec<Value>, String
         "asocebu_estados" => "SELECT * FROM asocebu_estados WHERE anulado = 0 ORDER BY animal_id, etapa, creado_en",
         "embriones_fiv" => "SELECT * FROM embriones_fiv WHERE anulado = 0 ORDER BY fecha_opu DESC, creado_en DESC",
         "asocebu_plantillas" => "SELECT * FROM asocebu_plantillas WHERE anulado = 0 ORDER BY clave",
+        "recordatorios" => "SELECT * FROM recordatorios WHERE anulado = 0 ORDER BY fecha",
         _ => return Err(format!("Tabla desconocida: {tabla}")),
     };
     filas(&con, sql, [])
@@ -1000,6 +1002,50 @@ fn aplicar_alerta(con: &mut Connection, datos: &Value, dispositivo: &str) -> Res
     Ok(r)
 }
 
+/// Recordatorio del calendario: `nuevo` (fila), `hecho` ({ id, hecho }) o `quitar` (id), con auditoría.
+fn aplicar_recordatorio(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let tx = con.transaction().map_err(e)?;
+    let id = if let Some(f) = datos.get("nuevo").and_then(Value::as_object) {
+        insertar(&tx, "recordatorios", f)?;
+        let id = f.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        auditar(&tx, &q, "recordatorio_nuevo", "recordatorios", &id, &json!({ "fecha": f.get("fecha"), "texto": f.get("texto") }))?;
+        id
+    } else if let Some(h) = datos.get("hecho").and_then(Value::as_object) {
+        let id = h.get("id").and_then(Value::as_str).ok_or("Recordatorio sin id")?.to_string();
+        let v = if h.get("hecho").and_then(Value::as_bool).unwrap_or(false) { 1 } else { 0 };
+        let n = tx
+            .execute("UPDATE recordatorios SET hecho = ?2, modificado_en = ?3 WHERE id = ?1 AND anulado = 0", params![id, v, cuando])
+            .map_err(e)?;
+        if n == 0 {
+            return Err("No se encontró el recordatorio".into());
+        }
+        auditar(&tx, &q, "recordatorio_hecho", "recordatorios", &id, &json!({ "hecho": v }))?;
+        id
+    } else {
+        let id = texto_de(datos, "quitar");
+        let n = tx
+            .execute("UPDATE recordatorios SET anulado = 1, modificado_en = ?2 WHERE id = ?1 AND anulado = 0", params![id, cuando])
+            .map_err(e)?;
+        if n == 0 {
+            return Err("No se encontró el recordatorio".into());
+        }
+        auditar(&tx, &q, "recordatorio_quitado", "recordatorios", &id, &json!({}))?;
+        id
+    };
+    tx.commit().map_err(e)?;
+    Ok(json!({ "id": id }))
+}
+
+#[tauri::command]
+async fn guardar_recordatorio(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    aplicar_recordatorio(&mut con, &datos, &dispositivo)
+}
+
 /// ASOCEBÚ: inserta filas y anula otras (por id o por origen) en las tablas de ASOCEBÚ, en una sola transacción, con
 /// auditoría. Datos: { cuando, usuario, accion, insertar: { tabla: [filas] }, anular: { tabla: [ids] },
 /// anular_origen: { tabla, origen } }. Una plantilla nueva reemplaza la anterior de la misma clave.
@@ -1291,6 +1337,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             guardar_campana,
+            guardar_recordatorio,
             info,
             listar,
             importar,
@@ -1700,6 +1747,20 @@ mod pruebas {
         assert_eq!(contar(&con, "SELECT COUNT(*) FROM campana_animales WHERE anulado = 0").unwrap(), 1, "la lista nueva reemplaza la anterior");
         let malo = json!({ "id": "m9", "cabana_id": "el-reino", "campana_id": "c1", "animal_id": "no-existe", "creado_en": "c" });
         assert!(aplicar_campana(&mut con, &json!({ "cuando": "c4", "campana": { "id": "c1" }, "animales": [malo] }), "eq").is_err());
+    }
+
+    #[test]
+    fn recordatorios_nuevo_hecho_y_quitado() {
+        let mut con = base_en_memoria();
+        let f = json!({ "id": "r1", "cabana_id": "el-reino", "fecha": "2026-10-30", "texto": "Llega el semen", "creado_en": "c" });
+        aplicar_recordatorio(&mut con, &json!({ "cuando": "c", "nuevo": f }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM recordatorios WHERE anulado = 0 AND hecho = 0").unwrap(), 1);
+        aplicar_recordatorio(&mut con, &json!({ "cuando": "c2", "hecho": { "id": "r1", "hecho": true } }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM recordatorios WHERE hecho = 1").unwrap(), 1);
+        aplicar_recordatorio(&mut con, &json!({ "cuando": "c3", "quitar": "r1" }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM recordatorios WHERE anulado = 0").unwrap(), 0, "no se borra: queda anulado");
+        assert!(aplicar_recordatorio(&mut con, &json!({ "cuando": "c4", "quitar": "r1" }), "eq").is_err());
+        assert!(aplicar_recordatorio(&mut con, &json!({ "cuando": "c5", "hecho": { "id": "nada", "hecho": true } }), "eq").is_err());
     }
 
     #[test]

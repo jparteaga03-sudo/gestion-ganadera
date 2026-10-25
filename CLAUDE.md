@@ -417,3 +417,19 @@ Mensajes en español. Terminar con las líneas de atribución que indique la ses
   aspiración, preñez por embrión, leche de las hijas o ganancia de los hijos). Árbol genealógico completo: fase 2.
 - Migración 0012 (`asocebu_documentos`, `asocebu_estados`, `embriones_fiv`, `asocebu_plantillas`); comando
   `guardar_asocebu` (insertar / anular / anular_origen solo en estados); al importar se re-enlazan estados y donantes.
+
+## CALENDARIO DE TRABAJO (25/10/2026)
+- Pantalla `calendario` (tarjeta de INICIO «Listo», dibujo `calendario`), como el lienzo: vistas Mes / Semana / Lista
+  (semanas de lunes a domingo; Lista = atrasado + próximos 60 días), ‹ › y «Hoy», «+ Programar campaña» (va a JORNADA) y
+  «+ Recordatorio». Capas que se prenden y apagan: campañas y jornadas (la campaña aparece cada día de desde a hasta),
+  protocolos (Día 8 e IATF Día 10 proyectados desde el Día 0 de los programas del Excel en curso: Día 0 en los últimos 15
+  días y sin inseminación), partos probables (por día y tropa), diagnósticos sugeridos (servicio + 35 días, servicios de
+  los últimos 120 días sin diagnóstico), refuerzos y retiros (refuerzos que tocan; el día siguiente al fin del retiro de
+  leche o carne), destetes (lactantes a los 7 meses, por semana y tropa) y control lechero (último + intervalo típico),
+  plazos de ASOCEBÚ (vence de cada comunicación pendiente: usa `agruparServicios` / `agruparNacimientos`, así toma el
+  plazo que tenga cada una) y recordatorios. «Avisar con 1/2/3/5/7 días»: Atención = atrasado (hasta 180 días) y lo que
+  viene dentro del aviso. Vista, capas y aviso se recuerdan en el navegador (localStorage, con try/catch).
+- Recordatorios: migración **0017_recordatorios** (fecha, texto, hecho), comando `guardar_recordatorio` (nuevo / hecho /
+  quitar = anulado) con auditoría y prueba Rust; no los toca una importación. Reglas en `packages/reglas/src/calendario.ts`.
+- Al tocar un día: lo que hay ese día y «+ Recordatorio este día»; al tocar un trabajo: detalle y «Abrir en <módulo>».
+  Los partos llevan a `nacimientos` si existe la pantalla; si no, a REPRODUCCIÓN.
