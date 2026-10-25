@@ -9,7 +9,7 @@ import { EditorAnimal } from './editorContexto.ts';
 import type { ReactNode } from 'react';
 import { alertasDe, contextoAlertas } from '../../packages/reglas/src/alertas.ts';
 import {
-  CAMPOS_ANIMAL, esTituloConocido, funcionesSugeridas, identificacionDe, pareceTitulo, revisarIdentificacion, textoFunciones, tipoRegistroDe,
+  CAMPOS_ANIMAL, carimboDe, esTituloConocido, funcionesSugeridas, identificacionDe, pareceTitulo, revisarIdentificacion, textoFunciones, tipoRegistroDe,
 } from '../../packages/reglas/src/campos.ts';
 import { buscar, contiene } from '../../packages/reglas/src/identificar.ts';
 import { fmt } from '../../packages/reglas/src/texto.ts';
@@ -48,12 +48,12 @@ interface Props {
 /** Activos de entrada; los dados de baja (muertes, descartes y ventas) se ven al elegirlo. */
 type Vista = 'activos' | 'bajas' | 'todos';
 type Solo = '' | 'revisar' | 'cambios';
-type Grupo = 'lotes' | 'categorias' | 'sexos' | 'razas' | 'repro' | 'registros' | 'funciones' | 'alertas' | 'estados';
+type Grupo = 'lotes' | 'categorias' | 'sexos' | 'razas' | 'repro' | 'carimbos' | 'registros' | 'funciones' | 'alertas' | 'estados';
 /** Lista vacía = sin filtro (todo marcado, como en Excel); NINGUNO = todo desmarcado. */
 type Sel = Record<Grupo, string[]>;
 const NINGUNO = '\u0000ninguno';
 const SIN_ALERTAS = 'Sin alertas';
-const selVacia = (): Sel => ({ lotes: [], categorias: [], sexos: [], razas: [], repro: [], registros: [], funciones: [], alertas: [], estados: [] });
+const selVacia = (): Sel => ({ lotes: [], categorias: [], sexos: [], razas: [], repro: [], carimbos: [], registros: [], funciones: [], alertas: [], estados: [] });
 interface Fechas { sinCorralDesde: string; partoDesde: string; partoHasta: string }
 interface Producto { clave: string; texto: string; desde: string | null }
 
@@ -65,7 +65,7 @@ function filtroInicial(entrada: string, datos: Datos): { vista: Vista; sel: Sel;
     const it = interpretarPregunta(entrada.slice(PREFIJO_PREGUNTA.length), contextoPregunta(datos));
     if (!it.ok || it.tipo !== 'animales') return r;
     const f: FiltroPregunta = it.filtro;
-    r.sel = { lotes: f.lotes, categorias: f.categorias, sexos: f.sexos, razas: f.razas, repro: f.repro, registros: f.registros, funciones: f.funciones, alertas: f.alertas, estados: f.estados };
+    r.sel = { lotes: f.lotes, categorias: f.categorias, sexos: f.sexos, razas: f.razas, repro: f.repro, carimbos: f.carimbos, registros: f.registros, funciones: f.funciones, alertas: f.alertas, estados: f.estados };
     if (f.estados.length) r.vista = 'bajas';
     r.fechas = { sinCorralDesde: f.sinCorralDesde ?? '', partoDesde: f.partoDesde ?? '', partoHasta: f.partoHasta ?? '' };
     if (f.producto) r.producto = { clave: f.producto, texto: f.productoTexto, desde: f.productoDesde };
@@ -199,6 +199,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
     { k: 'sexos', t: 'Sexo', v: (a) => [a.sexo || VACIAS] },
     { k: 'razas', t: 'Raza', v: (a) => [a.raza || VACIAS] },
     { k: 'repro', t: 'Estado reproductivo', v: (a) => [grupoRepro(a)] },
+    { k: 'carimbos', t: 'Carimbo (año de nacimiento)', v: (a) => [String(carimboDe(a) ?? VACIAS)] },
     { k: 'registros', t: 'Registro', v: (a) => [a.tipoRegistro || 'Sin registro'] },
     { k: 'funciones', t: 'Funciones', v: (a) => (a.funciones.length ? a.funciones : [VACIAS]) },
     { k: 'alertas', t: 'Alertas', v: (a) => { const l = extras.get(a.id)?.alertas ?? []; return l.length ? [...new Set(l.map(tipoAlerta))] : [SIN_ALERTAS]; } },

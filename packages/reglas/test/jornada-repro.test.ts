@@ -28,3 +28,8 @@ test('servicios y diagnósticos de la manga cambian el estado reproductivo al te
   assert.equal(por.get('c')!.partoProbable, null);
   assert.equal(por.has('d'), false, 'la última pasada fue «no trabajar»');
 });
+
+test('una lactante o un destete nunca queda vacía al terminar', () => {
+  const r = cambiosReproDeJornada('2026-10-25', [pas('t', 1, { diag: { resultado: 'Vacía' } })], () => ({ estadoRepro: '', fechaServicio: null, sexo: 'Hembra', categoria: 'Destete' }));
+  assert.equal(r.length, 0);
+});

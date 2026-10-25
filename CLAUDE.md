@@ -749,3 +749,13 @@ pasado, días en leche y alertas se calculan al fin del rango.
   nota de por qué se descartó o queda pendiente (va en `observacion`) y, en Girolando, el arete ASOCEBÚ asignado (va al
   estado ARETE y a la ficha del animal, `areteA`). Un solo botón «Guardar ASOCEBÚ».
 - Hemolab = preventivo (`esPreventivo` en sanidad.ts): sigue con su retiro, pero no cuenta como animal enfermo.
+
+## Vacías bien contadas y carimbo (v0.9)
+- `aplicaRepro` / `esVacia` (campos.ts): el estado reproductivo solo aplica a hembras que no son Lactante ni Destete
+  (ni machos). `grupoRepro` devuelve «No aplica» para ellas; la planilla avisa si alguien les escribe un estado;
+  `cambiosReproDeJornada` no las toca. Verificado con el inventario del 25/10/2026: ninguna lactante ni destete
+  figura como vacía. El importador ahora reconoce «PREÑADA» sin método (antes quedaba en mayúsculas tal cual).
+- Carimbo (año de nacimiento): migración 0022 `animales.carimbo` (se llena con el año de `nacimiento` en las bases que
+  ya existen), columna CARIMBO del Excel si la hay (`carimboCelda`), campo editable al final de la planilla, el parto
+  registrado lo pone solo. `carimboDe(a)` = carimbo o año de nacimiento: se ve en la manga, se filtra en ANIMALES
+  («Carimbo (año de nacimiento)») y en «Preguntar a la app» («carimbo 2022», «nacidas en 2023»).

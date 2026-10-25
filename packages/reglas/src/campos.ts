@@ -37,6 +37,8 @@ export interface AnimalCampos {
   procedencia?: string;
   marca?: string;
   fechaIngreso?: Fecha | null;
+  /** Carimbo: año de nacimiento que lleva marcado (de la fecha de nacimiento o escrito a mano). */
+  carimbo?: number | null;
 }
 
 export type ClaveCampo = keyof AnimalCampos;
@@ -75,6 +77,12 @@ export const CATEGORIAS = ['Nulípara', 'Primípara', 'Multípara', 'Lactante', 
 export const FUNCIONES = ['Vientre', 'Donante', 'Receptora', 'Ordeño', 'Reproductor', 'Engorde'];
 export const ESTADOS = ['Activo', 'Muerto', 'Vendido', 'Descarte'];
 export const SEXOS = ['Hembra', 'Macho'];
+/** El estado reproductivo solo aplica a hembras que ya no son terneras (no a lactantes, destetes ni machos). */
+export const aplicaRepro = (a: { sexo: string; categoria: string }) => a.sexo !== 'Macho' && a.categoria !== 'Lactante' && a.categoria !== 'Destete' && a.categoria !== 'Torillo' && a.categoria !== 'Toro';
+/** Vacía de verdad: hembra en edad reproductiva con estado «Vacía» (una lactante o destete nunca cuenta como vacía). */
+export const esVacia = (a: { sexo: string; categoria: string; estadoRepro: string }) => aplicaRepro(a) && /^vac/i.test(a.estadoRepro);
+/** Carimbo (año de nacimiento): el escrito o, si no, el año de la fecha de nacimiento. */
+export const carimboDe = (a: { carimbo?: number | null; nacimiento: Fecha | null }): number | null => a.carimbo ?? (a.nacimiento ? Number(a.nacimiento.slice(0, 4)) : null);
 export const ESTADOS_REPRO = ['Vacía', 'Preñada (IATF)', 'Preñada (FIV)', 'Preñada (TE)', 'Preñada (monta)', 'Preñada'];
 
 /** Clave para comparar sin tildes, mayúsculas ni espacios de más. */
@@ -354,7 +362,7 @@ export const CAMPOS_ANIMAL: DefCampoAnimal[] = [
       if (v) return { cambio: { estadoRepro: v } };
       return { cambio: { estadoRepro: s(t) }, aviso: 'Estado reproductivo no habitual: se guarda tal cual' };
     },
-    revisar: (a) => (preñada(a.estadoRepro) && !a.fechaServicio ? { aviso: 'Preñada sin fecha de servicio' } : null),
+    revisar: (a) => (a.estadoRepro && !aplicaRepro(a) ? { aviso: `${a.sexo === 'Macho' ? 'Un macho' : a.categoria === 'Lactante' ? 'Una lactante' : 'Una destete'} no lleva estado reproductivo: no cuenta como vacía ni preñada` } : preñada(a.estadoRepro) && !a.fechaServicio ? { aviso: 'Preñada sin fecha de servicio' } : null),
   },
   {
     clave: 'eid4', titulo: 'Arete chip perdido', ancho: 100, ayuda: 'Los últimos 4 números del chip que se perdió.',
@@ -399,6 +407,19 @@ export const CAMPOS_ANIMAL: DefCampoAnimal[] = [
   txt('procedencia', 'Procedencia', 140, true),
   txt('marca', 'Marca', 90, true),
   fecha('fechaIngreso', 'Fecha de ingreso'),
+  {
+    clave: 'carimbo', titulo: 'Carimbo', ancho: 80, ayuda: 'Año de nacimiento que lleva marcado (4 números, ej.: 2022).',
+    texto: (a) => (a.carimbo ? String(a.carimbo) : ''),
+    escribir: (t) => {
+      if (!s(t).trim()) return { cambio: { carimbo: null } };
+      const x = s(t).replace(/\D/g, '');
+      const n = Number(x.length === 2 ? '20' + x : x);
+      if (!/^\d{4}$/.test(String(n)) || n < 1990 || n > 2100) return { error: `«${s(t)}» no es un carimbo: escribe el año, ej.: 2022` };
+      return { cambio: { carimbo: n } };
+    },
+    revisar: (a, hoy) => (a.carimbo && a.carimbo > Number(hoy.slice(0, 4)) ? { aviso: 'Carimbo de un año que todavía no llegó' } : a.carimbo && a.nacimiento && Number(a.nacimiento.slice(0, 4)) !== a.carimbo ? { aviso: `El carimbo no coincide con el año de nacimiento (${a.nacimiento.slice(0, 4)})` } : null),
+    orden: (a) => String(a.carimbo ?? ''),
+  },
 ];
 
 export const CAMPO_POR_CLAVE = new Map(CAMPOS_ANIMAL.map((c) => [c.clave, c]));

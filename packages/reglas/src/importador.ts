@@ -75,6 +75,8 @@ export interface AnimalImportado {
   procedencia?: string;
   marca?: string;
   fechaIngreso?: Fecha | null;
+  /** Carimbo: columna CARIMBO o el año de la fecha de nacimiento. */
+  carimbo?: number | null;
   alertas: string[];
   /** Celdas originales de la fila, tal cual (para trabajos futuros sin volver a importar). Vacío en los animales que solo
    *  están en MUERTES-VENTAS (su fila es negativa: −3 = fila 3 de esa hoja). */
@@ -181,7 +183,7 @@ const CAT: Record<string, string> = {
   TORO: 'Toro', TORILLO: 'Torillo', DONANTE: 'Multípara', DESCONOCIDO: 'Por definir', '': 'Por definir',
 };
 
-const REPRO: Record<string, string> = { VACIA: 'Vacía', 'PREÑADAIATF': 'Preñada (IATF)', 'PREÑADAFIV': 'Preñada (FIV)', '': '' };
+const REPRO: Record<string, string> = { VACIA: 'Vacía', 'VACÍA': 'Vacía', 'PREÑADA': 'Preñada', 'PREÑADAIATF': 'Preñada (IATF)', 'PREÑADAFIV': 'Preñada (FIV)', 'PREÑADATE': 'Preñada (TE)', 'PREÑADAMONTA': 'Preñada (monta)', 'PREÑADA(IATF)': 'Preñada (IATF)', 'PREÑADA(FIV)': 'Preñada (FIV)', '': '' };
 const MAPA_RES: Record<string, string> = { Aprobado: 'Aceptado', Descarte: 'Rechazado', Pendiente: 'Pendiente', 'Sin evaluación': 'Pendiente' };
 
 /** Toros con otro nombre escrito (decisión del 13/10/2026). */
@@ -271,6 +273,14 @@ export function fechaBaja(v: Celda, hoy?: Fecha): { fecha: Fecha | null; aprox: 
 }
 
 /** Peso al nacer escrito en el Excel (número o texto «32,5»); fuera de 5 a 90 kg no es un peso al nacer. */
+/** Carimbo: el año escrito en la columna CARIMBO (2022 o 22) o, si no hay, el año de la fecha de nacimiento. */
+export function carimboCelda(v: Celda, nacimiento: Fecha | null): number | null {
+  const x = String(v ?? '').replace(/\D/g, '');
+  const n = x.length === 2 ? 2000 + Number(x) : x.length === 4 ? Number(x) : NaN;
+  if (n >= 1990 && n <= 2100) return n;
+  return nacimiento ? Number(nacimiento.slice(0, 4)) : null;
+}
+
 export function pesoNacer(v: Celda): number | null {
   const t = typeof v === 'number' ? v : Number(s(v).replace(/\s*kg$/i, '').replace(',', '.'));
   if (!Number.isFinite(t) || t < 5 || t > 90) return null;
@@ -801,6 +811,7 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
       bajaCausa: a.bajaDe?.causa ?? '',
       bajaDestino: destinoDeCausa(a.bajaDe?.causa ?? ''), bajaComprador: '', bajaPeso: null, bajaPrecio: null,
       pesoNacimiento: pesoNacer(c(a.r, 'pesoNac')), separadoMadre: false,
+      carimbo: carimboCelda(c(a.r, 'carimbo'), fechaCelda(a, m.nacimiento)),
       alertas: [],
       origen: a.r,
     });

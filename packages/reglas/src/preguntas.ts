@@ -2,15 +2,17 @@
 // inventa cifras: entiende la pregunta, muestra qué entendió y calcula con sus propios datos. Si no entiende, lo dice.
 // Reglas puras: la pantalla arma el contexto (tropas, productos, última vez en el corral…).
 import { estaPrenada } from './alertas.ts';
-import { CATEGORIAS, RAZAS_APP } from './campos.ts';
+import { CATEGORIAS, RAZAS_APP, aplicaRepro, carimboDe } from './campos.ts';
 import type { Fecha } from './texto.ts';
 import { fmt, partes, sumarDias } from './texto.ts';
 
 /** Grupo reproductivo con que se filtra (el detalle IATF / FIV / TE sigue en la columna). */
-export type GrupoRepro = 'Preñada' | 'Vacía' | 'Pendiente de diagnóstico' | 'Sin dato';
-export const GRUPOS_REPRO: GrupoRepro[] = ['Preñada', 'Vacía', 'Pendiente de diagnóstico', 'Sin dato'];
+export type GrupoRepro = 'Preñada' | 'Vacía' | 'Pendiente de diagnóstico' | 'Sin dato' | 'No aplica';
+export const GRUPOS_REPRO: GrupoRepro[] = ['Preñada', 'Vacía', 'Pendiente de diagnóstico', 'Sin dato', 'No aplica'];
 
-export function grupoRepro(a: { estadoRepro: string; fechaServicio: string | null }): GrupoRepro {
+export function grupoRepro(a: { estadoRepro: string; fechaServicio: string | null; sexo?: string; categoria?: string }): GrupoRepro {
+  // lactantes, destetes y machos no son vacías ni preñadas
+  if (a.sexo !== undefined && a.categoria !== undefined && !aplicaRepro({ sexo: a.sexo, categoria: a.categoria })) return 'No aplica';
   if (estaPrenada(a.estadoRepro)) return 'Preñada';
   if (/vac/i.test(a.estadoRepro)) return 'Vacía';
   if (a.fechaServicio) return 'Pendiente de diagnóstico';
@@ -25,6 +27,8 @@ export interface FiltroPregunta {
   sexos: string[];
   razas: string[];
   repro: GrupoRepro[];
+  /** Carimbo (año de nacimiento), como texto: «2022». */
+  carimbos: string[];
   /** Tipo de registro: Tradicional, L.A., Holstein (ASOCRALE) o Sin registro. */
   registros: string[];
   funciones: string[];
@@ -42,7 +46,7 @@ export interface FiltroPregunta {
 }
 
 export const filtroVacio = (): FiltroPregunta => ({
-  lotes: [], categorias: [], sexos: [], razas: [], repro: [], registros: [], funciones: [], alertas: [], estados: [],
+  lotes: [], categorias: [], sexos: [], razas: [], repro: [], carimbos: [], registros: [], funciones: [], alertas: [], estados: [],
   sinCorralDesde: null, partoDesde: null, partoHasta: null, producto: null, productoTexto: '', productoDesde: null,
 });
 
@@ -140,7 +144,12 @@ export function interpretarPregunta(pregunta: string, ctx: ContextoPregunta): In
   let q = ' ' + normalizarPregunta(q0) + ' ';
   const quita = (txt: string) => { q = quitarPalabras(q, txt); };
   const [y0, m0] = partes(ctx.hoy);
-  const quiereLista = / (cuales|lista|listame|dame|muestrame|muestra|mostrar|quienes|que animales|que vacas|ver) /.test(q);
+  // carimbo (año de nacimiento): «carimbo 2022», «carimbo 22», «nacidas en 2023» (se lee primero y se quita)
+  for (const m of [...q.matchAll(/ (?:carimbos? (?:de )?|nacid[oa]s? (?:en|el) (?:(?:el )?ano )?)(\d{4}|\d{2})(?= )/g)]) {
+    const y = m[1].length === 2 ? '20' + m[1] : m[1];
+    if (!f.carimbos.includes(y)) f.carimbos.push(y);
+    quita(m[0] + ' ');
+  }
 
   // ¿cuántas tropas?
   if (/ (cuantas tropas|cuantos lotes|que tropas|cuales tropas|cuales son las tropas|lista de tropas) /.test(q)) {
@@ -234,6 +243,8 @@ export function interpretarPregunta(pregunta: string, ctx: ContextoPregunta): In
   const FUN: [RegExp, string][] = [[/ donantes? /, 'Donante'], [/ receptoras? /, 'Receptora'], [/ (ordeno|ordenando|en produccion|lecheras?) /, 'Ordeño'], [/ reproductor(es)? /, 'Reproductor'], [/ engorde /, 'Engorde'], [/ vientres? /, 'Vientre']];
   for (const [r, x] of FUN) if (r.test(q)) f.funciones.push(x);
 
+  const quiereLista = / (cuales|lista|listame|dame|muestrame|muestra|mostrar|quienes|que animales|que vacas|ver) /.test(q);
+
   // registro
   if (/ sin registro /.test(q)) f.registros.push('Sin registro');
   else if (/ (con registro|registrad[oa]s?) /.test(q)) f.registros.push('Tradicional', 'L.A.', 'Holstein (ASOCRALE)');
@@ -264,7 +275,7 @@ export function interpretarPregunta(pregunta: string, ctx: ContextoPregunta): In
   }
 
   const esTotal = / (cuantos animales|cuantas cabezas|total del hato|cuantos hay en total|cuantos animales hay|todos los animales|el hato) /.test(q);
-  const hayAlgo = ['lotes', 'categorias', 'sexos', 'razas', 'repro', 'registros', 'funciones', 'alertas', 'estados'].some((k) => (f[k as keyof FiltroPregunta] as string[]).length)
+  const hayAlgo = ['lotes', 'categorias', 'sexos', 'razas', 'repro', 'carimbos', 'registros', 'funciones', 'alertas', 'estados'].some((k) => (f[k as keyof FiltroPregunta] as string[]).length)
     || f.sinCorralDesde || f.partoDesde || f.producto;
   if (!hayAlgo && !esTotal) return fallo(`No entendí la pregunta «${q0}». ${AYUDA_PREGUNTA} Prueba con uno de los ejemplos.`);
   return { ok: true, tipo: 'animales', filtro: f, entendi: textoFiltro(f), quiereLista };
@@ -280,6 +291,7 @@ export function textoFiltro(f: FiltroPregunta): string {
   if (f.sexos.length === 1) p.push(f.sexos[0] === 'Hembra' ? 'hembras' : 'machos');
   if (f.razas.length) p.push('raza ' + lista(f.razas));
   if (f.repro.length) p.push(lista(f.repro.map((r) => (r === 'Preñada' ? 'preñadas' : r === 'Vacía' ? 'vacías' : r.toLowerCase()))));
+  if (f.carimbos.length) p.push('carimbo ' + lista(f.carimbos));
   if (f.registros.length) p.push('registro ' + lista(f.registros));
   if (f.funciones.length) p.push('función ' + lista(f.funciones.map((x) => x.toLowerCase())));
   if (f.alertas.length) p.push(lista(f.alertas.map((x) => x.toLowerCase())));
@@ -299,6 +311,8 @@ export interface AnimalPregunta {
   estadoRepro: string;
   fechaServicio: string | null;
   partoProbable: string | null;
+  nacimiento?: string | null;
+  carimbo?: number | null;
   tipoRegistro: string;
   funciones: string[];
 }
@@ -318,6 +332,7 @@ export function cumplePregunta(a: AnimalPregunta, f: FiltroPregunta, x: ExtraPre
   if (f.sexos.length && !f.sexos.includes(a.sexo)) return false;
   if (f.razas.length && !f.razas.includes(a.raza)) return false;
   if (f.repro.length && !f.repro.includes(grupoRepro(a))) return false;
+  if (f.carimbos.length && !f.carimbos.includes(String(carimboDe({ carimbo: a.carimbo, nacimiento: a.nacimiento ?? null }) ?? ''))) return false;
   if (f.registros.length && !f.registros.includes(a.tipoRegistro || 'Sin registro')) return false;
   if (f.funciones.length && !f.funciones.some((fn) => a.funciones.includes(fn))) return false;
   if (f.alertas.length && !f.alertas.some((t) => x.alertas.includes(t))) return false;

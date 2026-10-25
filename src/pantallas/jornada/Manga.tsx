@@ -22,6 +22,7 @@ import { indiceFamilia } from '../../../packages/reglas/src/familia.ts';
 import { estadosActuales } from '../../../packages/reglas/src/asocebu.ts';
 import { leerAsocebu } from '../../datos/asocebu.ts';
 import { DiasEnLeche } from '../leche/MangaLeche.tsx'; // v0.9 días en leche en el control lechero
+import { carimboDe } from '../../../packages/reglas/src/campos.ts';
 import MangaAsocebu from '../asocebu/MangaAsocebu.tsx';
 import { AvisosAlertaManga, BotonAlertaManga } from './AlertasManga.tsx';
 import type { TabHistorial } from './Historiales.tsx';
@@ -582,7 +583,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                       </div>
                     )}
                     <span style={{ fontSize: 14, color: 'var(--texto-2)' }}>
-                      {[animal.raza + (animal.grado ? ` ${animal.grado}` : ''), animal.sexo || 'sexo sin dato', animal.nacimiento ? `nació el ${fmt(animal.nacimiento)}` : 'sin fecha de nacimiento'].join(' · ')}
+                      {[animal.raza + (animal.grado ? ` ${animal.grado}` : ''), animal.sexo || 'sexo sin dato', carimboDe(animal) ? `carimbo ${carimboDe(animal)}` : 'sin carimbo', animal.nacimiento ? `nació el ${fmt(animal.nacimiento)}` : 'sin fecha de nacimiento'].join(' · ')}
                     </span>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>

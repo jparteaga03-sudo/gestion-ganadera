@@ -35,6 +35,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0019_vacunas_obligatorias.sql"),
     include_str!("../migraciones/0020_partos_categoria.sql"),
     include_str!("../migraciones/0021_alertas_manga.sql"),
+    include_str!("../migraciones/0022_carimbo.sql"),
 ];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.
@@ -43,7 +44,7 @@ const EDITABLES: &[&str] = &[
     "grado", "sexo", "categoria", "lote", "estado", "tipo_registro", "num_registro", "madre", "madre_eid", "madre_lid",
     "donante", "padre", "estado_repro", "fecha_servicio", "parto_probable", "nacimiento", "nota", "baja",
     "baja_fecha", "baja_fecha_aprox", "baja_causa", "baja_destino", "baja_comprador", "baja_peso", "baja_precio",
-    "peso_nacimiento", "separado_madre", "procedencia", "marca", "fecha_ingreso",
+    "peso_nacimiento", "separado_madre", "procedencia", "marca", "fecha_ingreso", "carimbo",
 ];
 
 /// Tablas que se pueden llenar desde la importación, en el orden en que se insertan. Una importación nueva anula lo

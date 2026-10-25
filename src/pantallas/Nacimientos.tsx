@@ -195,7 +195,7 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
         donante: metodo === 'FIV' ? donante : '', padre, estadoRepro: '', fechaServicio: null, partoProbable: null, ultimoTrabajo: null,
         nacimiento: fechaP, nota: `Nacido el ${fmt(fechaP)} · parto ${tipo.toLowerCase()}${crias.length > 1 ? ' · mellizo' : ''}${queda ? '' : ' · separado de la madre'}`,
         baja: '', bajaFecha: c.viva ? null : fechaP, bajaFechaAprox: false, bajaCausa: c.viva ? '' : tipo === 'Aborto' ? 'ABORTO' : 'NACIÓ MUERTO',
-        bajaDestino: '', bajaComprador: '', bajaPeso: null, bajaPrecio: null, pesoNacimiento: pesoOk, separadoMadre: !queda,
+        bajaDestino: '', bajaComprador: '', bajaPeso: null, bajaPrecio: null, pesoNacimiento: pesoOk, separadoMadre: !queda, carimbo: Number(fechaP.slice(0, 4)),
         alertasImportacion: [], origen: [],
       } as Animal;
       const t = tipoRegistroDe(base);

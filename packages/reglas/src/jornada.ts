@@ -7,6 +7,7 @@ import type { EventoTrabajo, EventoTrabajoResumen, PesoAnimal } from './pesajes.
 import { CALIFICACIONES, ultimoPeso } from './pesajes.ts';
 import type { Fecha } from './texto.ts';
 import { diasEntre, fmt, sumarDias } from './texto.ts';
+import { aplicaRepro } from './campos.ts';
 import type { TrabajoJornada, VerManga } from './tipoTrabajo.ts';
 import { nombreTrabajo, soloCheck, trabajadaEn, trabajosDe } from './tipoTrabajo.ts';
 
@@ -348,7 +349,7 @@ const EMBRION_DIAS = 7;
 export function cambiosReproDeJornada(
   fecha: Fecha,
   pasadas: Pasada[],
-  animal: (id: string) => { estadoRepro: string; fechaServicio: Fecha | null } | undefined,
+  animal: (id: string) => { estadoRepro: string; fechaServicio: Fecha | null; sexo?: string; categoria?: string } | undefined,
   ultimoServicio: (id: string) => { tipo: 'inseminacion' | 'transferencia'; fecha: Fecha } | null = () => null,
 ): CambioRepro[] {
   const ultima = new Map<string, Pasada>();
@@ -361,6 +362,8 @@ export function cambiosReproDeJornada(
   for (const [id, p] of ultima) {
     const a = animal(id);
     if (!a) continue;
+    // lactantes, destetes y machos no llevan estado reproductivo
+    if (a.sexo !== undefined && a.categoria !== undefined && !aplicaRepro({ sexo: a.sexo, categoria: a.categoria })) continue;
     const d = p.datos;
     if (d.diag?.resultado === 'Preñada') {
       const serv = d.transferencia?.embrion.trim() ? { tipo: 'transferencia' as const, fecha } : d.servicio?.toro.trim() ? { tipo: 'inseminacion' as const, fecha } : ultimoServicio(id);

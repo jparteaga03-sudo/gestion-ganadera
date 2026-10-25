@@ -43,7 +43,7 @@ const esTernero = (t: string) => /^(N |NUM |NUMERO |NRO )?(DE )?TERNERO( N| NUM|
 
 export type CampoInventario =
   | 'num' | 'eid' | 'lid' | 'ternero' | 'rgn' | 'rgd' | 'la' | 'areteA' | 'raza' | 'nacimiento' | 'categoria' | 'lote'
-  | 'madreEid' | 'madreLid' | 'donante' | 'padre' | 'estado' | 'sexo' | 'nota' | 'fpp' | 'servicio' | 'repro' | 'pesoNac';
+  | 'madreEid' | 'madreLid' | 'donante' | 'padre' | 'estado' | 'sexo' | 'nota' | 'fpp' | 'servicio' | 'repro' | 'pesoNac' | 'carimbo';
 
 export const CAMPOS_INVENTARIO: DefCampo<CampoInventario>[] = [
   { campo: 'num', nombre: 'N.º de orden', reconoce: eq('NUM', 'N', 'NRO', 'NUMERO'), fijo: 0 },
@@ -59,6 +59,7 @@ export const CAMPOS_INVENTARIO: DefCampo<CampoInventario>[] = [
   },
   { campo: 'raza', nombre: 'Raza', obligatorio: true, reconoce: eq('RAZA'), fijo: 7 },
   { campo: 'nacimiento', nombre: 'Fecha de nacimiento', reconoce: (t) => /^(FECHA (DE )?)?NAC(IMIENTO)?$/.test(t), fijo: 8 },
+  { campo: 'carimbo', nombre: 'Carimbo (año de nacimiento)', reconoce: (t) => palabra(t, 'CARIMBO'), fijo: null },
   { campo: 'pesoNac', nombre: 'Peso al nacimiento', reconoce: (t) => palabra(t, 'PESO') && t.includes('NAC'), fijo: null },
   { campo: 'categoria', nombre: 'Categoría', obligatorio: true, reconoce: eq('CATEGORIA'), fijo: 12 },
   { campo: 'lote', nombre: 'Lote', obligatorio: true, reconoce: (t) => palabra(t, 'LOTE') || t === 'GRUPO' || t === 'TROPA', fijo: 13 },
