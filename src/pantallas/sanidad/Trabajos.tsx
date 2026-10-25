@@ -35,7 +35,7 @@ export function PestanaTrabajos({ datos, ix }: { datos: Datos; ix: IndiceSanidad
   );
 }
 
-function TrabajoSanitario({ t, datos, ix }: { t: ResumenTrabajoSanidad; datos: Datos; ix: IndiceSanidad }) {
+export function TrabajoSanitario({ t, datos, ix }: { t: ResumenTrabajoSanidad; datos: Datos; ix: IndiceSanidad }) {
   const [q, setQ] = useState('');
   const suyos = useMemo(() => datos.sanidad.filter((e) => (e.trabajo || 'Sin trabajo') === t.nombre), [datos.sanidad, t.nombre]);
   const porAnimal = useMemo(() => {

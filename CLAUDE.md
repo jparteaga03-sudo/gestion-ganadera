@@ -417,3 +417,19 @@ Mensajes en español. Terminar con las líneas de atribución que indique la ses
   aspiración, preñez por embrión, leche de las hijas o ganancia de los hijos). Árbol genealógico completo: fase 2.
 - Migración 0012 (`asocebu_documentos`, `asocebu_estados`, `embriones_fiv`, `asocebu_plantillas`); comando
   `guardar_asocebu` (insertar / anular / anular_origen solo en estados); al importar se re-enlazan estados y donantes.
+
+## SANIDAD por submódulos (25/10/2026)
+- Al entrar a SANIDAD se ven tarjetas con dibujo (`Submodulos` de `src/componentes/Dibujos.tsx`), en este orden:
+  **Historial sanitario de un animal** (el principal, tarjeta grande), Vacunas, Desparasitaciones, Suplementos y
+  vitaminas, Tratamientos veterinarios, Refuerzos y trabajos próximos, Animales enfermos; al final Pasar lo sanitario
+  del Excel, Todos los trabajos sanitarios, Productos y Resumen de hoy (el antiguo Panel). Cada tarjeta muestra números
+  de hoy; Refuerzos, Enfermos y Productos llevan insignia roja si hay algo que atender. Dentro, `CabeceraSub` con
+  «‹ Sanidad».
+- Vacunas / Desparasitaciones / Suplementos / Tratamientos (`sanidad/PorTipo.tsx`): el tipo sale del producto
+  (Productos: Vacuna, Desparasitación, Vitamina o mineral) o del evento (tratamiento, prueba). Filtros: desde/hasta
+  (dd/mm/aaaa) y uno o más trabajos (casillas con buscador; sin elegir = todos). Resumen por trabajo (fechas, animales,
+  producto, dosis, volver a aplicar, cuándo toca el refuerzo = fecha más nueva + días) y cada aplicación con su animal;
+  Excel. Tocar un trabajo abre su detalle (el `TrabajoSanitario` de siempre).
+- Refuerzos y trabajos próximos = Refuerzos + retiro de leche y carne vigente (`PestanaRetiro sinLista`). Animales
+  enfermos = Brucelosis (positivas, lote aislado, en ordeño, terneras sin cepa 19) + en tratamiento (últimos 30 días o
+  con retiro vigente). Las pruebas de laboratorio van a Enfermos y al historial.

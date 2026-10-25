@@ -839,3 +839,6 @@ td.resultado.falta { color: var(--ambar); }
 .cabecera-sub h1 { margin: 0; }
 .cabecera-sub .volver-sub { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--primario); font-weight: 700; font-size: 13px; cursor: pointer; font-family: inherit; }
 .cabecera-sub .acciones-sub { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.filtros-sub { display: flex; flex-direction: column; gap: 10px; }
+.filtros-sub .campo-selector input { height: 36px; border: 1px solid var(--borde-fuerte); border-radius: 8px; padding: 0 10px; font-family: var(--mono); font-size: 14px; width: 130px; }
+.elegir-trabajos > .buscar-trabajo { flex: none; width: 100%; }

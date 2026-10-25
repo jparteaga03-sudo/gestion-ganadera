@@ -10,7 +10,7 @@ import { Buscador } from '../repro/comun.tsx';
 import type { IndiceSanidad } from './comun.tsx';
 import { enOrdeno, fechaTxt, relativo, retirosHoy } from './comun.tsx';
 
-export function PestanaRetiro({ datos, ix, irProductos }: { datos: Datos; ix: IndiceSanidad; irProductos: () => void }) {
+export function PestanaRetiro({ datos, ix, irProductos, sinLista = false }: { datos: Datos; ix: IndiceSanidad; irProductos: () => void; sinLista?: boolean }) {
   const hoy = datos.hoy;
   const [q, setQ] = useState('');
   const [prod, setProd] = useState('');
@@ -53,7 +53,7 @@ export function PestanaRetiro({ datos, ix, irProductos }: { datos: Datos; ix: In
           />
         )}
       </div>
-      <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {!sinLista && <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <h2>Tratamientos ({num(tratamientos.length)})</h2>
         <div className="fila" style={{ alignItems: 'center' }}>
           <div style={{ flex: '1 1 300px', maxWidth: 460 }}><Buscador q={q} setQ={setQ} /></div>
@@ -72,7 +72,7 @@ export function PestanaRetiro({ datos, ix, irProductos }: { datos: Datos; ix: In
             { titulo: 'Trabajo', valor: (e) => e.trabajo, clase: () => 'suave' },
           ]}
         />
-      </div>
+      </div>}
     </div>
   );
 }
