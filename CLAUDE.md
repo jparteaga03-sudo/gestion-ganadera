@@ -483,6 +483,28 @@ Mensajes en español. Terminar con las líneas de atribución que indique la ses
   columna editable «Peso al nacer (kg)» en ANIMALES y el lápiz, en la ficha, y en el «Peso» del CDN de ASOCEBÚ.
 - Con el Excel real del 25/10: 33 animales con peso al nacer (promedio 30 kg); 42 partos esperados en 30 días (7 ya
   atrasados) y 94 en 60 días.
+## NACIMIENTOS: filtros y planilla para el potrero (v0.9)
+- La pestaña «Partos pendientes» (antes «Partos esperados») muestra de entrada **todas las preñadas**
+  (`partosPendientes` en nacimientos.ts): hembra activa con estado reproductivo «preñ…», o con parto probable desde hace
+  menos de 60 días; fecha = parto probable o servicio + 283. No sale la que ya parió esa preñez (parto en `datos.partos`
+  desde 100 días antes de la fecha probable). Las preñadas sin fecha quedan con `fecha` null y se marcan «sin fecha».
+- Servicio de cada preñez: el último inseminacion/transferencia/monta hasta 250 días antes de la fecha probable (o el
+  último). Método (`metodoServicio`): transferencia con donante = FIV, sin donante = TE, inseminación con «IATF» en el
+  programa o el título = IATF, si no IA, monta = MN. Trabajo = `programa`; raza esperada = la del evento (columna RAZA
+  ESPERADA), si falta la de la donante en FIV, si no la de la madre. Registro de la madre (`tipoRegistroMadre`): L.A.,
+  RGD, RGN, ASOCRALE, Arete ASOCEBÚ o Sin registro.
+- Filtros que se combinan (`filtrarPendientes`, `FiltroPendientes`): parto probable (todas, próximos 15/30/60/90/120
+  días o entre dos fechas dd/mm/aaaa), listas desplegables con casillas y cuántas hay (trabajo, método, raza esperada,
+  toro, registro de la madre; «(sin dato)» filtra los vacíos; cada lista cuenta con los demás filtros puestos), e
+  incluir o no las de fecha ya pasada y las sin fecha. Ordenar por parto probable, chip (EID) de menor a mayor o
+  últimos 4. Las tarjetas de 30 y 60 días ponen ese plazo. La TablaDatos sigue con su filtro por columna.
+- **Planilla para el potrero** (`src/datos/planillaPartos.ts`): solo las filas que quedan en la tabla (`alFiltrar`), en
+  el mismo orden. (1) Página para imprimir o «Guardar como PDF» en una ventana nueva (si no se puede abrir, desde un
+  marco): A4 horizontal, encabezado con fecha, cantidad y filtros, 18 filas por hoja (salto de página; dejan lugar para
+  escribir), FIV en negro y con barra a la izquierda, IATF con recuadro. (2) Excel «Planilla de partos - fecha.xlsx»
+  con título, fecha y filtros arriba. Casillas vacías: N.º de ternero, peso al nacer, raza, sexo (M/H), fecha de
+  nacimiento, observación, ¿se separa de la madre? (Sí/No).
+- Se quitó el «Excel de partos esperados» de la cabecera (lo reemplaza la planilla). Sin migración.
 ## CALENDARIO DE TRABAJO (25/10/2026)
 - Pantalla `calendario` (tarjeta de INICIO «Listo», dibujo `calendario`), como el lienzo: vistas Mes / Semana / Lista
   (semanas de lunes a domingo; Lista = atrasado + próximos 60 días), ‹ › y «Hoy», «+ Programar campaña» (va a JORNADA) y

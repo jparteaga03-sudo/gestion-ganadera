@@ -23,6 +23,7 @@ import { Dibujo } from '../componentes/Dibujos.tsx';
 import { ChipAnimal, coincideAnimal, conBaja, puntajeAnimal, registroDe, textoAnimal } from './Identidad.tsx';
 import { Buscador } from './repro/comun.tsx';
 import { BotonExcel } from './sanidad/comun.tsx';
+import PartosPendientes from './nacimientos/Pendientes.tsx';
 
 interface Props {
   datos: Datos;
@@ -39,15 +40,14 @@ const equipoDe = (datos: Datos) => ({ cabanaId: datos.info?.cabanaId ?? 'el-rein
 
 export default function Nacimientos({ datos, ir, recargar }: Props) {
   const [pestana, setPestana] = useState<Pestana>('esperados');
-  const [plazo, setPlazo] = useState(30);
+  const [plazo, setPlazo] = useState<number | null>(null);
   const [madreId, setMadreId] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{ ok: boolean; t: string } | null>(null);
   const hoy = datos.hoy;
   const porId = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
-  const esperados = useMemo(() => partosEsperados(datos.animales, hoy, plazo), [datos.animales, hoy, plazo]);
   const esp30 = useMemo(() => partosEsperados(datos.animales, hoy, 30).filter((x) => x.faltan >= 0).length, [datos.animales, hoy]);
   const esp60 = useMemo(() => partosEsperados(datos.animales, hoy, 60).filter((x) => x.faltan >= 0).length, [datos.animales, hoy]);
-  const atrasados = esperados.filter((x) => x.faltan < 0).length;
+  const atrasados = useMemo(() => partosEsperados(datos.animales, hoy, 0).filter((x) => x.faltan < 0).length, [datos.animales, hoy]);
   const anio = hoy.slice(0, 4);
   const partosAnio = datos.partos.filter((p) => p.fecha.startsWith(anio));
   const conPeso = datos.animales.filter((a) => a.pesoNacimiento !== null && a.pesoNacimiento !== undefined);
@@ -73,14 +73,10 @@ export default function Nacimientos({ datos, ir, recargar }: Props) {
         <span className="portada"><Dibujo nombre="parto" tam={40} /></span>
         <div className="titulos">
           <h1>NACIMIENTOS</h1>
-          <span className="muted">Partos esperados, registro de cada parto con sus crías y su peso al nacer, y el historial. Fechas probables = servicio + 283 días.</span>
+          <span className="muted">Partos pendientes (todas las preñadas, con filtros y planilla para el potrero), registro de cada parto con sus crías y su peso al nacer, y el historial. Fechas probables = servicio + 283 días.</span>
         </div>
         <div className="acciones-sub">
           <button className="boton chico primario" onClick={() => { setMadreId(null); setPestana('registrar'); }}>+ Registrar un parto</button>
-          <BotonExcel texto="Excel de partos esperados" armar={() => ({
-            nombre: nombreArchivo('Partos esperados', hoy),
-            datos: excelLista([{ nombre: 'Partos esperados', titulos: ['Parto probable', 'Días que faltan', 'Tropa', 'Estado reproductivo'], filas: esperados.map((x) => ({ a: x.a, resto: [{ fecha: x.fecha }, x.faltan, x.a.lote, x.a.estadoRepro] })) }]),
-          })} />
         </div>
       </div>
       {aviso && <div className={'aviso ' + (aviso.ok ? 'ok' : 'error')} onClick={() => setAviso(null)}><span>{aviso.t}</span></div>}
@@ -93,33 +89,12 @@ export default function Nacimientos({ datos, ir, recargar }: Props) {
       </div>
 
       <div className="pestanas" role="tablist">
-        {([['esperados', 'Partos esperados'], ['registrar', 'Registrar un parto'], ['historial', 'Historial de partos'], ['resumen', 'Nacidos y peso al nacer']] as [Pestana, string][]).map(([p, t]) => (
+        {([['esperados', 'Partos pendientes'], ['registrar', 'Registrar un parto'], ['historial', 'Historial de partos'], ['resumen', 'Nacidos y peso al nacer']] as [Pestana, string][]).map(([p, t]) => (
           <button key={p} role="tab" aria-selected={pestana === p} className={pestana === p ? 'activa' : ''} onClick={() => setPestana(p)}>{t}</button>
         ))}
       </div>
 
-      {pestana === 'esperados' && (
-        <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
-            <span className="etiqueta-seccion">Hasta</span>
-            <div className="lotes-elegir">
-              {[15, 30, 60, 90].map((d) => <button key={d} className={plazo === d ? 'on' : ''} onClick={() => setPlazo(d)}>{d} días</button>)}
-            </div>
-            <span className="suave">También salen las que ya pasaron su fecha (hasta 30 días atrás) y todavía no se registró el parto.</span>
-          </div>
-          <TablaDatos filas={esperados} clave={(x) => x.a.id} vacio="Ningún parto esperado en ese plazo." columnas={[
-            { titulo: 'Parto probable', valor: (x) => x.fecha, celda: (x) => <strong>{fmt(x.fecha)}</strong> },
-            { titulo: 'Faltan', num: true, valor: (x) => x.faltan, celda: (x) => (x.faltan < 0 ? `pasó hace ${num(-x.faltan)} días` : x.faltan === 0 ? 'hoy' : `${num(x.faltan)} días`), clase: (x) => (x.faltan < 0 ? 'resultado mal' : x.faltan <= 7 ? 'resultado falta' : '') },
-            { titulo: 'Madre', valor: (x) => textoAnimal(x.a), celda: (x) => <ChipAnimal a={x.a} /> },
-            { titulo: 'Raza', valor: (x) => x.a.raza },
-            { titulo: 'Categoría', valor: (x) => x.a.categoria },
-            { titulo: 'Tropa', valor: (x) => x.a.lote },
-            { titulo: 'Estado reproductivo', valor: (x) => x.a.estadoRepro },
-            { titulo: 'Servicio', valor: (x) => x.a.fechaServicio ?? '', celda: (x) => fmt(x.a.fechaServicio) },
-            { titulo: '', sinFiltro: true, valor: () => '', celda: (x) => <button className="boton chico primario" style={{ whiteSpace: 'nowrap' }} onClick={() => registrar(x.a.id)}>Registrar parto</button> },
-          ]} />
-        </div>
-      )}
+      {pestana === 'esperados' && <PartosPendientes datos={datos} dias={plazo} setDias={setPlazo} registrar={registrar} />}
 
       {pestana === 'registrar' && !madre && <ElegirMadre datos={datos} elegir={registrar} />}
       {pestana === 'registrar' && madre && (

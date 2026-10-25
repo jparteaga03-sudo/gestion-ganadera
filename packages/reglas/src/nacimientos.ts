@@ -161,3 +161,128 @@ export function pesoNacerPorRazaSexo(animales: { raza: string; sexo: string; pes
     return { raza, sexo, n: l.length, promedio: Math.round((l.reduce((x, y) => x + y, 0) / l.length) * 10) / 10, min: Math.min(...l), max: Math.max(...l) };
   }).sort((a, b) => a.raza.localeCompare(b.raza) || a.sexo.localeCompare(b.sexo));
 }
+
+// ---------------------------------------------------------------- partos pendientes y planilla para el potrero (v0.9)
+
+export interface ServicioPendiente {
+  tipo: string;
+  fecha: string | null;
+  toro: string;
+  donante: string;
+  programa: string;
+  titulo: string;
+  razaEsperada: string;
+}
+
+export interface MadrePendiente extends MadreEsperada {
+  raza: string;
+  rgn: string;
+  rgd: string;
+  la: string;
+  areteA: string;
+}
+
+export interface PartoPendiente<T> {
+  a: T;
+  /** Fecha probable de parto (null = preñada sin fecha de servicio: hay que revisarla). */
+  fecha: Fecha | null;
+  faltan: number | null;
+  servicio: ServicioPendiente | null;
+  /** IATF, IA, FIV, TE, MN o vacío. */
+  metodo: string;
+  trabajo: string;
+  toro: string;
+  razaEsperada: string;
+  registroMadre: string;
+}
+
+/** Tipo de registro de la madre para filtrar: RGD, L.A., RGN, Arete ASOCEBÚ, ASOCRALE o Sin registro. */
+export function tipoRegistroMadre(a: Pick<MadrePendiente, 'rgn' | 'rgd' | 'la' | 'areteA'>): string {
+  const asocrale = (x: string) => x.toUpperCase().replace(/\s/g, '').includes('ASOCRALE');
+  if (a.la) return 'L.A.';
+  if (a.rgd) return asocrale(a.rgd) ? 'ASOCRALE' : 'RGD';
+  if (a.rgn) return asocrale(a.rgn) ? 'ASOCRALE' : 'RGN';
+  if (a.areteA) return 'Arete ASOCEBÚ';
+  return 'Sin registro';
+}
+
+/** Método del servicio: transferencia con donante = FIV; sin donante = TE; inseminación de un protocolo IATF = IATF. */
+export function metodoServicio(s: Pick<ServicioPendiente, 'tipo' | 'donante' | 'programa' | 'titulo'>): string {
+  if (s.tipo === 'transferencia') return s.donante ? 'FIV' : 'TE';
+  if (s.tipo === 'monta') return 'MN';
+  if (s.tipo === 'inseminacion') return /IATF/i.test(s.programa + ' ' + s.titulo) ? 'IATF' : 'IA';
+  return '';
+}
+
+/**
+ * Todas las preñadas activas (y las que tienen fecha probable de parto hace menos de 60 días sin parto registrado), con
+ * el servicio que las preñó (el último antes de la fecha probable − 250 días, o el último), su método, trabajo, toro y
+ * raza esperada. Las preñadas sin fecha quedan con `fecha` null para revisarlas. `ultimoParto`: las que ya parieron
+ * esa preñez (parto registrado desde 100 días antes de la fecha probable) no aparecen.
+ */
+export function partosPendientes<T extends MadrePendiente>(animales: T[], servicios: Map<string, ServicioPendiente[]>, hoy: Fecha, ultimoParto: Map<string, Fecha> = new Map()): PartoPendiente<T>[] {
+  const r: PartoPendiente<T>[] = [];
+  const limite = sumarDias(hoy, -60);
+  for (const a of animales) {
+    if (a.estado !== 'Activo' || a.sexo === 'Macho') continue;
+    const prenada = /preñ/i.test(a.estadoRepro);
+    const fecha = a.partoProbable ?? (a.fechaServicio && prenada ? sumarDias(a.fechaServicio, 283) : null);
+    if (!prenada && !(fecha && fecha >= limite)) continue;
+    const up = ultimoParto.get(a.id);
+    if (up && fecha && up >= sumarDias(fecha, -100)) continue; // ya parió esta preñez
+    const sv = (servicios.get(a.id) ?? []).filter((s) => s.fecha && (s.tipo === 'inseminacion' || s.tipo === 'transferencia' || s.tipo === 'monta'))
+      .sort((x, y) => x.fecha!.localeCompare(y.fecha!));
+    const corte = fecha ? sumarDias(fecha, -250) : null;
+    const s = (corte ? sv.filter((x) => x.fecha! <= corte) : sv).pop() ?? sv[sv.length - 1] ?? null;
+    r.push({
+      a, fecha, faltan: fecha ? diasEntre(hoy, fecha) : null, servicio: s,
+      metodo: s ? metodoServicio(s) : '', trabajo: s?.programa ?? '', toro: s?.toro ?? '',
+      razaEsperada: s?.razaEsperada || a.raza || 'Pendiente', registroMadre: tipoRegistroMadre(a),
+    });
+  }
+  return r.sort((x, y) => (x.fecha ?? '9999').localeCompare(y.fecha ?? '9999'));
+}
+
+export interface FiltroPendientes {
+  /** Días desde hoy (15, 30, 60, 90, 120); null = sin límite. */
+  dias: number | null;
+  desde: Fecha | null;
+  hasta: Fecha | null;
+  /** Incluir las atrasadas (fecha ya pasada) y las sin fecha. */
+  atrasadas: boolean;
+  sinFecha: boolean;
+  trabajos: string[];
+  metodos: string[];
+  razas: string[];
+  toros: string[];
+  registros: string[];
+}
+
+export const FILTRO_PENDIENTES_VACIO: FiltroPendientes = { dias: null, desde: null, hasta: null, atrasadas: true, sinFecha: true, trabajos: [], metodos: [], razas: [], toros: [], registros: [] };
+
+/** Aplica todos los filtros juntos (cada lista vacía = no filtra; «(sin dato)» filtra los vacíos). */
+export function filtrarPendientes<R extends PartoPendiente<unknown>>(l: R[], f: FiltroPendientes, hoy: Fecha): R[] {
+  const en = (sel: string[], v: string) => !sel.length || sel.includes(v || SIN_DATO);
+  return l.filter((x) => {
+    if (!x.fecha) { if (!f.sinFecha) return false; }
+    else {
+      if (x.fecha < hoy && !f.atrasadas) return false;
+      if (f.dias !== null && x.fecha > sumarDias(hoy, f.dias)) return false;
+      if (f.desde && x.fecha < f.desde) return false;
+      if (f.hasta && x.fecha > f.hasta) return false;
+    }
+    return en(f.trabajos, x.trabajo) && en(f.metodos, x.metodo) && en(f.razas, x.razaEsperada) && en(f.toros, x.toro) && en(f.registros, x.registroMadre);
+  });
+}
+
+export const SIN_DATO = '(sin dato)';
+
+/** Opciones de una lista desplegable con su cantidad («(sin dato)» para los vacíos). */
+export function opcionesDe<R extends PartoPendiente<unknown>>(l: R[], campo: (x: R) => string): [string, number][] {
+  const m = new Map<string, number>();
+  for (const x of l) { const k = campo(x) || SIN_DATO; m.set(k, (m.get(k) ?? 0) + 1); }
+  return [...m.entries()].sort((a, b) => (a[0] === SIN_DATO ? 1 : b[0] === SIN_DATO ? -1 : a[0].localeCompare(b[0], 'es')));
+}
+
+/** Lo que va en la columna «Tipo de cría» de la planilla: FIV e IATF llevan identificaciones distintas. */
+export const tipoCria = (metodo: string) => (metodo === 'FIV' ? 'FIV (ternero de receptora)' : metodo === 'TE' ? 'TE' : metodo === 'IATF' ? 'IATF' : metodo === 'IA' ? 'IA' : metodo === 'MN' ? 'Monta natural' : 'Sin servicio anotado');
