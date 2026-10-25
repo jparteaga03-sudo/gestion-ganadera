@@ -6,6 +6,7 @@ import type { ClipboardEvent as EventoPortapapeles, KeyboardEvent as EventoTecla
 import { escribirTSV, leerTSV } from '../../packages/reglas/src/tsv.ts';
 import type { ColumnaPlanilla, Operacion, ResumenEscritura, Revision } from './edicion.ts';
 import { num } from '../util.ts';
+import { celdaDato, claseDeTitulo } from '../componentes/Etiqueta.tsx';
 
 const ALTO = 28;
 const ALTO_CAB = 34;
@@ -72,6 +73,8 @@ export default function Planilla<F extends { id: string }>(p: PropsPlanilla<F>) 
     return r;
   }, [columnas]);
   const anchoTotal = ANCHO_NUM + xs[xs.length - 1];
+  // Tropa, Estado, Categoría, Funciones y Estado reproductivo: píldoras de color como en la manga (por el título)
+  const conColor = useMemo(() => columnas.map((c) => claseDeTitulo(c.titulo) !== null), [columnas]);
 
   // ---------------------------------------------------------------- filas visibles
   // Se recalculan solo al cambiar filtros, orden o búsqueda (no al editar): así una fila no
@@ -384,6 +387,7 @@ export default function Planilla<F extends { id: string }>(p: PropsPlanilla<F>) 
         >
           {t && col.resaltarFinal && inval === undefined && t.length > col.resaltarFinal
             ? <>{t.slice(0, -col.resaltarFinal)}<b>{t.slice(-col.resaltarFinal)}</b></>
+            : t && conColor[c] && inval === undefined && !rev?.error ? celdaDato(col.titulo, t) ?? t
             : t || (sug ? <span className="sugerencia">{sug}</span> : '')}
         </div>,
       );

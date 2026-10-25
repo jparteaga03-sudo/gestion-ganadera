@@ -509,3 +509,29 @@ Mensajes en español. Terminar con las líneas de atribución que indique la ses
 - Migraciones: 0013 nacimientos (peso_nacimiento, separado_madre, partos), 0014 recordatorios del calendario.
 - Revisión antes de la piloto: `scratchpad/rec/qa_piloto.py` recorre cada módulo, submódulo, pestaña y el primer filtro
   de cada tabla con el Excel real: 0 errores, sin desbordes; más los recorridos de cada módulo.
+
+## ANIMALES como el boceto, tablas y Preguntar (v0.9)
+- ANIMALES (`src/pantallas/Animales.tsx`) como el `esAnim` del boceto, en azul: total grande, vista **Activos** de
+  entrada · Dados de baja · Todos (botones con su cuenta), «Filtros», «Exportar Excel (n)» (las filas filtradas, todo como
+  texto: `src/datos/exportarAnimales.ts`), «Mover a otra tropa…» (los seleccionados; queda en amarillo hasta «Guardar
+  cambios») y «+ Nuevo animal»; barras «Por tropa (lote)» (tocar una = solo esa tropa). Panel de filtros: listas como en
+  Excel (vacía = todo marcado, «(Vacías)», «solo») de tropa, categoría, sexo, raza, estado reproductivo (grupos
+  `grupoRepro`), registro, funciones, alertas (+ «Candidata a descarte») y estado (fuera de Activos); fechas «sin venir
+  al corral desde» y parto probable; producto recibido (si vino de una pregunta). Franja «N animales en el rango · …».
+  La planilla sigue igual debajo (editar, pegar comparando con Excel, agregar/anular fila, deshacer, ficha, filtros ▾);
+  el antiguo «Mostrar» quedó en «Todas las filas / Solo con algo por revisar / Solo con cambios sin guardar».
+- Filtro de entrada (`ir('animales', x)`, sin cambiar App): `pregunta:<texto>` (desde INICIO), `tropa:<lote>` (barras de
+  INICIO) o un tipo de alerta (como antes). Prefijos en `src/datos/preguntar.ts`.
+- Tablas: sin líneas entre columnas, filas apenas separadas y resaltadas al pasar (TablaDatos y la planilla). Píldoras de
+  color como en la manga (`src/componentes/Etiqueta.tsx`: `Etiqueta`, `celdaDato(titulo, valor)`, `claseDeTitulo`):
+  se ponen solas por el título de la columna (Tropa/Lote, Estado, Categoría, Funciones, Estado reproductivo) cuando la
+  columna no trae su propia `celda`; App fija las tropas (`fijarTropas`) para que cada tropa tenga un solo color.
+- INICIO › «Preguntar a la app» (`src/pantallas/Preguntar.tsx`): la pregunta → filtro con la regla pura
+  `packages/reglas/src/preguntas.ts` (`interpretarPregunta`, `cumplePregunta`, `textoFiltro`, `ejemplosPregunta`; tests en
+  `packages/reglas/test/preguntas.test.ts`), «Lo que entendí», el número, los primeros 8, «Ver en Animales» y «Exportar a
+  Excel»; si no entiende, lo dice. La última vez en el corral sale del último trabajo del Excel, pesajes, sanidad, eventos
+  reproductivos (sin los días que faltó) y pasadas por la manga (`extrasDeAnimales`).
+- La firma «MVZ. Juan Pablo Arteaga R.» va debajo de la versión (arriba a la derecha), chica y semitransparente, en todas
+  las pantallas.
+- Verificación: `scratchpad/rec/anim_qa.py` (activos de entrada, bajas, filtros, barra de tropa, filtro de columna,
+  editar y guardar, tres preguntas, «Ver en Animales», píldoras en BAJAS): 0 errores.

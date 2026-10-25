@@ -5,6 +5,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { MenuFiltro, VACIAS } from '../planilla/Planilla.tsx';
+import { celdaDato, claseDeTitulo } from './Etiqueta.tsx';
 import { num } from '../util.ts';
 
 export interface ColumnaTabla<T> {
@@ -91,6 +92,8 @@ export default function TablaDatos<T>({ filas, columnas, clave, vacio = 'Nada pa
     else if (a.scrollLeft !== b.scrollLeft) a.scrollLeft = b.scrollLeft;
   };
 
+  // Tropa, Estado, Categoría, Funciones y Estado reproductivo: píldoras de color como en la manga (por el título)
+  const conColor = useMemo(() => columnas.map((c) => !c.celda && claseDeTitulo(c.titulo) !== null), [columnas]);
   const hayFiltros = filtros.size > 0;
   const mostradas = vistas.slice(0, limite);
   return (
@@ -136,7 +139,7 @@ export default function TablaDatos<T>({ filas, columnas, clave, vacio = 'Nada pa
           <tbody>
             {mostradas.map((f, i) => (
               <tr key={clave(f, i)} className={filaClase?.(f) ?? ''} onClick={alFila ? () => alFila(f) : undefined} style={alFila ? undefined : { cursor: 'default' }}>
-                {columnas.map((c, j) => <td key={j} className={[c.num ? 'num' : '', c.clase?.(f) ?? ''].join(' ')}>{c.celda ? c.celda(f) : texto(c.valor(f))}</td>)}
+                {columnas.map((c, j) => <td key={j} className={[c.num ? 'num' : '', c.clase?.(f) ?? ''].join(' ')}>{c.celda ? c.celda(f) : conColor[j] ? celdaDato(c.titulo, c.valor(f)) ?? texto(c.valor(f)) : texto(c.valor(f))}</td>)}
               </tr>
             ))}
             {!vistas.length && <tr><td colSpan={columnas.length} className="muted">{hayFiltros ? 'Ninguna fila con estos filtros.' : vacio}</td></tr>}
