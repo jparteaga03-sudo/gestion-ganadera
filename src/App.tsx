@@ -15,6 +15,7 @@ import Descartes from './pantallas/Descartes.tsx';
 import Leche from './pantallas/Leche.tsx';
 import Nacimientos from './pantallas/Nacimientos.tsx';
 import Asocebu from './pantallas/Asocebu.tsx';
+import Calendario from './pantallas/Calendario.tsx';
 import JornadaPantalla from './pantallas/Jornada.tsx';
 import EditarAnimal from './pantallas/EditarAnimal.tsx';
 import { EditorAnimal } from './pantallas/editorContexto.ts';
@@ -22,12 +23,12 @@ import { tipoAlerta } from '../packages/reglas/src/alertas.ts';
 import type { Campana, MiembroCampana } from '../packages/reglas/src/campanas.ts';
 import type { Parto } from '../packages/reglas/src/nacimientos.ts';
 
-export type Pantalla = 'inicio' | 'jornada' | 'animales' | 'reproduccion' | 'sanidad' | 'pesajes' | 'bajas' | 'descartes' | 'leche' | 'asocebu' | 'nacimientos' | 'importar';
+export type Pantalla = 'inicio' | 'jornada' | 'animales' | 'reproduccion' | 'sanidad' | 'pesajes' | 'bajas' | 'descartes' | 'leche' | 'asocebu' | 'nacimientos' | 'calendario' | 'importar';
 
 /** Título de cada pantalla (las migas de la cabecera), como en el lienzo. */
 export const TITULOS: Record<Pantalla, string> = {
   inicio: 'Inicio', jornada: 'Jornada de trabajo', animales: 'Animales', reproduccion: 'Reproducción', sanidad: 'Sanidad', pesajes: 'Pesajes',
-  bajas: 'Muertes, descartes y ventas', descartes: 'Candidatas a descarte', leche: 'Producción lechera', asocebu: 'ASOCEBÚ', nacimientos: 'Nacimientos', importar: 'Importar el Excel',
+  bajas: 'Muertes, descartes y ventas', descartes: 'Candidatas a descarte', leche: 'Producción lechera', asocebu: 'ASOCEBÚ', nacimientos: 'Nacimientos', calendario: 'Calendario de trabajo', importar: 'Importar el Excel',
 };
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -207,6 +208,7 @@ export default function App() {
         {!cargando && pantalla === 'descartes' && <Descartes datos={datos} ir={ir} />}
         {!cargando && pantalla === 'asocebu' && <Asocebu datos={datos} ir={ir} />}
         {!cargando && pantalla === 'nacimientos' && <Nacimientos datos={datos} ir={ir} recargar={recargar} />}
+        {!cargando && pantalla === 'calendario' && <Calendario datos={datos} ir={ir} />}
         {!cargando && pantalla === 'leche' && <Leche datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'jornada' && <JornadaPantalla datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'importar' && <Importar datos={datos} ir={ir} recargar={recargar} hayCambiosSinGuardar={pendientes} />}

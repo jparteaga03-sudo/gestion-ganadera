@@ -110,10 +110,9 @@ export default function Inicio({ datos, ir, recargar }: Props) {
   const maxLote = Math.max(1, ...c.lotes.map((x) => x[1]));
   const COLR = { A: '#1E7A4C', P: '#C98A12', R: '#B42318', L: '#2F6FC0', S: '#bcc7d3' };
   const listo = { insignia: 'Listo', pronto: false };
-  const pronto = { insignia: 'Próximamente', pronto: true };
   const modulos: { t: string; n: string; color: string; ir?: () => void; insignia: string; pronto: boolean; dibujo: NombreDibujo }[] = [
     { t: 'Animales', dibujo: 'vaca', n: `${num(activos.length)} activos · ${num(c.lotes.length)} tropas`, color: '#1c5d7a', ir: () => ir('animales'), ...listo },
-    { t: 'Calendario de trabajo', dibujo: 'calendario', n: 'Campañas, protocolos, partos y plazos', color: '#1F4E9A', ...pronto },
+    { t: 'Calendario de trabajo', dibujo: 'calendario', n: 'Campañas, protocolos, partos y plazos', color: '#1F4E9A', ir: () => ir('calendario'), ...listo },
     { t: 'Jornada de trabajo', dibujo: 'manga', n: c.abiertas.length ? `${num(c.abiertas.length)} ${c.abiertas.length === 1 ? 'jornada abierta' : 'jornadas abiertas'}` : 'La manga: nueva jornada y avance', color: '#1E7A4C', ir: () => ir('jornada'), ...listo },
     { t: 'Candidatas a descarte', dibujo: 'descarte', n: `${num(c.descartes)} marcadas en la manga`, color: '#B42318', ir: () => ir('descartes'), ...listo },
     { t: 'Sanidad', dibujo: 'jeringa', n: `${num(c.san30)} aplicaciones en 30 días${c.ref.length ? ` · ${num(c.ref.length)} refuerzos tocan` : ''}`, color: '#1E7A4C', ir: () => ir('sanidad'), ...listo },

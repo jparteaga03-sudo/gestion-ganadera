@@ -5,10 +5,10 @@ type Fila = Record<string, unknown>;
 const tablas: Record<string, Fila[]> = {
   importaciones: [], animales: [], funciones: [], registros_asocebu: [], toros: [], eventos_repro: [], eventos_sanidad: [], productos_sanitarios: [], eventos_trabajo: [],
   jornadas: [], pasadas: [], alertas_silenciadas: [], campanas: [], campana_animales: [],
-  asocebu_documentos: [], asocebu_estados: [], embriones_fiv: [], asocebu_plantillas: [], partos: [],
+  asocebu_documentos: [], asocebu_estados: [], embriones_fiv: [], asocebu_plantillas: [], partos: [], recordatorios: [],
 };
 /** Una importación nueva no anula los productos sanitarios ni las jornadas y pasadas (como en lib.rs). */
-const NO_SE_ANULAN = new Set(['productos_sanitarios', 'jornadas', 'pasadas', 'alertas_silenciadas', 'campanas', 'campana_animales', 'asocebu_documentos', 'asocebu_estados', 'embriones_fiv', 'asocebu_plantillas', 'partos']);
+const NO_SE_ANULAN = new Set(['productos_sanitarios', 'jornadas', 'pasadas', 'alertas_silenciadas', 'campanas', 'campana_animales', 'asocebu_documentos', 'asocebu_estados', 'embriones_fiv', 'asocebu_plantillas', 'partos', 'recordatorios']);
 const TABLAS_ASOCEBU = ['asocebu_documentos', 'asocebu_estados', 'embriones_fiv', 'asocebu_plantillas'];
 const esManga = (f: Fila) => String(f.origen ?? '').startsWith('Manga');
 const config: Record<string, string> = {};
@@ -184,6 +184,17 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       tablas.eventos_trabajo.push(...d.eventos.map((f) => ({ ...f })));
       if (typeof d.preferencias === 'string') config.pesos_pasar = d.preferencias;
       return { insertados: d.eventos.length, anulados, respaldo };
+    }
+    case 'guardar_recordatorio': {
+      const d = args.datos as { cuando: string; nuevo?: Fila; hecho?: { id: string; hecho: boolean }; quitar?: string };
+      if (d.nuevo) { tablas.recordatorios.push({ ...d.nuevo, hecho: 0, anulado: 0 }); return { id: d.nuevo.id }; }
+      const id = d.hecho ? d.hecho.id : d.quitar;
+      const f = vivos('recordatorios').find((x) => x.id === id);
+      if (!f) throw new Error('No se encontró el recordatorio');
+      if (d.hecho) f.hecho = d.hecho.hecho ? 1 : 0;
+      else f.anulado = 1;
+      f.modificado_en = d.cuando;
+      return { id };
     }
     case 'guardar_alerta': {
       const d = args.datos as { cuando: string; silenciar?: Fila; reactivar?: string };

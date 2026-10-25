@@ -67,6 +67,22 @@ export async function alertasSilenciadas(): Promise<AlertaSilenciada[]> {
   return (await llamar<Fila[]>('listar', { tabla: 'alertas_silenciadas' })).map(alertaSilenciadaDeFila);
 }
 
+export interface Recordatorio { id: string; fecha: string; texto: string; hecho: boolean }
+
+export async function recordatorios(): Promise<Recordatorio[]> {
+  return (await llamar<Fila[]>('listar', { tabla: 'recordatorios' })).map((f) => ({ id: String(f.id), fecha: String(f.fecha), texto: String(f.texto ?? ''), hecho: Number(f.hecho) === 1 }));
+}
+
+/** Recordatorio nuevo, marcado como hecho (o no), o quitado. */
+export function guardarRecordatorio(op: { nuevo: { id: string; fecha: string; texto: string; cabanaId: string; dispositivoId: string } } | { hecho: { id: string; hecho: boolean } } | { quitar: string }): Promise<{ id: string }> {
+  const cuando = ahoraLocal();
+  const datos: Record<string, unknown> = { cuando, usuario: '' };
+  if ('nuevo' in op) datos.nuevo = { id: op.nuevo.id, cabana_id: op.nuevo.cabanaId, fecha: op.nuevo.fecha, texto: op.nuevo.texto, hecho: 0, creado_en: cuando, creado_por: '', dispositivo_id: op.nuevo.dispositivoId, anulado: 0 };
+  else if ('hecho' in op) datos.hecho = op.hecho;
+  else datos.quitar = op.quitar;
+  return llamar('guardar_recordatorio', { datos });
+}
+
 export function silenciarAlerta(datos: { cuando: string; usuario: string; silenciar: Fila }): Promise<{ id: string }> {
   return llamar('guardar_alerta', { datos });
 }

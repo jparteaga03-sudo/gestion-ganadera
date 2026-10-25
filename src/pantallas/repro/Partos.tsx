@@ -49,6 +49,22 @@ export function partosDeDatos(datos: Datos, familia: Familia, porId: Map<string,
       });
     }
   }
+  // partos registrados en NACIMIENTOS: el tipo (distócico, cesárea…), las crías muertas al nacer y los abortos
+  const ya = new Map(L.map((x, i) => [x.criaId ?? '', i]));
+  for (const pr of datos.partos ?? []) {
+    if (pr.tipo === 'Aborto' || !pr.crias.length) {
+      L.push({ clave: 'pa:' + pr.id, madreId: pr.madreId, fecha: pr.fecha, tipo: 'Aborto', criaId: null, sexo: '', padre: pr.padre, trabajo: '', metodo: pr.metodo, fin: 'Aborto', nota: pr.nota });
+      continue;
+    }
+    pr.crias.forEach((c, k) => {
+      const i = c.animalId ? ya.get(c.animalId) : undefined;
+      if (i !== undefined) {
+        L[i] = { ...L[i], tipo: pr.tipo, metodo: L[i].metodo || pr.metodo, nota: [L[i].nota, pr.nota].filter(Boolean).join(' · '), fin: c.viva ? L[i].fin : 'Muerto al nacer' };
+        return;
+      }
+      L.push({ clave: `pc:${pr.id}:${k}`, madreId: pr.madreId, fecha: pr.fecha, tipo: pr.tipo, criaId: c.animalId || null, sexo: c.sexo, padre: pr.padre, trabajo: '', metodo: pr.metodo, fin: c.viva ? 'Al pie' : 'Muerto al nacer', nota: pr.nota });
+    });
+  }
   for (const e of datos.eventos) {
     if (!/abort/i.test(e.resultado) || !e.fecha) continue;
     L.push({ clave: 'a:' + e.id, madreId: e.animalId, fecha: e.fecha, tipo: 'Aborto', criaId: null, sexo: '', padre: e.toro, trabajo: e.programa, metodo: '', fin: 'Aborto', nota: e.detalle });
