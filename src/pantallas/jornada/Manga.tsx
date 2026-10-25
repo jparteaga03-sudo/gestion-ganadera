@@ -21,7 +21,8 @@ import { indiceToros } from '../../datos/toros.ts';
 import { indiceFamilia } from '../../../packages/reglas/src/familia.ts';
 import { estadosActuales } from '../../../packages/reglas/src/asocebu.ts';
 import { leerAsocebu } from '../../datos/asocebu.ts';
-import { DiasEnLeche } from '../leche/MangaLeche.tsx'; // v0.9 días en leche en el control lechero
+import { AnteriorLeche, AvisoSecar, DiasEnLeche } from '../leche/MangaLeche.tsx'; // v0.9 días en leche; v0.9.4 control anterior y secar
+import { preguntarSecar } from '../../../packages/reglas/src/leche.ts';
 import { carimboDe } from '../../../packages/reglas/src/campos.ts';
 import { ESTADO_PENDIENTE, detallePendiente } from '../../../packages/reglas/src/reproManga.ts';
 import MangaAsocebu from '../asocebu/MangaAsocebu.tsx';
@@ -98,6 +99,9 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const [toroTxt, setToroTxt] = useState('');
   const [amTxt, setAmTxt] = useState('');
   const [pmTxt, setPmTxt] = useState('');
+  // v0.9.4: pregunta de secar (menos de 6 L/día) abierta para esta pasada; las que respondieron «No»
+  const [preguntaSecar, setPreguntaSecar] = useState<string | null>(null);
+  const [noSecar, setNoSecar] = useState<Set<string>>(new Set());
   const [opuTxt, setOpuTxt] = useState({ a: '', v: '' });
   const amRef = useRef<HTMLInputElement>(null);
   const pmRef = useRef<HTMLInputElement>(null);
@@ -357,6 +361,9 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     const ant = actual.datos.leche ?? { am: null, pm: null };
     const nueva = { am: cual === 'am' ? r.v : ant.am ?? null, pm: cual === 'pm' ? r.v : ant.pm ?? null };
     if (nueva.am !== (ant.am ?? null) || nueva.pm !== (ant.pm ?? null) || ant.seca) cambiar(actual, { leche: nueva });
+    // con la mañana y la tarde anotadas y menos de 6 L por día: se pregunta si se seca
+    if (preguntarSecar(nueva.am, nueva.pm) && !noSecar.has(actual.id)) setPreguntaSecar(actual.id);
+    else if (preguntaSecar === actual.id) setPreguntaSecar(null);
     if (enter) {
       if (cual === 'am') setTimeout(() => pmRef.current?.select(), 0);
       else enfocarSiguiente('leche');
@@ -371,6 +378,14 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     const n = { aspirados: cual === 'a' ? r.v : ant.aspirados, viables: cual === 'v' ? r.v : ant.viables };
     if (n.aspirados !== null && n.viables !== null && n.viables > n.aspirados) { setCampoAviso('Los viables no pueden ser más que los ovocitos totales.'); return; }
     if (n.aspirados !== ant.aspirados || n.viables !== ant.viables) cambiar(actual, { opu: n });
+  };
+  /** Secar hoy después de ordeñarla: queda «Seca» y guarda con cuántos litros se secó. */
+  const secarHoy = () => {
+    if (!actual) return;
+    const l = actual.datos.leche ?? { am: null, pm: null };
+    cambiar(actual, { leche: { am: l.am ?? null, pm: l.pm ?? null, seca: true } });
+    setPreguntaSecar(null);
+    enfocarScan();
   };
   const marcarSeca = () => {
     if (!actual) return;
@@ -730,8 +745,11 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   </label>
                   <div className="ancho fila" style={{ gap: 8, alignItems: 'center' }}>
                     <button type="button" className={'boton chico' + (d.leche?.seca ? ' primario' : '')} onClick={marcarSeca}>{d.leche?.seca ? 'Seca ✓ (toca para quitar)' : 'Está seca'}</button>
-                    <span className="suave">{(() => { const evs = (trabajosPor.get(actual.animalId) ?? []).filter((e) => e.tipo === 'leche' && e.fecha && e.fecha < j.fecha).sort((x, y) => x.fecha!.localeCompare(y.fecha!)); const u = evs[evs.length - 1]; return u ? `Control anterior: ${u.texto === 'En producción' ? fmtN(u.valor) + ' L' : u.texto.toLowerCase()} el ${fmt(u.fecha)}` : 'Sin control anterior'; })()}</span>
+                    {d.leche?.seca && (d.leche.am !== null || d.leche.pm !== null) && <span className="suave">Secada hoy con {fmtN(Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 10) / 10)} L</span>}
                   </div>
+                  {/* v0.9.4: control anterior (o nuevo ingreso) y avisos para secar */}
+                  {animal && <AnteriorLeche animal={animal} datos={datos} fecha={j.fecha} am={d.leche?.am ?? null} pm={d.leche?.pm ?? null} />}
+                  {animal && <AvisoSecar animal={animal} datos={datos} fecha={j.fecha} am={d.leche?.am ?? null} pm={d.leche?.pm ?? null} seca={!!d.leche?.seca} preguntar={preguntaSecar === actual.id} secar={secarHoy} seguir={() => { setNoSecar(new Set(noSecar).add(actual.id)); setPreguntaSecar(null); enfocarScan(); }} />}
                 </div>
               )}
               {(act.peso || act.cc) && (

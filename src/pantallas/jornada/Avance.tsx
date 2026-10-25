@@ -14,6 +14,8 @@ import { ChipAnimal, coincideAnimal, textoAnimal } from '../Identidad.tsx';
 import { Buscador, pct } from '../repro/comun.tsx';
 import { BotonExcel } from '../sanidad/comun.tsx';
 import { resumenPasada } from './Manga.tsx';
+import { cargasDe, trabajosDe } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import { abrirInformeLeche } from '../leche/informe.ts'; // v0.9.4 informe del control lechero
 
 interface Props {
   datos: Datos;
@@ -32,6 +34,7 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
   const faltan = r.faltan.map((id) => porId.get(id)!).filter(Boolean).filter((a) => !q.trim() || coincideAnimal(a, q));
   const [verFaltan, setVerFaltan] = useState(false);
   const pct0 = r.enLista ? pct(r.vinieron - r.fueraDeLista, r.enLista) : '—';
+  const conLeche = useMemo(() => cargasDe(trabajosDe(j)).leche, [j]);
 
   const anular = async (id: string) => {
     if (!window.confirm('¿Anular esta pasada? Queda registrada como anulada y se quita de la hoja de vida.')) return;
@@ -65,6 +68,7 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
               { nombre: 'Faltan', titulos: ['Motivo'], filas: r.faltan.map((id) => ({ a: porId.get(id), resto: ['No vino'] })) },
             ]),
           })} />
+          {conLeche && r.leche.enProduccion + r.leche.secas > 0 && <button className="boton chico primario" onClick={() => abrirInformeLeche(datos, j.fecha, j.nombre)}>Informe del control lechero (PDF)</button>}
           {j.estado === 'abierta' && <button className="boton chico primario" onClick={irManga}>Ir a la manga</button>}
           <button className="boton chico" onClick={volver}>Volver</button>
         </div>
@@ -74,6 +78,7 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
         <div className="tarjeta dato"><span className="etiqueta">En lista</span><span className="valor">{num(r.enLista)}</span><span className="detalle">{j.alcance.lotes.length ? j.alcance.lotes.join(', ') : 'todos los activos'}</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Vinieron</span><span className="valor">{num(r.vinieron)}</span><span className="detalle">{pct0} de la lista{r.fueraDeLista ? ` · ${num(r.fueraDeLista)} fuera de lista` : ''}{r.conBaja.length ? ` · sin contar ${num(r.conBaja.length)} con baja` : ''}</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Faltan</span><span className="valor" style={{ color: r.faltan.length ? 'var(--rojo)' : undefined }}>{num(r.faltan.length)}</span><span className="detalle">en lista y todavía no pasaron</span></div>
+        {conLeche && <div className="tarjeta dato"><span className="etiqueta">Leche del día</span><span className="valor">{num(r.leche.litros, 1)} L</span><span className="detalle">{num(r.leche.enProduccion)} en producción · {num(r.leche.secas)} secas{r.leche.promedio !== null ? ` · ${num(r.leche.promedio, 1)} L por vaca` : ''}</span></div>}
         <div className="tarjeta dato"><span className="etiqueta">Trabajadas</span><span className="valor">{num(r.trabajadas)}</span><span className="detalle">{num(r.noTrabajadas)} vinieron sin trabajarse</span></div>
         {j.actividades.calif && <div className="tarjeta dato"><span className="etiqueta">Calificación</span><span className="valor">{num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))}</span><span className="detalle">entran a servicio · {num(r.refugadas)} refugo · {num(r.descartes)} descarte</span></div>}
         {j.actividades.peso && <div className="tarjeta dato"><span className="etiqueta">Pesadas</span><span className="valor">{num(r.pesados)}</span><span className="detalle">{r.promedio !== null ? `promedio ${num(r.promedio, 1)} kg` : ''}</span></div>}

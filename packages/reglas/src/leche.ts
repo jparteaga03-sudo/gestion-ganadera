@@ -140,39 +140,65 @@ export interface AnimalLeche {
   lomo: string;
   sexo: string;
   estado: string;
+  /** Raza: un enlace débil (lomo o últimos 4) nunca va a una raza de carne (Nelore…). */
+  raza?: string;
 }
 
 export interface FilaEnlazada extends FilaLeche {
   animalId: string | null;
-  /** Cómo se encontró: «chip», «lomo», «últimos 4 del chip» o vacío. */
+  /** Cómo se encontró: «chip», «chip con un número de menos», «lomo», «últimos 4 del chip» o vacío. */
   como: string;
 }
 
+/** Razas de carne: no están en lechería (si una vaca de lechería aparece así, hay un error de chip o de raza). */
+const RAZAS_CARNE = /nelore|brahm|guzer|tabapu|indubra|angus|brangus|hereford|senepol|bonsmara/i;
+export const esRazaDeCarne = (raza: string | undefined | null) => !!raza && RAZAS_CARNE.test(raza);
+/** ¿Raza dudosa en un control lechero? (Nelore u otra de carne). */
+export const razaDudosaLeche = (raza: string | undefined | null) => esRazaDeCarne(raza);
+
+/** Los chips de 14 números que salen de este (de 15) quitando un número (el Excel lo copió con uno de menos). */
+function sinUnNumero(e: string): Set<string> {
+  const r = new Set<string>();
+  for (let i = 0; i < e.length; i++) r.add(e.slice(0, i) + e.slice(i + 1));
+  return r;
+}
+
 /**
- * Enlaza cada vaca de la hoja: por chip de 15 números; si el chip está mal copiado (14 números: le falta uno), por el
- * lomo; y si no, por los últimos 4 números entre las hembras (solo si hay una).
+ * Enlaza cada vaca de la hoja: por chip de 15 números; si el chip tiene 14 (le falta un número), con el único chip del
+ * hato que queda igual al quitarle un número; si no, por el lomo y, al final, por los últimos 4 números entre las
+ * hembras (solo si hay una). Los enlaces débiles (lomo, últimos 4) nunca van a una raza de carne (Nelore…) ni a un
+ * macho: con los datos del 25/10/2026, el lomo 573 llevaba a una Nelore cuando el chip era de una Girolando.
  */
 export function enlazarLeche(filas: FilaLeche[], animales: AnimalLeche[]): FilaEnlazada[] {
   const porEid = new Map<string, AnimalLeche>();
+  const porMenos1 = new Map<string, AnimalLeche[]>();
   const porLomo = new Map<string, AnimalLeche[]>();
   const porUlt4 = new Map<string, AnimalLeche[]>();
+  const debil = (a: AnimalLeche) => a.sexo !== 'Macho' && !esRazaDeCarne(a.raza);
   for (const a of animales) {
     const e = a.eid.replace(/\D/g, '');
-    if (e.length === 15) porEid.set(e, a);
+    if (e.length === 15) {
+      porEid.set(e, a);
+      if (a.sexo !== 'Macho') for (const k of sinUnNumero(e)) porMenos1.set(k, [...(porMenos1.get(k) ?? []), a]);
+    }
     const u = e.length === 15 ? e.slice(-4) : a.eid4;
-    if (u && a.sexo !== 'Macho') porUlt4.set(u, [...(porUlt4.get(u) ?? []), a]);
-    if (a.lomo) porLomo.set(a.lomo.trim().toUpperCase(), [...(porLomo.get(a.lomo.trim().toUpperCase()) ?? []), a]);
+    if (u && debil(a)) porUlt4.set(u, [...(porUlt4.get(u) ?? []), a]);
+    if (a.lomo && debil(a)) porLomo.set(a.lomo.trim().toUpperCase(), [...(porLomo.get(a.lomo.trim().toUpperCase()) ?? []), a]);
   }
   const una = (l: AnimalLeche[] | undefined) => {
     if (!l?.length) return null;
-    if (l.length === 1) return l[0];
-    const act = l.filter((a) => a.estado === 'Activo');
-    return act.length === 1 ? act[0] : null;
+    const unicos = [...new Map(l.map((a) => [a.id, a])).values()];
+    if (unicos.length === 1) return unicos[0];
+    const act = unicos.filter((a) => a.estado === 'Activo');
+    if (act.length === 1) return act[0];
+    const lech = (act.length ? act : unicos).filter((a) => !esRazaDeCarne(a.raza));
+    return lech.length === 1 ? lech[0] : null;
   };
   return filas.map((f) => {
     const e = f.chip.replace(/\D/g, '');
     let a: AnimalLeche | null = e.length === 15 ? porEid.get(e) ?? null : null;
     let como = a ? 'chip' : '';
+    if (!a && e.length === 14) { a = una(porMenos1.get(e)); if (a) como = 'chip con un número de menos'; }
     if (!a && f.lomo) { a = una(porLomo.get(f.lomo.trim().toUpperCase())); if (a) como = 'lomo'; }
     if (!a && e.length >= 4) { a = una(porUlt4.get(e.slice(-4))); if (a) como = 'últimos 4 del chip'; }
     return { ...f, animalId: a?.id ?? null, como };
@@ -270,9 +296,12 @@ export function estadisticaVaca(evs: EventoLeche[]): { ultimo: EventoLeche | nul
 
 // ── Lactancia: días en leche, vacas en producción y secas, pico productivo y días abiertos (v0.9) ──────────────────────
 
-/** Pico productivo: entre estos días en leche (o cuando el último control es el máximo de su lactancia). */
-export const PICO_DESDE = 40;
-export const PICO_HASTA = 70;
+/**
+ * Pico productivo: entre estos días en leche (o cuando el último control es el máximo de su lactancia). Decisión del
+ * 25/10/2026: el pico es a los 90 días; se usa el rango de 75 a 105 días en leche.
+ */
+export const PICO_DESDE = 75;
+export const PICO_HASTA = 105;
 /** Días abiertos: con más de estos días desde el parto y sin servicio ni preñez después, salta la alerta. */
 export const LIMITE_ABIERTOS = 90;
 /** Gestación para estimar el parto probable cuando solo se sabe la fecha de servicio. */
@@ -387,3 +416,145 @@ export function filtrarLeche<T extends { fecha: string | null; trabajo?: string 
 
 /** Fecha a la que se calculan los días en leche: el fin del rango (si es pasado) o hoy. */
 export const fechaReferencia = (f: FiltroLeche, hoy: Fecha): Fecha => (f.hasta && f.hasta < hoy ? f.hasta : hoy);
+
+// ── Control lechero del día: secar, control anterior e informe (v0.9.4) ──────────────────────────────────────────────
+
+/** Por debajo de estos litros por día, la manga pregunta si se seca la vaca. */
+export const LIMITE_SECAR_LITROS = 6;
+/** Se recomienda secar esta cantidad de días antes del parto probable. */
+export const DIAS_SECAR_ANTES_PARTO = 60;
+
+/** Total del día cuando se conocen la mañana y la tarde (null si falta alguno). */
+export function totalDia(am: number | null | undefined, pm: number | null | undefined): number | null {
+  return am === null || am === undefined || pm === null || pm === undefined ? null : red(am + pm);
+}
+
+/** ¿Preguntar si se seca? Cuando ya están la mañana y la tarde y suman menos de 6 L. */
+export const preguntarSecar = (am: number | null | undefined, pm: number | null | undefined): boolean => {
+  const t = totalDia(am, pm);
+  return t !== null && t < LIMITE_SECAR_LITROS;
+};
+
+/** Secar por la fecha de parto: desde 60 días antes del parto probable (y hasta el parto). */
+export function secarPorParto(partoProbable: Fecha | null | undefined, fecha: Fecha): { parto: Fecha; faltan: number } | null {
+  if (!partoProbable) return null;
+  const faltan = diasEntre(fecha, partoProbable);
+  return faltan <= DIAS_SECAR_ANTES_PARTO && faltan >= -30 ? { parto: partoProbable, faltan } : null;
+}
+
+/** La fecha del control anterior del hato (el último día con controles antes de `fecha`). */
+export function fechaControlAnterior(evs: { fecha: string | null }[], fecha: Fecha): Fecha | null {
+  let u: Fecha | null = null;
+  for (const e of evs) if (e.fecha && e.fecha < fecha && (!u || e.fecha > u)) u = e.fecha;
+  return u;
+}
+
+export interface AnteriorVaca {
+  fecha: Fecha;
+  texto: string;
+  am: number | null;
+  pm: number | null;
+  total: number | null;
+}
+
+/** Lo que dio la vaca en el control anterior del hato (null = nuevo ingreso: no estuvo en ese control). */
+export function resultadoAnterior(evsVaca: EventoLeche[], fechaAnterior: Fecha | null): AnteriorVaca | null {
+  if (!fechaAnterior) return null;
+  const e = [...evsVaca].reverse().find((x) => x.fecha === fechaAnterior);
+  if (!e) return null;
+  return { fecha: fechaAnterior, texto: e.texto, am: numO(e.datos?.am), pm: numO(e.datos?.pm), total: e.valor };
+}
+const numO = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+export interface FilaInforme {
+  animalId: string;
+  texto: string;
+  am: number | null;
+  pm: number | null;
+  total: number | null;
+  del: number | null;
+  anterior: AnteriorVaca | null;
+  /** No estuvo en el control anterior. */
+  nuevoIngreso: boolean;
+  diferencia: number | null;
+  /** Se secó en este control (estaba en producción en el anterior o no estuvo). */
+  secadaHoy: boolean;
+  /** Litros del día con que se secó (si se ordeñó antes de secarla en la manga). */
+  secadaCon: number | null;
+  bajoLimite: boolean;
+  secarPorParto: { parto: Fecha; faltan: number } | null;
+  pico: boolean;
+}
+
+export interface InformeControl {
+  fecha: Fecha;
+  fechaAnterior: Fecha | null;
+  resumen: ResumenControl | null;
+  resumenAnterior: ResumenControl | null;
+  controladas: number;
+  /** Diferencia de litros totales y del promedio con el control anterior. */
+  difTotal: number | null;
+  difTotalPct: number | null;
+  difPromedio: number | null;
+  filas: FilaInforme[];
+  top: FilaInforme[];
+  secadasHoy: FilaInforme[];
+  bajoLimite: FilaInforme[];
+  aSecarPorParto: FilaInforme[];
+  nuevos: FilaInforme[];
+  enPico: FilaInforme[];
+  rangos: { etiqueta: string; valor: number }[];
+  /** Litros promedio por rango de días en leche. */
+  porDel: { etiqueta: string; vacas: number; promedio: number | null }[];
+}
+
+const RANGOS_DEL: [number, number, string][] = [[0, 30, '0 a 30'], [31, 74, '31 a 74'], [75, 105, '75 a 105 (pico)'], [106, 200, '106 a 200'], [201, 305, '201 a 305'], [306, Infinity, 'más de 305']];
+
+/**
+ * El informe de un control (fecha): cada vaca con su resultado, el del control anterior (o «nuevo ingreso»), las secadas
+ * hoy, las de menos de 6 L, las que toca secar por su parto, el top de producción y los promedios. `ctx(id)` da su
+ * contexto (partos, parto probable) para los días en leche.
+ */
+export function informeControl(todos: (EventoLeche & { animalId: string })[], fecha: Fecha, ctx: (id: string) => ContextoVaca, top = 10): InformeControl {
+  const fechaAnterior = fechaControlAnterior(todos, fecha);
+  const porVaca = new Map<string, EventoLeche[]>();
+  for (const e of todos) porVaca.set(e.animalId, [...(porVaca.get(e.animalId) ?? []), e]);
+  const delDia = new Map<string, EventoLeche>();
+  for (const e of todos) if (e.fecha === fecha) delDia.set(e.animalId, e);
+  const filas: FilaInforme[] = [...delDia.entries()].map(([id, e]) => {
+    const c = ctx(id);
+    const prod = e.texto === ESTADO_PRODUCCION;
+    const del = prod ? diasEnLeche(ultimoPartoHasta(c.partos, fecha), fecha) : null;
+    const ant = resultadoAnterior(porVaca.get(id) ?? [], fechaAnterior);
+    const am = numO(e.datos?.am), pm = numO(e.datos?.pm);
+    const v = vacaEnLeche((porVaca.get(id) ?? []).filter((x) => x.fecha && x.fecha <= fecha), c, fecha);
+    return {
+      animalId: id, texto: e.texto, am, pm, total: prod ? e.valor : null, del,
+      anterior: ant, nuevoIngreso: !!fechaAnterior && !ant,
+      diferencia: prod && ant && ant.texto === ESTADO_PRODUCCION && ant.total !== null && e.valor !== null ? red(e.valor - ant.total) : null,
+      secadaHoy: e.texto === ESTADO_SECA && (!ant || ant.texto !== ESTADO_SECA),
+      secadaCon: numO(e.datos?.secadaCon),
+      bajoLimite: prod && e.valor !== null && e.valor < LIMITE_SECAR_LITROS,
+      secarPorParto: prod ? secarPorParto(v.partoProbable, fecha) : null,
+      pico: prod && del !== null && del >= PICO_DESDE && del <= PICO_HASTA,
+    };
+  });
+  filas.sort((a, b) => (b.total ?? -1) - (a.total ?? -1));
+  const res = resumirControles(todos.filter((e) => e.fecha === fecha))[0] ?? null;
+  const resAnt = fechaAnterior ? resumirControles(todos.filter((e) => e.fecha === fechaAnterior))[0] ?? null : null;
+  const prod = filas.filter((f) => f.texto === ESTADO_PRODUCCION && f.total !== null);
+  return {
+    fecha, fechaAnterior, resumen: res, resumenAnterior: resAnt, controladas: filas.length,
+    difTotal: res && resAnt ? red(res.total - resAnt.total) : null,
+    difTotalPct: res && resAnt && resAnt.total ? red(((res.total - resAnt.total) * 100) / resAnt.total) : null,
+    difPromedio: res?.promedio !== null && res?.promedio !== undefined && resAnt?.promedio !== null && resAnt?.promedio !== undefined ? red(res.promedio - resAnt.promedio) : null,
+    filas, top: prod.slice(0, top),
+    secadasHoy: filas.filter((f) => f.secadaHoy), bajoLimite: filas.filter((f) => f.bajoLimite),
+    aSecarPorParto: filas.filter((f) => f.secarPorParto), nuevos: filas.filter((f) => f.nuevoIngreso), enPico: filas.filter((f) => f.pico),
+    rangos: rangosExclusivos(prod.map((f) => f.total!)),
+    porDel: RANGOS_DEL.map(([lo, hi, etiqueta]) => {
+      const l = prod.filter((f) => f.del !== null && f.del >= lo && f.del <= hi);
+      return { etiqueta, vacas: l.length, promedio: l.length ? red(l.reduce((x, f) => x + f.total!, 0) / l.length) : null };
+    }),
+  };
+}

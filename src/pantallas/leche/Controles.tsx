@@ -2,7 +2,7 @@
 // que tenían ese día. Y el submódulo Hoja de la vaca.
 import { textoCuenta } from '../../componentes/marcaBaja.ts';
 import { useMemo, useState } from 'react';
-import { ESTADO_PRODUCCION, ESTADO_SECA, diasEnLeche, resumirControles, ultimoPartoHasta } from '../../../packages/reglas/src/leche.ts';
+import { ESTADO_PRODUCCION, ESTADO_SECA, diasEnLeche, razaDudosaLeche, resumirControles, ultimoPartoHasta } from '../../../packages/reglas/src/leche.ts';
 import type { ContextoVaca } from '../../../packages/reglas/src/leche.ts';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
@@ -15,11 +15,18 @@ import { Buscador, descripcionAnimal } from '../repro/comun.tsx';
 import { aLeche, LecheDeVaca, litrosTxt } from './comun.tsx';
 import { textoAbiertos, textoPico } from './Vacas.tsx';
 import type { FilaVaca } from './estado.ts';
+import { abrirInformeLeche } from './informe.ts';
 
 const n = (v: unknown) => (typeof v === 'number' ? v : null);
 
-export function Controles({ leche, porId, ctx, abrir }: { leche: EventoTrabajo[]; porId: Map<string, Animal>; ctx: Map<string, ContextoVaca>; abrir: (id: string) => void }) {
+/** Quitar vacas de un control (con su motivo): las de raza dudosa (Nelore…) o las que se anotaron por error. */
+export type QuitarDeControl = (evs: EventoTrabajo[], motivo: string) => Promise<void>;
+
+export function Controles({ datos, leche, porId, ctx, abrir, quitar }: { datos: Datos; leche: EventoTrabajo[]; porId: Map<string, Animal>; ctx: Map<string, ContextoVaca>; abrir: (id: string) => void; quitar: QuitarDeControl }) {
   const [sel, setSel] = useState<string | null>(null);
+  const [visibles, setVisibles] = useState<EventoTrabajo[]>([]);
+  const [aQuitar, setAQuitar] = useState<EventoTrabajo[] | null>(null);
+  const [soloDudosas, setSoloDudosas] = useState(false);
   const controles = useMemo(() => resumirControles(leche.map(aLeche)), [leche]);
   const trabajos = useMemo(() => {
     const m = new Map<string, Set<string>>();
@@ -30,7 +37,10 @@ export function Controles({ leche, porId, ctx, abrir }: { leche: EventoTrabajo[]
     const d = leche.filter((e) => e.fecha === fecha && e.texto === ESTADO_PRODUCCION).map((e) => diasEnLeche(ultimoPartoHasta(ctx.get(e.animalId)?.partos ?? [], fecha), fecha)).filter((x): x is number => x !== null);
     return d.length ? Math.round(d.reduce((a, b) => a + b, 0) / d.length) : null;
   };
-  const vacas = sel ? leche.filter((e) => e.fecha === sel && porId.has(e.animalId)) : [];
+  const todasDelDia = sel ? leche.filter((e) => e.fecha === sel && porId.has(e.animalId)) : [];
+  const dudosa = (e: EventoTrabajo) => razaDudosaLeche(porId.get(e.animalId)?.raza);
+  const dudosas = todasDelDia.filter(dudosa);
+  const vacas = soloDudosas ? dudosas : todasDelDia;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -55,27 +65,39 @@ export function Controles({ leche, porId, ctx, abrir }: { leche: EventoTrabajo[]
       </div>
       {sel && (
         <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <h2>Vacas del control del {fmt(sel)}: {textoCuenta(vacas, (e) => porId.get(e.animalId))}</h2>
-          <TablaDatos filas={vacas.sort((a, b) => (b.valor ?? -1) - (a.valor ?? -1))} clave={(e) => e.id} alFila={(e) => abrir(e.animalId)} animal={(e) => porId.get(e.animalId)} columnas={[
+          <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <h2 style={{ margin: 0 }}>Vacas del control del {fmt(sel)}: {textoCuenta(vacas, (e) => porId.get(e.animalId))}</h2>
+            <div className="fila" style={{ gap: 6 }}>
+              <button className="boton chico primario" onClick={() => abrirInformeLeche(datos, sel)}>Informe del control (PDF)</button>
+              {dudosas.length > 0 && <button className={'boton chico' + (soloDudosas ? ' primario' : '')} onClick={() => setSoloDudosas(!soloDudosas)}>{soloDudosas ? 'Ver todas' : `Ver solo raza dudosa (${num(dudosas.length)})`}</button>}
+              <button className="boton chico" style={{ color: 'var(--rojo)', borderColor: 'var(--rojo)', background: '#fff' }} disabled={!visibles.length} onClick={() => setAQuitar(visibles)}>Quitar las {num(visibles.length)} que se ven…</button>
+            </div>
+          </div>
+          {dudosas.length > 0 && <div className="aviso atencion"><span><strong>{num(dudosas.length)} {dudosas.length === 1 ? 'vaca' : 'vacas'} de raza dudosa para lechería</strong> ({[...new Set(dudosas.map((e) => porId.get(e.animalId)?.raza))].join(', ')}): revisa si el chip del Excel era el correcto. Puedes quitarlas de este control.</span></div>}
+          <TablaDatos alFiltrar={setVisibles} filas={[...vacas].sort((a, b) => (b.valor ?? -1) - (a.valor ?? -1))} clave={(e) => e.id} alFila={(e) => abrir(e.animalId)} animal={(e) => porId.get(e.animalId)} filaClase={(e) => (dudosa(e) ? 'fila-ambar' : '')} columnas={[
             { titulo: 'Vaca', valor: (e) => textoAnimal(porId.get(e.animalId)!), celda: (e) => <ChipAnimal a={porId.get(e.animalId)!} /> },
-            { titulo: 'Raza', valor: (e) => porId.get(e.animalId)!.raza },
+            { titulo: 'Raza', valor: (e) => porId.get(e.animalId)!.raza, celda: (e) => (dudosa(e) ? <span className="pill ambar" title="Raza dudosa para lechería">{porId.get(e.animalId)!.raza} · ¿raza correcta?</span> : porId.get(e.animalId)!.raza) },
             { titulo: 'Estado en el control', valor: (e) => e.texto, clase: (e) => (e.texto === ESTADO_SECA ? 'resultado falta' : '') },
             { titulo: 'Días en leche ese día', num: true, valor: (e) => (e.texto === ESTADO_PRODUCCION ? diasEnLeche(ultimoPartoHasta(ctx.get(e.animalId)?.partos ?? [], sel), sel) : null) },
             { titulo: 'Mañana', num: true, valor: (e) => n(e.datos?.am), celda: (e) => litrosTxt(n(e.datos?.am)) },
             { titulo: 'Tarde', num: true, valor: (e) => n(e.datos?.pm), celda: (e) => litrosTxt(n(e.datos?.pm)) },
             { titulo: 'Total', num: true, valor: (e) => e.valor, celda: (e) => <strong>{litrosTxt(e.valor)}</strong> },
             { titulo: 'Trabajo', valor: (e) => e.trabajo },
+            { titulo: '', sinFiltro: true, valor: () => '', celda: (e) => <button className="boton chico" onClick={(ev) => { ev.stopPropagation(); setAQuitar([e]); }}>Quitar…</button> },
           ]} />
         </div>
       )}
+      {aQuitar && <DialogoQuitar evs={aQuitar} porId={porId} cerrar={() => setAQuitar(null)} quitar={async (motivo) => { await quitar(aQuitar, motivo); setAQuitar(null); }} />}
     </div>
   );
 }
 
 const ESTADOS: Record<string, string> = { produccion: 'En producción', seca: 'Seca', parida: 'Parida (sin control todavía)', 'sin control': 'Sin controles en el filtro' };
 
-export function HojaVaca({ datos, filas, leche, ctx, elegido, setSel }: { datos: Datos; filas: FilaVaca[]; leche: EventoTrabajo[]; ctx: Map<string, ContextoVaca>; elegido: Animal | null; setSel: (id: string) => void }) {
+export function HojaVaca({ datos, filas, leche, ctx, elegido, setSel, quitar }: { datos: Datos; filas: FilaVaca[]; leche: EventoTrabajo[]; ctx: Map<string, ContextoVaca>; elegido: Animal | null; setSel: (id: string) => void; quitar: QuitarDeControl }) {
   const [q, setQ] = useState('');
+  const [aQuitar, setAQuitar] = useState<EventoTrabajo[] | null>(null);
+  const porIdH = useMemo(() => new Map(datos.animales.map((x) => [x.id, x])), [datos.animales]);
   const porVaca = useMemo(() => {
     const m = new Map<string, EventoTrabajo[]>();
     for (const e of leche) m.set(e.animalId, [...(m.get(e.animalId) ?? []), e]);
@@ -115,9 +137,38 @@ export function HojaVaca({ datos, filas, leche, ctx, elegido, setSel }: { datos:
                 <div className="cuadro"><span className="k">Parto probable</span><span className="v">{fmt(v.partoProbable) || '—'}</span><span className="d">{v.diasAlParto === null ? '' : v.diasAlParto < 0 ? `pasó hace ${num(-v.diasAlParto)} días` : `faltan ${num(v.diasAlParto)} días`}</span></div>
               </div>
             )}
-            <LecheDeVaca eventos={porVaca.get(a.id) ?? []} partos={ctx.get(a.id)?.partos ?? []} />
+            <LecheDeVaca eventos={porVaca.get(a.id) ?? []} partos={ctx.get(a.id)?.partos ?? []} quitar={(e) => setAQuitar([e])} />
           </div>
         )}
+        {aQuitar && <DialogoQuitar evs={aQuitar} porId={porIdH} cerrar={() => setAQuitar(null)} quitar={async (motivo) => { await quitar(aQuitar, motivo); setAQuitar(null); }} />}
+      </div>
+    </div>
+  );
+}
+
+/** Confirmar y escribir el motivo para quitar vacas de un control. */
+function DialogoQuitar({ evs, porId, cerrar, quitar }: { evs: EventoTrabajo[]; porId: Map<string, Animal>; cerrar: () => void; quitar: (motivo: string) => Promise<void> }) {
+  const dud = evs.some((e) => razaDudosaLeche(porId.get(e.animalId)?.raza));
+  const [motivo, setMotivo] = useState(dud ? 'Raza que no es de lechería: error de chip en el Excel' : '');
+  const [error, setError] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  const ok = async () => {
+    if (!motivo.trim()) { setError('Escribe el motivo.'); return; }
+    setGuardando(true);
+    try { await quitar(motivo.trim()); } catch (err) { setError('No se quitó: ' + (err instanceof Error ? err.message : String(err))); setGuardando(false); }
+  };
+  return (
+    <div className="dialogo-fondo" onMouseDown={cerrar}>
+      <div className="dialogo" onMouseDown={(e) => e.stopPropagation()} role="dialog" aria-label="Quitar del control">
+        <h2 style={{ margin: 0 }}>Quitar {evs.length === 1 ? 'esta vaca' : `${num(evs.length)} vacas`} del control</h2>
+        <span className="muted">{evs.slice(0, 6).map((e) => { const a = porId.get(e.animalId); return a ? `${textoAnimal(a)} (${a.raza}) · ${fmt(e.fecha)}` : ''; }).join(' · ')}{evs.length > 6 ? ` y ${num(evs.length - 6)} más` : ''}</span>
+        <span className="suave">No se borra: queda anulado y registrado con tu motivo. Si vuelves a pasar el Excel, estas vacas no vuelven a este control.</span>
+        <label className="campo-editar ancho"><span className="k">Motivo</span><input autoFocus value={motivo} aria-label="Motivo para quitar" onChange={(e) => setMotivo(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') void ok(); if (e.key === 'Escape') cerrar(); }} /></label>
+        {error && <span className="campo-aviso" role="alert">{error}</span>}
+        <div className="fila" style={{ gap: 8 }}>
+          <button className="boton rojo" disabled={guardando} onClick={() => void ok()}>{guardando ? 'Quitando…' : 'Quitar del control'}</button>
+          <button className="boton" onClick={cerrar}>Cancelar</button>
+        </div>
       </div>
     </div>
   );

@@ -22,14 +22,14 @@ test('lee los controles por el título, con la fecha día/mes', () => {
   assert.equal(p.filas[2].valores.length, 1, 'sin datos el 18/5: no hay control');
 });
 
-test('enlaza por chip, por lomo y por los últimos 4 del chip mal copiado', () => {
+test('enlaza por chip y por el chip copiado con un número de menos', () => {
   const p = leerPlanillaLeche(libro)!;
   const animales = [
     { id: 'a', eid: '982000456571049', eid4: '', lomo: 'GH-827', sexo: 'Hembra', estado: 'Activo' },
     { id: 'b', eid: '982000456571051', eid4: '', lomo: '', sexo: 'Hembra', estado: 'Activo' },
   ];
   const e = enlazarLeche(p.filas, animales);
-  assert.deepEqual(e.map((f) => [f.animalId, f.como]), [['a', 'chip'], ['b', 'últimos 4 del chip'], [null, '']]);
+  assert.deepEqual(e.map((f) => [f.animalId, f.como]), [['a', 'chip'], ['b', 'chip con un número de menos'], [null, '']]);
   const evs = eventosDeLeche(p, e);
   assert.equal(evs.length, 4);
   assert.deepEqual(evs[1].datos, { am: 12.1, pm: 10.5 });
@@ -54,15 +54,16 @@ test('días en leche desde el parto más reciente hasta la fecha', () => {
   assert.equal(diasEnLeche('2026-11-01', '2026-10-25'), null);
 });
 
-test('en producción: DEL, lactancia actual y pico entre 40 y 70 días', () => {
-  const v = vacaEnLeche([ctl('2026-05-18', 4, true), ctl('2026-09-11', 12), ctl('2026-10-01', 14)], ctx({ partos: ['2026-08-20'] }), '2026-10-05');
+test('en producción: DEL, lactancia actual y pico entre 75 y 105 días', () => {
+  const v = vacaEnLeche([ctl('2026-05-18', 4, true), ctl('2026-09-11', 14), ctl('2026-10-01', 12)], ctx({ partos: ['2026-07-01'] }), '2026-10-05');
   assert.equal(v.estado, 'produccion');
-  assert.equal(v.del, 46);
-  assert.equal(v.delControl, 42);
+  assert.equal(v.del, 96);
+  assert.equal(v.delControl, 92);
   assert.equal(v.lactancia.length, 2, 'la «Seca» de mayo corta la lactancia');
   assert.equal(v.maximoLactancia, 14);
-  assert.equal(v.pico, 'dias');
-  assert.equal(v.abiertaMas90, false);
+  assert.equal(v.pico, 'dias', '96 días en leche: dentro de 75 a 105');
+  assert.equal(v.abiertaMas90, true, '96 días sin servicio');
+  assert.equal(vacaEnLeche([ctl('2026-09-11', 14), ctl('2026-10-01', 12)], ctx({ partos: ['2026-08-20'] }), '2026-10-05').pico, null, '46 días: ya no es pico');
 });
 
 test('pico por máximo: su último control supera a los anteriores de la lactancia (sin parto conocido)', () => {
@@ -116,4 +117,61 @@ test('filtro por rango de fechas y por trabajo; la referencia es el fin del rang
   assert.deepEqual(filtrarLeche(evs, { desde: null, hasta: null, trabajos: ['Control octubre'] }).map((e) => e.fecha), ['2026-10-20']);
   assert.equal(fechaReferencia({ desde: null, hasta: '2026-09-30', trabajos: [] }, '2026-10-25'), '2026-09-30');
   assert.equal(fechaReferencia({ desde: null, hasta: '2027-01-01', trabajos: [] }, '2026-10-25'), '2026-10-25');
+});
+
+// ── v0.9.4: enlace sin Nelore, secar, control anterior e informe ──
+import { esRazaDeCarne, fechaControlAnterior, informeControl, preguntarSecar, razaDudosaLeche, resultadoAnterior, secarPorParto, totalDia } from '../src/leche.ts';
+
+test('un lomo o los últimos 4 nunca enlazan a una Nelore; el chip de 14 números va a su único chip', () => {
+  const filas = [
+    { fila: 8, chip: '98200045659036', lomo: '573', raza: 'GIROLANDO', valores: [] },
+    { fila: 9, chip: '', lomo: '573', raza: 'GIROLANDO', valores: [] },
+    { fila: 10, chip: '1030', lomo: '', raza: '', valores: [] },
+  ];
+  const animales = [
+    { id: 'nel', eid: '982000456570632', eid4: '', lomo: '573', sexo: 'Hembra', estado: 'Activo', raza: 'Nelore' },
+    { id: 'gir', eid: '982000456589036', eid4: '', lomo: '', sexo: 'Hembra', estado: 'Activo', raza: 'Girolando' },
+    { id: 'nel2', eid: '982000456571030', eid4: '', lomo: '', sexo: 'Hembra', estado: 'Activo', raza: 'Nelore' },
+  ];
+  const e = enlazarLeche(filas, animales);
+  assert.deepEqual(e.map((f) => [f.animalId, f.como]), [['gir', 'chip con un número de menos'], [null, ''], [null, '']]);
+  assert.equal(esRazaDeCarne('Nelore'), true);
+  assert.equal(razaDudosaLeche('Girolando'), false);
+});
+
+test('secar: menos de 6 L por día (con mañana y tarde) y 60 días antes del parto', () => {
+  assert.equal(totalDia(2.5, 3), 5.5);
+  assert.equal(totalDia(2.5, null), null);
+  assert.equal(preguntarSecar(2.5, 3), true);
+  assert.equal(preguntarSecar(3, 3), false, '6 L justos no');
+  assert.equal(preguntarSecar(2, null), false, 'falta la tarde');
+  assert.deepEqual(secarPorParto('2026-12-10', '2026-10-25'), { parto: '2026-12-10', faltan: 46 });
+  assert.equal(secarPorParto('2027-02-10', '2026-10-25'), null, 'faltan más de 60 días');
+  assert.equal(secarPorParto(null, '2026-10-25'), null);
+});
+
+test('control anterior: lo que dio la vaca o «nuevo ingreso»', () => {
+  const evs = [
+    { animalId: 'a', fecha: '2026-09-11', valor: 10, texto: 'En producción', datos: { am: 6, pm: 4 } },
+    { animalId: 'a', fecha: '2026-10-26', valor: 12, texto: 'En producción', datos: { am: 7, pm: 5 } },
+    { animalId: 'b', fecha: '2026-10-26', valor: 5, texto: 'En producción', datos: { am: 3, pm: 2 } },
+    { animalId: 'c', fecha: '2026-09-11', valor: 8, texto: 'En producción', datos: { am: 4, pm: 4 } },
+    { animalId: 'c', fecha: '2026-10-26', valor: 0, texto: 'Seca', datos: { am: 0, pm: 0 } },
+  ];
+  assert.equal(fechaControlAnterior(evs, '2026-10-26'), '2026-09-11');
+  assert.deepEqual(resultadoAnterior(evs.filter((e) => e.animalId === 'a'), '2026-09-11'), { fecha: '2026-09-11', texto: 'En producción', am: 6, pm: 4, total: 10 });
+  assert.equal(resultadoAnterior(evs.filter((e) => e.animalId === 'b'), '2026-09-11'), null);
+  const ctxs = (id: string): ContextoVaca => ({ partos: id === 'a' ? ['2026-07-20'] : [], repro: [], fechaServicio: null, partoProbable: id === 'b' ? '2026-12-01' : null, estadoRepro: id === 'b' ? 'Preñada (IATF)' : '' });
+  const inf = informeControl(evs, '2026-10-26', ctxs);
+  assert.equal(inf.controladas, 3);
+  assert.deepEqual(inf.filas.map((f) => f.animalId), ['a', 'b', 'c'], 'de más a menos litros');
+  assert.equal(inf.filas[0].diferencia, 2);
+  assert.equal(inf.filas[0].del, 98);
+  assert.equal(inf.filas[0].pico, true);
+  assert.equal(inf.filas[1].nuevoIngreso, true);
+  assert.equal(inf.filas[1].bajoLimite, true);
+  assert.deepEqual(inf.filas[1].secarPorParto, { parto: '2026-12-01', faltan: 36 });
+  assert.equal(inf.secadasHoy.map((f) => f.animalId).join(), 'c');
+  assert.equal(inf.difTotal, -1, '17 L hoy contra 18 L el control anterior');
+  assert.equal(inf.top.length, 2);
 });

@@ -206,7 +206,9 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
   if (trabajada && d.cc !== null) evs.push({ ...base, tipo: 'cc', valor: d.cc, texto: '', nota: '', resultado: '' });
   if (trabajada && d.leche && (d.leche.seca || d.leche.am !== null || d.leche.pm !== null)) {
     const total = d.leche.seca ? 0 : Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 100) / 100;
-    evs.push({ ...base, tipo: 'leche', valor: total, texto: d.leche.seca || !total ? 'Seca' : 'En producción', nota: '', resultado: '', datos: { am: d.leche.seca ? 0 : d.leche.am, pm: d.leche.seca ? 0 : d.leche.pm } });
+    // secada hoy después de ordeñarla: queda «Seca» y la nota guarda con cuántos litros se secó
+    const conLitros = d.leche.seca && (d.leche.am !== null || d.leche.pm !== null) ? Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 100) / 100 : null;
+    evs.push({ ...base, tipo: 'leche', valor: total, texto: d.leche.seca || !total ? 'Seca' : 'En producción', nota: conLitros !== null ? `Secada con ${String(conLitros).replace('.', ',')} L` : '', resultado: '', datos: { am: d.leche.seca ? 0 : d.leche.am, pm: d.leche.seca ? 0 : d.leche.pm, ...(conLitros !== null ? { secadaCon: conLitros } : {}) } });
   }
   if (trabajada && d.opu && (d.opu.aspirados !== null || d.opu.viables !== null)) {
     evs.push({ ...base, tipo: 'aspiracion', valor: d.opu.viables, texto: '', nota: '', resultado: '', datos: { aspirados: d.opu.aspirados, viables: d.opu.viables } });

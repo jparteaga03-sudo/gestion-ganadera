@@ -180,6 +180,11 @@ export interface DatosTrabajos {
   accion: string;
   /** Lo elegido para cada columna (JSON), para la próxima vez. */
   preferencias?: string;
+  /** Quitar datos de un control (ids de eventos_trabajo) con su motivo. */
+  anular_ids?: string[];
+  motivo?: string;
+  /** Vacas quitadas de controles lecheros («animalId|fecha», JSON): no vuelven al pasar otra vez el Excel. */
+  leche_quitados?: string;
 }
 
 /** Los pesos, condiciones, calificaciones y asistencias leídos del Excel → filas de eventos_trabajo. */

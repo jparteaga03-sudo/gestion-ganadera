@@ -571,7 +571,7 @@ pasado, días en leche y alertas se calculan al fin del rango.
 - **Días en leche** = días desde el último parto. Los partos salen del nacimiento de sus hijos (familia) y de NACIMIENTOS
   (`datos.partos`). En su hoja de LECHERÍA muchas vacas no tienen hijos en el inventario: quedan «sin parto registrado».
 - **Parida**: parió después de su último control → cuenta como en producción (sin litros todavía).
-- **Pico productivo**: 40 a 70 días en leche, o su último control supera a todos los anteriores de la lactancia (con al
+- **Pico productivo**: 75 a 105 días en leche (desde v0.9.4; el pico es a los 90 días), o su último control supera a todos los anteriores de la lactancia (con al
   menos 2 controles; un empate no es pico).
 - **Más de 90 días abiertas**: en producción o parida, más de 90 días desde el parto y sin servicio (inseminación,
   transferencia, monta), diagnóstico de preñez, fecha de servicio de la ficha ni preñez con parto probable posterior.
@@ -856,3 +856,26 @@ pasado, días en leche y alertas se calculan al fin del rango.
   (`ordenarCdn`); los RGN se proponen en ese orden y con las cifras del que escribió el dueño (REI-41 → REI-42).
 - Excel de un documento sin plantilla cargada: `excelDeFormato` (misma disposición de celdas del formulario, una
   pestaña por hoja), no la lista simple.
+
+## PRODUCCIÓN LECHERA lista para el piloto (v0.9.4)
+- Pico de lactancia: 75 a 105 días en leche (`PICO_DESDE`/`PICO_HASTA`, decisión del 25/10/2026: el pico es a los 90).
+- Enlace de la hoja LECHERÍA (`enlazarLeche`): chip de 15; chip de 14 (le falta un número) → el único chip del hato
+  que queda igual quitándole un número (32 vacas en el Excel real); lomo y últimos 4 nunca van a un macho ni a una raza
+  de carne (`esRazaDeCarne`). Hallazgo del 25/10: la fila 8 (chip de 14, lomo 573, GIROLANDO) iba por lomo a una
+  Nelore; ahora va a su Girolando 982000456589036. La fila 102 (chip 98200045651030, sin raza) sí es por chip la
+  Nelore 982000456571030: queda marcada «¿raza correcta?» para que el dueño la quite.
+- Quitar vacas de un control (Controles › vacas del control y Hoja de la vaca): «Quitar…» por fila y «Quitar las N que
+  se ven»; pide motivo; anula los eventos_trabajo (`guardar_trabajos` con `anular_ids` + `motivo`, auditoría
+  «quitar_de_control», prueba Rust) y guarda «animalId|fecha» en config `leche_quitados` (info.lecheQuitados) para que
+  al volver a pasar el Excel no vuelvan. Raza dudosa (Nelore…) en ámbar con filtro «Ver solo raza dudosa».
+- Manga (control lechero), en leche/MangaLeche.tsx: control anterior del hato (mañana, tarde, total y diferencia con
+  hoy) o «Nuevo ingreso»; «Secar: parto probable … (faltan N días)» desde 60 días antes del parto con «Secar ahora»;
+  con mañana y tarde anotadas y menos de 6 L/día pregunta «¿Quieres secarla?» (Sí: queda Seca y la nota/datos guardan
+  `secadaCon`; No: no vuelve a preguntar en esa pasada). Reglas: `preguntarSecar`, `secarPorParto`,
+  `fechaControlAnterior`, `resultadoAnterior`.
+- Informe del control (src/datos/informeLeche.ts, A4, ventana para imprimir o guardar PDF): KPIs con comparación al
+  control anterior, top 10 con RGD y raza, secadas hoy, menos de 6 L, para secar por su parto, 3 gráficas SVG
+  (mañana/tarde/total, vacas por litros, litros por días en leche) y la lista completa con el anterior y la diferencia.
+  Se abre desde el módulo («Informe del último control»), desde Controles (control elegido) y desde el Avance de la
+  jornada (`informeControl` en leche.ts).
+- `.boton.rojo` ahora es relleno rojo con texto blanco (tipo-trabajo.css ya lo ponía rojo y el texto rojo no se veía).

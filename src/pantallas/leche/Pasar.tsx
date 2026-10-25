@@ -1,7 +1,7 @@
 // Pasar los controles de la hoja LECHERÍA de tu Excel: se elige el archivo, se ve qué entendió la app y se guarda.
 import { useMemo, useState } from 'react';
 import type { FilaEnlazada, PlanillaLeche } from '../../../packages/reglas/src/leche.ts';
-import { enlazarLeche, eventosDeLeche, leerPlanillaLeche, resumirControles } from '../../../packages/reglas/src/leche.ts';
+import { enlazarLeche, eventosDeLeche, leerPlanillaLeche, razaDudosaLeche, resumirControles } from '../../../packages/reglas/src/leche.ts';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import * as api from '../../datos/api.ts';
@@ -12,7 +12,7 @@ import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
 import { litrosTxt } from './comun.tsx';
 
 /** Pasar los controles de la hoja LECHERÍA: se elige el Excel, se ve qué entendió la app y se guarda. */
-export function PasarLeche({ datos, volver, guardar }: { datos: Datos; volver?: () => void; guardar: (evs: ReturnType<typeof eventosDeLeche>) => Promise<void> }) {
+export function PasarLeche({ datos, volver, guardar, quitados = new Set() }: { datos: Datos; volver?: () => void; guardar: (evs: ReturnType<typeof eventosDeLeche>) => Promise<void>; /** «animalId|fecha» quitados de un control: no se guardan. */ quitados?: Set<string> }) {
   const [p, setP] = useState<PlanillaLeche | null>(null);
   const [archivo, setArchivo] = useState('');
   const [error, setError] = useState('');
@@ -53,7 +53,7 @@ export function PasarLeche({ datos, volver, guardar }: { datos: Datos; volver?: 
         <>
           <div className="rejilla">
             <div className="tarjeta dato"><span className="etiqueta">Controles</span><span className="valor">{num(p.controles.length)}</span><span className="detalle">{p.controles.map((c) => fmt(c.fecha)).join(' · ')}</span></div>
-            <div className="tarjeta dato"><span className="etiqueta">Vacas en la hoja</span><span className="valor">{num(p.filas.length)}</span><span className="detalle">{num(enlazadas.length - sin.length)} encontradas: {num(como('chip'))} por chip, {num(como('lomo'))} por lomo, {num(como('últimos 4 del chip'))} por los últimos 4</span></div>
+            <div className="tarjeta dato"><span className="etiqueta">Vacas en la hoja</span><span className="valor">{num(p.filas.length)}</span><span className="detalle">{num(enlazadas.length - sin.length)} encontradas: {num(como('chip'))} por chip, {num(como('chip con un número de menos'))} por el chip con un número de menos, {num(como('lomo'))} por lomo, {num(como('últimos 4 del chip'))} por los últimos 4</span></div>
             <div className="tarjeta dato"><span className="etiqueta">Sin encontrar</span><span className="valor" style={{ color: sin.length ? 'var(--rojo)' : undefined }}>{num(sin.length)}</span><span className="detalle">no se guardan (revisa el chip o el lomo)</span></div>
             <div className="tarjeta dato"><span className="etiqueta">Litros escritos como texto</span><span className="valor">{num(p.textosComoNumero)}</span><span className="detalle">se leen igual (en tu Excel, SUMA no los cuenta)</span></div>
           </div>
@@ -80,9 +80,9 @@ export function PasarLeche({ datos, volver, guardar }: { datos: Datos; volver?: 
             </div>
           )}
           <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <h2>Encontradas por lomo o por los últimos 4 ({num(enlazadas.filter((f) => f.como && f.como !== 'chip').length)})</h2>
-            <span className="suave">En tu hoja LECHERÍA muchos chips tienen 14 números (les falta uno). Revisa que la vaca sea la correcta, sobre todo si la raza no coincide.</span>
-            <TablaDatos alto="260px" filas={enlazadas.filter((f) => f.como && f.como !== 'chip')} clave={(f) => String(f.fila)} columnas={[
+            <h2>Encontradas sin el chip exacto ({num(enlazadas.filter((f) => f.como && f.como !== 'chip').length)})</h2>
+            <span className="suave">En tu hoja LECHERÍA muchos chips tienen 14 números (les falta uno): la app busca el único chip del hato que queda igual al quitarle un número. El lomo y los últimos 4 nunca llevan a una raza de carne (Nelore). En ámbar, las de raza dudosa para lechería: revísalas.</span>
+            <TablaDatos alto="260px" filas={enlazadas.filter((f) => f.como && f.como !== 'chip')} clave={(f) => String(f.fila)} filaClase={(f) => (razaDudosaLeche(porId.get(f.animalId!)?.raza) ? 'fila-ambar' : '')} columnas={[
               { titulo: 'Fila', num: true, valor: (f) => f.fila },
               { titulo: 'Chip en el Excel', valor: (f) => f.chip },
               { titulo: 'Lomo', valor: (f) => f.lomo },
@@ -96,7 +96,7 @@ export function PasarLeche({ datos, volver, guardar }: { datos: Datos; volver?: 
             <button className="boton primario" disabled={guardando || !evs.length} onClick={async () => { setGuardando(true); await guardar(evs); setGuardando(false); }}>
               {guardando ? 'Guardando…' : `Guardar ${num(evs.length)} controles en la app`}
             </button>
-            <span className="suave" style={{ alignSelf: 'center' }}>Si ya los habías pasado, se reemplazan (lo de la manga no se toca).</span>
+            <span className="suave" style={{ alignSelf: 'center' }}>Si ya los habías pasado, se reemplazan (lo de la manga no se toca).{evs.some((e) => quitados.has(`${e.animal}|${e.fecha}`)) ? ` ${num(evs.filter((e) => quitados.has(`${e.animal}|${e.fecha}`)).length)} datos de vacas que quitaste de un control no se vuelven a guardar.` : ''}</span>
           </div>
         </>
       )}

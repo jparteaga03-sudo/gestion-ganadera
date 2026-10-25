@@ -17,6 +17,8 @@ import { GraficoBarras, GraficoLinea } from '../componentes/Graficos.tsx';
 import { ChipAnimal, textoAnimal } from './Identidad.tsx';
 import { aLeche, litrosTxt } from './leche/comun.tsx';
 import { Controles, HojaVaca } from './leche/Controles.tsx';
+import type { QuitarDeControl } from './leche/Controles.tsx';
+import { abrirInformeLeche } from './leche/informe.ts';
 import type { OpcionTrabajo } from './leche/Filtro.tsx';
 import { BarraFiltro, SIN_FILTRO, hayFiltro, textoFiltro } from './leche/Filtro.tsx';
 import { PasarLeche } from './leche/Pasar.tsx';
@@ -73,6 +75,19 @@ export default function Leche({ datos, ir, recargar, vistaInicial }: Props) {
     return [...m.values()].sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? ''));
   }, [leche, datos.jornadas]);
   const imp = datos.importaciones.find((i) => i.id === datos.info?.ultimaImportacion?.id) ?? datos.importaciones[0] ?? null;
+  const quitados = useMemo(() => { try { return new Set<string>(JSON.parse(datos.info?.lecheQuitados ?? '[]')); } catch { return new Set<string>(); } }, [datos.info?.lecheQuitados]);
+  const quitar: QuitarDeControl = async (evs, motivo) => {
+    const nuevos = new Set(quitados);
+    for (const e of evs) nuevos.add(`${e.animalId}|${e.fecha}`);
+    try {
+      const r = await api.guardarTrabajos({ cuando: new Date().toISOString().slice(0, 19), usuario: '', importacion_id: '', eventos: [], anular_origen: '', accion: 'quitar_de_control', anular_ids: evs.map((e) => e.id), motivo, leche_quitados: JSON.stringify([...nuevos]) });
+      await recargar();
+      setAviso({ ok: true, t: `${num(r.anulados)} ${r.anulados === 1 ? 'vaca quitada' : 'vacas quitadas'} del control (motivo: ${motivo}).` });
+    } catch (err) {
+      setAviso({ ok: false, t: 'No se quitó: ' + api.textoError(err) });
+      throw err;
+    }
+  };
 
   if (!datos.animales.length || !imp) {
     return (
@@ -92,7 +107,9 @@ export default function Leche({ datos, ir, recargar, vistaInicial }: Props) {
       <div className="pagina ancha">
         {leche.length > 0 && <CabeceraSub modulo="Producción lechera" titulo="Pasar el Excel (hoja LECHERÍA)" dibujo="excel" color="#4a5868" volver={() => setPasar(false)} />}
         {avisoCaja}
-        <PasarLeche datos={datos} volver={leche.length ? () => setPasar(false) : undefined} guardar={async (evs) => {
+        <PasarLeche datos={datos} quitados={quitados} volver={leche.length ? () => setPasar(false) : undefined} guardar={async (evs0) => {
+          // las vacas que quitaste de un control no vuelven a ese control
+          const evs = evs0.filter((e) => !quitados.has(`${e.animal}|${e.fecha}`));
           try {
             const r = await api.guardarTrabajos(datosLeche(evs, imp, { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' }));
             await recargar();
@@ -113,15 +130,15 @@ export default function Leche({ datos, ir, recargar, vistaInicial }: Props) {
     return (
       <div className="pagina">
         <CabeceraSub modulo="Producción lechera" titulo={sub.t} dibujo={sub.dibujo} color={sub.color} volver={() => setVista('hub')}>
-          <button className="boton chico" onClick={() => ir('jornada')}>Nuevo control con el bastón</button>
+          <button className="boton chico" onClick={() => ir('jornada', 'nueva')}>Nuevo control con el bastón</button>
         </CabeceraSub>
         {avisoCaja}
         <BarraFiltro f={f} setF={setF} opciones={opciones} hoy={hoy} controles={new Set(filtrada.map((e) => e.fecha)).size} />
         {ref !== hoy && <span className="suave">Días en leche y alertas calculados al {fmt(ref)} (fin del rango elegido).</span>}
         {vista === 'produccion' && <VacasProduccion filas={filas} abrir={abrir} />}
         {vista === 'secas' && <VacasSecas filas={filas} hoy={ref} abrir={abrir} />}
-        {vista === 'controles' && <Controles leche={filtrada} porId={porId} ctx={ctx} abrir={abrir} />}
-        {vista === 'hoja' && <HojaVaca datos={datos} filas={filas} leche={filtrada} ctx={ctx} elegido={sel ? porId.get(sel) ?? null : null} setSel={setSel} />}
+        {vista === 'controles' && <Controles datos={datos} leche={filtrada} porId={porId} ctx={ctx} abrir={abrir} quitar={quitar} />}
+        {vista === 'hoja' && <HojaVaca datos={datos} filas={filas} leche={filtrada} ctx={ctx} elegido={sel ? porId.get(sel) ?? null : null} setSel={setSel} quitar={quitar} />}
         {vista === 'alertas' && <AlertasLeche filas={filas} abrir={abrir} tipo={tipoAlerta} setTipo={setTipoAlerta} />}
         {vista === 'panel' && <Panel leche={filtrada} filas={filas} abrir={abrir} irA={setVista} />}
       </div>
@@ -160,7 +177,10 @@ export default function Leche({ datos, ir, recargar, vistaInicial }: Props) {
           <h1>PRODUCCIÓN LECHERA</h1>
           <span className="muted">{num(controles.length)} controles de {num(new Set(leche.map((e) => e.animalId)).size)} vacas{u ? ` · el último el ${fmt(u.fecha)}` : ''}. Del Excel (hoja LECHERÍA) y de la manga (jornada «Control lechero»).{hayFiltro(f) ? ` Filtro: ${textoFiltro(f)}.` : ''}</span>
         </div>
-        <button className="boton chico" onClick={() => ir('jornada')}>Nuevo control con el bastón</button>
+        <div className="fila" style={{ gap: 6 }}>
+          {u && <button className="boton chico primario" onClick={() => abrirInformeLeche(datos, u.fecha)}>Informe del último control (PDF)</button>}
+          <button className="boton chico" onClick={() => ir('jornada', 'nueva')}>Nuevo control con el bastón</button>
+        </div>
       </div>
       {avisoCaja}
       <Submodulos tarjetas={tarjetas} />

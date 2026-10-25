@@ -175,6 +175,8 @@ export interface Info {
   preferenciasSanidad: string | null;
   /** Lo elegido para cada columna de pesos del Excel la última vez (JSON). */
   preferenciasPesos: string | null;
+  /** PRODUCCIÓN LECHERA: vacas quitadas de controles («animalId|fecha», JSON). */
+  lecheQuitados?: string | null;
 }
 
 export interface ResultadoGuardar {
