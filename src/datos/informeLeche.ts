@@ -60,7 +60,8 @@ export function htmlInformeLeche(inf: InformeControl, vaca: (id: string) => Vaca
   const t = inf.turnos;
   // ordeñadas = las que dieron leche en ese turno (las secas no se ordeñan)
   const om = t.manana - t.secas, ot = t.tarde - t.secas;
-  const ordenadas = ent(Math.max(om, ot));
+  // vacas distintas ordeñadas en el día (en uno o en los dos turnos)
+  const ordenadas = ent(t.ambos - t.secas + t.faltoTarde.length + t.faltoManana.length);
   // la frase de la comparación (solo las mismas vacas, para que sea justa)
   let frase = '';
   if (inf.mismas && inf.fechaAnterior) {
