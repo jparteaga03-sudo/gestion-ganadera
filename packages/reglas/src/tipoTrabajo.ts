@@ -1,0 +1,381 @@
+// TIPO DE TRABAJO (v0.9): una jornada (un día) o una campaña (varias fechas) lleva uno o más TRABAJOS del catálogo
+// (reproductivo, sanitario, pesaje, control lechero, ASOCEBÚ, baja, alta, solo asistencia, dividir tropas). Cada trabajo
+// dice qué datos se registran en la manga, o solo el check de «trabajado / pasó por la manga». Reglas puras: el
+// catálogo, qué se carga en la manga por la unión de los trabajos, las jornadas viejas (sin trabajos) como trabajos,
+// lo sanitario de cada pasada, la tropa recomendada por rangos de peso y los datos extra que se ven en la manga.
+import type { Fecha } from './texto.ts';
+import { sumarDias } from './texto.ts';
+
+export type ClaseTrabajo = 'reproductivo' | 'sanitario' | 'pesaje' | 'leche' | 'asocebu' | 'baja' | 'alta' | 'asistencia' | 'dividir';
+
+/** Datos que un trabajo puede registrar en la manga. */
+export type DatoTrabajo =
+  | 'calif' | 'toro' | 'peso' | 'cc' | 'leche' | 'opu' | 'servicio' | 'transferencia' | 'diagnostico' | 'aplicacion' | 'asocebu'
+  | 'baja' | 'alta' | 'tropa';
+
+export const NOMBRE_DATO: Record<DatoTrabajo, string> = {
+  calif: 'Calificación (Buena, Regular, Refugo, Descarte)', toro: 'Toro o semen asignado', peso: 'Peso', cc: 'Condición corporal',
+  leche: 'Leche mañana y tarde', opu: 'Ovocitos totales y viables', servicio: 'Toro o semen usado', transferencia: 'Embrión transferido',
+  diagnostico: 'Resultado (preñada o vacía)', aplicacion: 'Aplicado (producto y dosis)', asocebu: 'Revisión ASOCEBÚ', baja: 'Baja (venta o descarte)',
+  alta: 'Alta del animal nuevo', tropa: 'Tropa nueva',
+};
+
+export interface RangoPeso {
+  /** kg desde (incluido); null = sin mínimo. */
+  desde: number | null;
+  /** kg hasta (sin incluir); null = sin máximo. */
+  hasta: number | null;
+  tropa: string;
+}
+
+export interface TrabajoJornada {
+  /** Único dentro de la jornada o campaña. */
+  id: string;
+  clase: ClaseTrabajo;
+  /** Variante: dia0, preservicio, inseminacion, transferencia, diagnostico, aspiracion; el tipo de producto en sanitario; venta o descarte… */
+  sub: string;
+  /** Lo que se ve («Vacuna · Aftosa», «Día 0», «Pesaje»). */
+  nombre: string;
+  /** Datos que se registran; vacío = solo el check. */
+  datos: DatoTrabajo[];
+  /** Sanitario: producto del catálogo y dosis. */
+  producto?: { id: string | null; nombre: string; tipo: string; dosis: string } | null;
+  /** Detalle (día del protocolo, qué se hace). */
+  detalle?: string;
+  /** Dividir tropas: tropas nuevas o existentes, rangos de peso y lo asignado antes de empezar (animal → tropa). */
+  tropas?: string[];
+  rangos?: RangoPeso[];
+  asignados?: Record<string, string>;
+  /** Alta: lo que llevan los animales nuevos por defecto. */
+  procedencia?: string;
+  marca?: string;
+}
+
+/** Datos extra que se ven en la manga (además de lo fijo): columnas del animal y participación en trabajos. */
+export interface VerManga {
+  campos: string[];
+  trabajos: { clave: string; nombre: string }[];
+}
+
+export interface SubTrabajo {
+  sub: string;
+  nombre: string;
+  ayuda: string;
+  /** Datos por defecto. */
+  datos: DatoTrabajo[];
+  /** Datos que se pueden agregar o quitar. */
+  opcionales: DatoTrabajo[];
+}
+
+export interface ClaseCatalogo {
+  clase: ClaseTrabajo;
+  nombre: string;
+  ayuda: string;
+  subs: SubTrabajo[];
+}
+
+const TIPOS_PRODUCTO_SAN = ['Vacuna', 'Desparasitación', 'Vitamina o mineral', 'Tratamiento', 'Prueba'];
+
+export const CATALOGO_TRABAJOS: ClaseCatalogo[] = [
+  {
+    clase: 'reproductivo', nombre: 'Reproductivo', ayuda: 'Día 0, días del protocolo, inseminación, transferencia, diagnóstico o aspiración.',
+    subs: [
+      { sub: 'dia0', nombre: 'Día 0', ayuda: 'Calificación para el servicio y toro asignado.', datos: ['calif', 'toro', 'peso', 'cc'], opcionales: ['calif', 'toro', 'peso', 'cc'] },
+      { sub: 'preservicio', nombre: 'Pre-servicio o día del protocolo', ayuda: 'Implante, retiro, Día 8, Día 10… (solo el check si no se anota nada).', datos: [], opcionales: ['cc', 'peso'] },
+      { sub: 'inseminacion', nombre: 'Inseminación / IATF', ayuda: 'Con el toro o semen usado (viene escrito si se asignó antes).', datos: ['servicio'], opcionales: ['servicio', 'cc'] },
+      { sub: 'transferencia', nombre: 'Transferencia de embrión', ayuda: 'El embrión transferido (donante × toro).', datos: ['transferencia'], opcionales: ['transferencia', 'cc'] },
+      { sub: 'diagnostico', nombre: 'Diagnóstico de preñez', ayuda: 'Preñada o vacía.', datos: ['diagnostico'], opcionales: ['diagnostico', 'cc'] },
+      { sub: 'aspiracion', nombre: 'Aspiración (OPU)', ayuda: 'Ovocitos totales y viables de cada donante.', datos: ['opu'], opcionales: ['opu'] },
+    ],
+  },
+  {
+    clase: 'sanitario', nombre: 'Sanitario', ayuda: 'Vacuna, desparasitación, suplemento o vitamina, tratamiento o prueba (producto y dosis del catálogo).',
+    subs: TIPOS_PRODUCTO_SAN.map((t) => ({ sub: t, nombre: t, ayuda: 'Queda en SANIDAD de cada animal que pasa (se puede desmarcar si no se aplicó).', datos: ['aplicacion'] as DatoTrabajo[], opcionales: [] })),
+  },
+  {
+    clase: 'pesaje', nombre: 'Pesaje', ayuda: 'Peso y condición corporal.',
+    subs: [{ sub: 'pesaje', nombre: 'Pesaje', ayuda: 'Peso y condición corporal.', datos: ['peso', 'cc'], opcionales: ['peso', 'cc'] }],
+  },
+  {
+    clase: 'leche', nombre: 'Control lechero', ayuda: 'Litros de la mañana y de la tarde (o «Seca»).',
+    subs: [{ sub: 'control', nombre: 'Control lechero', ayuda: 'Litros de la mañana y de la tarde.', datos: ['leche'], opcionales: ['leche', 'cc'] }],
+  },
+  {
+    clase: 'asocebu', nombre: 'ASOCEBÚ', ayuda: 'Revisión de ASOCEBÚ (registro, tatuaje, evaluación) en la manga.',
+    subs: [{ sub: 'revision', nombre: 'Revisión ASOCEBÚ', ayuda: 'Lo que pide ASOCEBÚ de cada animal.', datos: ['asocebu'], opcionales: ['asocebu', 'peso'] }],
+  },
+  {
+    clase: 'baja', nombre: 'Baja', ayuda: 'Venta o descarte, con destino, comprador, peso y precio.',
+    subs: [
+      { sub: 'venta', nombre: 'Venta', ayuda: 'Se da de baja como vendido (destino, comprador, peso y precio).', datos: ['baja'], opcionales: ['baja', 'peso'] },
+      { sub: 'descarte', nombre: 'Descarte', ayuda: 'Se da de baja como descarte (destino y causa).', datos: ['baja'], opcionales: ['baja', 'peso'] },
+    ],
+  },
+  {
+    clase: 'alta', nombre: 'Alta de animales', ayuda: 'Animales que entran: procedencia, marca y fecha de ingreso.',
+    subs: [{ sub: 'alta', nombre: 'Alta de animales', ayuda: 'Si el chip leído no está en la base, se da de alta ahí mismo.', datos: ['alta'], opcionales: ['alta', 'peso', 'cc'] }],
+  },
+  {
+    clase: 'asistencia', nombre: 'Solo asistencia', ayuda: 'Solo el check de que pasó por la manga.',
+    subs: [{ sub: 'asistencia', nombre: 'Solo asistencia', ayuda: 'Solo quién vino.', datos: [], opcionales: [] }],
+  },
+  {
+    clase: 'dividir', nombre: 'DIVIDIR TROPAS', ayuda: 'Crear tropas y asignarlas al pasar, por filtros o por rangos de peso.',
+    subs: [{ sub: 'dividir', nombre: 'Dividir tropas', ayuda: 'La tropa de cada animal: al pasar, elegida antes con filtros o recomendada por su peso.', datos: ['tropa'], opcionales: ['tropa', 'peso'] }],
+  },
+];
+
+export const claseDe = (c: ClaseTrabajo) => CATALOGO_TRABAJOS.find((x) => x.clase === c)!;
+export const subDe = (c: ClaseTrabajo, sub: string) => claseDe(c).subs.find((s) => s.sub === sub) ?? claseDe(c).subs[0];
+
+let contador = 0;
+const idTrabajo = () => `t${Date.now().toString(36)}${(contador++).toString(36)}`;
+
+/** Un trabajo nuevo del catálogo con sus datos por defecto. */
+export function nuevoTrabajo(clase: ClaseTrabajo, sub?: string, id = idTrabajo()): TrabajoJornada {
+  const s = subDe(clase, sub ?? claseDe(clase).subs[0].sub);
+  const t: TrabajoJornada = { id, clase, sub: s.sub, nombre: s.nombre, datos: [...s.datos] };
+  if (clase === 'sanitario') t.producto = null;
+  if (clase === 'dividir') { t.tropas = []; t.rangos = []; t.asignados = {}; }
+  if (clase === 'alta') { t.procedencia = ''; t.marca = ''; }
+  return t;
+}
+
+/** Nombre que se ve: «Vacuna · Aftosa», «Pre-servicio · Día 8». */
+export function nombreTrabajo(t: TrabajoJornada): string {
+  if (t.clase === 'sanitario') return t.producto?.nombre ? `${t.sub} · ${t.producto.nombre}` : t.sub;
+  const base = subDe(t.clase, t.sub).nombre;
+  return t.detalle?.trim() ? `${base} · ${t.detalle.trim()}` : base;
+}
+
+/** Nombre corto para el nombre de la jornada: «Vacuna», «Día 0», «Pesaje». */
+export const nombreCorto = (t: TrabajoJornada) => (t.clase === 'sanitario' ? t.sub : t.clase === 'reproductivo' && t.sub === 'preservicio' && t.detalle?.trim() ? t.detalle.trim() : subDe(t.clase, t.sub).nombre);
+
+/** ¿Es solo el check («trabajado / pasó por la manga»)? */
+export const soloCheck = (t: TrabajoJornada) => t.datos.length === 0;
+
+/** Lo que se carga en la manga por la unión de los trabajos (las jornadas viejas guardaban solo estas casillas). */
+export interface Cargas {
+  calif: boolean; toro: boolean; peso: boolean; cc: boolean; leche: boolean; opu: boolean; servicio: boolean; transferencia: boolean;
+  diagnostico: boolean; asocebu: boolean; baja: boolean; alta: boolean; tropa: boolean;
+}
+
+export function cargasDe(ts: TrabajoJornada[]): Cargas {
+  const tiene = (d: DatoTrabajo) => ts.some((t) => t.datos.includes(d));
+  const div = ts.some((t) => t.clase === 'dividir');
+  return {
+    calif: tiene('calif'), toro: tiene('toro'), peso: tiene('peso') || ts.some((t) => t.clase === 'dividir' && (t.rangos ?? []).length > 0),
+    cc: tiene('cc'), leche: tiene('leche'), opu: tiene('opu'), servicio: tiene('servicio'), transferencia: tiene('transferencia'),
+    diagnostico: tiene('diagnostico'), asocebu: tiene('asocebu'), baja: tiene('baja'), alta: tiene('alta'), tropa: div || tiene('tropa'),
+  };
+}
+
+/** Casillas que guardaba una jornada (compatibilidad con las jornadas de la 0.8). */
+export interface ActividadesViejas {
+  calif: boolean; peso: boolean; cc: boolean; leche?: boolean; opu?: boolean;
+  trabajos?: TrabajoJornada[];
+}
+
+/** Los trabajos de una jornada; las jornadas viejas (sin trabajos) se leen por su tipo y sus casillas. */
+export function trabajosDe(j: { tipo: string; actividades: ActividadesViejas }): TrabajoJornada[] {
+  if (j.actividades.trabajos?.length) return j.actividades.trabajos;
+  const a = j.actividades;
+  const L: TrabajoJornada[] = [];
+  if (a.calif) L.push({ ...nuevoTrabajo('reproductivo', 'dia0', 'viejo-dia0'), datos: ['calif', 'toro', ...(a.peso ? ['peso' as const] : []), ...(a.cc ? ['cc' as const] : [])] });
+  else if (a.peso || a.cc) L.push({ ...nuevoTrabajo('pesaje', 'pesaje', 'viejo-pesaje'), datos: [...(a.peso ? ['peso' as const] : []), ...(a.cc ? ['cc' as const] : [])] });
+  if (a.leche) L.push(nuevoTrabajo('leche', 'control', 'viejo-leche'));
+  if (a.opu) L.push(nuevoTrabajo('reproductivo', 'aspiracion', 'viejo-opu'));
+  if (!L.length) L.push({ ...nuevoTrabajo('asistencia', 'asistencia', 'viejo-asis'), detalle: j.tipo !== 'Asistencia' ? j.tipo : '' });
+  return L;
+}
+
+/** Las casillas (calif, peso, cc, leche, opu) que corresponden a unos trabajos: se guardan junto a los trabajos para que lo viejo siga andando. */
+export function actividadesDeTrabajos(ts: TrabajoJornada[]): ActividadesViejas & { trabajos: TrabajoJornada[] } {
+  const c = cargasDe(ts);
+  return { calif: c.calif, peso: c.peso, cc: c.cc, leche: c.leche, opu: c.opu, trabajos: ts };
+}
+
+/** El tipo que se guarda (para las listas): el del primer trabajo, o «Varios» si son de distintas clases. */
+export function tipoDeTrabajos(ts: TrabajoJornada[]): string {
+  if (!ts.length) return 'Asistencia';
+  if (ts.length === 1) {
+    const t = ts[0];
+    if (t.clase === 'reproductivo' && t.sub === 'dia0') return 'Día 0';
+    if (t.clase === 'pesaje') return 'Pesaje';
+    if (t.clase === 'leche') return 'Control lechero';
+    if (t.clase === 'reproductivo' && t.sub === 'aspiracion') return 'Aspiración';
+    if (t.clase === 'asistencia') return 'Asistencia';
+    return nombreTrabajo(t);
+  }
+  const prim = ts[0].clase === 'reproductivo' && ts[0].sub === 'dia0' ? 'Día 0' : nombreTrabajo(ts[0]);
+  return `${prim} + ${ts.length - 1}`;
+}
+
+/** Revisa lo que falta antes de crear: producto en lo sanitario, tropas al dividir, rangos que se pisan. */
+export function revisarTrabajos(ts: TrabajoJornada[]): string[] {
+  const e: string[] = [];
+  if (!ts.length) e.push('Elige al menos un trabajo.');
+  for (const t of ts) {
+    if (t.clase === 'sanitario' && !t.producto?.nombre.trim()) e.push(`${t.sub}: elige el producto.`);
+    if (t.clase === 'dividir') {
+      if (!(t.tropas ?? []).length) e.push('Dividir tropas: crea o elige al menos una tropa.');
+      const r = ordenarRangos(t.rangos ?? []);
+      for (const x of r) if (!x.tropa) e.push('Dividir tropas: cada rango de peso necesita su tropa.');
+      for (let i = 1; i < r.length; i++) {
+        const a = r[i - 1], b = r[i];
+        if (a.hasta === null || (b.desde ?? -Infinity) < a.hasta) e.push(`Dividir tropas: los rangos ${txtRango(a)} y ${txtRango(b)} se pisan.`);
+      }
+    }
+  }
+  return [...new Set(e)];
+}
+
+const ordenarRangos = (r: RangoPeso[]) => [...r].sort((a, b) => (a.desde ?? -Infinity) - (b.desde ?? -Infinity));
+export const txtRango = (r: RangoPeso) => (r.desde === null ? `menos de ${r.hasta} kg` : r.hasta === null ? `${r.desde} kg o más` : `${r.desde} a ${r.hasta} kg`);
+
+/** Tropa que corresponde a un peso según los rangos (null si ningún rango lo incluye). */
+export function tropaPorPeso(rangos: RangoPeso[], peso: number | null): string | null {
+  if (peso === null) return null;
+  for (const r of ordenarRangos(rangos)) if ((r.desde === null || peso >= r.desde) && (r.hasta === null || peso < r.hasta) && r.tropa) return r.tropa;
+  return null;
+}
+
+/** Tipo de evento sanitario según el tipo de producto. */
+export const tipoEventoSanidad = (sub: string) => (sub === 'Tratamiento' ? 'tratamiento' : sub === 'Prueba' ? 'prueba' : 'aplicacion');
+
+export interface EventoSanidadManga {
+  animal: string;
+  fecha: Fecha;
+  tipo: string;
+  productoId: string | null;
+  producto: string;
+  dosis: string;
+  trabajo: string;
+  origen: string;
+  detalle: string;
+}
+
+/**
+ * Lo sanitario que deja una pasada: cada trabajo sanitario marcado como hecho (al pasar se marcan todos; se puede
+ * desmarcar si no se aplicó). Si no se trabajó (no trabajar, se escapó), nada.
+ */
+export function sanidadDePasada(
+  j: { nombre: string; fecha: Fecha },
+  p: { animalId: string; hora: string; datos: { noTrab: { refugo?: boolean } | null; hechos?: string[] } },
+  ts: TrabajoJornada[],
+): EventoSanidadManga[] {
+  if (p.datos.noTrab && !p.datos.noTrab.refugo) return [];
+  const hechos = new Set(p.datos.hechos ?? []);
+  return ts.filter((t) => t.clase === 'sanitario' && t.producto?.nombre && hechos.has(t.id)).map((t) => ({
+    animal: p.animalId, fecha: j.fecha, tipo: tipoEventoSanidad(t.sub), productoId: t.producto!.id, producto: t.producto!.nombre,
+    dosis: t.producto!.dosis, trabajo: j.nombre, origen: `Manga · ${j.nombre} · ${p.hora.slice(0, 5)}`, detalle: t.sub,
+  }));
+}
+
+/** Trabajos que se marcan solos al pasar (lo sanitario y los de solo el check). */
+export const hechosAlPasar = (ts: TrabajoJornada[]) => ts.filter((t) => t.clase === 'sanitario' || soloCheck(t)).map((t) => t.id);
+
+// ---------------------------------------------------------------- campañas con plan por fecha
+
+export interface DiaPlan {
+  fecha: Fecha;
+  /** Qué se hace ese día, en palabras. */
+  detalle: string;
+  trabajos: TrabajoJornada[];
+}
+
+export interface PlanCampana {
+  dias: DiaPlan[];
+  ver?: VerManga;
+}
+
+/** El día del plan que corresponde a una fecha (o el próximo pendiente). */
+export function diaDelPlan(plan: PlanCampana | null | undefined, fecha: Fecha): DiaPlan | null {
+  if (!plan?.dias.length) return null;
+  return plan.dias.find((d) => d.fecha === fecha) ?? null;
+}
+
+export interface Programado {
+  clave: string;
+  /** campana-dia: un día de una campaña con su plan; campana: campaña abierta sin jornadas; recordatorio: del calendario. */
+  tipo: 'campana-dia' | 'campana' | 'recordatorio';
+  fecha: Fecha | null;
+  nombre: string;
+  detalle: string;
+  campanaId?: string;
+  dia?: DiaPlan;
+  recordatorioId?: string;
+}
+
+/**
+ * Trabajos ya programados en el calendario: días de campañas abiertas que todavía no tienen su jornada (de hoy en
+ * adelante, o atrasados de la última semana), campañas abiertas sin ninguna jornada y recordatorios pendientes.
+ */
+export function trabajosProgramados(e: {
+  hoy: Fecha;
+  campanas: { id: string; nombre: string; desde: Fecha | null; estado: string; plan?: PlanCampana | null }[];
+  jornadas: { campanaId?: string | null; fecha: Fecha }[];
+  recordatorios: { id: string; fecha: Fecha; texto: string; hecho: boolean }[];
+}): Programado[] {
+  const L: Programado[] = [];
+  const semana = sumarDias(e.hoy, -7);
+  for (const c of e.campanas) {
+    if (c.estado !== 'abierta') continue;
+    const suyas = e.jornadas.filter((j) => j.campanaId === c.id);
+    const dias = c.plan?.dias ?? [];
+    for (const d of dias) {
+      if (suyas.some((j) => j.fecha === d.fecha) || d.fecha < semana) continue;
+      L.push({ clave: `c:${c.id}:${d.fecha}`, tipo: 'campana-dia', fecha: d.fecha, nombre: c.nombre, detalle: d.detalle || d.trabajos.map(nombreTrabajo).join(' + '), campanaId: c.id, dia: d });
+    }
+    if (!dias.length && !suyas.length) L.push({ clave: `c:${c.id}`, tipo: 'campana', fecha: c.desde, nombre: c.nombre, detalle: 'Campaña sin jornadas todavía', campanaId: c.id });
+  }
+  for (const r of e.recordatorios) {
+    if (r.hecho || r.fecha < semana) continue;
+    L.push({ clave: `r:${r.id}`, tipo: 'recordatorio', fecha: r.fecha, nombre: r.texto, detalle: 'Recordatorio del calendario', recordatorioId: r.id });
+  }
+  return L.sort((a, b) => (a.fecha ?? '9999').localeCompare(b.fecha ?? '9999') || a.nombre.localeCompare(b.nombre));
+}
+
+/** Datos de una pasada que dicen si se hizo un trabajo (para «trabajado en X» y los conteos). */
+export interface DatosHechos {
+  noTrab: { refugo?: boolean } | null;
+  calif: string | null;
+  peso: number | null;
+  cc: number | null;
+  leche?: { am: number | null; pm: number | null; seca?: boolean } | null;
+  opu?: { aspirados: number | null } | null;
+  toro?: string;
+  hechos?: string[];
+  servicio?: { toro: string } | null;
+  transferencia?: { embrion: string } | null;
+  diag?: { resultado: string } | null;
+  tropa?: string;
+  baja?: string;
+  alta?: boolean;
+  asocebu?: unknown;
+}
+
+/** ¿Se le hizo este trabajo en la pasada? (el refugo cuenta como trabajado; «no trabajar» y «se escapó», no). */
+export function trabajadaEn(t: TrabajoJornada, d: DatosHechos): boolean {
+  if (d.noTrab && !d.noTrab.refugo) return false;
+  if ((d.hechos ?? []).includes(t.id)) return true;
+  if (t.clase === 'sanitario' || soloCheck(t)) return false;
+  return t.datos.some((x) => {
+    switch (x) {
+      case 'calif': return !!d.calif;
+      case 'toro': return !!d.toro?.trim();
+      case 'peso': return d.peso !== null;
+      case 'cc': return d.cc !== null;
+      case 'leche': return !!d.leche && (!!d.leche.seca || d.leche.am !== null || d.leche.pm !== null);
+      case 'opu': return !!d.opu && d.opu.aspirados !== null;
+      case 'servicio': return !!d.servicio?.toro.trim();
+      case 'transferencia': return !!d.transferencia?.embrion.trim();
+      case 'diagnostico': return !!d.diag?.resultado;
+      case 'tropa': return !!d.tropa;
+      case 'baja': return !!d.baja;
+      case 'alta': return !!d.alta;
+      case 'asocebu': return !!d.asocebu;
+      default: return false;
+    }
+  });
+}

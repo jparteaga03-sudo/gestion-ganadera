@@ -6,6 +6,8 @@ import type { Pasada } from './jornada.ts';
 import { esServicio, noAsistio, SE_PASO, SIN_APLICAR, REFUGADA, TRABAJADA } from './historial.ts';
 import type { Fecha } from './texto.ts';
 import { diasEntre, sumarDias } from './texto.ts';
+import type { ActividadesViejas, PlanCampana } from './tipoTrabajo.ts';
+import { nombreTrabajo, trabajadaEn } from './tipoTrabajo.ts';
 
 export interface Campana {
   id: string;
@@ -20,6 +22,8 @@ export interface Campana {
   tropas: string[];
   estado: 'abierta' | 'cerrada';
   cerradaEn: string | null;
+  /** TIPO DE TRABAJO (v0.9): qué se hace en cada fecha y qué datos extra se ven en la manga. */
+  plan?: PlanCampana | null;
 }
 
 export interface MiembroCampana {
@@ -48,7 +52,7 @@ export interface TrabajoElegible {
 export const pasadaTrabajada = (p: Pasada) => !p.datos.noTrab || !!p.datos.noTrab.refugo;
 
 interface Entrada {
-  jornadas: { id: string; nombre: string; fecha: Fecha; campanaId?: string | null }[];
+  jornadas: { id: string; nombre: string; fecha: Fecha; campanaId?: string | null; tipo?: string; actividades?: ActividadesViejas }[];
   pasadas: Pasada[];
   campanas: { id: string; nombre: string; desde: Fecha | null }[];
   /** Eventos reproductivos del Excel (por programa). */
@@ -83,6 +87,18 @@ export function trabajosElegibles(e: Entrada): TrabajoElegible[] {
         if (!x) continue;
         x.vinieron.add(p.animalId);
         if (pasadaTrabajada(p)) x.trabajados.add(p.animalId);
+      }
+    }
+    // una jornada con varios trabajos: cada trabajo se puede elegir solo («Vacuna · Aftosa» de esa jornada)
+    const ts = j.actividades?.trabajos ?? [];
+    if (ts.length > 1) {
+      for (const tr of ts) {
+        const x = nuevo(m, `jt:${j.id}:${tr.id}`, `${nombreTrabajo(tr)} · ${j.nombre}`, 'Jornada');
+        x.fecha = j.fecha;
+        for (const p of porJornada.get(j.id) ?? []) {
+          x.vinieron.add(p.animalId);
+          if (trabajadaEn(tr, p.datos)) x.trabajados.add(p.animalId);
+        }
       }
     }
   }

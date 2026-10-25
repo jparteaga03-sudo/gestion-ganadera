@@ -1,19 +1,22 @@
-// JORNADA DE TRABAJO: la subnavegación del lienzo (Manga · + Nueva jornada · Avance · Jornadas), la lista de jornadas,
-// la jornada nueva (qué se hace, fecha, lotes) y la manga. En la 0.5: Día 0 (calificación, peso y condición corporal),
-// pesaje y asistencia. Los protocolos con varios días, los grupos por potrero y lo sanitario en la manga vienen después.
+// JORNADA DE TRABAJO: la subnavegación del lienzo (Manga · + Nueva jornada · Avance · Jornadas · Campañas), la lista de
+// jornadas, el TIPO DE TRABAJO (jornada, campaña o trabajo ya programado, con uno o más trabajos del catálogo: ver
+// jornada/TipoTrabajo.tsx) y la manga. Al terminar una jornada que divide tropas, se confirman los cambios de tropa.
 import { useMemo, useState } from 'react';
 import type { Jornada } from '../../packages/reglas/src/jornada.ts';
-import { TIPOS_JORNADA, actividadesDe, nombreJornada, resumirJornada } from '../../packages/reglas/src/jornada.ts';
-import { fmt, toDate } from '../../packages/reglas/src/texto.ts';
+import { resumirJornada } from '../../packages/reglas/src/jornada.ts';
+import { nombreTrabajo, trabajosDe } from '../../packages/reglas/src/tipoTrabajo.ts';
+import { fmt } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import * as api from '../datos/api.ts';
-import { datosJornadaCambio, datosJornadaNueva, nuevoId } from '../datos/convertir.ts';
+import { cambiosParaGuardar, datosJornadaCambio, datosJornadaNueva } from '../datos/convertir.ts';
+import { conBaja } from '../datos/identidad.ts';
 import { num, ordenarConteo } from '../util.ts';
 import TablaDatos from '../componentes/TablaDatos.tsx';
 import Avance from './jornada/Avance.tsx';
 import Manga from './jornada/Manga.tsx';
-import { DetalleCampana, ListaCampanas, NuevaCampana } from './jornada/Campanas.tsx';
-import type { Campana } from '../../packages/reglas/src/campanas.ts';
+import { DetalleCampana, ListaCampanas } from './jornada/Campanas.tsx';
+import type { InicialJornada } from './jornada/TipoTrabajo.tsx';
+import { NuevoTrabajo } from './jornada/TipoTrabajo.tsx';
 
 interface Props {
   datos: Datos;
@@ -32,7 +35,7 @@ export default function JornadaPantalla({ datos, ir, recargar }: Props) {
   const [activaId, setActivaId] = useState<string | null>(abiertas[0]?.id ?? null);
   const [aviso, setAviso] = useState<{ ok: boolean; t: string } | null>(null);
   const [campanaId, setCampanaId] = useState<string | null>(null);
-  const [jornadaDeCampana, setJornadaDeCampana] = useState<Campana | null>(null);
+  const [inicial, setInicial] = useState<InicialJornada | null>(null);
   const equipo = { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' };
   const resumenDe = useMemo(() => new Map(jornadas.map((j) => [j.id, resumirJornada(j, datos.pasadas, datos.animales)])), [jornadas, datos.pasadas, datos.animales]);
   const activa = jornadas.find((x) => x.id === activaId) ?? abiertas[0] ?? null;
@@ -50,11 +53,28 @@ export default function JornadaPantalla({ datos, ir, recargar }: Props) {
   }
 
   const cerrar = async (x: Jornada) => {
-    if (!window.confirm(`¿Terminar «${x.nombre}»? Se puede volver a abrir.`)) return;
+    // DIVIDIR TROPAS (jornada suelta; en una campaña se confirma al terminar la campaña): los que pasaron cambian de tropa
+    const porId = new Map(datos.animales.map((a) => [a.id, a]));
+    const ultima = new Map<string, string>();
+    for (const p of [...datos.pasadas].filter((p) => p.jornadaId === x.id).sort((a, b) => a.orden - b.orden)) {
+      if (p.datos.tropa && (!p.datos.noTrab || p.datos.noTrab.refugo)) ultima.set(p.animalId, p.datos.tropa); else ultima.delete(p.animalId);
+    }
+    const mover = !x.campanaId && trabajosDe(x).some((t) => t.clase === 'dividir')
+      ? [...ultima.entries()].map(([id, tropa]) => ({ a: porId.get(id)!, tropa })).filter((m) => m.a && !conBaja(m.a) && m.a.lote !== m.tropa) : [];
+    if (mover.length) {
+      const resumen = ordenarConteo(mover.reduce((m, x) => { m[x.tropa] = (m[x.tropa] ?? 0) + 1; return m; }, {} as Record<string, number>)).map(([k, n]) => `${k}: ${num(n)}`).join(', ');
+      if (!window.confirm(`Al terminar «${x.nombre}», ${num(mover.length)} animales cambian de tropa (${resumen}). ¿Confirmas los cambios de tropa?`)) return;
+      try {
+        await api.guardarCambios(cambiosParaGuardar(new Map(mover.map((m) => [m.a.id, m.a])), new Map(mover.map((m) => [m.a.id, { lote: m.tropa }])), [], new Set(), datos.hoy, equipo));
+      } catch (err) {
+        setAviso({ ok: false, t: 'No se cambiaron las tropas: ' + api.textoError(err) });
+        return;
+      }
+    } else if (!window.confirm(`¿Terminar «${x.nombre}»? Se puede volver a abrir.`)) return;
     try {
       await api.guardarJornada(datosJornadaCambio(x.id, { estado: 'cerrada', cerradaEn: new Date().toISOString().slice(0, 19) }));
       await recargar();
-      setAviso({ ok: true, t: `«${x.nombre}» terminada.` });
+      setAviso({ ok: true, t: `«${x.nombre}» terminada.${mover.length ? ` ${num(mover.length)} animales cambiaron de tropa.` : ''}` });
     } catch (err) {
       setAviso({ ok: false, t: 'No se pudo terminar: ' + api.textoError(err) });
     }
@@ -73,7 +93,7 @@ export default function JornadaPantalla({ datos, ir, recargar }: Props) {
     <div className="subnav">
       <span className="titulo">Jornada de trabajo</span>
       <button className={vista === 'manga' ? 'activo' : ''} onClick={() => setVista(activa ? 'manga' : 'nueva')}>Manga</button>
-      <button className={vista === 'nueva' ? 'activo' : ''} onClick={() => setVista('nueva')}>+ Nueva jornada</button>
+      <button className={vista === 'nueva' ? 'activo' : ''} onClick={() => { setInicial(null); setVista('nueva'); }}>+ Nueva jornada</button>
       <button className={vista === 'avance' ? 'activo' : ''} onClick={() => setVista(activa ? 'avance' : 'lista')}>Avance</button>
       <button className={vista === 'lista' ? 'activo' : ''} onClick={() => setVista('lista')}>Jornadas</button>
       <button className={vista === 'campanas' || vista === 'campana' || vista === 'nuevaCampana' ? 'activo' : ''} onClick={() => setVista('campanas')}>Campañas</button>
@@ -102,33 +122,33 @@ export default function JornadaPantalla({ datos, ir, recargar }: Props) {
   }
   const campana = datos.campanas.find((x) => x.id === campanaId) ?? null;
   if (vista === 'campanas') return <>{subnav}<ListaCampanas datos={datos} nueva={() => setVista('nuevaCampana')} abrir={(id) => { setCampanaId(id); setVista('campana'); }} /></>;
-  if (vista === 'nuevaCampana') {
-    return <>{subnav}<NuevaCampana datos={datos} cancelar={() => setVista('campanas')} creada={async (id) => { await recargar(); setCampanaId(id); setVista('campana'); }} /></>;
-  }
+  const campanaCreada = async (id: string) => { await recargar(); setCampanaId(id); setVista('campana'); };
   if (vista === 'campana' && campana) {
     return (
       <>
         {subnav}
         <DetalleCampana
           datos={datos} campana={campana} recargar={recargar} volver={() => setVista('campanas')}
-          nuevaJornada={() => { setJornadaDeCampana(campana); setVista('nueva'); }}
+          nuevaJornada={(dia) => { setInicial({ campana, dia: dia ?? null }); setVista('nueva'); }}
           abrirJornada={(id) => { setActivaId(id); setVista('manga'); }}
         />
       </>
     );
   }
-  if (vista === 'nueva') {
+  if (vista === 'nueva' || vista === 'nuevaCampana') {
     return (
       <>
         {subnav}
-        <NuevaJornada
-          datos={datos} campana={jornadaDeCampana} cancelar={() => { setJornadaDeCampana(null); setVista(activa ? 'manga' : 'lista'); }}
+        <NuevoTrabajo
+          key={vista + (inicial?.campana?.id ?? '') + (inicial?.dia?.fecha ?? '')}
+          datos={datos} inicial={inicial} modoInicial={vista === 'nuevaCampana' ? 'campana' : 'jornada'} campanaCreada={campanaCreada}
+          cancelar={() => { setInicial(null); setVista(vista === 'nuevaCampana' ? 'campanas' : activa ? 'manga' : 'lista'); }}
           crear={async (nueva) => {
             try {
               await api.guardarJornada(datosJornadaNueva(nueva, equipo));
               await recargar();
               setAviso(null);
-              setJornadaDeCampana(null);
+              setInicial(null);
               setActivaId(nueva.id);
               setVista('manga');
             } catch (err) {
@@ -169,6 +189,7 @@ export default function JornadaPantalla({ datos, ir, recargar }: Props) {
                       {x.actividades.calif ? ` · entran ${num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))} · refugadas ${num(r.refugadas)}${r.descartes ? ` · descarte ${num(r.descartes)}` : ''}` : ''}
                       {x.actividades.peso && r.promedio !== null ? ` · peso promedio ${num(r.promedio, 1)} kg` : ''}
                       {x.actividades.leche ? ` · ${num(r.leche.litros, 1)} litros de ${num(r.leche.enProduccion)} vacas (${num(r.leche.secas)} secas)` : ''}
+                      {x.actividades.trabajos?.length ? ` · ${trabajosDe(x).map((t) => `${nombreTrabajo(t)} ${num(r.porTrabajo[t.id] ?? 0)}`).join(' · ')}` : ''}
                     </span>
                   </span>
                   <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -202,75 +223,9 @@ export default function JornadaPantalla({ datos, ir, recargar }: Props) {
         </section>
         <span className="suave">
           Lo que se carga en la manga queda en la hoja de vida de cada animal (PESAJES y la ficha) y sobrevive a una importación nueva del Excel.
-          Las campañas con varios días (pre-servicio, Día 8, Día 10), los grupos por potrero y lo sanitario en la manga vienen en las próximas versiones.
+          Una jornada puede llevar varios trabajos a la vez (reproductivo, sanitario, pesaje, control lechero, ASOCEBÚ, bajas, altas, dividir tropas); las campañas, varias fechas con lo que se hace cada día.
         </span>
       </div>
     </>
-  );
-}
-
-function NuevaJornada({ datos, crear, cancelar, campana }: { datos: Datos; crear: (j: Jornada) => Promise<void>; cancelar: () => void; campana?: Campana | null }) {
-  const [tipo, setTipo] = useState('Día 0');
-  const [fechaTxt, setFechaTxt] = useState(fmt(datos.hoy));
-  const [lotes, setLotes] = useState<string[]>([]);
-  const [nombre, setNombre] = useState('');
-  const [nota, setNota] = useState('');
-  const [guardando, setGuardando] = useState(false);
-  const fecha = toDate(fechaTxt.trim());
-  const lotesHato = useMemo(() => ordenarConteo(datos.animales.filter((a) => a.estado === 'Activo').reduce((m, a) => { const k = a.lote || 'Sin lote'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>)), [datos.animales]);
-  const act = actividadesDe(tipo);
-  const miembros = campana ? datos.miembros.filter((m) => m.campanaId === campana.id) : [];
-  const sugerido = fecha ? (campana ? `${campana.nombre} · ${tipo} · ${fmt(fecha)}` : nombreJornada(tipo, fecha, lotes)) : '';
-  const enLista = campana ? miembros.length : datos.animales.filter((a) => a.estado === 'Activo' && (!lotes.length || lotes.includes(a.lote || 'Sin lote'))).length;
-  const toggle = (l: string) => setLotes((x) => (x.includes(l) ? x.filter((y) => y !== l) : [...x, l]));
-  const puede = !!fecha && (nombre.trim() || sugerido);
-  return (
-    <div className="pagina">
-      <div className="panel form-jornada" style={{ padding: 18, gap: 14 }}>
-        <h2 style={{ fontSize: 22 }}>1. Qué se hace</h2>
-        <div className="pestanas">
-          {TIPOS_JORNADA.map((t) => <button key={t.tipo} className={tipo === t.tipo ? 'activa' : ''} onClick={() => setTipo(t.tipo)} aria-pressed={tipo === t.tipo}>{t.tipo}</button>)}
-        </div>
-        <span className="muted" style={{ fontSize: 14 }}>{TIPOS_JORNADA.find((t) => t.tipo === tipo)?.ayuda} La asistencia se registra siempre.</span>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
-          <label className="campo" style={{ gridColumn: '1 / -1' }}>Nombre
-            <input type="text" value={nombre} onChange={(e) => setNombre(e.currentTarget.value)} placeholder={sugerido || 'Día 0 L.A. VACIAS · 20/10/2026'} aria-label="Nombre" style={{ maxWidth: 'none' }} />
-          </label>
-          <label className="campo">Fecha
-            <input type="text" value={fechaTxt} onChange={(e) => setFechaTxt(e.currentTarget.value)} placeholder="dd/mm/aaaa" aria-label="Fecha" style={{ fontFamily: 'var(--mono)' }} />
-            {!fecha && <span className="suave" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400, color: 'var(--rojo)' }}>Escribe la fecha como dd/mm/aaaa.</span>}
-          </label>
-          <label className="campo" style={{ gridColumn: 'span 2' }}>Nota
-            <input type="text" value={nota} onChange={(e) => setNota(e.currentTarget.value)} placeholder="opcional" aria-label="Nota" style={{ maxWidth: 'none' }} />
-          </label>
-        </div>
-        <h2 style={{ fontSize: 22 }}>2. Quiénes están en la lista</h2>
-        {campana ? (
-          <span className="muted" style={{ fontSize: 14 }}>Jornada de la campaña «{campana.nombre}»: la lista son sus {num(enLista)} animales (con su tropa de destino y su toro asignado).</span>
-        ) : (
-          <>
-            <div className="lotes-elegir">
-              {lotesHato.map(([l, n]) => <button key={l} className={lotes.includes(l) ? 'on' : ''} onClick={() => toggle(l)}>{l} ({num(n)})</button>)}
-            </div>
-            <span className="muted" style={{ fontSize: 14 }}>{lotes.length ? `${num(enLista)} animales en lista.` : `Sin elegir lotes, la lista son todos los activos (${num(enLista)}).`} Un animal de otro lote se puede trabajar igual: queda marcado «fuera de lista».</span>
-          </>
-        )}
-        <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
-          <button
-            className="boton oscuro" style={{ height: 46, fontSize: 16 }} disabled={!puede || guardando}
-            onClick={async () => {
-              if (!fecha) return;
-              setGuardando(true);
-              await crear({ id: nuevoId(), nombre: nombre.trim() || sugerido, tipo, fecha, actividades: act, alcance: { lotes: campana ? [] : lotes.filter((l) => l !== 'Sin lote'), animales: [] }, nota: nota.trim(), estado: 'abierta', cerradaEn: null, campanaId: campana?.id ?? null });
-              setGuardando(false);
-            }}
-          >
-            {guardando ? 'Creando…' : 'Crear y abrir la manga'}
-          </button>
-          <button className="boton" onClick={cancelar} disabled={guardando}>Cancelar</button>
-          <span className="muted" style={{ fontSize: 14 }}>{sugerido ? `Se llamará «${nombre.trim() || sugerido}»: ` : ''}{act.calif ? 'calificación, ' : ''}{act.leche ? 'leche, ' : ''}{act.peso ? 'peso, ' : ''}{act.cc ? 'condición corporal, ' : ''}asistencia.</span>
-        </div>
-      </div>
-    </div>
   );
 }

@@ -132,7 +132,7 @@ export function PanelAsocebu({ animal: a, estados, equipo, hoy, origen, alGuarda
 }
 
 /** Para la manga: carga los estados de ASOCEBÚ y muestra el panel del animal que pasa. */
-export default function MangaAsocebu({ animal, datos, origen }: { animal: Animal; datos: Datos; origen: string }) {
+export default function MangaAsocebu({ animal, datos, origen, alRevisar }: { animal: Animal; datos: Datos; origen: string; /** Marca la pasada como trabajada en ASOCEBÚ. */ alRevisar?: () => void }) {
   const [estados, setEstados] = useState<EstadoAso[]>([]);
   const cargar = useCallback(async () => { try { setEstados((await leerAsocebu()).estados); } catch { /* sin base: el panel queda vacío */ } }, []);
   useEffect(() => { void cargar(); }, [cargar]);
@@ -140,7 +140,7 @@ export default function MangaAsocebu({ animal, datos, origen }: { animal: Animal
   return (
     <div className="destino-manga">
       <span className="etiqueta-seccion">ASOCEBÚ</span>
-      <PanelAsocebu animal={animal} estados={suyos} equipo={{ cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' }} hoy={datos.hoy} origen={origen} alGuardar={cargar} />
+      <PanelAsocebu animal={animal} estados={suyos} equipo={{ cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' }} hoy={datos.hoy} origen={origen} alGuardar={async () => { alRevisar?.(); await cargar(); }} />
     </div>
   );
 }

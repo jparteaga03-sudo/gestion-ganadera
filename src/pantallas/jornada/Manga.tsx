@@ -4,7 +4,7 @@
 // pie o madre, último servicio, genealogía, asistencias al último protocolo y alertas) y «Trabajo de hoy» a la derecha
 // (tareas, calificación con su toro asignado, peso, condición, leche, nota y «Guardado» con las otras acciones). Abajo,
 // los últimos leídos hasta el final de la pantalla. Cada pasada se guarda sola.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { DatosPasada, Jornada, NoTrabajar, Pasada } from '../../../packages/reglas/src/jornada.ts';
 import {
@@ -31,6 +31,12 @@ import Ficha from '../Ficha.tsx';
 import { conBaja } from '../Identidad.tsx';
 import { gananciaTxt } from '../pesajes/comun.tsx';
 import { COLOR_CATEGORIA, COLOR_ESTADO, COLOR_FUNCION, colorRepro, colorTropa } from '../../colores.ts';
+import { cargasDe, hechosAlPasar, nombreTrabajo, soloCheck, trabajadaEn, trabajosDe, tropaPorPeso, txtRango } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import type { TrabajoJornada } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import { cambiosParaGuardar } from '../../datos/convertir.ts';
+import { EditorAnimal } from '../editorContexto.ts';
+import { useTrabajos } from './Campanas.tsx';
+import { AltaManga, TrabajosManga, VerExtras } from './MangaTrabajos.tsx';
 import { esLoteAislado, esPruebaBrucelosis, indiceSanidad, retirosHoy } from '../sanidad/comun.tsx';
 
 interface Props {
@@ -49,7 +55,9 @@ const datosVacios = (leido: string, por: string, fueraDeLista: boolean): DatosPa
 /** Resumen de una pasada en una línea: «Buena · 412 kg · CC 3,5» o «No se trabajó: enferma». */
 export function resumenPasada(d: DatosPasada): string {
   if (d.noTrab && !d.noTrab.refugo) return (d.noTrab.escapo ? 'Se escapó' : 'No se trabajó: ' + d.noTrab.motivo.toLowerCase());
-  const p = [d.calif ? (califConMotivo(d.calif) || d.calif === 'Preñada' ? `${d.calif}${d.noTrab?.motivo ? ' (' + d.noTrab.motivo.toLowerCase() + ')' : ''}` : d.calif) : '', d.peso !== null ? fmtN(d.peso) + ' kg' : '', d.cc !== null ? 'CC ' + fmtN(d.cc) : '', d.leche?.seca ? 'seca' : d.leche && (d.leche.am !== null || d.leche.pm !== null) ? `${fmtN(Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 10) / 10)} L` : '', d.toro ? `toro ${d.toro}` : '', d.opu && d.opu.aspirados !== null ? `${fmtN(d.opu.aspirados)} ovocitos (${fmtN(d.opu.viables)} viables)` : ''].filter(Boolean);
+  const p = [d.calif ? (califConMotivo(d.calif) || d.calif === 'Preñada' ? `${d.calif}${d.noTrab?.motivo ? ' (' + d.noTrab.motivo.toLowerCase() + ')' : ''}` : d.calif) : '', d.peso !== null ? fmtN(d.peso) + ' kg' : '', d.cc !== null ? 'CC ' + fmtN(d.cc) : '', d.leche?.seca ? 'seca' : d.leche && (d.leche.am !== null || d.leche.pm !== null) ? `${fmtN(Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 10) / 10)} L` : '', d.toro ? `toro ${d.toro}` : '', d.opu && d.opu.aspirados !== null ? `${fmtN(d.opu.aspirados)} ovocitos (${fmtN(d.opu.viables)} viables)` : '',
+    d.servicio?.toro ? `IA ${d.servicio.toro}` : '', d.transferencia?.embrion ? `TE ${d.transferencia.embrion}` : '', d.diag?.resultado ?? '', d.tropa ? `→ ${d.tropa}` : '',
+    d.baja ? `baja: ${d.baja.toLowerCase()}` : '', d.alta ? 'alta' : '', d.hechos?.length ? `${d.hechos.length} ✓` : ''].filter(Boolean);
   return p.join(' · ') || 'Vino';
 }
 
@@ -57,7 +65,13 @@ type Banda = { n: 'verde' | 'ambar' | 'rojo' | 'neutra'; t: string; d: string };
 
 export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJornada, reabrirJornada }: Props) {
   const hoy = datos.hoy;
-  const act = j.actividades;
+  // TIPO DE TRABAJO (v0.9): la manga carga la unión de los trabajos de la jornada (las jornadas viejas se leen igual)
+  const ts = useMemo(() => trabajosDe(j), [j]);
+  const act = useMemo(() => cargasDe(ts), [ts]);
+  const editarAnimal = useContext(EditorAnimal);
+  const elegibles = useTrabajos(datos);
+  const dividir = ts.find((t) => t.clase === 'dividir') ?? null;
+  const altaT = ts.find((t) => t.clase === 'alta') ?? null;
   const scanRef = useRef<HTMLInputElement>(null);
   const pesoRef = useRef<HTMLInputElement>(null);
   const ccRef = useRef<HTMLInputElement>(null);
@@ -111,9 +125,15 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const miembrosCampana = useMemo(() => (j.campanaId ? datos.miembros.filter((m) => m.campanaId === j.campanaId) : []), [datos.miembros, j.campanaId]);
   const destinos = useMemo(() => new Map(miembrosCampana.filter((m) => m.tropaDestino).map((m) => [m.animalId, m.tropaDestino])), [miembrosCampana]);
   const toros = useMemo(() => indiceToros(datos.toros), [datos.toros]);
+  /** Tropas para dividir: las del trabajo y las de la campaña. */
+  const tropasManga = useMemo(() => [...new Set([...(dividir?.tropas ?? []), ...(campana?.tropas ?? [])])], [dividir, campana]);
+  /** Tropa elegida antes de empezar (filtros del trabajo o asignación de la campaña). */
+  const preasignada = (id: string) => dividir?.asignados?.[id] || destinos.get(id) || '';
   const opcionesToro = useMemo(() => datos.toros.map((t) => `${t.nombre} (${t.rgd ? 'RGD ' + t.rgd : 'sin RGD'})`).sort((a, b) => a.localeCompare(b)), [datos.toros]);
 
   const enfocarScan = useCallback(() => { setTimeout(() => scanRef.current?.focus(), 0); }, []);
+  /** El animal recién dado de alta en la manga: su primera pasada lleva la marca de alta. */
+  const extraPasada = useRef<{ id: string } | null>(null);
   useEffect(() => { enfocarScan(); }, [enfocarScan]);
 
   const equipo = { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' };
@@ -178,10 +198,18 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
       enfocarSiguiente('scan');
       return;
     }
+    const toroCampana = j.campanaId ? datos.miembros.find((m) => m.campanaId === j.campanaId && m.animalId === a.id)?.toro ?? '' : '';
+    const pre = preasignada(a.id);
     const p: Pasada = {
       id: nuevoId(), jornadaId: j.id, animalId: a.id, hora: horaAhora(), orden: (suyas[suyas.length - 1]?.orden ?? 0) + 1,
-      datos: datosVacios(leido, por, !enLista(j, a)),
+      datos: {
+        ...datosVacios(leido, por, !enLista(j, a)), hechos: hechosAlPasar(ts),
+        ...(act.servicio && toroCampana ? { servicio: { toro: toroCampana } } : {}),
+        ...(tropasManga.length && pre ? { tropa: pre, tropaPor: 'antes' as const } : {}),
+        ...(extraPasada.current?.id === a.id ? { alta: true } : {}),
+      },
     };
+    extraPasada.current = null;
     setActual(p);
     setPesoTxt('');
     setCcTxt('');
@@ -262,7 +290,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
       setVarios(null);
       setActual(null);
       setScan('');
-      setBanda({ n: 'rojo', t: 'No está en la base', d: `«${t}»: revisa la lectura o da de alta el animal en ANIMALES.` });
+      setBanda({ n: 'rojo', t: 'No está en la base', d: altaT ? `«${t}»: complétalo para darlo de alta aquí.` : `«${t}»: revisa la lectura o da de alta el animal en ANIMALES.` });
       enfocarScan();
     }
   };
@@ -284,12 +312,18 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     }
     setPesoPend(null);
     setCampoAviso('');
-    cambiar(actual, { peso: r.v });
+    cambiar(actual, { peso: r.v, ...tropaDelPeso(actual, r.v) });
     if (enter) enfocarSiguiente('peso');
+  };
+  /** DIVIDIR TROPAS por rangos: con el peso se recomienda (y se pone) la tropa, salvo que se haya elegido a mano. */
+  const tropaDelPeso = (p: Pasada, v: number | null): Partial<DatosPasada> => {
+    const rec = dividir?.rangos?.length ? tropaPorPeso(dividir.rangos, v) : null;
+    if (!rec || p.datos.tropaPor === 'mano') return {};
+    return { tropa: rec, tropaPor: 'peso' };
   };
   const confirmarPeso = () => {
     if (!actual || !pesoPend) return;
-    cambiar(actual, { peso: pesoPend.v });
+    cambiar(actual, { peso: pesoPend.v, ...tropaDelPeso(actual, pesoPend.v) });
     setPesoPend(null);
     enfocarSiguiente('peso');
   };
@@ -394,15 +428,35 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     return L;
   };
 
-  // --- tareas de hoy (lo que se hace en la jornada) y su estado para este animal
+  // la baja hecha en la manga (venta o descarte) queda en la pasada
+  useEffect(() => {
+    if (!actual || !animal || !act.baja || actual.datos.baja || !conBaja(animal) || actual.animalId !== animal.id) return;
+    cambiar(actual, { baja: animal.estado });
+  }, [animal?.estado, actual?.id]);
+
+  /** Alta en la manga: se guarda el animal nuevo y se trabaja ahí mismo. */
+  const darDeAlta = async (a: Animal) => {
+    await api.guardarCambios(cambiosParaGuardar(new Map(), new Map(), [{ ...a, fila: Math.max(0, ...datos.animales.map((x) => x.fila)) + 1 }], new Set(), hoy, equipo));
+    extraPasada.current = { id: a.id };
+    await recargar();
+    setNoEnc('');
+    registrar(a, noEnc, 'alta en la manga');
+  };
+
+  // --- tareas de hoy (cada trabajo de la jornada) y su estado para este animal
   const d = actual?.datos;
   const noTrabajada = !!d?.noTrab && !d.noTrab.refugo;
+  const estadoTrabajo = (t: TrabajoJornada, x: DatosPasada): string => {
+    if (t.clase === 'sanitario') return (x.hechos ?? []).includes(t.id) ? `Hecho: ${t.producto?.dosis || 'aplicado'}` : 'Pendiente · no se aplicó';
+    if (soloCheck(t)) return (x.hechos ?? []).includes(t.id) ? 'Hecho' : 'Pendiente · toca si se trabajó';
+    const v = t.datos.map((k) => k === 'calif' ? x.calif ?? '' : k === 'peso' ? (x.peso !== null ? `${fmtN(x.peso)} kg` : '') : k === 'cc' ? (x.cc !== null ? `CC ${fmtN(x.cc)}` : '')
+      : k === 'toro' ? (x.toro ?? '') : k === 'leche' ? (x.leche?.seca ? 'seca' : x.leche && (x.leche.am !== null || x.leche.pm !== null) ? `${fmtN(Math.round(((x.leche.am ?? 0) + (x.leche.pm ?? 0)) * 10) / 10)} L` : '')
+        : k === 'opu' ? (x.opu && x.opu.aspirados !== null ? `${fmtN(x.opu.aspirados)} ovocitos` : '') : k === 'servicio' ? (x.servicio?.toro ?? '') : k === 'transferencia' ? (x.transferencia?.embrion ?? '')
+          : k === 'diagnostico' ? (x.diag?.resultado ?? '') : k === 'tropa' ? (x.tropa ?? '') : k === 'baja' ? (x.baja ?? '') : k === 'alta' ? (x.alta ? 'nuevo' : '') : k === 'asocebu' ? (x.asocebu ? 'revisado' : '') : '').filter(Boolean);
+    return trabajadaEn(t, x) ? `Hecho: ${v.join(' · ') || '✓'}` : 'Pendiente';
+  };
   const tareas = d ? [
-    ...(act.calif ? [{ k: 'calif', label: 'Calificación para el servicio', modulo: 'Reproducción', hecha: !!d.calif, estado: d.calif ? `Hecho: ${d.calif}${d.noTrab?.refugo ? ` (${d.noTrab.motivo.toLowerCase()})` : ''}` : 'Pendiente · elige en la lista' }] : []),
-    ...(act.peso ? [{ k: 'peso', label: 'Pesaje', modulo: 'Pesajes', hecha: d.peso !== null, estado: d.peso !== null ? `Hecho: ${fmtN(d.peso)} kg` : 'Pendiente · escribe el peso' }] : []),
-    ...(act.cc ? [{ k: 'cc', label: 'Condición corporal', modulo: 'Pesajes', hecha: d.cc !== null, estado: d.cc !== null ? `Hecho: ${fmtN(d.cc)}` : 'Pendiente · 1 a 5, con decimales' }] : []),
-    ...(act.opu ? [{ k: 'opu', label: 'Aspiración', modulo: 'Reproducción', hecha: !!d.opu && d.opu.aspirados !== null, estado: d.opu && d.opu.aspirados !== null ? `Hecho: ${fmtN(d.opu.aspirados)} ovocitos, ${fmtN(d.opu.viables)} viables` : 'Pendiente · ovocitos totales y viables' }] : []),
-    ...(act.leche ? [{ k: 'leche', label: 'Leche', modulo: 'Producción lechera', hecha: !!d.leche && (!!d.leche.seca || d.leche.am !== null || d.leche.pm !== null), estado: d.leche?.seca ? 'Hecho: seca' : d.leche && (d.leche.am !== null || d.leche.pm !== null) ? `Hecho: ${fmtN(Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 10) / 10)} L` : 'Pendiente · mañana y tarde' }] : []),
+    ...ts.filter((t) => t.clase !== 'asistencia').map((t) => ({ k: t.id, label: nombreTrabajo(t), modulo: t.clase, hecha: trabajadaEn(t, d), estado: estadoTrabajo(t, d) })),
     { k: 'asis', label: 'Asistencia', modulo: 'Jornada', hecha: true, estado: `Hecho: ${actual!.hora.slice(0, 5)}` },
   ] : [];
   const pesoAnt = animal ? ultimoPesoAntes((trabajosPor.get(animal.id) ?? []).map((e) => ({ ...e, animal: e.animalId })), j.fecha) : null;
@@ -482,7 +536,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <span className="etiqueta-seccion">Número leído</span>
               <span className="chip-grande"><span className="fin">{noEnc}</span></span>
-              <span style={{ fontSize: 18 }}>No hay ningún animal con este número. Revisa la lectura o da de alta el animal en ANIMALES.</span>
+              <span style={{ fontSize: 18 }}>No hay ningún animal con este número. {altaT ? 'Esta jornada da de alta animales: completa sus datos.' : 'Revisa la lectura o da de alta el animal en ANIMALES.'}</span>
+              {altaT && <AltaManga key={noEnc} leido={noEnc} trabajo={altaT} fecha={j.fecha} lotes={[...(j.alcance.lotes ?? []), ...tropasManga, ...lotesTodos]} crear={darDeAlta} cancelar={() => { setNoEnc(''); enfocarScan(); }} />}
             </div>
           )}
           {varios && (
@@ -532,8 +587,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   <button className="boton chico verde" onClick={() => setFichaAbierta(true)}>Ver ficha completa</button>
                 </div>
                 <div className="losetas">
-                  <span className={'loseta' + (!enLista(j, animal) ? ' alerta' : '')} style={{ '--c': colorTropa(animal.lote, lotesTodos) } as CSSProperties}>
-                    <span className="k">Tropa{!enLista(j, animal) ? ' · ¡no es de esta jornada!' : ''}</span><span className="v">{animal.lote || 'sin tropa'}</span>
+                  <span className={'loseta' + (d.fueraDeLista ? ' alerta' : '')} style={{ '--c': colorTropa(animal.lote, lotesTodos) } as CSSProperties}>
+                    <span className="k">Tropa{d.fueraDeLista ? ' · ¡no es de esta jornada!' : ''}</span><span className="v">{animal.lote || 'sin tropa'}</span>
                   </span>
                   <span className="loseta" style={{ '--c': COLOR_ESTADO[animal.estado] ?? '#64748B' } as CSSProperties}><span className="k">Estado</span><span className="v">{animal.estado}</span></span>
                   <span className="loseta" style={{ '--c': COLOR_CATEGORIA[animal.categoria] ?? '#64748B' } as CSSProperties}><span className="k">Categoría</span><span className="v">{animal.categoria}</span></span>
@@ -544,6 +599,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   {animal.estadoRepro && <span className="loseta" style={{ '--c': colorRepro(animal.estadoRepro) } as CSSProperties}><span className="k">Reproductivo</span><span className="v">{animal.estadoRepro}</span></span>}
                   {campana && destinos.get(animal.id) && <span className="loseta destino" style={{ '--c': colorTropa(destinos.get(animal.id)!, [...lotesTodos, ...campana.tropas]) } as CSSProperties}><span className="k">Va a la tropa</span><span className="v">{destinos.get(animal.id)}</span></span>}
                 </div>
+                <VerExtras animal={animal} ver={j.actividades.ver} trabajos={elegibles} />
                 <div className="botones-historial">
                   {TABS_HISTORIAL.map((t) => <button key={t.k} onClick={() => setHistorial(t.k)}>{t.t}</button>)}
                 </div>
@@ -626,15 +682,18 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   </div>
                 </div>
               )}
-              {campana && campana.tropas.length > 0 && (
-                <div className="destino-manga">
-                  <span className="etiqueta-seccion">Tropa de destino (campaña «{campana.nombre}»)</span>
-                  <div className="lotes-elegir">
-                    {campana.tropas.map((t) => <button key={t} type="button" className={destinos.get(actual.animalId) === t ? 'on' : ''} onClick={() => cambiarDestino(destinos.get(actual.animalId) === t ? '' : t)}>{t}</button>)}
-                  </div>
-                </div>
+              {animal && (
+                <TrabajosManga
+                  key={actual.id} ts={ts} d={d} animal={animal} tropas={tropasManga} lotesTodos={lotesTodos} opcionesToro={opcionesToro} enfocarScan={enfocarScan}
+                  recomendada={(() => { const rec = dividir?.rangos?.length && d.peso !== null ? tropaPorPeso(dividir.rangos, d.peso) : null; const r = rec ? dividir!.rangos!.find((x) => x.tropa === rec) : null; return rec && r ? { tropa: rec, por: `${fmtN(d.peso)} kg: ${txtRango(r)}` } : null; })()}
+                  darDeBaja={() => editarAnimal?.(animal.id, 'baja')}
+                  cambiar={(c) => {
+                    cambiar(actual, c);
+                    if (c.tropa !== undefined && campana && miembrosCampana.some((m) => m.animalId === actual.animalId)) cambiarDestino(c.tropa);
+                  }}
+                />
               )}
-              {act.asocebu && animal && <MangaAsocebu animal={animal} datos={datos} origen={`Manga · ${j.nombre}`} />}
+              {act.asocebu && animal && actual && <MangaAsocebu animal={animal} datos={datos} origen={`Manga · ${j.nombre}`} alRevisar={() => cambiar(actual, { asocebu: { revisado: true } })} />}
               {act.opu && (
                 <div className="campos-manga">
                   <label>Ovocitos totales
@@ -732,7 +791,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         <span className="etiqueta-seccion">Últimos leídos</span>
         {[...suyas].reverse().slice(0, 60).map((p) => {
           const a = porId.get(p.animalId);
-          const otra = a ? !enLista(j, a) : false;
+          const otra = p.datos.fueraDeLista;
           const mal = p.datos.calif === 'Refugo' || p.datos.calif === 'Preñada';
           const notr = !!p.datos.noTrab && !p.datos.noTrab.refugo;
           return (

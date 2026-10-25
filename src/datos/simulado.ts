@@ -237,7 +237,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       const ya = tablas.campanas.find((c) => c.id === id);
       if (!ya) tablas.campanas.push({ ...d.campana });
       else {
-        const EDIT = ['nombre', 'tipo', 'desde', 'hasta', 'nota', 'seleccion', 'tropas', 'estado', 'cerrada_en'];
+        const EDIT = ['nombre', 'tipo', 'desde', 'hasta', 'nota', 'seleccion', 'tropas', 'estado', 'cerrada_en', 'plan'];
         for (const k of Object.keys(d.campana)) { if (k === 'id') continue; if (!EDIT.includes(k)) throw new Error(`El campo ${k} no se puede cambiar`); ya[k] = d.campana[k]; }
         ya.modificado_en = d.cuando;
       }
@@ -276,7 +276,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       return { id, nuevo: !ya, animales };
     }
     case 'guardar_pasada': {
-      const d = args.datos as { cuando: string; pasada: Fila; eventos: Fila[] };
+      const d = args.datos as { cuando: string; pasada: Fila; eventos: Fila[]; eventos_sanidad?: Fila[] };
       if (!vivos('animales').some((a) => a.id === d.pasada.animal_id)) throw new Error('FOREIGN KEY constraint failed');
       if (!vivos('jornadas').some((j) => j.id === d.pasada.jornada_id)) throw new Error('FOREIGN KEY constraint failed');
       const ya = tablas.pasadas.find((p) => p.id === d.pasada.id);
@@ -285,7 +285,11 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       let anulados = 0;
       for (const f of vivos('eventos_trabajo')) if (f.pasada_id === d.pasada.id) { f.anulado = 1; anulados++; }
       tablas.eventos_trabajo.push(...d.eventos.map((f) => ({ ...f })));
-      return { id: d.pasada.id, eventos: d.eventos.length, anulados };
+      // lo sanitario de la manga (vacuna, desparasitación…), enlazado con la pasada
+      let sanidadAnulados = 0;
+      for (const f of vivos('eventos_sanidad')) if (f.pasada_id === d.pasada.id) { f.anulado = 1; sanidadAnulados++; }
+      tablas.eventos_sanidad.push(...(d.eventos_sanidad ?? []).map((f) => ({ ...f, pasada_id: d.pasada.id })));
+      return { id: d.pasada.id, eventos: d.eventos.length, anulados, sanidad: (d.eventos_sanidad ?? []).length, sanidad_anulados: sanidadAnulados };
     }
     case 'anular_pasada': {
       const d = args.datos as { cuando: string; id: string };
@@ -294,7 +298,9 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       p.anulado = 1;
       let anulados = 0;
       for (const f of vivos('eventos_trabajo')) if (f.pasada_id === d.id) { f.anulado = 1; anulados++; }
-      return { id: d.id, anulados };
+      let sanidad = 0;
+      for (const f of vivos('eventos_sanidad')) if (f.pasada_id === d.id) { f.anulado = 1; sanidad++; }
+      return { id: d.id, anulados, sanidad };
     }
     case 'guardar_productos': {
       const d = args.datos as { nuevos: Fila[]; cambios: { id: string; despues: Fila }[] };
