@@ -20,9 +20,13 @@ export const enEscritorio = typeof window !== 'undefined' && '__TAURI_INTERNALS_
 
 type Fila = Record<string, unknown>;
 
+/** Comandos que guardan algo (un aviso «✓ Guardado» lo confirma); la manga ya muestra su propio GUARDADO. */
+const AVISA_GUARDADO = (cmd: string) => /^(guardar_|anular_|importar$|respaldo_crear$)/.test(cmd) && cmd !== 'guardar_pasada' && cmd !== 'anular_pasada';
+
 async function llamar<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  if (enEscritorio) return invoke<T>(cmd, args);
-  return simulado(cmd, args) as Promise<T>;
+  const r = enEscritorio ? await invoke<T>(cmd, args) : ((await simulado(cmd, args)) as T);
+  if (AVISA_GUARDADO(cmd) && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('app-guardado', { detail: cmd }));
+  return r;
 }
 
 export async function info(): Promise<Info> {

@@ -872,3 +872,11 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   (toro que todavía no está en el catálogo, con prueba Rust); la CDN toma el RGD de la sesión si el catálogo no lo tiene.
 - CDS FIV: «Nombre de la vaca» = nombre o RGN de la donante; RGD = su RGD.
 - Una cría nacida en la tropa de receptoras ya no recibe la función «Receptora» (`funcionesSugeridas`).
+
+## Volver a los submódulos y «✓ Guardado» (v0.9.4)
+- `src/componentes/volverLocal.ts`: CabeceraSub registra su `volver` mientras está a la vista; «‹ Volver» de la
+  cabecera lo llama primero (vuelve a la cuadrícula de submódulos del módulo). Sin submódulo abierto, Volver va a la
+  pantalla anterior como antes. Cualquier vista con submódulos que use CabeceraSub queda cubierta sola.
+- api.llamar dispara `app-guardado` después de cada guardar_*/anular_*/importar/respaldo_crear que salió bien (no en
+  cada pasada de la manga, que ya muestra GUARDADO); App muestra «✓ Guardado» con una animación de 2 s.
+- El lápiz (EditarAnimal) se cierra solo al guardar sin avisos y al dar de baja desde una lista.

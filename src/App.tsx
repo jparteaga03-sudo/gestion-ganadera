@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { alertasDe, contextoAlertas } from '../packages/reglas/src/alertas.ts';
 import { hoyLocal } from '../packages/reglas/src/texto.ts';
 import { aplicaRepro } from '../packages/reglas/src/campos.ts';
@@ -25,6 +25,7 @@ import Calendario from './pantallas/Calendario.tsx';
 import JornadaPantalla from './pantallas/Jornada.tsx';
 import EditarAnimal from './pantallas/EditarAnimal.tsx';
 import { EditorAnimal } from './pantallas/editorContexto.ts';
+import { EVENTO_GUARDADO, VolverLocal } from './componentes/volverLocal.ts';
 import type { ModoEditor } from './pantallas/editorContexto.ts';
 import { fijarTropas } from './componentes/Etiqueta.tsx';
 import { tipoAlerta } from '../packages/reglas/src/alertas.ts';
@@ -221,7 +222,27 @@ export default function App() {
     if (p !== pantalla) setHistorial((h) => [...h.slice(-20), pantalla]);
     setPantalla(p);
   };
+  // submódulo abierto: Volver vuelve a la cuadrícula de submódulos del módulo
+  const volverLocal = useRef<(() => void)[]>([]);
+  const registrarVolver = useCallback((f: () => void) => {
+    volverLocal.current.push(f);
+    return () => { volverLocal.current = volverLocal.current.filter((x) => x !== f); };
+  }, []);
+  // «✓ Guardado» cada vez que algo se guardó bien
+  const [guardadoN, setGuardadoN] = useState(0);
+  useEffect(() => {
+    const f = () => setGuardadoN((n) => n + 1);
+    window.addEventListener(EVENTO_GUARDADO, f);
+    return () => window.removeEventListener(EVENTO_GUARDADO, f);
+  }, []);
+  useEffect(() => {
+    if (!guardadoN) return;
+    const t = setTimeout(() => setGuardadoN(0), 2200);
+    return () => clearTimeout(t);
+  }, [guardadoN]);
   const volver = () => {
+    const top = volverLocal.current[volverLocal.current.length - 1];
+    if (top) { top(); return; }
     const h = [...historial];
     const prev = h.pop() ?? 'inicio';
     setHistorial(h);
@@ -232,7 +253,9 @@ export default function App() {
 
   return (
     <EditorAnimal.Provider value={setEditando}>
+    <VolverLocal.Provider value={registrarVolver}>
     <div className="app">
+      {guardadoN > 0 && <div key={guardadoN} className="aviso-guardado" role="status"><span className="check">✓</span> Guardado</div>}
       <header className="cabecera">
         {pantalla !== 'inicio' && (
           <>
@@ -281,6 +304,7 @@ export default function App() {
       </main>
       {editando && <EditarAnimal key={editando.id + (editando.modo ?? '')} datos={datos} animalId={editando.id} modo={editando.modo} alertasTodas={alertasTodas.get(editando.id) ?? []} cerrar={() => setEditando(null)} recargar={recargar} />}
     </div>
+    </VolverLocal.Provider>
     </EditorAnimal.Provider>
   );
 }

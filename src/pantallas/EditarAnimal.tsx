@@ -79,7 +79,9 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
     try {
       await api.guardarCambios(cambiosParaGuardar(new Map([[a.id, a]]), new Map([[a.id, r.cambio]]), [], new Set(), datos.hoy, equipo));
       await recargar();
-      setMsg({ ok: true, t: 'Guardado.' + (r.avisos.length ? ' ' + r.avisos.join(' · ') : '') });
+      // guardado: se cierra (el «✓ Guardado» lo confirma); si hay avisos, queda abierta para leerlos
+      if (!r.avisos.length) { cerrar(); return; }
+      setMsg({ ok: true, t: 'Guardado. ' + r.avisos.join(' · ') });
     } catch (err) {
       setMsg({ ok: false, t: 'No se guardó: ' + api.textoError(err) });
     } finally {
@@ -109,6 +111,7 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
       await api.guardarCambios(cambiosParaGuardar(new Map([[a.id, a]]), new Map([[a.id, cambio]]), [], new Set(), datos.hoy, equipo));
       await recargar();
       setBaja(null);
+      if (modo) { cerrar(); return; }
       setMsg({ ok: true, t: `Baja registrada (${TIPOS_BAJA.find((x) => x.estado === baja.tipo)?.t.toLowerCase()}${cambio.bajaDestino ? ' · ' + cambio.bajaDestino.toLowerCase() : ''}). Sigue en las listas como historia y ya no cuenta como animal actual.` });
     } catch (err) {
       setMsg({ ok: false, t: 'No se guardó: ' + api.textoError(err) });

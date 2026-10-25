@@ -1,6 +1,7 @@
 // Dibujos de portada de cada módulo y submódulo: ilustraciones propias, de línea, en el color del módulo (currentColor).
 // También las tarjetas de módulo con su dibujo y la cuadrícula de submódulos (mismo look que los módulos de INICIO).
 import type { CSSProperties, ReactNode } from 'react';
+import { useVolverLocal } from './volverLocal.ts';
 import { LOGO_ASOCEBU_PATH } from '../datos/documentoAsocebu.ts';
 
 export type NombreDibujo =
@@ -85,6 +86,7 @@ export function Submodulos({ tarjetas, principal = true }: { tarjetas: Tarjeta[]
 
 /** Encabezado de un submódulo: dibujo, nombre del módulo › submódulo y el botón para volver a la lista de submódulos. */
 export function CabeceraSub({ modulo, titulo, dibujo, color, volver, children }: { modulo: string; titulo: string; dibujo: NombreDibujo; color: string; volver: () => void; children?: ReactNode }) {
+  useVolverLocal(volver);
   return (
     <div className="cabecera-sub" style={{ '--color': color } as CSSProperties}>
       <span className="portada"><Dibujo nombre={dibujo} tam={40} /></span>
