@@ -3,7 +3,7 @@
 // refuerzos y trabajos próximos, animales enfermos— y al final pasar lo sanitario del Excel, productos, todos los
 // trabajos y el resumen de hoy. Lo aplicado sale de tu Excel (se pasa una vez) y de la manga.
 import { useMemo, useState } from 'react';
-import { esPreventivo, refuerzos, resumirTrabajosSanidad, ultimaPrueba } from '../../packages/reglas/src/sanidad.ts';
+import { esPreventivo, pruebaPendiente, refuerzos, resumirTrabajosSanidad, ultimaPrueba } from '../../packages/reglas/src/sanidad.ts';
 import { diasEntre, fmt } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import { num } from '../util.ts';
@@ -22,6 +22,7 @@ import { PestanaProductos } from './sanidad/Productos.tsx';
 import { PestanaRefuerzos } from './sanidad/Refuerzos.tsx';
 import { PestanaRetiro } from './sanidad/Retiro.tsx';
 import { PestanaTrabajos } from './sanidad/Trabajos.tsx';
+import { ResultadosPruebas } from './sanidad/Resultados.tsx';
 import { CajaAlertasVacunas, VacunasObligatorias, lineaVacunas, tomarVacunasObligatorias, useReglasVacunas, useResultadosVacunas } from './sanidad/Obligatorias.tsx';
 
 interface Props {
@@ -74,6 +75,9 @@ export default function Sanidad({ datos, ir, recargar }: Props) {
     const trat = datos.sanidad.filter((e) => e.tipo === 'tratamiento' && !esPreventivo(e.producto) && e.fecha && diasEntre(e.fecha, hoy) <= 30 && ix.esActual(e.animalId));
     linea.enfermos = `${num(pos.length)} positivas a brucelosis${fuera ? ` (${num(fuera)} fuera del lote aislado)` : ''} · ${num(new Set(trat.map((e) => e.animalId)).size)} en tratamiento`;
     if (pos.length) { insignia.enfermos = num(pos.length); alerta.enfermos = fuera > 0 || pos.some((e) => enOrdeno(ix.porId.get(e.animal))); }
+    const pend = datos.sanidad.filter((e) => e.tipo === 'prueba' && pruebaPendiente(e.resultado));
+    linea.resultados = pend.length ? `${num(pend.length)} pruebas esperan su resultado · ${num(new Set(pend.map((e) => e.trabajo)).size)} trabajos` : 'Ninguna prueba espera resultado';
+    if (pend.length) { insignia.resultados = num(pend.length); alerta.resultados = true; }
     linea.trabajos = `${num(resumirTrabajosSanidad(ix.resumen).length)} trabajos (todos los tipos)`;
     const sinRetiro = datos.productos.filter((p) => p.tipo !== 'Prueba' && (p.retiroLeche === null || p.retiroCarne === null)).length;
     linea.productos = `${num(datos.productos.length)} productos${sinRetiro ? ` · faltan ${num(sinRetiro)} retiros` : ''}`;
@@ -163,6 +167,7 @@ export default function Sanidad({ datos, ir, recargar }: Props) {
           </>
         )}
         {vista === 'obligatorias' && <VacunasObligatorias key={reglaSel ?? ''} datos={datos} ix={ix} ir={ir} recargar={recargar} inicial={reglaSel} />}
+        {vista === 'resultados' && <ResultadosPruebas datos={datos} ix={ix} recargar={recargar} />}
         {vista === 'trabajos' && <PestanaTrabajos datos={datos} ix={ix} />}
         {vista === 'productos' && <PestanaProductos datos={datos} recargar={recargar} />}
         {vista === 'resumen' && <PestanaPanel datos={datos} ix={ix} ir={(p) => setVista(DE_PESTANA[p])} />}
@@ -189,7 +194,7 @@ export default function Sanidad({ datos, ir, recargar }: Props) {
   );
 }
 
-type Vista = 'hub' | 'historial' | 'vacunas' | 'desparasitaciones' | 'suplementos' | 'tratamientos' | 'refuerzos' | 'obligatorias' | 'enfermos' | 'trabajos' | 'productos' | 'resumen';
+type Vista = 'hub' | 'historial' | 'vacunas' | 'desparasitaciones' | 'suplementos' | 'tratamientos' | 'refuerzos' | 'obligatorias' | 'enfermos' | 'resultados' | 'trabajos' | 'productos' | 'resumen';
 
 /** Orden de las tarjetas: el historial de un animal primero (el principal), luego cada tipo y las alertas. */
 const SUBS: { k: Vista; t: string; dibujo: NombreDibujo; color: string }[] = [
@@ -201,6 +206,7 @@ const SUBS: { k: Vista; t: string; dibujo: NombreDibujo; color: string }[] = [
   { k: 'refuerzos', t: 'Refuerzos y trabajos próximos', dibujo: 'campana', color: '#6B4FBB' },
   { k: 'obligatorias', t: 'Vacunas obligatorias', dibujo: 'jeringa', color: '#C2410C' },
   { k: 'enfermos', t: 'Animales enfermos', dibujo: 'alerta', color: '#B42318' },
+  { k: 'resultados', t: 'Resultados de pruebas', dibujo: 'probeta', color: '#7C3AED' },
   { k: 'trabajos', t: 'Todos los trabajos sanitarios', dibujo: 'campana-trabajo', color: '#334155' },
   { k: 'productos', t: 'Productos', dibujo: 'catalogo', color: '#4a5868' },
   { k: 'resumen', t: 'Resumen de hoy', dibujo: 'calendario', color: '#1F4E9A' },

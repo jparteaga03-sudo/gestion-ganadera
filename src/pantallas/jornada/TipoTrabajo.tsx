@@ -10,7 +10,7 @@ import type { Jornada } from '../../../packages/reglas/src/jornada.ts';
 import { nombreJornada } from '../../../packages/reglas/src/jornada.ts';
 import type { Campana, TrabajoElegible } from '../../../packages/reglas/src/campanas.ts';
 import { seleccionarPorTrabajos } from '../../../packages/reglas/src/campanas.ts';
-import type { ClaseTrabajo, DatoTrabajo, DiaPlan, Programado, RangoPeso, TrabajoJornada, VerManga } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import type { ClaseTrabajo, DatoTrabajo, DiaEditado, DiaPlan, Programado, RangoPeso, TrabajoJornada, VerManga } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import {
   CATALOGO_TRABAJOS, NOMBRE_DATO, actividadesDeTrabajos, claseDe, nombreCorto, nombreTrabajo, nuevoTrabajo, revisarTrabajos, soloCheck, subDe, tipoDeTrabajos,
   trabajosProgramados, txtRango,
@@ -398,7 +398,8 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
 
 // ---------------------------------------------------------------- el plan de una campaña (fechas y qué se hace)
 
-export function EditorPlan({ datos, dias, setDias, tropas }: { datos: Datos; dias: DiaPlan[]; setDias: (d: DiaPlan[]) => void; tropas: string[] }) {
+/** `bloqueo` (al editar un plan ya creado): por qué no se puede quitar un día (su jornada ya tiene animales pasados). */
+export function EditorPlan({ datos, dias, setDias, tropas, bloqueo }: { datos: Datos; dias: DiaEditado[]; setDias: (d: DiaEditado[]) => void; tropas: string[]; bloqueo?: (d: DiaEditado) => string | null }) {
   const [txt, setTxt] = useState<string[]>(() => dias.map((d) => fmt(d.fecha)));
   useEffect(() => { if (txt.length !== dias.length) setTxt(dias.map((d) => fmt(d.fecha))); }, [dias.length]);
   const cambiar = (i: number, d: Partial<DiaPlan>) => setDias(dias.map((x, k) => (k === i ? { ...x, ...d } : x)));
@@ -416,7 +417,7 @@ export function EditorPlan({ datos, dias, setDias, tropas }: { datos: Datos; dia
               <input type="text" aria-label={`Detalle del día ${i + 1}`} value={d.detalle} placeholder="ej. Implante y benzoato · Día 8 · Inseminación" style={{ maxWidth: 'none' }} onChange={(e) => cambiar(i, { detalle: e.currentTarget.value })} />
             </label>
             {i > 0 && <button type="button" className="boton chico" onClick={() => cambiar(i, { trabajos: dias[i - 1].trabajos.map(copiarTrabajo) })}>Copiar los trabajos del día anterior</button>}
-            <button type="button" className="boton chico" onClick={() => { setDias(dias.filter((_, k) => k !== i)); setTxt(txt.filter((_, k) => k !== i)); }}>Quitar el día</button>
+            {(() => { const b = bloqueo?.(d) ?? null; return <button type="button" className="boton chico" disabled={!!b} title={b ?? undefined} onClick={() => { setDias(dias.filter((_, k) => k !== i)); setTxt(txt.filter((_, k) => k !== i)); }}>Quitar el día</button>; })()}
           </div>
           <EditorTrabajos datos={datos} trabajos={d.trabajos} setTrabajos={(ts) => cambiar(i, { trabajos: ts })} tropasCampana={tropas} />
         </div>

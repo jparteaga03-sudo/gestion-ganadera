@@ -200,6 +200,11 @@ export function guardarProductos(datos: DatosProductos): Promise<{ nuevos: numbe
   return llamar('guardar_productos', { datos });
 }
 
+/** Resultados de pruebas cargados después de la manga (Negativo, Positivo, Sospechoso o vacío = sin resultado). */
+export function guardarResultadosPruebas(resultados: { id: string; resultado: string; nota: string }[]): Promise<{ cambiados: number }> {
+  return llamar('guardar_resultados_pruebas', { datos: { cuando: ahoraLocal(), usuario: '', resultados } });
+}
+
 export function guardarRefuerzo(datos: DatosRefuerzo): Promise<{ cambiados: number }> {
   return llamar('guardar_refuerzo', { datos });
 }

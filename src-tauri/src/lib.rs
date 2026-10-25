@@ -1485,6 +1485,49 @@ async fn guardar_refuerzo(estado: State<'_, Estado>, datos: Value) -> Result<Val
     aplicar_refuerzo(&mut con, &datos, &dispositivo)
 }
 
+/// Resultados de pruebas sanitarias que se cargan después de la manga (SANIDAD › Resultados de pruebas):
+/// { cuando, usuario, resultados: [{ id, resultado, nota }] }. Solo pruebas vigentes; resultado Negativo, Positivo,
+/// Sospechoso o vacío (vuelve a «sin resultado»). La nota va en `motivo`. Una sola transacción, con auditoría de lo que había.
+fn aplicar_resultados_pruebas(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let lista = datos.get("resultados").and_then(Value::as_array).ok_or("Faltan los resultados")?;
+    if lista.is_empty() {
+        return Err("No hay resultados para guardar".into());
+    }
+    let tx = con.transaction().map_err(e)?;
+    let mut antes = Vec::new();
+    for r in lista {
+        let id = r.get("id").and_then(Value::as_str).ok_or("Resultado sin id")?;
+        let res = r.get("resultado").and_then(Value::as_str).unwrap_or("");
+        if !["", "Negativo", "Positivo", "Sospechoso"].contains(&res) {
+            return Err(format!("Resultado no válido: {res}. Usa Negativo, Positivo o Sospechoso."));
+        }
+        let nota = r.get("nota").and_then(Value::as_str).unwrap_or("");
+        let previo = filas(&tx, "SELECT resultado, motivo FROM eventos_sanidad WHERE id = ?1 AND anulado = 0 AND tipo = 'prueba'", params![id])?;
+        if previo.is_empty() {
+            return Err(format!("No se encontró la prueba {id}. No se guardó nada."));
+        }
+        tx.execute(
+            "UPDATE eventos_sanidad SET resultado = ?2, motivo = ?3, modificado_en = ?4 WHERE id = ?1",
+            params![id, if res.is_empty() { None } else { Some(res) }, nota, cuando],
+        )
+        .map_err(e)?;
+        antes.push(json!({ "id": id, "antes": previo[0], "despues": { "resultado": res, "nota": nota } }));
+    }
+    auditar(&tx, &q, "resultados_pruebas", "eventos_sanidad", &format!("{} pruebas", antes.len()), &json!({ "cambios": antes }))?;
+    tx.commit().map_err(e)?;
+    Ok(json!({ "cambiados": antes.len() }))
+}
+
+#[tauri::command]
+async fn guardar_resultados_pruebas(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    aplicar_resultados_pruebas(&mut con, &datos, &dispositivo)
+}
+
 /// Nombre de archivo que Windows acepta, siempre con extensión .xlsx (solo se guardan Excel exportados).
 fn nombre_seguro(nombre: &str) -> String {
     let limpio: String = nombre
@@ -1610,6 +1653,7 @@ pub fn run() {
             guardar_archivo,
             guardar_toros,
             guardar_sanidad,
+            guardar_resultados_pruebas,
             guardar_trabajos,
             guardar_jornada,
             guardar_pasada,
@@ -2219,6 +2263,30 @@ mod pruebas {
         assert_eq!(r0["cambiados"], 1);
         assert!(filas(&con, "SELECT repetir_dias FROM eventos_sanidad WHERE id = 's1'", []).unwrap()[0]["repetir_dias"].is_null(), "sin recordatorio");
         assert!(aplicar_refuerzo(&mut con, &json!({ "cuando": "c", "trabajo": "otro", "producto_id": "p1", "repetir_dias": 30 }), "eq").is_err());
+    }
+
+    #[test]
+    fn resultados_de_pruebas_se_cargan_despues() {
+        let mut con = base_en_memoria();
+        con.pragma_update(None, "foreign_keys", 1).unwrap();
+        importacion_i1(&con);
+        insertar(&con, "animales", animal("a1", "Nelore").as_object().unwrap()).unwrap();
+        let mut prueba = ev_sanidad("s1", "a1", "p1");
+        prueba["tipo"] = json!("prueba");
+        prueba["resultado"] = Value::Null;
+        aplicar_sanidad(&mut con, &json!({ "cuando": "c", "importacion_id": "i1", "anular_origen": "Excel",
+            "productos": [producto("p1", "PRUEBA-BRUCELOSIS")], "eventos": [prueba, ev_sanidad("s2", "a1", "p1")] }), "eq").unwrap();
+        let r = aplicar_resultados_pruebas(&mut con, &json!({ "cuando": "c2", "resultados": [{ "id": "s1", "resultado": "Positivo", "nota": "lab. SENASAG" }] }), "eq").unwrap();
+        assert_eq!(r["cambiados"], 1);
+        let f = filas(&con, "SELECT resultado, motivo, modificado_en FROM eventos_sanidad WHERE id = 's1'", []).unwrap();
+        assert_eq!(f[0]["resultado"], "Positivo");
+        assert_eq!(f[0]["motivo"], "lab. SENASAG");
+        assert_eq!(f[0]["modificado_en"], "c2");
+        assert!(aplicar_resultados_pruebas(&mut con, &json!({ "cuando": "c3", "resultados": [{ "id": "s2", "resultado": "Positivo" }] }), "eq").is_err(), "s2 no es una prueba");
+        assert!(aplicar_resultados_pruebas(&mut con, &json!({ "cuando": "c3", "resultados": [{ "id": "s1", "resultado": "Quizás" }] }), "eq").is_err());
+        aplicar_resultados_pruebas(&mut con, &json!({ "cuando": "c4", "resultados": [{ "id": "s1", "resultado": "" }] }), "eq").unwrap();
+        assert!(filas(&con, "SELECT resultado FROM eventos_sanidad WHERE id = 's1'", []).unwrap()[0]["resultado"].is_null(), "vuelve a sin resultado");
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM auditoria WHERE accion = 'resultados_pruebas'").unwrap(), 2);
     }
 
     #[test]

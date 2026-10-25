@@ -352,6 +352,19 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       for (const c of d.cambios ?? []) Object.assign(vivos('productos_sanitarios').find((x) => x.id === c.id)!, c.despues);
       return { nuevos: (d.nuevos ?? []).length, cambiados: (d.cambios ?? []).length };
     }
+    case 'guardar_resultados_pruebas': {
+      const d = args.datos as { cuando: string; resultados: { id: string; resultado: string; nota?: string }[] };
+      if (!d.resultados?.length) throw new Error('No hay resultados para guardar');
+      for (const r of d.resultados) {
+        if (!['', 'Negativo', 'Positivo', 'Sospechoso'].includes(r.resultado)) throw new Error(`Resultado no válido: ${r.resultado}. Usa Negativo, Positivo o Sospechoso.`);
+        if (!vivos('eventos_sanidad').some((f) => f.id === r.id && f.tipo === 'prueba')) throw new Error(`No se encontró la prueba ${r.id}. No se guardó nada.`);
+      }
+      for (const r of d.resultados) {
+        const f = vivos('eventos_sanidad').find((x) => x.id === r.id)!;
+        f.resultado = r.resultado || null; f.motivo = r.nota ?? ''; f.modificado_en = d.cuando;
+      }
+      return { cambiados: d.resultados.length };
+    }
     case 'guardar_refuerzo': {
       const d = args.datos as { trabajo: string; producto_id: string; repetir_dias: number | null };
       const l = vivos('eventos_sanidad').filter((f) => f.trabajo === d.trabajo && f.producto_id === d.producto_id);

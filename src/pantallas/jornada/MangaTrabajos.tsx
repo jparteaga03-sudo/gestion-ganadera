@@ -71,7 +71,7 @@ export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, reco
             <button key={t.id} type="button" className={hechos.has(t.id) ? 'on' : ''} onClick={() => tog(t.id)} aria-pressed={hechos.has(t.id)}>
               <span className="c">{hechos.has(t.id) ? '✓' : ''}</span>
               <span className="n">{nombreTrabajo(t)}{t.producto?.dosis ? ` · ${t.producto.dosis}` : ''}</span>
-              <span className="e">{hechos.has(t.id) ? 'Aplicado' : 'No se aplicó'}</span>
+              <span className="e">{t.sub === 'Prueba' ? (hechos.has(t.id) ? 'Muestra tomada' : 'Sin muestra') : hechos.has(t.id) ? 'Aplicado' : 'No se aplicó'}</span>
             </button>
           ))}
           {checks.map((t) => (

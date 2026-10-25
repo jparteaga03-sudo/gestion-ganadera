@@ -854,15 +854,37 @@ export function sinRecordatorio<T extends EventoSanidadResumen>(evs: T[]): { tra
     .sort((a, b) => ((a.desde ?? '9') < (b.desde ?? '9') ? 1 : -1));
 }
 
-/** Última prueba de cada animal (por fecha). */
+/** ¿La prueba todavía no tiene resultado? (la muestra se tomó en la manga y el resultado se carga después). */
+export const pruebaPendiente = (resultado: string) => !resultado || resultado === 'Sin resultado';
+
+/**
+ * Última prueba de cada animal (por fecha). Una prueba sin resultado todavía (muestra tomada, esperando el laboratorio)
+ * no tapa la anterior con resultado: una positiva sigue positiva hasta que llegue el resultado nuevo.
+ */
 export function ultimaPrueba<T extends EventoSanidadResumen>(evs: T[]): Map<string, T> {
   const m = new Map<string, T>();
   for (const e of evs) {
     if (e.tipo !== 'prueba') continue;
     const y = m.get(e.animal);
-    if (!y || (e.fecha ?? '') > (y.fecha ?? '')) m.set(e.animal, e);
+    const pe = pruebaPendiente(e.resultado);
+    if (!y) { m.set(e.animal, e); continue; }
+    const py = pruebaPendiente(y.resultado);
+    if ((py && !pe) || (pe === py && (e.fecha ?? '') > (y.fecha ?? ''))) m.set(e.animal, e);
   }
   return m;
+}
+
+/** Resultados que se cargan después de la manga (SANIDAD › Resultados de pruebas). */
+export const RESULTADOS_PRUEBA = ['Negativo', 'Positivo', 'Sospechoso'] as const;
+
+/** Un resultado escrito a mano o pegado del laboratorio («NEG», «positivo», «+», «sosp.»); null si no se entiende. */
+export function leerResultado(v: Celda): string | null {
+  const c = compacto(v);
+  if (c.startsWith('SOSP')) return 'Sospechoso';
+  if (c === 'POS' || c === 'P' || c.startsWith('REACT')) return 'Positivo';
+  if (c === 'N' || c.startsWith('NOREACT')) return 'Negativo';
+  const r = resultadoPrueba(v);
+  return r.r === 'Sin resultado' ? null : r.r;
 }
 
 /** Meses cumplidos entre el nacimiento y hoy. */
@@ -909,4 +931,28 @@ export function retirosVigentes<T extends EventoSanidadResumen>(
     }
   }
   return r.sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
+}
+
+/**
+ * Resultados pegados desde el Excel del laboratorio (filas separadas por saltos de línea, celdas por tabuladores). Las
+ * columnas se reconocen por su título: la identificación (CHIP, EID, LOMO, RGD, RGN, REGISTRO, ARETE, TERNERO, ANIMAL…)
+ * y el RESULTADO; sin títulos, la primera columna es la identificación y la última el resultado.
+ */
+export function leerResultadosPegados(texto: string): { filas: { ident: string; resultado: string | null; crudo: string }[]; conTitulos: boolean } {
+  const filas = texto.split(/\r?\n/).map((l) => l.split('\t').map((c) => c.trim())).filter((r) => r.some(Boolean));
+  if (!filas.length) return { filas: [], conTitulos: false };
+  const t = filas[0].map((c) => normTitulo(c));
+  const esId = (x: string) => /\b(CHIP|EID|LOMO|LID|RGD|RGN|REGISTRO|ARETE|TERNERO|ANIMAL|IDENTIFICACION|CARAVANA)\b/.test(x);
+  const iId = t.findIndex(esId);
+  const iRes = t.findIndex((x) => /\bRESULTADO|\bRES\b|\bDIAGNOSTICO\b/.test(x));
+  const conTitulos = iId >= 0 && iRes >= 0;
+  const cuerpo = conTitulos ? filas.slice(1) : filas;
+  const ci = conTitulos ? iId : 0;
+  return {
+    conTitulos,
+    filas: cuerpo.map((r) => {
+      const cr = conTitulos ? r[iRes] ?? '' : r[r.length - 1] ?? '';
+      return { ident: r[ci] ?? '', resultado: r.length > 1 || conTitulos ? leerResultado(cr) : null, crudo: cr };
+    }).filter((x) => x.ident),
+  };
 }
