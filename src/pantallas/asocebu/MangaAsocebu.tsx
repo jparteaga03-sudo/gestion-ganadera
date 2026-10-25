@@ -18,7 +18,6 @@ import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
 import type { Ctx } from './comun.tsx';
 
 const NOMBRE: Record<string, string> = { RGN: 'RGN', RGD: 'RGD', LA: 'L.A.' };
-const MOTIVOS_ASO = ['Hernia umbilical', 'Despigmentación', 'Prognatismo', 'Falta de tipo racial', 'Defecto de aplomos', 'Testículos', 'Bajo peso para la edad', 'Sin muestra de ADN'];
 const claseEstado = (e: string) => (e === 'Aceptado' ? 'bien' : e === 'Descartado' ? 'mal' : e === 'Pendiente' ? 'falta' : '');
 
 /** Etapa que le toca revisar: la pendiente; si no, la que sigue (RGD para la adulta con RGN). */
@@ -39,7 +38,7 @@ function etapaQueToca(a: Animal, est: EstadoRegistro[]): EtapaRegistro {
 export function PanelAsocebu({ animal: a, estados, equipo, hoy, origen, alGuardar }: { animal: Animal; estados: EstadoRegistro[]; equipo: Equipo; hoy: string; origen: string; alGuardar: () => Promise<void> }) {
   const s = useMemo(() => situacionAsocebu(a, estados), [a, estados]);
   const giro = /girolando/i.test(a.raza);
-  const vacio = () => ({ etapa: etapaQueToca(a, estados), decision: '', motivo: '', nota: '', adn: '', marca: false, arete: '' });
+  const vacio = () => ({ etapa: etapaQueToca(a, estados), decision: '', nota: '', adn: '', marca: false, arete: '' });
   const [f, setF] = useState(vacio);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -50,13 +49,13 @@ export function PanelAsocebu({ animal: a, estados, equipo, hoy, origen, alGuarda
   const hay = !!f.decision || !!f.adn || f.marca || !!f.arete.trim();
 
   const guardarTodo = async () => {
-    if (conMotivo && !f.motivo && !f.nota.trim()) { setMsg({ ok: false, t: `Elige el motivo o escribe en la nota por qué ${f.decision === 'Descartado' ? 'se descarta' : 'queda pendiente'}.` }); return; }
+    if (conMotivo && !f.nota.trim()) { setMsg({ ok: false, t: `Escribe el motivo: por qué ${f.decision === 'Descartado' ? 'se descarta' : 'queda pendiente'}.` }); return; }
     const filas: Parameters<typeof filaEstado>[0][] = [];
     const base = { animalId: a.id, fecha: hoy, origen };
     const que: string[] = [];
     if (f.decision || f.adn) {
-      filas.push({ ...base, etapa: f.etapa, estado: f.decision, motivo: conMotivo ? f.motivo : '', adn: f.adn, observacion: f.nota.trim() });
-      if (f.decision) que.push(`${NOMBRE[f.etapa]} ${f.decision.toLowerCase()}${conMotivo && f.motivo ? ` (${f.motivo})` : ''}`);
+      filas.push({ ...base, etapa: f.etapa, estado: f.decision, motivo: conMotivo ? f.nota.trim() : '', adn: f.adn, observacion: conMotivo ? '' : f.nota.trim() });
+      if (f.decision) que.push(`${NOMBRE[f.etapa]} ${f.decision.toLowerCase()}${conMotivo ? ` (${f.nota.trim()})` : ''}`);
       if (f.adn) que.push(`ADN ${f.adn === 'Sí' ? 'tomada' : f.adn === 'No' ? 'no tomada' : 'pendiente'}`);
     }
     if (f.marca) { filas.push({ ...base, etapa: ETAPA_MARCA, estado: 'Hecha', motivo: '', adn: '', observacion: '' }); que.push('marca de fuego hecha'); }
@@ -108,7 +107,7 @@ export function PanelAsocebu({ animal: a, estados, equipo, hoy, origen, alGuarda
           </select>
         </label>
         <label>Decisión del técnico
-          <select value={f.decision} aria-label="Decisión del técnico" className={claseEstado(f.decision)} onChange={(e) => set({ decision: e.currentTarget.value, motivo: '' })}>
+          <select value={f.decision} aria-label="Decisión del técnico" className={claseEstado(f.decision)} onChange={(e) => set({ decision: e.currentTarget.value })}>
             <option value="">— sin cambio —</option>
             {BOTONES_REGISTRO.map((x) => <option key={x} value={x}>{x}</option>)}
           </select>
@@ -123,21 +122,13 @@ export function PanelAsocebu({ animal: a, estados, equipo, hoy, origen, alGuarda
             <option value="">{s.marca ? 'Ya está hecha' : '— sin hacer —'}</option><option value="hecha">Hecha hoy</option>
           </select>
         </label>
-        {conMotivo && (
-          <label>{f.decision === 'Descartado' ? 'Motivo del descarte' : 'Motivo de pendiente'}
-            <select value={f.motivo} aria-label="Motivo ASOCEBÚ" onChange={(e) => set({ motivo: e.currentTarget.value })}>
-              <option value="">— elige o escribe la nota —</option>
-              {MOTIVOS_ASO.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
-          </label>
-        )}
         {giro && (
           <label>Arete ASOCEBÚ asignado
             <input value={f.arete} aria-label="Arete ASOCEBÚ asignado" placeholder={s.arete || a.areteA || 'Ej.: 1234-A'} onChange={(e) => set({ arete: e.currentTarget.value })} />
           </label>
         )}
-        <label className="ancho">{conMotivo ? `Nota: por qué ${f.decision === 'Descartado' ? 'se descartó' : 'queda pendiente'}` : 'Nota (opcional)'}
-          <input value={f.nota} aria-label="Nota ASOCEBÚ" placeholder={conMotivo ? 'Ej.: hernia de 3 cm, volver a revisar en la próxima visita' : 'Lo que dijo el técnico'} onChange={(e) => set({ nota: e.currentTarget.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void guardarTodo(); } }} />
+        <label className="ancho">{conMotivo ? `Motivo: por qué ${f.decision === 'Descartado' ? 'se descarta' : 'queda pendiente'}` : 'Nota (opcional)'}
+          <input value={f.nota} aria-label="Nota ASOCEBÚ" className={conMotivo ? 'obligatorio' : ''} placeholder={conMotivo ? 'Ej.: hernia de 3 cm, volver a revisar en la próxima visita' : 'Lo que dijo el técnico'} onChange={(e) => set({ nota: e.currentTarget.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void guardarTodo(); } }} />
         </label>
       </div>
       <div className="fila" style={{ gap: 8, alignItems: 'center' }}>

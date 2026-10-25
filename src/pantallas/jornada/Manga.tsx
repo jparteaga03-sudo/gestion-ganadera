@@ -8,7 +8,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import type { CSSProperties } from 'react';
 import type { DatosPasada, Jornada, NoTrabajar, Pasada } from '../../../packages/reglas/src/jornada.ts';
 import {
-  CALIF_OPCIONES, MOTIVOS_DESCARTE, MOTIVOS_NO_TRABAJAR, MOTIVOS_REFUGO, MOTIVO_ESCAPO, RANGO_CC, RANGO_PESO, califConMotivo, enLista, leerLectura, leerNumero, pesoRaro, resumirJornada,
+  CALIF_OPCIONES, MOTIVOS_NO_TRABAJAR, MOTIVOS_REFUGO, MOTIVO_ESCAPO, RANGO_CC, RANGO_PESO, califConMotivo, enLista, leerLectura, leerNumero, pesoRaro, resumirJornada,
   ultimoPesoAntes,
 } from '../../../packages/reglas/src/jornada.ts';
 import { ultimaPrueba } from '../../../packages/reglas/src/sanidad.ts';
@@ -672,13 +672,16 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
               {motivoForm && (
                 <div className="form-notrab">
                   <span className="titulo">{motivoForm.tipo === 'Refugo' ? 'Motivo del refugo' : motivoForm.tipo === 'Descarte' ? 'Motivo del descarte' : 'Motivo para no trabajarla'}</span>
-                  <div className="chips-motivo">
-                    {(motivoForm.tipo === 'Refugo' ? MOTIVOS_REFUGO : motivoForm.tipo === 'Descarte' ? MOTIVOS_DESCARTE : MOTIVOS_NO_TRABAJAR).map((m) => (
-                      <button key={m} className={motivoForm.motivo === m ? 'on' : ''} onClick={() => setMotivoForm({ ...motivoForm, motivo: m })}>{m}</button>
-                    ))}
-                  </div>
+                  {/* el motivo del descarte se escribe a mano (decisión del 25/10/2026); refugo y no trabajar traen atajos */}
+                  {motivoForm.tipo !== 'Descarte' && (
+                    <div className="chips-motivo">
+                      {(motivoForm.tipo === 'Refugo' ? MOTIVOS_REFUGO : MOTIVOS_NO_TRABAJAR).map((m) => (
+                        <button key={m} className={motivoForm.motivo === m ? 'on' : ''} onClick={() => setMotivoForm({ ...motivoForm, motivo: m })}>{m}</button>
+                      ))}
+                    </div>
+                  )}
                   <input
-                    type="text" value={motivoForm.motivo} placeholder="Escribe el motivo o toca uno de arriba" aria-label="Motivo"
+                    type="text" value={motivoForm.motivo} autoFocus={motivoForm.tipo === 'Descarte'} placeholder={motivoForm.tipo === 'Descarte' ? 'Escribe por qué se descarta' : 'Escribe el motivo o toca uno de arriba'} aria-label="Motivo"
                     onChange={(e) => setMotivoForm({ ...motivoForm, motivo: e.currentTarget.value })}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmarMotivo(); } }}
                   />
