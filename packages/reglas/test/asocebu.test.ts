@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AnimalAso, EventoAso } from '../src/asocebu.ts';
 import {
-  agruparNacimientos, agruparServicios, calificarDonantes, enHojas, enlazarAdultas, estadoDelArchivo, estadosActuales, leerAdultasAsocebu, nacimientosParaCdn, nombreRepetido, plazoDe,
+  agruparNacimientos, agruparServicios, calificarDonantes, enHojas, enlazarAdultas, estadoDelArchivo, estadosActuales, leerAdultasAsocebu, nacimientosParaCdn, nombreRepetido, plazoComunicacion, plazoDe, toroDeComunicacion,
   razaAsocebu, serviciosParaCds, siguienteNumero, tieneRegistro,
 } from '../src/asocebu.ts';
 import { indiceFamilia } from '../src/familia.ts';
@@ -40,10 +40,26 @@ test('CDS: solo matriz con registro y toro conocido, aunque haya salido vacía; 
   assert.deepEqual(s.map((x) => [x.animalId, x.raza, x.toroRgd, x.diagnostico]), [['v1', 'Nelore', 'REI-1', 'Vacía'], ['v3', 'Girolando', '', '']]);
   const otra = serviciosParaCds(animales, eventos, () => '', new Set([s[0].clave]));
   assert.deepEqual(otra.map((x) => x.animalId), ['v3']);
-  const g = agruparServicios(s, '2026-04-25');
+  const g = agruparServicios(s, '2026-03-30');
   assert.equal(g.length, 2);
-  assert.deepEqual([g[0].plazo.vence, g[0].plazo.estado, g[0].plazo.dias], ['2026-05-03', 'por vencer', 8]);
+  assert.deepEqual([g[0].plazo.vence, g[0].plazo.estado, g[0].plazo.dias, g[0].plazo.plazo], ['2026-04-03', 'por vencer', 4, 15], 'servicio: 15 días');
   assert.equal(plazoDe('2026-03-19', '2026-06-01').estado, 'vencido');
+  assert.deepEqual([plazoComunicacion('CDN', '2026-03-19', '2026-04-25').vence, plazoComunicacion('CDN', '2026-03-19', '2026-04-25').estado], ['2026-05-03', 'por vencer'], 'nacimiento: 45 días');
+});
+
+test('servicio con dos toros juntos: Carcaza manda; si no, elige el dueño', () => {
+  assert.deepEqual(toroDeComunicacion('El Criador / Carcaza'), { toro: 'Carcaza', dosToros: [] });
+  assert.deepEqual(toroDeComunicacion('Mr. Carcaza/El Criador'), { toro: 'Mr. Carcaza', dosToros: [] });
+  assert.deepEqual(toroDeComunicacion('Delta EAO / Hungaro'), { toro: 'Delta EAO / Hungaro', dosToros: ['Delta EAO', 'Hungaro'] });
+  assert.deepEqual(toroDeComunicacion('Delta EAO / Hungaro', 'hungaro'), { toro: 'Hungaro', dosToros: [] });
+  assert.deepEqual(toroDeComunicacion('Bartolomeu'), { toro: 'Bartolomeu', dosToros: [] });
+  const ev2 = [E({ id: 'x1', animalId: 'v1', fecha: '2026-03-19', toro: 'El Criador / Carcaza' }), E({ id: 'x2', animalId: 'v3', fecha: '2026-03-19', toro: 'Delta EAO / Hungaro' })];
+  const s = serviciosParaCds(animales, ev2, (t) => (t === 'Carcaza' ? 'REI-1' : ''), new Set());
+  assert.deepEqual(s.map((x) => [x.toro, x.toroRgd, x.dosToros.length, x.toroExcel]), [['Carcaza', 'REI-1', 0, 'El Criador / Carcaza'], ['Delta EAO / Hungaro', '', 2, 'Delta EAO / Hungaro']]);
+  const g = agruparServicios(s, '2026-03-20');
+  assert.deepEqual(g.map((x) => x.dosToros.length).sort(), [0, 2]);
+  const elegido = serviciosParaCds(animales, ev2, () => '', new Set(), { 'DELTA EAO / HUNGARO': 'Hungaro' });
+  assert.equal(elegido[1].toro, 'Hungaro');
 });
 
 test('CDN: padre y madre con registro (en FIV, la donante); camada y plazo desde el primer ternero', () => {

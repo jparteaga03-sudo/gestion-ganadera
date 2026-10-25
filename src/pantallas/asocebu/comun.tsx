@@ -27,7 +27,7 @@ export interface Ctx {
 
 export function BadgePlazo({ p }: { p: Plazo }) {
   const t = p.estado === 'vencido' ? `vencido hace ${num(-p.dias)} ${p.dias === -1 ? 'día' : 'días'}` : p.dias === 0 ? 'vence hoy' : `faltan ${num(p.dias)} ${p.dias === 1 ? 'día' : 'días'}`;
-  return <span className={'pill ' + (p.estado === 'vencido' ? 'rojo' : p.estado === 'por vencer' ? 'ambar' : 'por')} title={`Desde el ${fmt(p.desde)}; vence el ${fmt(p.vence)} (45 días)`}>{t}</span>;
+  return <span className={'pill ' + (p.estado === 'vencido' ? 'rojo' : p.estado === 'por vencer' ? 'ambar' : 'por')} title={`Desde el ${fmt(p.desde)}; vence el ${fmt(p.vence)} (${p.plazo} días: ${p.tipo === 'CDS' ? 'comunicación de servicio' : 'comunicación de nacimiento'})`}>{t}</span>;
 }
 
 /** Arma el archivo del documento: la plantilla llena (con su formato) o, sin plantilla, un Excel simple. */

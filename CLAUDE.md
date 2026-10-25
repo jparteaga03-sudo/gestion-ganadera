@@ -398,8 +398,8 @@ Mensajes en español. Terminar con las líneas de atribución que indique la ses
   servicio aunque el diagnóstico salga vacía. Holstein se insemina con Gyr → documento Girolando (`razaAsocebu`).
 - Numeración por tipo (CDS/CDN), método (IA, MN, FIV; TE en CDN) y raza: el primero lo escribe el dueño; después
   `siguienteNumero`. Más filas que el formulario (20 CDS, 15 CDN, 10 FIV) → varios documentos con números seguidos.
-- Plazo 45 días (`plazoDe`): desde el servicio (CDS) o desde el primer ternero de la camada = trabajo reproductivo del
-  servicio de la madre (CDN); «por vencer» con 10 días o menos. Ojo: el formulario FIV dice 15 días desde la transferencia.
+- Plazo (corregido la misma tarde, ver «Ajustes» abajo): CDS 15 días desde el servicio; CDN 45 días desde el primer
+  ternero de la camada = trabajo reproductivo del servicio de la madre.
 - CDN: terneros con padre y madre genética registrados (en FIV la donante), que no están en el archivo de terneros de
   ASOCEBÚ; método por la familia (`metodoConcepcion`); el N.º de su CDS sale del documento que comunicó ese servicio.
   Al crear una CDN, cada ternero queda con RGN «Pendiente» (`asocebu_estados`).
@@ -449,3 +449,16 @@ Mensajes en español. Terminar con las líneas de atribución que indique la ses
   días antes de nacer.
 - Historial de partos: `partosDeDatos(datos, familia, porId)` en `repro/Partos.tsx` es la única fuente (crías con madre
   enlazada + abortos anotados); ahí se suma la tabla de partos de NACIMIENTOS.
+- **Ajustes del 25/10/2026 (tarde):** plazo de la comunicación de **servicio = 15 días** desde el servicio (FIV: desde
+  la primera transferencia) y de **nacimiento = 45 días** desde el primer ternero de la camada (`plazoComunicacion(tipo,
+  desde, hoy)`, `PLAZO_DIAS = { CDS: 15, CDN: 45 }`, aviso «por vencer» a 5 y 10 días). Servicios con dos toros juntos:
+  si uno es **Carcaza** («El Criador / Carcaza», «Mr. Carcaza») va Carcaza (`toroDeComunicacion`, `TOROS_PREFERIDOS`);
+  otra pareja: aviso «servicio con dos toros: elige cuál va en la comunicación» y una lista para elegir (se guarda en esta
+  computadora, localStorage `asocebu-dos-toros`). Con el Excel real: 43 servicios Nelore de marzo 2026 pasaron a Carcaza
+  (su grupo quedó en 105 vacas); no hay otras parejas. El dueño anota el RGD de los toros en REPRODUCCIÓN › Toros.
+- **Árbol genealógico** (`packages/reglas/src/arbol.ts`, `src/pantallas/asocebu/Arbol.tsx`, en Donantes y genealogía):
+  ancestros hasta bisabuelos (madre genética = donante en FIV, la receptora se anota aparte; padre = toro con su RGD del
+  catálogo, y si ese registro está en el hato se siguen sus padres) y descendientes (hijos genéticos y nietos; un toro del
+  hato, por su registro en la columna PADRE). Verde = con registro.
+- **Arreglo en `familia.ts`:** los registros de un animal se cuentan sin repetir (RGN = RGD dejaba «ambigua» a la donante):
+  las crías enlazadas a su donante pasaron de 8 a 112 con el Excel real.

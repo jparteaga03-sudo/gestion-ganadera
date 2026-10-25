@@ -1,6 +1,7 @@
 // Donantes y genealogía: cuántos animales con registro hay por raza, el puntaje automático de cada donante (ovocitos
 // viables por aspiración, preñez por embrión y la leche de sus hijas o la ganancia de peso de sus hijos), las lecheras
-// registradas de la más a la menos productiva y las Nelore registradas de la que más a la que menos gana peso.
+// registradas de la más a la menos productiva, las Nelore registradas de la que más a la que menos gana peso y el árbol
+// genealógico de cualquier animal (ancestros y descendientes).
 import { useMemo } from 'react';
 import type { DatosDonante } from '../../../packages/reglas/src/asocebu.ts';
 import { calificarDonantes, razaAsocebu, tieneRegistro } from '../../../packages/reglas/src/asocebu.ts';
@@ -13,6 +14,7 @@ import { num } from '../../util.ts';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
 import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
 import type { Ctx } from './comun.tsx';
+import { ArbolGenealogico } from './Arbol.tsx';
 
 const tipoReg = (a: Animal) => (a.rgd ? 'RGD' : a.la ? 'L.A.' : a.rgn ? 'RGN' : a.areteA ? 'Arete ASOCEBÚ' : a.tipoRegistro === 'Holstein (ASOCRALE)' ? 'ASOCRALE' : '');
 
@@ -83,7 +85,7 @@ export function PestanaDonantes({ ctx }: { ctx: Ctx }) {
           { titulo: 'Leche de sus hijas', num: true, valor: (d) => d.lecheHijas, celda: (d) => (d.lecheHijas === null ? '—' : `${num(d.lecheHijas, 1)} L`) },
           { titulo: 'Ganancia de sus hijos', num: true, valor: (d) => d.gananciaHijos, celda: (d) => (d.gananciaHijos === null ? '—' : `${num(d.gananciaHijos, 2)} kg/día`) },
         ]} />
-        <span className="suave">El puntaje (0 a 100) compara a cada donante con las de su raza: ovocitos viables por aspiración, preñez de sus embriones transferidos y, según la raza, la leche de sus hijas (Gyr y Girolando) o la ganancia de peso de sus hijos (Nelore). Es el promedio de lo que tiene dato; mejora a medida que anotas embriones y controles.</span>
+        <span className="suave"><strong>Cómo se calcula el puntaje:</strong> el puntaje (0 a 100) compara a cada donante con las de su raza: ovocitos viables por aspiración, preñez de sus embriones transferidos y, según la raza, la leche de sus hijas (Gyr y Girolando) o la ganancia de peso de sus hijos (Nelore). Es el promedio de lo que tiene dato; mejora a medida que anotas embriones y controles.</span>
       </div>
       <div className="fila" style={{ alignItems: 'stretch' }}>
         <div className="tarjeta" style={{ flex: '1 1 420px', display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -103,7 +105,7 @@ export function PestanaDonantes({ ctx }: { ctx: Ctx }) {
           ]} />
         </div>
       </div>
-      <span className="suave">El árbol genealógico completo de cada animal registrado llega en la fase 2 del módulo.</span>
+      <ArbolGenealogico ctx={ctx} />
     </div>
   );
 }

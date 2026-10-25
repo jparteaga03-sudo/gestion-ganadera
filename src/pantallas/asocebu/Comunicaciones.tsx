@@ -1,10 +1,10 @@
 // Comunicaciones de servicio (IA, MN, FIV) y de nacimiento: lo que falta comunicar (agrupado como va en cada documento,
-// con su plazo de 45 días) y lo ya emitido. Al crear, la app propone el N.º que sigue en esa serie (tipo, método y raza),
+// con su plazo: 15 días desde el servicio, 45 días desde el primer ternero de la camada) y lo ya emitido. Al crear, la app propone el N.º que sigue en esa serie (tipo, método y raza),
 // llena el formulario oficial y lo guarda en Descargas; lo comunicado ya no vuelve a salir.
 import { useMemo, useState } from 'react';
 import type { FilaNacimiento, GrupoNacimiento, GrupoServicio, MetodoCdn, SesionEmbriones } from '../../../packages/reglas/src/asocebu.ts';
 import {
-  FILAS_FORMULARIO, METODOS_CDN, METODOS_CDS, NOMBRE_METODO, RAZAS_ASOCEBU, agruparNacimientos, agruparServicios, enHojas, nacimientosParaCdn, nombreRepetido, plazoDe,
+  FILAS_FORMULARIO, METODOS_CDN, METODOS_CDS, NOMBRE_METODO, RAZAS_ASOCEBU, agruparNacimientos, agruparServicios, enHojas, nacimientosParaCdn, nombreRepetido, plazoComunicacion,
   razaAsocebu, serviciosParaCds, siguienteNumero,
 } from '../../../packages/reglas/src/asocebu.ts';
 import { leerFecha } from '../../../packages/reglas/src/campos.ts';
@@ -31,6 +31,15 @@ function Chips<T extends string>({ opciones, valor, poner, cuenta, nombre }: { o
   );
 }
 
+/** Qué toro va cuando el Excel dice dos juntos (lo elige el dueño; queda guardado en esta computadora). */
+const CLAVE_DOS_TOROS = 'asocebu-dos-toros';
+function leerElecciones(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(CLAVE_DOS_TOROS) ?? '{}') as Record<string, string>; } catch { return {}; }
+}
+function guardarElecciones(e: Record<string, string>) {
+  try { localStorage.setItem(CLAVE_DOS_TOROS, JSON.stringify(e)); } catch { /* sin almacenamiento: vale para esta sesión */ }
+}
+
 /** Lo ya comunicado: claves de los documentos emitidos. */
 const comunicadas = (docs: DocumentoAso[]) => new Set(docs.flatMap((d) => d.claves));
 
@@ -38,13 +47,21 @@ const comunicadas = (docs: DocumentoAso[]) => new Set(docs.flatMap((d) => d.clav
 
 interface GrupoFiv { clave: string; raza: string; fechaOpu: string; sesiones: SesionEmbriones[] }
 
+/** Desde cuándo corre el plazo de una CDS FIV: la primera transferencia; si no hay, la aspiración. */
+const desdeFiv = (g: GrupoFiv): string | null => {
+  const fs = g.sesiones.flatMap((s) => s.receptoras.map((r) => r.fecha)).filter((f): f is string => !!f).sort();
+  return fs[0] ?? (g.fechaOpu || null);
+};
+
 export function PestanaServicios({ ctx }: { ctx: Ctx }) {
   const { datos, aso } = ctx;
   const [metodo, setMetodo] = useState<'IA' | 'MN' | 'FIV'>('IA');
   const [raza, setRaza] = useState('Nelore');
   const [crear, setCrear] = useState<GrupoServicio | GrupoFiv | null>(null);
   const hechas = useMemo(() => comunicadas(aso.documentos), [aso.documentos]);
-  const grupos = useMemo(() => agruparServicios(serviciosParaCds(datos.animales, datos.eventos, ctx.toros.rgd, hechas), datos.hoy), [datos.animales, datos.eventos, ctx.toros, hechas, datos.hoy]);
+  const [elecciones, setElecciones] = useState<Record<string, string>>(leerElecciones);
+  const elegir = (toroExcel: string, toro: string) => { const e = { ...elecciones, [toroExcel.toUpperCase()]: toro }; setElecciones(e); guardarElecciones(e); };
+  const grupos = useMemo(() => agruparServicios(serviciosParaCds(datos.animales, datos.eventos, ctx.toros.rgd, hechas, elecciones), datos.hoy), [datos.animales, datos.eventos, ctx.toros, hechas, datos.hoy, elecciones]);
   const fiv = useMemo((): GrupoFiv[] => {
     const m = new Map<string, GrupoFiv>();
     for (const s of aso.sesiones) {
@@ -70,14 +87,22 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
         <h2>Por comunicar · {NOMBRE_METODO[metodo].toLowerCase()} · {raza}</h2>
         {metodo !== 'FIV' && (
           <TablaDatos filas={lista} clave={(g) => g.clave} vacio={metodo === 'MN' ? 'No hay servicios por monta natural anotados.' : 'Nada por comunicar.'} columnas={[
-            { titulo: 'Toro', valor: (g) => g.toro, celda: (g) => <strong>{g.toro}</strong> },
-            { titulo: 'RGD del toro', valor: (g) => g.toroRgd, celda: (g) => g.toroRgd || <span className="pill ambar">falta el RGD</span> },
+            { titulo: 'Toro', valor: (g) => g.toro, celda: (g) => (g.dosToros.length ? (
+              <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <span className="pill ambar">Servicio con dos toros: elige cuál va en la comunicación</span>
+                <select aria-label="Toro de la comunicación" value="" onChange={(e) => elegir(g.filas[0].toroExcel, e.currentTarget.value)}>
+                  <option value="">{g.toro}…</option>
+                  {g.dosToros.map((t) => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </span>
+            ) : <strong>{g.toro}{g.filas.some((f) => f.toroExcel !== g.toro) ? <span className="suave" style={{ fontWeight: 400 }}> (en el Excel: {[...new Set(g.filas.filter((f) => f.toroExcel !== g.toro).map((f) => f.toroExcel))].join(', ')})</span> : null}</strong>) },
+            { titulo: 'RGD del toro', valor: (g) => g.toroRgd, celda: (g) => (g.dosToros.length ? '' : g.toroRgd || <span className="pill ambar">falta el RGD</span>) },
             { titulo: metodo === 'IA' ? 'Mes' : 'Período', valor: (g) => g.mes, celda: (g) => mesTxt(g.mes) },
             { titulo: 'Año', valor: (g) => g.desde.slice(0, 4) },
             { titulo: 'Vacas', num: true, valor: (g) => g.filas.length },
             { titulo: 'Vence', valor: (g) => g.plazo.vence, celda: (g) => fmt(g.plazo.vence) },
             { titulo: 'Plazo', valor: (g) => g.plazo.estado, celda: (g) => <BadgePlazo p={g.plazo} /> },
-            { titulo: '', sinFiltro: true, valor: () => '', celda: (g) => <button className="boton chico primario" onClick={() => setCrear(g)}>Crear CDS…</button> },
+            { titulo: '', sinFiltro: true, valor: () => '', celda: (g) => <button className="boton chico primario" disabled={g.dosToros.length > 0} title={g.dosToros.length ? 'Primero elige el toro' : ''} onClick={() => setCrear(g)}>Crear CDS…</button> },
           ]} />
         )}
         {metodo === 'FIV' && (
@@ -85,11 +110,11 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
             { titulo: 'Aspiración (OPU)', valor: (g) => g.fechaOpu, celda: (g) => (g.fechaOpu ? fmt(g.fechaOpu) : <span className="pill ambar">sin fecha</span>) },
             { titulo: 'Donantes', num: true, valor: (g) => g.sesiones.length },
             { titulo: 'Receptoras', num: true, valor: (g) => g.sesiones.reduce((a, s) => a + s.receptoras.length, 0) },
-            { titulo: 'Plazo', valor: (g) => g.fechaOpu, celda: (g) => (g.fechaOpu ? <BadgePlazo p={plazoDe(g.fechaOpu, datos.hoy)} /> : '') },
+            { titulo: 'Plazo', valor: (g) => desdeFiv(g) ?? '', celda: (g) => (desdeFiv(g) ? <BadgePlazo p={plazoComunicacion('CDS', desdeFiv(g)!, datos.hoy)} /> : '') },
             { titulo: '', sinFiltro: true, valor: () => '', celda: (g) => <button className="boton chico primario" onClick={() => setCrear(g)}>Crear CDS FIV…</button> },
           ]} />
         )}
-        <span className="suave">Entran las vacas con registro (RGD, L.A., RGN, arete ASOCEBÚ o ASOCRALE) servidas con toro conocido, aunque el diagnóstico haya salido vacía. Plazo: 45 días desde el servicio.</span>
+        <span className="suave">Entran las vacas con registro (RGD, L.A., RGN, arete ASOCEBÚ o ASOCRALE) servidas con toro conocido, aunque el diagnóstico haya salido vacía. Plazo: 15 días desde el servicio (en FIV, desde la primera transferencia). Si el Excel dice dos toros juntos y uno es Carcaza, va Carcaza; en otros casos eliges tú.</span>
       </div>
       <Emitidos ctx={ctx} docs={emitidos} />
       {crear && 'filas' in crear && <CrearCds ctx={ctx} g={crear} cerrar={() => setCrear(null)} />}

@@ -1,7 +1,7 @@
 // Plantillas oficiales y datos del criador. Las plantillas no vienen con la app: el dueño carga cada formulario una vez
 // (guardado como .xlsx desde Excel) y la app lo llena conservando su formato.
 import { useState } from 'react';
-import { CODIGO_RAZA, CRIADOR } from '../../../packages/reglas/src/asocebu.ts';
+import { CODIGO_RAZA, CRIADOR, PLAZO_DIAS } from '../../../packages/reglas/src/asocebu.ts';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
 import * as api from '../../datos/api.ts';
 import { filaPlantilla, guardar } from '../../datos/asocebu.ts';
@@ -30,7 +30,8 @@ export function PestanaPlantillas({ ctx }: { ctx: Ctx }) {
       {msg && <div className={'aviso ' + (msg.ok ? 'ok' : 'error')} onClick={() => setMsg(null)}><span>{msg.t}</span></div>}
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <h2>Plantillas oficiales</h2>
-        <span className="suave">Carga cada formulario una sola vez. Si lo tienes en .xls, ábrelo en Excel y guárdalo como .xlsx. Sin plantilla, la app igual arma la comunicación como un Excel simple con los mismos datos.</span>
+        <span><strong>Tus formularios están en .xls: ábrelos en Excel, «Guardar como» → «Libro de Excel (.xlsx)» y cárgalos aquí una sola vez.</strong></span>
+        <span className="suave">La plantilla queda guardada en esta computadora (no se sube a internet). Sin plantilla, la app igual arma la comunicación como un Excel simple con los mismos datos.</span>
         <table className="tabla-mini">
           <thead><tr><th>Formulario</th><th>Plantilla</th><th></th></tr></thead>
           <tbody>
@@ -51,6 +52,8 @@ export function PestanaPlantillas({ ctx }: { ctx: Ctx }) {
         <h2>Datos fijos de cada formulario</h2>
         <span>Criador: <strong>{CRIADOR.nombre}</strong> · Cabaña: <strong>{CRIADOR.cabana}</strong> · Departamento: <strong>{CRIADOR.departamento}</strong> · Provincia: <strong>{CRIADOR.provincia}</strong></span>
         <span>Código por raza: {Object.entries(CODIGO_RAZA).map(([r, c]) => `${r} ${c}`).join(' · ')} · Categoría: <strong>{CRIADOR.categoria}</strong></span>
+        <span>Plazos: comunicación de servicio <strong>{PLAZO_DIAS.CDS} días</strong> desde el servicio (en FIV, desde la transferencia) · comunicación de nacimiento <strong>{PLAZO_DIAS.CDN} días</strong> desde el primer ternero de la camada.</span>
+        <span>Servicio con dos toros juntos: si uno es Carcaza, va Carcaza; en otros casos eliges el toro en la lista.</span>
         <span className="suave">«Control Asocebu» y el color van vacíos; la columna «OR» no se llena.</span>
       </div>
     </div>
