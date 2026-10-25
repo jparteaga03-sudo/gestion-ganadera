@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { AnimalAso, EventoAso } from '../src/asocebu.ts';
 import {
   agruparNacimientos, agruparServicios, calificarDonantes, enHojas, enlazarAdultas, estadoDelArchivo, estadosActuales, leerAdultasAsocebu, nacimientosParaCdn, nombreRepetido, plazoComunicacion, plazoDe, toroDeComunicacion,
-  razaAsocebu, serviciosParaCds, siguienteNumero, tieneRegistro,
+  razaAsocebu, serviciosParaCds, siguienteNumero, tieneRegistro, proponerRgns, siguienteRgn, rgnRepetidos, leerRgn, servicioDelTernero,
 } from '../src/asocebu.ts';
 import { indiceFamilia } from '../src/familia.ts';
 
@@ -73,11 +73,12 @@ test('CDN: padre y madre con registro (en FIV, la donante); camada y plazo desde
   const todos = [madre, donante, receptora, t1, t2, t3, t4];
   const ev = [E({ id: 's1', animalId: 'm', fecha: '2026-03-19', toro: 'Carcaza', programa: 'IATF N.º 4' })];
   const n = nacimientosParaCdn(todos, ev, indiceFamilia(todos), () => '', new Set(), new Set());
-  assert.deepEqual(n.map((x) => [x.animalId, x.metodo, x.madreRgd, x.receptoraTxt, x.trabajo]).sort(), [['t1', 'IA', 'REI-77', '', 'IATF N.º 4'], ['t2', 'FIV', 'AFSA-121', '300', '']]);
+  // t3: madre comercial (sin registro) → no va; t4: falta el padre → va, marcado
+  assert.deepEqual(n.map((x) => [x.animalId, x.metodo, x.madreRgd, x.receptoraTxt, x.trabajo, x.problemas.join()]).sort(), [['t1', 'IA', 'REI-77', '', 'IATF N.º 4', ''], ['t2', 'FIV', 'AFSA-121', '300', '', ''], ['t4', 'IA', 'REI-77', '', 'IATF N.º 4', 'falta el padre']]);
   assert.equal(n.find((x) => x.animalId === 't1')!.claveServicio, 'CDS|IA|982000456570441|2026-03-19');
   const g = agruparNacimientos(n, '2027-01-02');
-  assert.deepEqual(g.map((x) => [x.raza, x.metodo, x.filas.length, x.plazo.vence]).sort(), [['Gyr', 'FIV', 1, '2026-11-15'], ['Nelore', 'IA', 1, '2027-02-11']]);
-  assert.equal(nacimientosParaCdn(todos, ev, indiceFamilia(todos), () => '', new Set(), new Set(['t1', 't2'])).length, 0, 'los que ya están en el archivo de ASOCEBÚ no salen');
+  assert.deepEqual(g.map((x) => [x.raza, x.metodo, x.filas.length, x.plazo.vence]).sort(), [['Gyr', 'FIV', 1, '2026-11-15'], ['Nelore', 'IA', 2, '2026-11-15']], 't4 (sin servicio en la ventana) va con el último trabajo de su madre');
+  assert.equal(nacimientosParaCdn(todos, ev, indiceFamilia(todos), () => '', new Set(), new Set(['t1', 't2', 't4'])).length, 0, 'los que ya están en el archivo de ASOCEBÚ no salen');
 });
 
 test('numeración, hojas y nombres', () => {
@@ -184,4 +185,49 @@ test('la manga de ASOCEBÚ muestra lo que le falta a cada animal', () => {
   // descartado: no se le pide nada; sin registro ni revisiones: ajeno
   assert.equal(situacionAsocebu(vaca, [Es({ etapa: 'RGD', estado: 'Descartado' })]).pendientes.length, 0);
   assert.equal(situacionAsocebu({ ...vaca, rgn: '' }, []).ajeno, true);
+});
+
+test('CDN: los 14 terneros de una IATF quedan todos (ninguno se pierde sin aviso)', () => {
+  const madres = Array.from({ length: 14 }, (_, i) => A({ id: 'm' + i, eid: '9820004565710' + String(10 + i), la: 'AF-' + (2200 + i), tipoRegistro: 'L.A.' }));
+  // otra adulta con los mismos últimos 4 del chip que la madre 0 (madre ambigua), sin servicio en esa fecha
+  const gemela = A({ id: 'g', eid: '982000999991010', la: 'AF-9999', tipoRegistro: 'L.A.' });
+  const ev = madres.map((m, i) => E({ id: 's' + i, animalId: m.id, fecha: '2025-11-03', toro: i % 2 ? 'Delta EAO' : 'El Criador / Delta EAO', programa: 'IATF N.º 2 (2026)' }));
+  const nac = (i: number) => (i === 7 ? '2026-07-20' : i === 8 ? '2026-08-30' : '2026-08-12'); // 7 prematuro (259 días), 8 tardío (300)
+  const terneros = madres.map((m, i) => A({
+    id: 't' + i, eid: '9820004565720' + String(10 + i), categoria: 'Lactante', sexo: i % 2 ? 'Macho' : 'Hembra', nacimiento: nac(i),
+    madreEid: i === 0 ? '1010' : m.eid, padre: i === 3 ? '' : i % 2 ? 'Delta EAO' : 'El Criador / Delta EAO', raza: i === 5 ? 'Pendiente' : 'Nelore',
+    estado: i === 9 ? 'Muerto' : 'Activo',
+  }));
+  terneros[12] = { ...terneros[12], madreEid: '982000000000000' }; // madre que no está en la base
+  const todos = [...madres, gemela, ...terneros];
+  const n = nacimientosParaCdn(todos, ev, indiceFamilia(todos), () => '', new Set(), new Set(), '2026-10-25');
+  assert.equal(n.length, 14, 'los 14 terneros están');
+  const p = new Map(n.map((x) => [x.animalId, x.problemas.join(' · ')]));
+  assert.equal(p.get('t0'), '', 'madre ambigua por los últimos 4: se resuelve con el servicio');
+  assert.equal(p.get('t3'), 'falta el padre');
+  assert.equal(p.get('t5'), 'raza pendiente');
+  assert.match(p.get('t9')!, /murió/);
+  assert.match(p.get('t12')!, /no se encontró la madre \(chip 982000000000000\)/);
+  const g = agruparNacimientos(n, '2026-10-25');
+  const iatf = g.find((x) => x.trabajo === 'IATF N.º 2 (2026)')!;
+  assert.equal(iatf.filas.length, 14, 'el prematuro, el tardío y el de madre no encontrada van con su camada');
+  assert.equal(n.find((x) => x.animalId === 't1')!.padre, 'Delta EAO');
+  // sin hoy: también los viejos; con hoy, solo los últimos 12 meses
+  assert.equal(nacimientosParaCdn(todos, ev, indiceFamilia(todos), () => '', new Set(), new Set(), '2027-12-01').length, 0);
+});
+
+test('RGN correlativos por serie (REI, REIG, REIL independientes)', () => {
+  assert.deepEqual(leerRgn('REIL-036'), { prefijo: 'REIL', n: 36, cifras: 3 });
+  assert.equal(leerRgn('REI-A-9'), null, 'un RGD no es RGN');
+  assert.equal(siguienteRgn('REIL', ['REIL-036', 'REIL-104', 'REIG-500', 'REI-A-9']), 'REIL-105');
+  assert.equal(siguienteRgn('REI', ['REIL-036']), null);
+  const filas = [{ clave: 'a', raza: 'Nelore' }, { clave: 'b', raza: 'Girolando' }, { clave: 'c', raza: 'Nelore' }, { clave: 'd', raza: 'Girolando' }, { clave: 'e', raza: 'Gyr' }];
+  const p = proponerRgns(filas, { a: 'REI-200' }, ['REIL-104', 'REIG-31']);
+  assert.deepEqual(p, { a: 'REI-200', b: 'REIL-105', c: 'REI-201', d: 'REIL-106', e: 'REIG-032' });
+  const p2 = proponerRgns(filas, { a: 'REI-200', d: 'REIL-300' }, ['REIL-104', 'REIG-31']);
+  assert.equal(p2.d, 'REIL-300');
+  assert.equal(p2.b, 'REIL-105');
+  const rep = rgnRepetidos({ a: 'REI-200', c: 'rei 200', e: 'REIG-031' }, new Map([['REIG-31', 'la vaca …1234']]));
+  assert.deepEqual(rep, { a: 'repetido en esta lista', c: 'repetido en esta lista', e: 'ya lo tiene la vaca …1234' });
+  assert.equal(servicioDelTernero([{ fecha: '2025-11-03' }, { fecha: '2025-12-20' }], '2026-08-12')!.fecha, '2025-11-03');
 });

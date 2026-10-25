@@ -2,6 +2,7 @@
 // (plazo de 15 a 120 días o rango de fechas, trabajo reproductivo, método, raza esperada, toro y tipo de registro de la
 // madre), orden por chip (EID) de menor a mayor y la «Planilla para el potrero»: solo las que quedaron, en el orden de
 // la pantalla, con las casillas vacías para llenar a mano al nacer (para imprimir o guardar como PDF, y en Excel).
+import { imprimirHtml } from '../../datos/imprimir.ts';
 import { useMemo, useState } from 'react';
 import { leerFecha } from '../../../packages/reglas/src/campos.ts';
 import type { FiltroPendientes, ServicioPendiente } from '../../../packages/reglas/src/nacimientos.ts';
@@ -94,24 +95,7 @@ function Desplegable({ titulo, opciones, sel, cambiar, nombre = (v) => v }: { ti
   );
 }
 
-/** Abre la planilla en una ventana nueva y la manda a imprimir; si la ventana no se puede abrir, imprime desde un marco. */
-function imprimir(html: string) {
-  const w = window.open('', '_blank');
-  if (w) {
-    w.document.open();
-    w.document.write(html);
-    w.document.close();
-    w.focus();
-    setTimeout(() => { try { w.print(); } catch { /* el usuario imprime con el botón de la página */ } }, 400);
-    return;
-  }
-  const f = document.createElement('iframe');
-  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
-  document.body.appendChild(f);
-  const d = f.contentWindow!.document;
-  d.open(); d.write(html); d.close();
-  setTimeout(() => { f.contentWindow!.focus(); f.contentWindow!.print(); setTimeout(() => f.remove(), 2000); }, 400);
-}
+const imprimir = imprimirHtml;
 
 export default function PartosPendientes({ datos, dias, setDias, registrar }: { datos: Datos; dias: number | null; setDias: (d: number | null) => void; registrar: (id: string) => void }) {
   const hoy = datos.hoy;

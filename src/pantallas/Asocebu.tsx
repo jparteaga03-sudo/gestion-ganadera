@@ -9,7 +9,7 @@ import { agruparNacimientos, agruparServicios, estadosActuales, nacimientosParaC
 import { indiceFamilia } from '../../packages/reglas/src/familia.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import type { NombreDibujo, Tarjeta } from '../componentes/Dibujos.tsx';
-import { CabeceraSub, Submodulos } from '../componentes/Dibujos.tsx';
+import { CabeceraSub, Dibujo, Submodulos } from '../componentes/Dibujos.tsx';
 import * as api from '../datos/api.ts';
 import type { DatosAsocebu } from '../datos/asocebu.ts';
 import { leerAsocebu } from '../datos/asocebu.ts';
@@ -26,6 +26,8 @@ import { PestanaRegistros } from './asocebu/Registros.tsx';
 interface Props {
   datos: Datos;
   ir: (p: Pantalla, alerta?: string) => void;
+  /** Vuelve a leer los datos de la app (al guardar el RGN de los terneros). */
+  recargar?: () => Promise<void>;
 }
 
 type Vista = 'hub' | 'servicio' | 'nacimiento' | 'registros' | 'donantes' | 'embriones' | 'plantillas' | 'manga';
@@ -41,7 +43,7 @@ const SUBS: { k: Exclude<Vista, 'hub'>; t: string; dibujo: NombreDibujo; color: 
 
 const resumenPlazos = (ps: Plazo[]) => ({ vencidos: ps.filter((p) => p.estado === 'vencido').length, porVencer: ps.filter((p) => p.estado === 'por vencer').length, total: ps.length });
 
-export default function Asocebu({ datos, ir }: Props) {
+export default function Asocebu({ datos, ir, recargar }: Props) {
   const [vista, setVista] = useState<Vista>('hub');
   const [aso, setAso] = useState<DatosAsocebu | null>(null);
   const [error, setError] = useState('');
@@ -57,7 +59,7 @@ export default function Asocebu({ datos, ir }: Props) {
     const hechas = new Set(aso.documentos.flatMap((d) => d.claves));
     const ya = new Set(datos.asocebu.map((r) => r.animalId).filter((x): x is string => !!x));
     const serv = agruparServicios(serviciosParaCds(datos.animales, datos.eventos, toros.rgd, hechas), datos.hoy);
-    const nac = agruparNacimientos(nacimientosParaCdn(datos.animales, datos.eventos, familia, toros.rgd, hechas, ya), datos.hoy);
+    const nac = agruparNacimientos(nacimientosParaCdn(datos.animales, datos.eventos, familia, toros.rgd, hechas, ya, datos.hoy), datos.hoy);
     const act = estadosActuales(aso.estados);
     let pendRgn = 0, pendRgd = 0;
     for (const x of act.values()) { if (x.RGN?.estado === 'Pendiente') pendRgn++; if (x.RGD?.estado === 'Pendiente') pendRgd++; }
@@ -78,7 +80,7 @@ export default function Asocebu({ datos, ir }: Props) {
       </div>
     );
   }
-  const ctx: Ctx | null = aso ? { datos, aso, recargarAso, equipo: { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' }, porId, familia, toros } : null;
+  const ctx: Ctx | null = aso ? { datos, aso, recargarAso, recargarDatos: recargar, equipo: { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' }, porId, familia, toros } : null;
 
   const sub = SUBS.find((x) => x.k === vista);
   if (sub) {
@@ -119,7 +121,7 @@ export default function Asocebu({ datos, ir }: Props) {
   return (
     <div className="pagina">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <h1>ASOCEBÚ</h1>
+        <h1 style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span style={{ color: '#1b5e2a', display: 'inline-flex' }}><Dibujo nombre="asocebu" tam={40} /></span>ASOCEBÚ</h1>
         <span className="muted">Comunicaciones de servicio (15 días) y de nacimiento (45 días) armadas desde tus servicios y nacimientos, con número correlativo; registros, donantes, embriones y el trabajo en la manga.{c?.marcadas ? ` ${num(c.marcadas)} marcadas como ya enviadas.` : ''}</span>
       </div>
       {error && <div className="aviso error"><span>{error}</span></div>}

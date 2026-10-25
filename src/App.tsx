@@ -250,7 +250,7 @@ export default function App() {
         {!cargando && pantalla === 'pesajes' && <Pesajes datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'bajas' && <Bajas datos={datos} ir={ir} />}
         {!cargando && pantalla === 'descartes' && <Descartes datos={datos} ir={ir} />}
-        {!cargando && pantalla === 'asocebu' && <Asocebu datos={datos} ir={ir} />}
+        {!cargando && pantalla === 'asocebu' && <Asocebu datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'nacimientos' && <Nacimientos datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'calendario' && <Calendario datos={datos} ir={ir} />}
         {!cargando && pantalla === 'leche' && <Leche datos={datos} ir={ir} recargar={recargar} vistaInicial={filtroAlerta} />}

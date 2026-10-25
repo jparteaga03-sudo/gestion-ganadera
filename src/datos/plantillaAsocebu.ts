@@ -34,9 +34,9 @@ interface Hoja {
 
 function abrir(bytes: Uint8Array): Hoja {
   const wb = XLSX.read(bytes, { type: 'array' });
-  const ws = wb.Sheets[wb.SheetNames[0]];
-  return { ws, rango: XLSX.utils.decode_range(ws['!ref'] ?? 'A1'), merges: ws['!merges'] ?? [] };
+  return deHoja(wb.Sheets[wb.SheetNames[0]]);
 }
+const deHoja = (ws: XLSX.WorkSheet): Hoja => ({ ws, rango: XLSX.utils.decode_range(ws['!ref'] ?? 'A1'), merges: ws['!merges'] ?? [] });
 
 const texto = (h: Hoja, r: number, c: number) => {
   const x = h.ws[XLSX.utils.encode_cell({ r, c })];
@@ -84,7 +84,12 @@ function destino(h: Hoja, p: { r: number; c: number }, abajo = false): string | 
 
 /** Calcula qué valor va en cada celda (sin tocar el archivo). Devuelve también lo que no se encontró. */
 export function ubicar(bytes: Uint8Array, encabezados: Encabezado[], tablas: Tabla[]): { celdas: Map<string, Valor>; faltan: string[]; capacidad: number[] } {
-  const h = abrir(bytes);
+  return ubicarEnHoja(abrir(bytes).ws, encabezados, tablas);
+}
+
+/** Lo mismo sobre una hoja ya leída (o armada desde el formato del formulario, para el PDF). */
+export function ubicarEnHoja(ws: XLSX.WorkSheet, encabezados: Encabezado[], tablas: Tabla[]): { celdas: Map<string, Valor>; faltan: string[]; capacidad: number[] } {
+  const h = deHoja(ws);
   const celdas = new Map<string, Valor>();
   const faltan: string[] = [];
   for (const e of encabezados) {

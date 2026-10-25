@@ -3,11 +3,11 @@
 // llena el formulario oficial y lo guarda en Descargas; lo comunicado ya no vuelve a salir. Lo que ya se mandó por fuera de la
 // app (la mayoría de lo viejo) se marca como «ya enviada», de a una o todas las de la lista filtrada, sin armar documento;
 // se puede desmarcar.
-import { useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import type { FilaNacimiento, GrupoNacimiento, GrupoServicio, MetodoCdn, SesionEmbriones } from '../../../packages/reglas/src/asocebu.ts';
 import {
-  FILAS_FORMULARIO, METODOS_CDN, METODOS_CDS, NOMBRE_METODO, RAZAS_ASOCEBU, agruparNacimientos, agruparServicios, enHojas, nacimientosParaCdn, nombreRepetido, plazoComunicacion,
-  esMarcada, estadosActuales, razaAsocebu, serviciosParaCds, siguienteNumero, tituloMarcada,
+  METODOS_CDN, METODOS_CDS, NOMBRE_METODO, RAZAS_ASOCEBU, agruparNacimientos, agruparServicios, claveRgn, nacimientosParaCdn, nombreRepetido, plazoComunicacion,
+  esMarcada, estadosActuales, prefijoRgn, proponerRgns, razaAsocebu, rgnRepetidos, serviciosParaCds, siguienteNumero, siguienteRgn, tituloMarcada,
 } from '../../../packages/reglas/src/asocebu.ts';
 import { leerFecha } from '../../../packages/reglas/src/campos.ts';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
@@ -17,6 +17,11 @@ import { filaDocumento, filaEstado, guardar } from '../../datos/asocebu.ts';
 import type { ClavePlantilla, DocCdn, DocCds, DocFiv } from '../../datos/formulariosAsocebu.ts';
 import { formularioCdn, formularioCds, formularioFiv } from '../../datos/formulariosAsocebu.ts';
 import { num } from '../../util.ts';
+import type { Animal } from '../../datos/tipos.ts';
+import { cambiosParaGuardar } from '../../datos/convertir.ts';
+import { imprimirHtml } from '../../datos/imprimir.ts';
+import { POR_HOJA, clavePlantilla, htmlDocumentoAsocebu, trozos } from '../../datos/imprimirAsocebu.ts';
+import { EditorAnimal } from '../editorContexto.ts';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
 import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
 import type { Ctx } from './comun.tsx';
@@ -199,36 +204,31 @@ function CrearCds({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoServicio; cerrar: () =
   const [fecha, setFecha] = useState(fmt(ctx.datos.hoy));
   const [rgd, setRgd] = useState(g.toroRgd);
   const { msg, setMsg, guardando, correr } = useCrear(ctx, cerrar);
-  const hojas = enHojas(g.filas, FILAS_FORMULARIO[g.metodo === 'IA' ? 'CDS-IA' : 'CDS-MN']);
+  const clave: ClavePlantilla = g.metodo === 'IA' ? 'CDS-IA' : 'CDS-MN';
+  const nHojas = trozos(g.filas, POR_HOJA[clave]).length;
   const crear = () => {
     const numero = Number(n);
     const f = leerFecha(fecha);
     if (!Number.isInteger(numero) || numero <= 0) { setMsg({ ok: false, t: 'Escribe el N.º del documento.' }); return; }
     if (!f || f === 'error') { setMsg({ ok: false, t: 'Escribe la fecha de envío como dd/mm/aaaa.' }); return; }
     void correr(async () => {
-      const filas = [];
-      let conPlantilla = true;
-      for (const [i, h] of hojas.entries()) {
-        const doc: DocCds = {
-          metodo: g.metodo as 'IA' | 'MN', raza: g.raza, numero: numero + i, fechaEnvio: f, desde: h[0].fecha, hasta: h[h.length - 1].fecha, toro: g.toro, toroRgd: rgd.trim(),
-          filas: h.map((x) => ({ rgn: x.rgn, rgd: x.rgd, fecha: x.fecha, observacion: '' })),
-        };
-        const clave: ClavePlantilla = g.metodo === 'IA' ? 'CDS-IA' : 'CDS-MN';
-        const titulo = `CDS ${g.metodo} N.º ${numero + i} · ${g.raza} · ${g.toro} · ${mesTxt(g.mes)}`;
-        const a = armarArchivo(ctx.aso, clave, titulo, formularioCds(doc), [['RGN', 'RGD', 'Fecha', 'Observación']]);
-        conPlantilla &&= a.conPlantilla;
-        await bajar(titulo, a.datos);
-        filas.push(filaDocumento({ tipo: 'CDS', metodo: g.metodo, raza: g.raza, numero: numero + i, fecha: f, titulo, datos: { ...doc, animales: h.map((x) => x.animalId) }, claves: h.map((x) => x.clave) }, ctx.equipo));
-      }
-      await guardar('cds_crear', { insertar: { asocebu_documentos: filas } });
-      return `Listo: ${hojas.length === 1 ? 'la comunicación quedó' : `${hojas.length} comunicaciones quedaron`} en Descargas${conPlantilla ? '' : ' como Excel simple (carga la plantilla oficial en «Plantillas y datos» para que salga con su formato)'}.`;
+      // un solo documento: si no entra en una hoja, sigue en otra con el mismo N.º
+      const doc: DocCds = {
+        metodo: g.metodo as 'IA' | 'MN', raza: g.raza, numero, fechaEnvio: f, desde: g.desde, hasta: g.hasta, toro: g.toro, toroRgd: rgd.trim(),
+        filas: g.filas.map((x) => ({ rgn: x.rgn, rgd: x.rgd, fecha: x.fecha, observacion: '' })),
+      };
+      const titulo = `CDS ${g.metodo} N.º ${numero} · ${g.raza} · ${g.toro} · ${mesTxt(g.mes)}`;
+      const { html, hojas } = htmlDocumentoAsocebu(clave, doc, titulo);
+      await guardar('cds_crear', { insertar: { asocebu_documentos: [filaDocumento({ tipo: 'CDS', metodo: g.metodo, raza: g.raza, numero, fecha: f, titulo, datos: { ...doc, animales: g.filas.map((x) => x.animalId) }, claves: g.filas.map((x) => x.clave) }, ctx.equipo)] } });
+      imprimirHtml(html);
+      return `Listo: la CDS N.º ${numero} quedó guardada${hojas > 1 ? ` (${hojas} hojas, todas con el N.º ${numero})` : ''}. Se abrió como el formulario oficial para imprimirla o guardarla en PDF; en «Ya emitidas» la vuelves a abrir o la bajas en Excel.`;
     });
   };
   return (
     <div className="dialogo-fondo" onMouseDown={cerrar}>
       <div className="dialogo" style={{ width: 'min(820px, 100%)', maxHeight: '90vh', overflow: 'auto' }} onMouseDown={(e) => e.stopPropagation()}>
         <h2 style={{ margin: 0 }}>Comunicación de servicio · {NOMBRE_METODO[g.metodo].toLowerCase()} · {g.raza}</h2>
-        <span className="muted">Toro {g.toro} · {mesTxt(g.mes)} · {num(g.filas.length)} vacas{hojas.length > 1 ? ` · van en ${hojas.length} documentos (20 por hoja), con números seguidos` : ''}</span>
+        <span className="muted">Toro {g.toro} · {mesTxt(g.mes)} · {num(g.filas.length)} vacas{nHojas > 1 ? ` · van en ${nHojas} hojas (${POR_HOJA[clave]} por hoja), todas con el mismo N.º` : ''}</span>
         <div className="rejilla-editar">
           <CampoNumero n={n} setN={setN} sugerido={sugerido} />
           <label className="campo-editar"><span className="k">Fecha de envío</span><input type="text" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} /></label>
@@ -244,7 +244,7 @@ function CrearCds({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoServicio; cerrar: () =
         {msg && <div className={'aviso ' + (msg.ok ? 'ok' : 'error')}><span>{msg.t}</span></div>}
         <div className="fila" style={{ justifyContent: 'flex-end', gap: 8 }}>
           <button className="boton" onClick={cerrar}>Cancelar</button>
-          <button className="boton primario" disabled={guardando} onClick={crear}>{guardando ? 'Armando…' : 'Crear y descargar'}</button>
+          <button className="boton primario" disabled={guardando} onClick={crear}>{guardando ? 'Armando…' : 'Crear y abrir el PDF'}</button>
         </div>
       </div>
     </div>
@@ -256,34 +256,29 @@ function CrearFiv({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoFiv; cerrar: () => voi
   const [n, setN] = useState(sugerido === null ? '' : String(sugerido));
   const [fecha, setFecha] = useState(fmt(ctx.datos.hoy));
   const { msg, setMsg, guardando, correr } = useCrear(ctx, cerrar);
-  const hojas = enHojas(g.sesiones, FILAS_FORMULARIO['CDS-FIV']);
   const crear = () => {
     const numero = Number(n);
     const f = leerFecha(fecha);
     if (!Number.isInteger(numero) || numero <= 0) { setMsg({ ok: false, t: 'Escribe el N.º del documento.' }); return; }
     if (!f || f === 'error') { setMsg({ ok: false, t: 'Escribe la fecha como dd/mm/aaaa.' }); return; }
     void correr(async () => {
-      const filas = [];
-      for (const [i, h] of hojas.entries()) {
-        const doc: DocFiv = {
-          raza: g.raza, numero: numero + i, fechaEnvio: f, fechaOpu: g.fechaOpu, fechaFiv: h.find((s) => s.fechaFiv)?.fechaFiv ?? '',
-          pares: h.map((s) => { const d = ctx.porId.get(s.donanteId); return { toro: s.toro, toroRgd: s.toroRgd || ctx.toros.rgd(s.toro), dosis: s.dosis, donadora: s.donanteTxt || identCorta(d), donadoraRgd: d ? d.rgd || d.la || d.rgn : s.donanteTxt, congelados: s.congelados, viables: s.viables, stock: s.stock }; }),
-          receptoras: h.flatMap((s, k) => s.receptoras.map((r) => ({ ac: k + 1, receptora: identCorta(ctx.porId.get(r.animalId)), fecha: r.fecha ?? '' }))),
-        };
-        const titulo = `CDS FIV N.º ${numero + i} · ${g.raza} · OPU ${g.fechaOpu ? fmt(g.fechaOpu) : 'sin fecha'}`;
-        const a = armarArchivo(ctx.aso, 'CDS-FIV', titulo, formularioFiv(doc), [['Toro', 'RGD', 'Dosis', 'Donadora', 'RGD', 'Congelados transferidos', 'Viables', 'Stock']]);
-        await bajar(titulo, a.datos);
-        filas.push(filaDocumento({ tipo: 'CDS', metodo: 'FIV', raza: g.raza, numero: numero + i, fecha: f, titulo, datos: doc as unknown as Record<string, unknown>, claves: h.map((s) => `FIV|${s.id}`) }, ctx.equipo));
-      }
-      await guardar('cds_fiv_crear', { insertar: { asocebu_documentos: filas } });
-      return 'Listo: la comunicación de FIV quedó en Descargas.';
+      const doc: DocFiv = {
+        raza: g.raza, numero, fechaEnvio: f, fechaOpu: g.fechaOpu, fechaFiv: g.sesiones.find((s) => s.fechaFiv)?.fechaFiv ?? '',
+        pares: g.sesiones.map((s) => { const d = ctx.porId.get(s.donanteId); return { toro: s.toro, toroRgd: s.toroRgd || ctx.toros.rgd(s.toro), dosis: s.dosis, donadora: s.donanteTxt || identCorta(d), donadoraRgd: d ? d.rgd || d.la || d.rgn : s.donanteTxt, congelados: s.congelados, viables: s.viables, stock: s.stock }; }),
+        receptoras: g.sesiones.flatMap((s, k) => s.receptoras.map((r) => ({ ac: k + 1, receptora: identCorta(ctx.porId.get(r.animalId)), fecha: r.fecha ?? '' }))),
+      };
+      const titulo = `CDS FIV N.º ${numero} · ${g.raza} · OPU ${g.fechaOpu ? fmt(g.fechaOpu) : 'sin fecha'}`;
+      const { html, hojas } = htmlDocumentoAsocebu('CDS-FIV', doc, titulo);
+      await guardar('cds_fiv_crear', { insertar: { asocebu_documentos: [filaDocumento({ tipo: 'CDS', metodo: 'FIV', raza: g.raza, numero, fecha: f, titulo, datos: doc as unknown as Record<string, unknown>, claves: g.sesiones.map((s) => `FIV|${s.id}`) }, ctx.equipo)] } });
+      imprimirHtml(html);
+      return `Listo: la CDS FIV N.º ${numero} quedó guardada${hojas > 1 ? ` (${hojas} hojas con el mismo N.º)` : ''} y se abrió para imprimirla o guardarla en PDF.`;
     });
   };
   return (
     <div className="dialogo-fondo" onMouseDown={cerrar}>
       <div className="dialogo" style={{ width: 'min(760px, 100%)' }} onMouseDown={(e) => e.stopPropagation()}>
         <h2 style={{ margin: 0 }}>Comunicación de servicio FIV · {g.raza}</h2>
-        <span className="muted">Aspiración del {g.fechaOpu ? fmt(g.fechaOpu) : '(sin fecha)'} · {num(g.sesiones.length)} donantes · {num(g.sesiones.reduce((a, s) => a + s.receptoras.length, 0))} receptoras</span>
+        <span className="muted">Aspiración del {g.fechaOpu ? fmt(g.fechaOpu) : '(sin fecha)'} · {num(g.sesiones.length)} donantes · {num(g.sesiones.reduce((a, s) => a + s.receptoras.length, 0))} receptoras (10 acasalamientos y 75 receptoras por hoja)</span>
         <div className="rejilla-editar">
           <CampoNumero n={n} setN={setN} sugerido={sugerido} />
           <label className="campo-editar"><span className="k">Fecha</span><input type="text" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} /></label>
@@ -291,7 +286,7 @@ function CrearFiv({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoFiv; cerrar: () => voi
         {msg && <div className={'aviso ' + (msg.ok ? 'ok' : 'error')}><span>{msg.t}</span></div>}
         <div className="fila" style={{ justifyContent: 'flex-end', gap: 8 }}>
           <button className="boton" onClick={cerrar}>Cancelar</button>
-          <button className="boton primario" disabled={guardando} onClick={crear}>{guardando ? 'Armando…' : 'Crear y descargar'}</button>
+          <button className="boton primario" disabled={guardando} onClick={crear}>{guardando ? 'Armando…' : 'Crear y abrir el PDF'}</button>
         </div>
       </div>
     </div>
@@ -311,7 +306,8 @@ export function PestanaNacimientos({ ctx }: { ctx: Ctx }) {
   const [visibles, setVisibles] = useVisibles<GrupoNacimiento>();
   const hechas = useMemo(() => comunicadas(aso.documentos), [aso.documentos]);
   const yaEnAsocebu = useMemo(() => new Set(datos.asocebu.map((r) => r.animalId).filter((x): x is string => !!x)), [datos.asocebu]);
-  const grupos = useMemo(() => agruparNacimientos(nacimientosParaCdn(datos.animales, datos.eventos, ctx.familia, ctx.toros.rgd, hechas, yaEnAsocebu), datos.hoy), [datos.animales, datos.eventos, ctx.familia, ctx.toros, hechas, yaEnAsocebu, datos.hoy]);
+  const grupos = useMemo(() => agruparNacimientos(nacimientosParaCdn(datos.animales, datos.eventos, ctx.familia, ctx.toros.rgd, hechas, yaEnAsocebu, datos.hoy), datos.hoy).map((g) => (g.raza ? g : { ...g, raza: POR_DEFINIR })), [datos.animales, datos.eventos, ctx.familia, ctx.toros, hechas, yaEnAsocebu, datos.hoy]);
+  const razas = grupos.some((g) => g.raza === POR_DEFINIR) ? [...RAZAS_ASOCEBU, POR_DEFINIR] : RAZAS_ASOCEBU;
   const met = (g: GrupoNacimiento) => g.metodo || POR_DEFINIR;
   const metodos = [...METODOS_CDN, POR_DEFINIR];
   const lista = grupos.filter((g) => met(g) === metodo && g.raza === raza);
@@ -320,7 +316,7 @@ export function PestanaNacimientos({ ctx }: { ctx: Ctx }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <Chips opciones={metodos} valor={metodo} poner={setMetodo} cuenta={(m) => grupos.filter((g) => met(g) === m).reduce((a, g) => a + g.filas.length, 0)} nombre={(m) => NOMBRE_METODO[m] ?? m} />
-      <Chips opciones={RAZAS_ASOCEBU} valor={raza} poner={setRaza} cuenta={(r) => grupos.filter((g) => met(g) === metodo && g.raza === r).reduce((a, g) => a + g.filas.length, 0)} />
+      <Chips opciones={razas} valor={raza} poner={setRaza} cuenta={(r) => grupos.filter((g) => met(g) === metodo && g.raza === r).reduce((a, g) => a + g.filas.length, 0)} />
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
           <h2>Por comunicar · {(NOMBRE_METODO[metodo] ?? metodo).toLowerCase()} · {raza}</h2>
@@ -329,6 +325,7 @@ export function PestanaNacimientos({ ctx }: { ctx: Ctx }) {
         <TablaDatos alFiltrar={setVisibles} filas={lista} clave={(g) => g.clave} vacio="Ningún ternero por comunicar." columnas={[
           { titulo: 'Camada (trabajo)', valor: (g) => g.trabajo, celda: (g) => <strong>{g.trabajo}</strong> },
           { titulo: 'Terneros', num: true, valor: (g) => g.filas.length },
+          { titulo: 'Por revisar', valor: (g) => g.filas.filter((f) => f.problemas.length).length, celda: (g) => { const k = g.filas.filter((f) => f.problemas.length).length; return k ? <span className="pill ambar" title={[...new Set(g.filas.flatMap((f) => f.problemas))].join(' · ')}>{num(k)} con algo que revisar</span> : ''; } },
           { titulo: 'Primer nacimiento', valor: (g) => g.desde, celda: (g) => fmt(g.desde) },
           { titulo: 'Vence', valor: (g) => g.plazo.vence, celda: (g) => fmt(g.plazo.vence) },
           { titulo: 'Plazo', valor: (g) => g.plazo.estado, celda: (g) => <BadgePlazo p={g.plazo} /> },
@@ -339,7 +336,7 @@ export function PestanaNacimientos({ ctx }: { ctx: Ctx }) {
             </span>
           ) },
         ]} />
-        <span className="suave">Solo terneros de padre y madre con registro (en FIV, la donante), que todavía no están en tu archivo de terneros de ASOCEBÚ. Plazo: 45 días desde el primer ternero de la camada. «Por definir»: la app no encontró el servicio de la madre; eliges el método al crear.</span>
+        <span className="suave">Terneros de los últimos 12 meses de padre y madre con registro (en FIV, la donante: RGN, RGD, L.A., arete -A o ASOCRALE), que todavía no están en tu archivo de terneros de ASOCEBÚ; los de madre comercial no van. Ninguno se pierde: si falta el padre, la raza o no se encuentra la madre, el ternero igual sale en su camada, marcado para corregirlo con el lápiz. La camada sale del servicio de la madre (entre 240 y 320 días antes) o de su último trabajo; si no, de los nacidos a ±20 días. Plazo: 45 días desde el primer ternero de la camada.</span>
       </div>
       <Emitidos ctx={ctx} docs={emitidos} />
       {crear && <CrearCdn ctx={ctx} g={crear} cerrar={() => setCrear(null)} />}
@@ -349,12 +346,26 @@ export function PestanaNacimientos({ ctx }: { ctx: Ctx }) {
 }
 
 function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: () => void }) {
+  const editar = useContext(EditorAnimal);
   const [metodo, setMetodo] = useState<MetodoCdn | ''>(g.metodo);
-  const sugerido = metodo ? siguienteNumero(ctx.aso.documentos, 'CDN', metodo, g.raza) : null;
+  const raza = g.raza === POR_DEFINIR ? '' : g.raza;
+  const sugerido = metodo ? siguienteNumero(ctx.aso.documentos, 'CDN', metodo, raza) : null;
   const [n, setN] = useState(sugerido === null ? '' : String(sugerido));
   const [nombres, setNombres] = useState<Record<string, string>>({});
+  // RGN: el que escribe el dueño; la app propone los correlativos de cada serie (REI, REIG, REIL)
+  const [rgns, setRgns] = useState<Record<string, string>>(() => Object.fromEntries(g.filas.filter((f) => f.rgn).map((f) => [f.clave, f.rgn])));
   const { msg, setMsg, guardando, correr } = useCrear(ctx, cerrar);
   const usados = useMemo(() => ctx.aso.documentos.filter((d) => d.tipo === 'CDN').flatMap((d) => ((d.datos.filas as { nombre: string }[] | undefined) ?? []).map((f) => f.nombre)), [ctx.aso.documentos]);
+  const existentes = useMemo(() => ctx.datos.animales.flatMap((a) => [a.rgn, a.rgd]).filter(Boolean), [ctx.datos.animales]);
+  const usadosPorOtros = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const a of ctx.datos.animales) for (const r of [a.rgn, a.rgd]) if (r) m.set(claveRgn(r), textoAnimal(a));
+    return m;
+  }, [ctx.datos.animales]);
+  const filasRgn = g.filas.map((f) => ({ clave: f.clave, raza: f.raza }));
+  const propuestos = useMemo(() => proponerRgns(filasRgn, rgns, existentes), [rgns, existentes]); // eslint-disable-line react-hooks/exhaustive-deps
+  const propios = Object.fromEntries(g.filas.map((f) => { const a = ctx.porId.get(f.animalId); return [f.clave, a ? textoAnimal(a) : '']; }));
+  const repRgn = rgnRepetidos(Object.fromEntries(g.filas.map((f) => [f.clave, rgns[f.clave] ?? ''])), usadosPorOtros, propios);
   const repetido = (f: FilaNacimiento) => {
     const v = nombres[f.clave] ?? '';
     if (!v.trim()) return '';
@@ -366,40 +377,53 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
     const d = ctx.aso.documentos.find((x) => x.tipo === 'CDS' && x.claves.includes(f.claveServicio));
     return d ? `${d.numero} ${d.metodo}` : metodo;
   };
-  const hojas = enHojas(g.filas, 15);
+  const clave: ClavePlantilla = raza === 'Girolando' ? 'CDN-Girolando' : 'CDN';
+  const nHojas = trozos(g.filas, POR_HOJA[clave]).length;
+  const series = [...new Set(g.filas.map((f) => prefijoRgn(f.raza)).filter(Boolean))];
+  const rellenar = () => setRgns({ ...propuestos, ...Object.fromEntries(Object.entries(rgns).filter(([, v]) => v.trim())) });
   const crear = () => {
     const numero = Number(n);
     if (!metodo) { setMsg({ ok: false, t: 'Elige el método reproductivo.' }); return; }
+    if (!raza) { setMsg({ ok: false, t: 'La raza de estos terneros está pendiente: corrígela con el lápiz antes de crear la comunicación.' }); return; }
     if (!Number.isInteger(numero) || numero <= 0) { setMsg({ ok: false, t: 'Escribe el N.º del documento.' }); return; }
     if (g.filas.some((f) => !(nombres[f.clave] ?? '').trim())) { setMsg({ ok: false, t: 'Escribe el nombre de cada ternero.' }); return; }
     if (g.filas.some((f) => repetido(f))) { setMsg({ ok: false, t: 'Hay nombres repetidos (en rojo): cámbialos.' }); return; }
+    const faltan = g.filas.filter((f) => !(rgns[f.clave] ?? '').trim()).length;
+    if (faltan) { setMsg({ ok: false, t: `Falta el RGN de ${num(faltan)} ${faltan === 1 ? 'ternero' : 'terneros'}: escríbelo o usa «Rellenar automáticamente».` }); return; }
+    if (Object.keys(repRgn).length) { setMsg({ ok: false, t: 'Hay RGN repetidos (en rojo): cámbialos.' }); return; }
     void correr(async () => {
-      const docs = [];
-      const estados = [];
-      for (const [i, h] of hojas.entries()) {
-        const doc: DocCdn = {
-          metodo, raza: g.raza, numero: numero + i, anio: g.desde.slice(0, 4),
-          filas: h.map((f) => ({
-            nombre: nombres[f.clave].trim(), rgn: f.rgn, arete: f.areteA, sexo: f.sexo, nacimiento: f.nacimiento, peso: ctx.porId.get(f.animalId)?.pesoNacimiento ?? null, padre: f.padre, padreRgd: f.padreRgd,
-            recp: f.receptoraTxt, madreRgn: f.madreRgn, madreRgd: f.madreRgd, cds: cdsDe(f),
-          })),
-        };
-        const clave: ClavePlantilla = g.raza === 'Girolando' ? 'CDN-Girolando' : 'CDN';
-        const titulo = `CDN ${metodo} N.º ${numero + i} · ${g.raza} · ${g.trabajo}`;
-        const a = armarArchivo(ctx.aso, clave, titulo, formularioCdn(doc), [['Nombre', 'RGN', ...(g.raza === 'Girolando' ? ['Arete'] : []), 'Sexo', 'Nacimiento', 'Peso', 'Padre', 'RGD', 'Receptora', 'RGN madre', 'RGD madre', 'CDS']]);
-        await bajar(titulo, a.datos);
-        docs.push(filaDocumento({ tipo: 'CDN', metodo, raza: g.raza, numero: numero + i, fecha: ctx.datos.hoy, titulo, datos: { ...doc, animales: h.map((f) => f.animalId) }, claves: h.map((f) => f.clave) }, ctx.equipo));
-        // cada ternero comunicado queda con su RGN pendiente hasta que se revise
-        for (const f of h) estados.push(filaEstado({ animalId: f.animalId, etapa: 'RGN', estado: 'Pendiente', motivo: '', fecha: ctx.datos.hoy, adn: '', observacion: `Comunicado en la CDN ${metodo} N.º ${numero + i}`, origen: `CDN ${metodo} N.º ${numero + i}` }, ctx.equipo));
+      const doc: DocCdn = {
+        metodo, raza, numero, anio: g.desde.slice(0, 4),
+        filas: g.filas.map((f) => ({
+          nombre: nombres[f.clave].trim(), rgn: rgns[f.clave].trim().toUpperCase(), arete: f.areteA, sexo: f.sexo, nacimiento: f.nacimiento, peso: ctx.porId.get(f.animalId)?.pesoNacimiento ?? null, padre: f.padre, padreRgd: f.padreRgd,
+          recp: f.receptoraTxt, madreRgn: f.madreRgn, madreRgd: f.madreRgd, cds: cdsDe(f),
+        })),
+      };
+      const titulo = `CDN ${metodo} N.º ${numero} · ${raza} · ${g.trabajo}`;
+      const { html, hojas } = htmlDocumentoAsocebu(clave, doc, titulo);
+      // cada ternero queda con su RGN y en estado PENDIENTE hasta que el técnico lo confirme
+      const estados = g.filas.map((f) => filaEstado({ animalId: f.animalId, etapa: 'RGN', estado: 'Pendiente', motivo: 'Esperando confirmación del técnico', fecha: ctx.datos.hoy, adn: '', observacion: `RGN ${rgns[f.clave].trim().toUpperCase()} · CDN ${metodo} N.º ${numero}`, origen: `CDN ${metodo} N.º ${numero}` }, ctx.equipo));
+      await guardar('cdn_crear', { insertar: { asocebu_documentos: [filaDocumento({ tipo: 'CDN', metodo, raza, numero, fecha: ctx.datos.hoy, titulo, datos: { ...doc, animales: g.filas.map((f) => f.animalId) }, claves: g.filas.map((f) => f.clave) }, ctx.equipo)], asocebu_estados: estados } });
+      const base = new Map<string, Animal>();
+      const cambios = new Map<string, Partial<Animal>>();
+      for (const f of g.filas) {
+        const a = ctx.porId.get(f.animalId);
+        const r = rgns[f.clave].trim().toUpperCase();
+        if (a && a.rgn !== r) { base.set(a.id, a); cambios.set(a.id, { rgn: r }); }
       }
-      await guardar('cdn_crear', { insertar: { asocebu_documentos: docs, asocebu_estados: estados } });
-      return `Listo: la comunicación de nacimiento quedó en Descargas y ${num(g.filas.length)} terneros quedan con su RGN pendiente.`;
+      if (cambios.size) {
+        await api.guardarCambios(cambiosParaGuardar(base, cambios, [], new Set(), ctx.datos.hoy, ctx.equipo));
+        await ctx.recargarDatos?.();
+      }
+      imprimirHtml(html);
+      return `Listo: la CDN N.º ${numero} quedó guardada${hojas > 1 ? ` (${hojas} hojas con el mismo N.º)` : ''} y se abrió para imprimirla o guardarla en PDF. ${num(g.filas.length)} terneros quedan con su RGN en estado pendiente hasta que el técnico lo confirme.`;
     });
   };
   return (
     <div className="dialogo-fondo" onMouseDown={cerrar}>
-      <div className="dialogo" style={{ width: 'min(900px, 100%)', maxHeight: '90vh', overflow: 'auto' }} onMouseDown={(e) => e.stopPropagation()}>
-        <h2 style={{ margin: 0 }}>Comunicación de nacimiento · {g.raza} · {g.trabajo}</h2>
+      <div className="dialogo" style={{ width: 'min(1100px, 100%)', maxHeight: '90vh', overflow: 'auto' }} onMouseDown={(e) => e.stopPropagation()}>
+        <h2 style={{ margin: 0 }}>Comunicación de nacimiento · {raza || 'raza por definir'} · {g.trabajo}</h2>
+        <span className="muted">{num(g.filas.length)} terneros{nHojas > 1 ? ` · van en ${nHojas} hojas (${POR_HOJA[clave]} por hoja), todas con el mismo N.º` : ''}</span>
         <div className="rejilla-editar">
           {!g.metodo && (
             <label className="campo-editar"><span className="k">Método reproductivo</span>
@@ -411,20 +435,42 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
           )}
           <CampoNumero n={n} setN={setN} sugerido={sugerido} />
         </div>
-        <span className="suave">Escribe el nombre de cada ternero (la app te avisa si ya se usó). El color queda en blanco y «Control Asocebu» vacío.</span>
+        <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
+          <button className="boton chico primario" onClick={rellenar} disabled={!series.length}>Rellenar automáticamente los RGN</button>
+          <span className="suave">
+            Escribe el RGN del primer ternero de cada serie ({series.join(', ') || 'REI, REIG, REIL'}) y la app propone los que siguen, cada serie por su lado.
+            {series.map((p) => { const s0 = siguienteRgn(p, existentes); return s0 ? ` ${p}: el siguiente en tu hato es ${s0}.` : ` ${p}: no hay ninguno todavía, escribe el primero.`; }).join('')}
+          </span>
+        </div>
+        <span className="suave">El nombre lo escribes tú (la app avisa si se repite). Color y «Control Asocebu» quedan vacíos. Los RGN quedan guardados en cada ternero como PENDIENTES hasta que el técnico los confirme.</span>
         <table className="tabla-mini">
-          <thead><tr><th>Ternero</th><th>Sexo</th><th>Nació</th><th>Padre</th><th>Madre</th><th>Nombre</th></tr></thead>
+          <thead><tr><th>Ternero</th><th>Sexo</th><th>Nació</th><th>Padre</th><th>Madre</th><th>RGN</th><th>Nombre</th></tr></thead>
           <tbody>
             {g.filas.map((f) => {
               const a = ctx.porId.get(f.animalId);
               const rep = repetido(f);
+              const rr = repRgn[f.clave];
               return (
-                <tr key={f.clave}>
-                  <td>{a ? <ChipAnimal a={a} sinLapiz /> : '—'}</td>
+                <tr key={f.clave} className={f.problemas.length ? 'fila-revisar' : ''}>
+                  <td>
+                    {a ? <ChipAnimal a={a} sinLapiz /> : '—'}
+                    {f.problemas.length > 0 && (
+                      <div className="problemas-cdn">
+                        <span className="pill ambar">{f.problemas.join(' · ')}</span>
+                        {editar && a && <button className="boton chico" title="Corregir los datos del ternero" onClick={() => editar(a.id)}>✎ Corregir</button>}
+                      </div>
+                    )}
+                  </td>
                   <td>{f.sexo}</td>
                   <td>{fmt(f.nacimiento)}</td>
-                  <td>{f.padre}{f.padreRgd ? ` (${f.padreRgd})` : ''}</td>
-                  <td>{f.madreTxt}{f.receptoraTxt ? ` · receptora ${f.receptoraTxt}` : ''}</td>
+                  <td>{f.padre || <span className="pill ambar">falta</span>}{f.padreRgd ? ` (${f.padreRgd})` : ''}</td>
+                  <td>{f.madreTxt}{f.madreRgn ? ` · RGN ${f.madreRgn}` : ''}{f.receptoraTxt ? ` · receptora ${f.receptoraTxt}` : ''}</td>
+                  <td>
+                    <input type="text" value={rgns[f.clave] ?? ''} aria-label="RGN del ternero" placeholder={propuestos[f.clave] || prefijoRgn(f.raza) + '-…'} style={{ width: 110, borderColor: rr ? 'var(--rojo)' : undefined }}
+                      onChange={(e) => { const v = e.currentTarget.value.toUpperCase(); setRgns((x) => ({ ...x, [f.clave]: v })); }}
+                      onKeyDown={(e) => { if (e.key === 'Tab' && !(rgns[f.clave] ?? '').trim() && propuestos[f.clave]) setRgns((x) => ({ ...x, [f.clave]: propuestos[f.clave] })); }} />
+                    {rr && <div style={{ color: 'var(--rojo)', fontSize: 12 }}>{rr}</div>}
+                  </td>
                   <td>
                     <input type="text" value={nombres[f.clave] ?? ''} aria-label="Nombre del ternero" style={{ borderColor: rep ? 'var(--rojo)' : undefined }} onChange={(e) => { const v = e.currentTarget.value; setNombres((x) => ({ ...x, [f.clave]: v })); }} />
                     {rep && <div style={{ color: 'var(--rojo)', fontSize: 12 }}>{rep}</div>}
@@ -437,7 +483,7 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
         {msg && <div className={'aviso ' + (msg.ok ? 'ok' : 'error')}><span>{msg.t}</span></div>}
         <div className="fila" style={{ justifyContent: 'flex-end', gap: 8 }}>
           <button className="boton" onClick={cerrar}>Cancelar</button>
-          <button className="boton primario" disabled={guardando} onClick={crear}>{guardando ? 'Armando…' : 'Crear y descargar'}</button>
+          <button className="boton primario" disabled={guardando} onClick={crear}>{guardando ? 'Armando…' : 'Crear y abrir el PDF'}</button>
         </div>
       </div>
     </div>
@@ -533,6 +579,14 @@ function Emitidos({ ctx, docs }: { ctx: Ctx; docs: DocumentoAso[] }) {
   const [preguntar, setPreguntar] = useState<DocumentoAso[] | null>(null);
   const [visibles, setVisibles] = useVisibles<DocumentoAso>();
   const marcadasVis = visibles.filter(esMarcada);
+  const pdf = (d: DocumentoAso) => {
+    try {
+      const clave = clavePlantilla(d.tipo, d.metodo, d.raza);
+      imprimirHtml(htmlDocumentoAsocebu(clave, d.datos as unknown as DocCds, d.titulo).html);
+    } catch (err) {
+      setMsg('No se pudo abrir: ' + api.textoError(err));
+    }
+  };
   const otraVez = async (d: DocumentoAso) => {
     try {
       const datos = d.datos as unknown;
@@ -572,7 +626,8 @@ function Emitidos({ ctx, docs }: { ctx: Ctx; docs: DocumentoAso[] }) {
         { titulo: 'Filas', num: true, valor: (d) => d.claves.length },
         { titulo: '', sinFiltro: true, valor: () => '', celda: (d) => (
           <span className="fila" style={{ gap: 6, flexWrap: 'nowrap' }}>
-            {!esMarcada(d) && <button className="boton chico" onClick={() => void otraVez(d)}>Descargar</button>}
+            {!esMarcada(d) && <button className="boton chico primario" onClick={() => pdf(d)} title="El formulario oficial, para imprimir o guardar como PDF">PDF</button>}
+            {!esMarcada(d) && <button className="boton chico" onClick={() => void otraVez(d)}>Excel</button>}
             <button className="boton chico" onClick={() => setPreguntar([d])}>{esMarcada(d) ? 'Desmarcar' : 'Anular'}</button>
           </span>
         ) },

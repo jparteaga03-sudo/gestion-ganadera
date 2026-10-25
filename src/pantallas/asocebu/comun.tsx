@@ -19,6 +19,8 @@ export interface Ctx {
   datos: Datos;
   aso: DatosAsocebu;
   recargarAso: () => Promise<void>;
+  /** Vuelve a leer los animales (después de guardarles el RGN). */
+  recargarDatos?: () => Promise<void>;
   equipo: Equipo;
   porId: Map<string, Animal>;
   familia: Familia;

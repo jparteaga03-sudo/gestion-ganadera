@@ -278,6 +278,12 @@ export interface FilaNacimiento {
   trabajo: string;
   /** Clave del servicio que lo originó (para poner el N.º de su CDS). */
   claveServicio: string;
+  /**
+   * Lo que falta para comunicarlo bien («falta el padre», «raza pendiente», «no se encontró la madre (chip …)»,
+   * «método por definir», «murió el …»): el ternero queda en su documento, marcado, para corregirlo con el lápiz.
+   */
+  problemas: string[];
+  muerto: boolean;
 }
 
 export interface GrupoNacimiento {
@@ -291,64 +297,213 @@ export interface GrupoNacimiento {
 }
 
 const regTxt = (a: AnimalAso) => a.rgd || a.la || a.rgn || (a.areteA ? a.areteA : '');
+const ADULTA = (a: AnimalAso) => a.sexo === 'Hembra' && a.categoria !== 'Lactante' && a.categoria !== 'Destete';
+/** Días de gestación esperados y ventana en que un servicio puede ser el de este ternero. */
+const GESTACION = 283;
+const VENTANA = [240, 320] as const;
+
+/** El servicio de la madre que dio este ternero: el más cercano a 283 días antes, entre 240 y 320 días. */
+export function servicioDelTernero<T extends { fecha: string | null }>(servicios: T[], nacimiento: Fecha): T | null {
+  let mejor: T | null = null, dist = Infinity;
+  for (const e of servicios) {
+    if (!e.fecha) continue;
+    const d = diasEntre(e.fecha, nacimiento);
+    if (d < VENTANA[0] || d > VENTANA[1]) continue;
+    if (Math.abs(d - GESTACION) < dist) { dist = Math.abs(d - GESTACION); mejor = e; }
+  }
+  return mejor;
+}
 
 /**
- * Terneros nacidos de padre y madre con registro que todavía no se comunicaron (ni están en el archivo de terneros de
- * ASOCEBÚ). El método sale de la familia: FIV si hay donante; si no, el servicio de la madre ~283 días antes.
+ * Terneros que van en una comunicación de nacimiento: nacidos de padre y madre con registro (en FIV, la donante:
+ * RGN, RGD, L.A., arete -A o ASOCRALE), que todavía no se comunicaron ni están en el archivo de terneros de ASOCEBÚ.
+ * Ningún ternero registrable se pierde sin aviso: si falta el padre, la raza, el método o no se encuentra la madre, el
+ * ternero igual sale, con su problema. Solo quedan fuera (sin mostrarse) los de madre encontrada y sin registro
+ * (comerciales) y los de razas que ASOCEBÚ no registra. Con `hoy`, solo los nacidos en los últimos 12 meses.
  */
 export function nacimientosParaCdn(
-  animales: AnimalAso[], eventos: EventoAso[], familia: Familia, rgdToro: (toro: string) => string, comunicados: Set<string>, yaEnAsocebu: Set<string>,
+  animales: (AnimalAso & { bajaFecha?: Fecha | null })[], eventos: EventoAso[], familia: Familia, rgdToro: (toro: string) => string, comunicados: Set<string>, yaEnAsocebu: Set<string>, hoy?: Fecha,
+  /** Para revisar: por qué un ternero reciente no va (comercial, raza no registrable, sin padres anotados…). */
+  fuera?: (animalId: string, motivo: string) => void,
 ): FilaNacimiento[] {
   const porId = new Map(animales.map((a) => [a.id, a]));
   const servPor = new Map<string, EventoAso[]>();
   for (const e of eventos) if ((e.tipo === 'inseminacion' || e.tipo === 'transferencia') && e.fecha) servPor.set(e.animalId, [...(servPor.get(e.animalId) ?? []), e]);
+  // para resolver una madre ambigua (dos adultas con los mismos últimos 4 del chip, o el mismo lomo)
+  const adultas = animales.filter(ADULTA);
+  const desde = hoy ? sumarDias(hoy, -365) : null;
   const filas: FilaNacimiento[] = [];
   for (const a of animales) {
-    if (!a.nacimiento || !a.padre.trim() || yaEnAsocebu.has(a.id)) continue;
-    const raza = razaAsocebu(a.raza);
-    if (!raza) continue;
-    const madreId = familia.madreId.get(a.id);
+    if (!a.nacimiento) continue;
+    if (desde && a.nacimiento < desde) continue;
+    if (yaEnAsocebu.has(a.id)) { fuera?.(a.id, 'ya está en el archivo de terneros de ASOCEBÚ'); continue; }
+    const clave = `CDN|${identEstable(a)}`;
+    if (comunicados.has(clave)) { fuera?.(a.id, 'ya comunicado'); continue; }
+    const problemas: string[] = [];
+    let madreId = familia.madreId.get(a.id);
     const donanteId = familia.donanteId.get(a.id);
+    // madre no enlazada: la que tiene un servicio que corresponde a este nacimiento entre las candidatas
+    if (!madreId && (a.madreEid.trim() || a.madreLid.trim())) {
+      const e = a.madreEid.replace(/\D/g, '');
+      const cand = adultas.filter((m) => m.id !== a.id && ((e.length >= 4 && (m.eid.endsWith(e.slice(-4)) || m.eid4 === e.slice(-4))) || (!!a.madreLid.trim() && m.lomo.trim().toUpperCase() === a.madreLid.trim().toUpperCase())));
+      const conServ = cand.filter((m) => servicioDelTernero(servPor.get(m.id) ?? [], a.nacimiento!));
+      if (cand.length === 1) madreId = cand[0].id;
+      else if (conServ.length === 1) madreId = conServ[0].id;
+    }
     const madre = madreId ? porId.get(madreId) : undefined;
     const donante = donanteId ? porId.get(donanteId) : undefined;
-    const esFiv = !!a.donante.trim() && donanteId !== madreId;
+    const esFiv = !!a.donante.trim() && (!donanteId || donanteId !== madreId);
     const genetica = esFiv ? donante : madre;
-    const geneticaRegistrada = genetica ? tieneRegistro(genetica) : esFiv && !!a.donante.trim();
-    if (!geneticaRegistrada) continue;
-    const clave = `CDN|${identEstable(a)}`;
-    if (comunicados.has(clave)) continue;
+    // madre encontrada y sin registro: comercial, no va (decisión del 25/10/2026)
+    if (genetica && !tieneRegistro(genetica)) { fuera?.(a.id, `madre ${genetica.eid ? '…' + genetica.eid.slice(-4) : genetica.lomo || genetica.id} sin registro (comercial)`); continue; }
+    if (!genetica && !(esFiv && a.donante.trim())) {
+      const dato = /\d/.test(a.madreEid) ? `chip ${a.madreEid.trim()}` : a.madreLid.trim() ? `lomo ${a.madreLid.trim()}` : a.madreEid.trim() ? `dice «${a.madreEid.trim()}»` : '';
+      // sin madre ni padre anotados no hay cómo saber si es de registro ni cómo comunicarlo
+      if (!dato && !a.padre.trim()) { fuera?.(a.id, 'sin madre ni padre anotados'); continue; }
+      problemas.push(dato ? `no se encontró la madre (${dato})` : 'falta la madre');
+    }
+    // raza: la del ternero; si está pendiente, la de la madre genética
+    let raza = razaAsocebu(a.raza);
+    if (!raza) {
+      const pendiente = !a.raza.trim() || /pendiente|por definir/i.test(a.raza);
+      if (!pendiente) { fuera?.(a.id, `raza ${a.raza} (ASOCEBÚ no la registra)`); continue; }
+      raza = genetica ? razaAsocebu(genetica.raza) : '';
+      problemas.push('raza pendiente');
+    }
+    if (!a.padre.trim()) problemas.push('falta el padre');
     const servs = madreId ? servPor.get(madreId) ?? [] : [];
-    const padre = toroDeComunicacion(a.padre).toro;
+    const padre = a.padre.trim() ? toroDeComunicacion(a.padre).toro : '';
     const m = metodoConcepcion(a, donanteId, madreId, servs);
-    const metodo: MetodoCdn | '' = esFiv ? 'FIV' : m === 'IA' ? 'IA' : m === 'TE' ? 'TE' : '';
-    const nac = Date.parse(a.nacimiento);
-    const serv = servs.find((e) => { const d = (nac - Date.parse(e.fecha!)) / 864e5; return d >= 265 && d <= 300; });
+    const serv = servicioDelTernero(servs, a.nacimiento);
+    let metodo: MetodoCdn | '' = esFiv ? 'FIV' : m === 'IA' ? 'IA' : m === 'TE' ? 'TE' : serv ? (serv.tipo === 'transferencia' ? 'TE' : 'IA') : '';
+    // camada: el servicio que corresponde al nacimiento; si no, el último trabajo de la madre antes del parto
+    const ultimo = [...servs].filter((e) => e.fecha! < a.nacimiento!).sort((x, y) => x.fecha!.localeCompare(y.fecha!)).pop();
+    if (!metodo && ultimo) metodo = ultimo.tipo === 'transferencia' ? 'TE' : 'IA';
+    if (/MONTA|\bMN\b/i.test((serv ?? ultimo)?.programa ?? '') && !esFiv) metodo = 'MN';
+    if (!metodo) problemas.push('método por definir');
+    const trabajo = serv?.programa || ultimo?.programa || '';
+    const muerto = a.estado === 'Muerto';
+    if (muerto) problemas.push(a.bajaFecha ? `murió el ${fmt(a.bajaFecha)}` : 'murió');
     filas.push({
-      clave, animalId: a.id, nacimiento: a.nacimiento, sexo: a.sexo, raza, metodo, padre, padreRgd: rgdToro(padre),
-      madreId: genetica?.id ?? '', madreTxt: genetica ? regTxt(genetica) || genetica.eid : a.donante.trim(),
-      madreRgn: genetica?.rgn ?? '', madreRgd: genetica ? genetica.rgd || genetica.la : a.donante.trim(),
-      receptoraId: esFiv || metodo === 'TE' ? madre?.id ?? '' : '', receptoraTxt: esFiv || metodo === 'TE' ? (madre ? madre.lomo || madre.eid || regTxt(madre) : '') : '',
-      rgn: a.rgn, areteA: a.areteA, trabajo: serv?.programa ?? '',
+      clave, animalId: a.id, nacimiento: a.nacimiento, sexo: a.sexo, raza, metodo, padre, padreRgd: padre ? rgdToro(padre) : '',
+      madreId: genetica?.id ?? '', madreTxt: genetica ? regTxt(genetica) || genetica.eid : a.donante.trim() || a.madreEid.trim() || a.madreLid.trim(),
+      madreRgn: genetica?.rgn ?? '', madreRgd: genetica ? genetica.rgd || genetica.la || genetica.areteA : a.donante.trim(),
+      receptoraId: esFiv || metodo === 'TE' ? madre?.id ?? '' : '', receptoraTxt: esFiv || metodo === 'TE' ? (madre ? madre.lomo || regTxt(madre) || (madre.eid ? '…' + madre.eid.slice(-4) : '') : '') : '',
+      rgn: a.rgn, areteA: a.areteA, trabajo,
       claveServicio: serv && madre ? `CDS|${serv.tipo === 'inseminacion' ? 'IA' : 'FIV'}|${identEstable(madre)}|${serv.fecha}` : '',
+      problemas, muerto,
     });
   }
   return filas.sort((x, y) => x.nacimiento.localeCompare(y.nacimiento));
 }
 
-/** Un documento por raza, método y camada (trabajo reproductivo); sin trabajo conocido, por mes de nacimiento.
- *  El plazo corre desde el primer ternero de la camada. */
+const DIAS_CAMADA = 20;
+
+/**
+ * Un documento por raza, método y camada (trabajo reproductivo). Un ternero sin trabajo conocido va con la camada de
+ * su raza (y su método, si se sabe) que nació a ±20 días de él; si no hay, con los demás sin trabajo nacidos a ±20 días.
+ * El plazo corre desde el primer ternero de la camada.
+ */
 export function agruparNacimientos(filas: FilaNacimiento[], hoy: Fecha): GrupoNacimiento[] {
   const m = new Map<string, GrupoNacimiento>();
-  for (const f of filas) {
-    const trabajo = f.trabajo || `nacidos en ${fmt(f.nacimiento).slice(3)}`;
-    const k = `${f.metodo}|${f.raza}|${trabajo}`;
+  const poner = (k: string, base: Omit<GrupoNacimiento, 'filas' | 'plazo' | 'desde' | 'clave'>, f: FilaNacimiento) => {
     let g = m.get(k);
-    if (!g) { g = { clave: k, metodo: f.metodo, raza: f.raza, trabajo, desde: f.nacimiento, filas: [], plazo: plazoComunicacion('CDN', f.nacimiento, hoy) }; m.set(k, g); }
+    if (!g) { g = { clave: k, ...base, desde: f.nacimiento, filas: [], plazo: plazoComunicacion('CDN', f.nacimiento, hoy) }; m.set(k, g); }
     g.filas.push(f);
     if (f.nacimiento < g.desde) { g.desde = f.nacimiento; g.plazo = plazoComunicacion('CDN', f.nacimiento, hoy); }
+  };
+  const ordenadas = [...filas].sort((x, y) => x.nacimiento.localeCompare(y.nacimiento));
+  for (const f of ordenadas.filter((x) => x.trabajo)) poner(`${f.metodo}|${f.raza}|${f.trabajo}`, { metodo: f.metodo, raza: f.raza, trabajo: f.trabajo }, f);
+  const conTrabajo = [...m.values()];
+  const cerca = (g: GrupoNacimiento, f: FilaNacimiento) => {
+    const fs = g.filas.map((x) => x.nacimiento).sort();
+    return diasEntre(fs[fs.length - 1], f.nacimiento) <= DIAS_CAMADA && diasEntre(f.nacimiento, fs[0]) <= DIAS_CAMADA;
+  };
+  const sueltos: GrupoNacimiento[] = [];
+  for (const f of ordenadas.filter((x) => !x.trabajo)) {
+    // con la camada de su raza y método nacida a ±20 días (y del mismo toro, si se sabe el padre)
+    const g = conTrabajo.find((x) => x.raza === f.raza && (!f.metodo || x.metodo === f.metodo) && (!f.padre || x.filas.some((o) => o.padre === f.padre)) && cerca(x, f));
+    if (g) { g.filas.push(f); if (f.nacimiento < g.desde) { g.desde = f.nacimiento; g.plazo = plazoComunicacion('CDN', f.nacimiento, hoy); } continue; }
+    let s = sueltos.find((x) => x.raza === f.raza && x.metodo === f.metodo && diasEntre(x.filas[x.filas.length - 1].nacimiento, f.nacimiento) <= DIAS_CAMADA);
+    if (!s) { s = { clave: `${f.metodo}|${f.raza}|suelto|${f.nacimiento}`, metodo: f.metodo, raza: f.raza, trabajo: '', desde: f.nacimiento, filas: [], plazo: plazoComunicacion('CDN', f.nacimiento, hoy) }; sueltos.push(s); }
+    s.filas.push(f);
   }
+  for (const s of sueltos) {
+    const a = s.filas[0].nacimiento, b = s.filas[s.filas.length - 1].nacimiento;
+    s.trabajo = a === b ? `nacidos el ${fmt(a)}` : `nacidos del ${fmt(a)} al ${fmt(b)}`;
+    m.set(s.clave, s);
+  }
+  for (const g of m.values()) g.filas.sort((x, y) => x.nacimiento.localeCompare(y.nacimiento));
   return [...m.values()].sort((a, b) => a.plazo.vence.localeCompare(b.plazo.vence));
 }
+
+// ---------------------------------------------------------------- RGN correlativos
+
+/** El prefijo del RGN según la raza: REI (Nelore), REIG (Gyr), REIL (Girolando). */
+export const prefijoRgn = (raza: string): string => CODIGO_RAZA[razaAsocebu(raza)] ?? '';
+
+/** Lee un RGN de la cabaña: «REIL-036» → { prefijo REIL, n 36, cifras 3 }. Los RGD «REI-A-9» no son RGN. */
+export function leerRgn(t: string): { prefijo: string; n: number; cifras: number } | null {
+  const m = /^\s*(REIG|REIL|REI)\s*-?\s*(\d+)\s*$/i.exec(t);
+  return m ? { prefijo: m[1].toUpperCase(), n: Number(m[2]), cifras: m[2].length } : null;
+}
+
+export const escribirRgn = (prefijo: string, n: number, cifras = 3) => `${prefijo}-${String(n).padStart(Math.max(3, cifras), '0')}`;
+
+/** El que sigue en esa serie: el mayor RGN de ese prefijo que ya hay en el hato + 1 (null si no hay ninguno). */
+export function siguienteRgn(prefijo: string, existentes: string[]): string | null {
+  let max: { n: number; cifras: number } | null = null;
+  for (const t of existentes) {
+    const r = leerRgn(t);
+    if (r && r.prefijo === prefijo && (!max || r.n > max.n)) max = r;
+  }
+  return max ? escribirRgn(prefijo, max.n + 1, max.cifras) : null;
+}
+
+/**
+ * Propone los RGN de los terneros de un documento, en orden: cada serie (REI, REIG, REIL) sigue sola desde el que
+ * escribió el dueño (el último escrito antes de cada ternero) o, si no escribió ninguno, desde el mayor del hato + 1.
+ * Los ya escritos se respetan. Devuelve el RGN propuesto de cada ternero (vacío si no hay cómo proponerlo).
+ */
+export function proponerRgns(filas: { clave: string; raza: string }[], escritos: Record<string, string>, existentes: string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  const ult = new Map<string, { n: number; cifras: number }>();
+  for (const f of filas) {
+    const p = prefijoRgn(f.raza);
+    const e = (escritos[f.clave] ?? '').trim();
+    if (e) {
+      out[f.clave] = e;
+      const r = leerRgn(e);
+      if (r) ult.set(r.prefijo, r);
+      continue;
+    }
+    if (!p) { out[f.clave] = ''; continue; }
+    const u = ult.get(p);
+    if (u) { const r = { n: u.n + 1, cifras: u.cifras }; ult.set(p, r); out[f.clave] = escribirRgn(p, r.n, r.cifras); continue; }
+    const s = siguienteRgn(p, [...existentes, ...Object.values(out)]);
+    if (s) { const r = leerRgn(s)!; ult.set(p, r); out[f.clave] = s; } else out[f.clave] = '';
+  }
+  return out;
+}
+
+/** RGN repetidos: los que ya tiene otro animal (RGN o RGD) o que se repiten en la lista. */
+export function rgnRepetidos(propuestos: Record<string, string>, usadosPorOtros: Map<string, string>, propios: Record<string, string> = {}): Record<string, string> {
+  const norm = (t: string) => { const r = leerRgn(t); return r ? `${r.prefijo}-${r.n}` : t.trim().toUpperCase(); };
+  const cuenta = new Map<string, number>();
+  for (const v of Object.values(propuestos)) if (v.trim()) cuenta.set(norm(v), (cuenta.get(norm(v)) ?? 0) + 1);
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(propuestos)) {
+    if (!v.trim()) continue;
+    const n = norm(v);
+    const otro = usadosPorOtros.get(n);
+    if (otro && otro !== propios[k]) out[k] = `ya lo tiene ${otro}`;
+    else if ((cuenta.get(n) ?? 0) > 1) out[k] = 'repetido en esta lista';
+  }
+  return out;
+}
+
+/** Clave para comparar RGN («REIL-036» = «reil 36»). */
+export const claveRgn = (t: string): string => { const r = leerRgn(t); return r ? `${r.prefijo}-${r.n}` : t.trim().toUpperCase(); };
 
 // ---------------------------------------------------------------- numeración
 

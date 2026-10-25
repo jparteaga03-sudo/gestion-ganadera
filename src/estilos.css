@@ -1192,3 +1192,7 @@ button.linea-preg:hover { background: #fff; }
 .preguntar.compacto { border: 1px solid var(--borde); background: var(--superficie); }
 .preguntar.compacto .fila-preg .boton:not(.primario) { background: #fff; color: var(--texto); border-color: var(--borde-fuerte); font-weight: 600; }
 .inicio-alertas .fila-alerta { text-align: left; }
+
+/* ASOCEBÚ: terneros con algo que revisar en la CDN (v0.9.2) */
+.tabla-mini tr.fila-revisar td { background: var(--ambar-suave); }
+.problemas-cdn { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 3px; }

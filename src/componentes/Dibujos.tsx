@@ -1,11 +1,12 @@
 // Dibujos de portada de cada módulo y submódulo: ilustraciones propias, de línea, en el color del módulo (currentColor).
 // También las tarjetas de módulo con su dibujo y la cuadrícula de submódulos (mismo look que los módulos de INICIO).
 import type { CSSProperties, ReactNode } from 'react';
+import { LOGO_ASOCEBU_PATH } from '../datos/documentoAsocebu.ts';
 
 export type NombreDibujo =
   | 'vaca' | 'ternero' | 'toro' | 'manga' | 'calendario' | 'jeringa' | 'desparasitante' | 'suplemento' | 'tratamiento'
   | 'campana' | 'alerta' | 'lupa' | 'pajuela' | 'probeta' | 'monta' | 'ovocito' | 'embrion' | 'ecografo' | 'parto'
-  | 'catalogo' | 'pregunta' | 'leche' | 'balanza' | 'descarte' | 'baja' | 'excel' | 'medalla' | 'campana-trabajo' | 'arbol';
+  | 'catalogo' | 'pregunta' | 'leche' | 'balanza' | 'descarte' | 'baja' | 'excel' | 'medalla' | 'campana-trabajo' | 'arbol' | 'asocebu';
 
 const P = { fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 
@@ -38,6 +39,8 @@ const FIGURAS: Record<NombreDibujo, ReactNode> = {
   excel: <><rect {...P} x="9" y="8" width="30" height="32" rx="3" /><path {...P} d="M9 17h30M9 25h30M9 33h30M19 8v32M29 8v32" opacity=".7" /></>,
   medalla: <><circle {...P} cx="24" cy="19" r="10" /><path {...P} d="M18 27l-4 13 10-5 10 5-4-13" /><path {...P} d="M24 13l2 4 4 .5-3 3 .8 4-3.8-2-3.8 2 .8-4-3-3 4-.5z" /></>,
   'campana-trabajo': <><rect {...P} x="7" y="12" width="34" height="26" rx="3" /><path {...P} d="M7 20h34M15 8v8M33 8v8" /><path {...P} d="M13 27h6l3 4 4-8 3 4h6" /></>,
+  // el logo de ASOCEBÚ (los cuernos del formulario oficial), en el color del módulo
+  asocebu: <path fill="currentColor" transform="translate(4 8.5) scale(0.0543)" d={LOGO_ASOCEBU_PATH} />,
   arbol: <><circle {...P} cx="24" cy="10" r="4" /><circle {...P} cx="13" cy="25" r="4" /><circle {...P} cx="35" cy="25" r="4" /><circle {...P} cx="8" cy="39" r="3" /><circle {...P} cx="18" cy="39" r="3" /><circle {...P} cx="30" cy="39" r="3" /><circle {...P} cx="40" cy="39" r="3" /><path {...P} d="M24 14v4M13 21v-3h22v3M13 29v4M8 36v-3h10v3M35 29v4M30 36v-3h10v3" /></>,
 };
 

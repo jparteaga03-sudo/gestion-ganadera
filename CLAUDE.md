@@ -806,3 +806,26 @@ pasado, días en leche y alertas se calculan al fin del rango.
   muestra en el estado reproductivo con la fecha del servicio (no se guarda); al terminar la jornada sí se guarda.
   En la manga y la ficha: «PENDIENTE DE CONFIRMACIÓN · servida el dd/mm/aaaa · hace N días».
 - Motivos de descarte: texto libre (Día 0 y ASOCEBÚ).
+
+## Documentos ASOCEBÚ idénticos en PDF y RGN correlativos (v0.9.2)
+- Las CDS (IA, MN, FIV) y CDN (Nelore/Gyr y Girolando) se imprimen como réplica HTML del formulario oficial y se
+  guardan en PDF desde la ventana de impresión (`imprimirHtml`, src/datos/imprimir.ts; ventana nueva o iframe).
+  `src/datos/formatosAsocebu.ts` es GENERADO (solo estructura: anchos, altos, combinadas, bordes, textos impresos,
+  papel/márgenes/escala, logos). Se regenera fuera del repo con `scratchpad/aso-gen/generar.py <xlsx> <salida.ts>` a
+  partir de los formularios vacíos convertidos a xlsx con LibreOffice. Los formularios del usuario NUNCA van al repo.
+- `documentoAsocebu.ts`: `htmlHoja`/`htmlDocumento` (tabla fija, px por carácter, `@page`, zoom). Calibración contra el
+  render de LibreOffice en `AJUSTE` (px, dx, dy, z); `ajustar` = fitToPage (ancho). Cada hoja es un `.lienzo` absoluto
+  dentro de `.hoja` con overflow oculto y alto/ancho recortados al área imprimible: nunca sale una página de más.
+  Los datos se ubican con la misma búsqueda de rótulos de la plantilla (`ubicarEnHoja`). Valores en casillas con borde
+  se achican hasta caber (`.caja`); en líneas desbordan como en Excel. Números con coma decimal.
+- Paginación (`imprimirAsocebu.ts`): CDS 20 por hoja, CDN 15, FIV 10 acasalamientos y 75 receptoras. Si no caben se
+  repite la hoja con el MISMO N.º y «Hoja k de N». Se guarda un solo `asocebu_documentos`.
+- Logo: el trazo vectorial de los formularios (`LOGO_ASOCEBU_PATH`); en INICIO y el título del módulo (`Dibujo asocebu`).
+- RGN: series independientes REI (Nelore), REIG (Gyr), REIL (Girolando) (`leerRgn`, `siguienteRgn`, `proponerRgns`,
+  `rgnRepetidos`). En la CDN cada ternero tiene su casilla con el correlativo sugerido; «Rellenar automáticamente».
+  Al crear: RGN guardado en el animal y estado RGN «Pendiente» («Esperando confirmación del técnico»).
+- Candidatos a CDN (`nacimientosParaCdn`): ningún ternero registrable queda fuera en silencio; cada fila trae
+  `problemas[]` (falta el padre, raza pendiente, no se encontró la madre, método por definir, murió el …) y se muestra en
+  ámbar con «✎ Corregir». Trabajo: servicio de la madre más cercano a 283 días dentro de 240–320; si no, el de su último
+  servicio antes del parto; si no, se junta con terneros de la misma raza/método/padre a ±20 días. Hijos de madre
+  comercial (sin RGN, RGD, L.A., arete -A ni ASOCRALE) no se muestran. Se llenan RGN madre, RGD padre y receptora.
