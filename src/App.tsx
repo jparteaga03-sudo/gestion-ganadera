@@ -19,6 +19,7 @@ import Calendario from './pantallas/Calendario.tsx';
 import JornadaPantalla from './pantallas/Jornada.tsx';
 import EditarAnimal from './pantallas/EditarAnimal.tsx';
 import { EditorAnimal } from './pantallas/editorContexto.ts';
+import { fijarTropas } from './componentes/Etiqueta.tsx';
 import { tipoAlerta } from '../packages/reglas/src/alertas.ts';
 import type { Campana, MiembroCampana } from '../packages/reglas/src/campanas.ts';
 import type { Parto } from '../packages/reglas/src/nacimientos.ts';
@@ -155,6 +156,8 @@ export default function App() {
     for (const m of miembros) por.set(m.campanaId, [...(por.get(m.campanaId) ?? []), m.animalId]);
     return jornadas.map((j) => (j.campanaId ? { ...j, alcance: { lotes: [], animales: por.get(j.campanaId) ?? [] } } : j));
   }, [jornadas, miembros]);
+  // cada tropa con el mismo color en toda la app (píldoras de las tablas)
+  useMemo(() => fijarTropas(animales.map((a) => a.lote)), [animales]);
   const datos: Datos = { info, animales, alertas, asocebu, importaciones, eventos, toros, sanidad, productos, trabajos, jornadas: jornadasEf, pasadas, silenciadas, campanas, miembros, partos, hoy };
   const ir = (p: Pantalla, alerta = '') => {
     setFiltroAlerta(alerta);
@@ -180,14 +183,17 @@ export default function App() {
             <button className="inicio" onClick={() => ir('inicio')}>Inicio</button>
           </>
         )}
-        <span className="marca"><Logo /><span className="marca-texto"><span>EL REINO</span>{pantalla === 'inicio' && <span className="firma" title="Creador y responsable del sistema">MVZ. Juan Pablo Arteaga R.</span>}</span></span>
+        <span className="marca"><Logo /><span className="marca-texto"><span>EL REINO</span></span></span>
         <span className="migas">{pantalla === 'inicio' ? 'Inicio' : <>Inicio › <b>{TITULOS[pantalla]}</b></>}</span>
         <span className="derecha">
           <span>Hoy, {fechaLarga(hoy)}</span>
           <span className={'punto' + (pendientes ? ' pendiente' : '')} />
           <span>{pendientes ? 'Cambios sin guardar en ANIMALES' : 'Todo guardado'}</span>
-          <span className="chip-version" title={info ? `Equipo ${info.dispositivoId}` : ''}>
-            v{info?.version ?? ''}{api.enEscritorio ? '' : ' · navegador'}
+          <span className="version-firma">
+            <span className="chip-version" title={info ? `Equipo ${info.dispositivoId}` : ''}>
+              v{info?.version ?? ''}{api.enEscritorio ? '' : ' · navegador'}
+            </span>
+            <span className="firma" title="Creador y responsable del sistema">MVZ. Juan Pablo Arteaga R.</span>
           </span>
         </span>
       </header>

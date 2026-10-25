@@ -947,3 +947,117 @@ td.resultado.falta { color: var(--ambar); }
 .marca-metodo.iatf { border: 2px solid #2b2b2b; color: #2b2b2b; }
 .marca-metodo.ia, .marca-metodo.te, .marca-metodo.mn { font-weight: 500; color: var(--texto-2); }
 .tabla tr.fila-fiv td:first-child { box-shadow: inset 4px 0 0 #2b2b2b; }
+/* ---------- v0.9: tablas sin rejilla, píldoras de color como en la manga, ANIMALES como el boceto y «Preguntar» */
+.etq {
+  --c: #64748b; display: inline-flex; align-items: center; max-width: 100%; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 700;
+  line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;
+  background: color-mix(in srgb, var(--c) 13%, #fff); color: color-mix(in srgb, var(--c) 80%, #000); border: 1px solid color-mix(in srgb, var(--c) 40%, #fff);
+}
+.etqs { display: inline-flex; gap: 3px; flex-wrap: nowrap; max-width: 100%; overflow: hidden; vertical-align: middle; }
+/* tablas: sin líneas entre columnas, filas apenas separadas y resaltadas al pasar */
+.tabla-caja { border-color: var(--borde); }
+.tabla th { background: #f3f6f9; border-bottom: 1px solid var(--borde); font-size: 12px; letter-spacing: 0.01em; }
+.tabla td { border-bottom: 1px solid #f0f3f7; }
+.tabla tbody tr:hover td { background: #edf3f8; }
+/* planilla: igual, sin rejilla; la celda activa y los colores de cambio, error y aviso se mantienen */
+.cab-p { background: #f3f6f9; border-bottom: 1px solid var(--borde); }
+.fila-p .celda, .cab-p .celda { border-right: 0; }
+.cab-p .celda { background: #f3f6f9; border-bottom: 0; }
+.cab-p .celda.sel { background: #e1eaf3; }
+.fila-p .celda { border-bottom: 1px solid #eff2f6; }
+.fila-p .celda.lectura { background: #fafbfc; }
+.num-fila { border-right: 0; border-bottom: 1px solid #eff2f6; background: #f7f9fb; box-shadow: inset -1px 0 0 #e7ecf1; }
+.num-fila.cab { background: #eef2f6; border-bottom: 0; }
+.fila-p:not(.anulada):hover .celda:not(.sel):not(.pendiente):not(.error) { background: #edf3f8; }
+.fila-p:not(.anulada):hover .num-fila:not(.sel) { background: #e5edf5; }
+.fila-p .celda .etq, .fila-p .celda .etqs { line-height: 18px; }
+
+/* cabecera: la firma debajo de la versión, chica, semitransparente y con aire */
+.cabecera .version-firma { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 5px; padding: 2px 0; }
+.cabecera .version-firma .firma { font-size: 9.5px; line-height: 1; opacity: 0.5; padding-right: 4px; white-space: nowrap; }
+
+/* ANIMALES como el boceto */
+.animales .izquierda { overflow: auto; gap: 10px; padding: 14px 18px; }
+.animales .planilla { min-height: 460px; }
+.anim-cabeza {
+  display: grid; grid-template-columns: minmax(300px, 0.85fr) minmax(0, 1.5fr); gap: 18px; background: #fff; border: 1px solid var(--borde-tarjeta);
+  border-radius: 12px; padding: 12px 16px; box-shadow: var(--sombra); flex-shrink: 0;
+}
+@media (max-width: 900px) { .anim-cabeza { grid-template-columns: 1fr; } }
+.anim-total { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.anim-total h1 { font-size: 24px; font-weight: 800; }
+.animales .barra-planilla select { max-width: 190px; }
+.anim-numero { display: flex; align-items: baseline; gap: 10px; }
+.anim-numero .numero-grande { font-size: 42px; }
+.anim-numero .t { font-size: 15px; font-weight: 600; color: var(--texto-2); }
+.anim-sub { font-size: 13px; color: var(--texto-2); }
+.vista-seg { display: inline-flex; align-self: flex-start; border: 1px solid var(--borde-fuerte); border-radius: 10px; overflow: hidden; background: var(--superficie-2); }
+.vista-seg button { border: 0; border-right: 1px solid var(--borde-fuerte); background: transparent; padding: 0 12px; min-height: 34px; font: inherit; font-size: 14px; font-weight: 700; color: var(--texto-2); cursor: pointer; }
+.vista-seg button:last-child { border-right: 0; }
+.vista-seg button .n { font-size: 12px; font-weight: 600; opacity: 0.8; margin-left: 2px; }
+.vista-seg button.activo { background: var(--primario); color: #fff; }
+.vista-seg button:not(.activo):hover { background: #fff; color: var(--texto); }
+.anim-acciones { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+.anim-acciones .boton.activo { background: var(--primario-suave); border-color: var(--primario); color: var(--primario); }
+.anim-acciones .boton-excel { align-items: flex-start; }
+.anim-tropas { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.anim-tropas .cabeza { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.anim-tropas .cabeza .sub { font-size: 12px; color: var(--texto-2); }
+.anim-tropas .barras-tropa { max-height: 172px; overflow: auto; padding-right: 4px; }
+.barras-tropa button.sel { background: var(--primario-suave); outline: 1px solid var(--primario); }
+.barras-tropa button.apagada { opacity: 0.45; }
+.anim-filtros { display: flex; flex-direction: column; gap: 10px; background: #fff; border: 1px solid var(--borde-tarjeta); border-radius: 12px; padding: 12px 14px; flex-shrink: 0; }
+.anim-filtros .fechas { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.anim-filtros .fechas label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 700; color: var(--texto-2); }
+.anim-filtros .fechas input { height: 32px; border: 1px solid var(--borde-fuerte); border-radius: 6px; padding: 0 8px; font: inherit; font-size: 14px; }
+.anim-filtros .pill .quitar { border: 0; background: transparent; cursor: pointer; font-weight: 800; color: inherit; padding: 0 2px; }
+.grupos-filtro { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.grupo-filtro { border: 1px solid var(--borde); border-radius: 10px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; min-width: 0; background: var(--superficie-2); }
+.grupo-filtro.activo { border-color: var(--primario); background: #f2f8fb; }
+.grupo-filtro .cab { display: flex; justify-content: space-between; gap: 6px; font-size: 13px; }
+.grupo-filtro .cab span { font-size: 12px; color: var(--texto-2); }
+.grupo-filtro .opciones { max-height: 150px; overflow: auto; display: flex; flex-direction: column; }
+.grupo-filtro .opcion { display: flex; align-items: center; }
+.grupo-filtro .opcion .opcion-filtro { flex: 1; min-width: 0; }
+.grupo-filtro .opcion-filtro .v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grupo-filtro .opcion-filtro .n { font-size: 12px; color: var(--texto-3); font-variant-numeric: tabular-nums; }
+.grupo-filtro .opcion-filtro.todo { font-weight: 600; grid-template-columns: 18px 1fr; }
+.grupo-filtro .solo { visibility: hidden; border: 0; background: transparent; color: var(--primario); font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; padding: 0 4px; }
+.grupo-filtro .opcion:hover .solo { visibility: visible; }
+.banda-filtro {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 12px; border-radius: 10px; background: var(--azul-suave); color: var(--azul-texto);
+  font-size: 14px; border: 1px solid #c7d3ea; flex-shrink: 0;
+}
+.banda-filtro strong { font-size: 18px; }
+.banda-filtro .txt { color: var(--azul-texto); }
+.banda-filtro .boton { margin-left: auto; }
+.boton-tropa { --c: #64748b; border: 1px solid color-mix(in srgb, var(--c) 45%, #fff); background: color-mix(in srgb, var(--c) 12%, #fff); color: color-mix(in srgb, var(--c) 80%, #000); border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.boton-tropa.sel { background: var(--c); color: #fff; border-color: var(--c); }
+.campo-texto { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--texto-2); }
+.campo-texto input { height: 36px; border: 1px solid var(--borde-fuerte); border-radius: 8px; padding: 0 10px; font: inherit; font-size: 15px; color: var(--texto); }
+.lista-mover { display: flex; flex-direction: column; gap: 4px; font-size: 13px; max-height: 180px; overflow: auto; }
+
+/* INICIO › Preguntar a la app */
+.preguntar { border: 2px solid var(--cabecera); gap: 8px; }
+.preguntar .cabeza-preg { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.preguntar .cabeza-preg h2 { font-size: 18px; font-weight: 800; }
+.preguntar .cabeza-preg .sub { font-size: 13px; color: var(--texto-2); }
+.preguntar .fila-preg { display: flex; flex-wrap: wrap; gap: 8px; }
+.preguntar .fila-preg input { flex: 1 1 420px; height: 44px; border: 2px solid var(--borde-fuerte); border-radius: 8px; padding: 0 12px; font: inherit; font-size: 16px; background: #fff; }
+.preguntar .fila-preg input:focus { outline: 2px solid #9cbfdc; border-color: var(--primario); }
+.preguntar .fila-preg .boton { min-height: 44px; padding: 0 18px; font-size: 15px; font-weight: 800; background: var(--cabecera); border-color: var(--cabecera); }
+.ejemplos-preg { display: flex; flex-wrap: wrap; gap: 6px; }
+.ejemplos-preg button { min-height: 28px; padding: 0 10px; border: 1px dashed #5d7fa6; border-radius: 999px; background: var(--superficie-2); color: var(--texto); font: inherit; font-size: 13px; cursor: pointer; }
+.ejemplos-preg button:hover { background: var(--azul-suave); border-style: solid; }
+.respuesta-preg { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 14px; padding: 10px 12px; border-radius: 8px; background: #eef2f7; }
+@media (max-width: 800px) { .respuesta-preg { grid-template-columns: 1fr; } }
+.respuesta-preg .izq, .respuesta-preg .der { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.respuesta-preg .entendi { font-size: 14px; }
+.respuesta-preg .cuenta { display: flex; align-items: baseline; gap: 8px; }
+.respuesta-preg .cuenta .n { font-size: 40px; font-weight: 800; line-height: 1; color: var(--cabecera); }
+.respuesta-preg .cuenta span:last-child { font-size: 14px; color: var(--texto-2); }
+.respuesta-preg .boton-excel { align-items: flex-start; }
+.linea-preg { display: flex; flex-wrap: wrap; gap: 2px 8px; padding: 3px 0; border: 0; border-top: 1px solid #d9e1ea; font: inherit; font-size: 13px; background: transparent; text-align: left; color: var(--texto); }
+button.linea-preg { cursor: pointer; justify-content: space-between; }
+button.linea-preg:hover { background: #fff; }
+.linea-preg span { color: var(--texto-2); }

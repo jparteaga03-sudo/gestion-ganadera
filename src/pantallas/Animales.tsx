@@ -1,5 +1,10 @@
-// Animales: planilla tipo Excel con todos los campos, búsqueda, ficha y guardado con registro de cambios.
+// Animales: como el boceto (v0.9). Arriba el total de activos, la vista (activos de entrada, dados de baja o todos), las
+// acciones y las tropas en barras (toca una para ver solo esa); los filtros por listas como en Excel, con «(Vacías)»,
+// las fechas (sin venir al corral, parto probable) y el producto recibido; la franja con lo filtrado. Abajo la planilla
+// tipo Excel con todos los campos: editar, pegar comparando con Excel, agregar o anular filas, deshacer, ficha y guardado
+// con registro de cambios.
 import { useCallback, useContext, useMemo, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { EditorAnimal } from './editorContexto.ts';
 import type { ReactNode } from 'react';
 import { alertasDe, contextoAlertas } from '../../packages/reglas/src/alertas.ts';
@@ -17,6 +22,15 @@ import { aplicarTextos, anularFilas, efectiva, hayPendientes, recuperarFilas } f
 import Planilla from '../planilla/Planilla.tsx';
 import type { MarcaFila } from '../planilla/Planilla.tsx';
 import { indiceToros } from '../datos/toros.ts';
+import { tipoAlerta } from '../../packages/reglas/src/alertas.ts';
+import { GRUPOS_REPRO, grupoRepro, interpretarPregunta } from '../../packages/reglas/src/preguntas.ts';
+import type { FiltroPregunta } from '../../packages/reglas/src/preguntas.ts';
+import { PREFIJO_PREGUNTA, PREFIJO_TROPA, contextoPregunta, extrasDeAnimales } from '../datos/preguntar.ts';
+import { excelAnimales } from '../datos/exportarAnimales.ts';
+import { nombreArchivo } from '../datos/exportarSanidad.ts';
+import { VACIAS } from '../planilla/Planilla.tsx';
+import { Etiqueta, colorDeTropa } from '../componentes/Etiqueta.tsx';
+import { BotonExcel } from './sanidad/comun.tsx';
 import { num } from '../util.ts';
 import Ficha from './Ficha.tsx';
 import PegarConIdentificacion from './PegarConIdentificacion.tsx';
@@ -31,7 +45,35 @@ interface Props {
   filtroAlertaInicial: string;
 }
 
-type Mostrar = 'activos' | 'todos' | 'bajas' | 'revisar' | 'cambios';
+/** Activos de entrada; los dados de baja (muertes, descartes y ventas) se ven al elegirlo. */
+type Vista = 'activos' | 'bajas' | 'todos';
+type Solo = '' | 'revisar' | 'cambios';
+type Grupo = 'lotes' | 'categorias' | 'sexos' | 'razas' | 'repro' | 'registros' | 'funciones' | 'alertas' | 'estados';
+/** Lista vacía = sin filtro (todo marcado, como en Excel); NINGUNO = todo desmarcado. */
+type Sel = Record<Grupo, string[]>;
+const NINGUNO = '\u0000ninguno';
+const SIN_ALERTAS = 'Sin alertas';
+const selVacia = (): Sel => ({ lotes: [], categorias: [], sexos: [], razas: [], repro: [], registros: [], funciones: [], alertas: [], estados: [] });
+interface Fechas { sinCorralDesde: string; partoDesde: string; partoHasta: string }
+interface Producto { clave: string; texto: string; desde: string | null }
+
+/** El filtro con que se abre ANIMALES: una pregunta de INICIO, una tropa o un tipo de alerta. */
+function filtroInicial(entrada: string, datos: Datos): { vista: Vista; sel: Sel; fechas: Fechas; producto: Producto | null } {
+  const r = { vista: 'activos' as Vista, sel: selVacia(), fechas: { sinCorralDesde: '', partoDesde: '', partoHasta: '' }, producto: null as Producto | null };
+  if (entrada.startsWith(PREFIJO_TROPA)) { r.sel.lotes = [entrada.slice(PREFIJO_TROPA.length)]; return r; }
+  if (entrada.startsWith(PREFIJO_PREGUNTA)) {
+    const it = interpretarPregunta(entrada.slice(PREFIJO_PREGUNTA.length), contextoPregunta(datos));
+    if (!it.ok || it.tipo !== 'animales') return r;
+    const f: FiltroPregunta = it.filtro;
+    r.sel = { lotes: f.lotes, categorias: f.categorias, sexos: f.sexos, razas: f.razas, repro: f.repro, registros: f.registros, funciones: f.funciones, alertas: f.alertas, estados: f.estados };
+    if (f.estados.length) r.vista = 'bajas';
+    r.fechas = { sinCorralDesde: f.sinCorralDesde ?? '', partoDesde: f.partoDesde ?? '', partoHasta: f.partoHasta ?? '' };
+    if (f.producto) r.producto = { clave: f.producto, texto: f.productoTexto, desde: f.productoDesde };
+    return r;
+  }
+  if (entrada) r.sel.alertas = [entrada];
+  return r;
+}
 
 /** Une la madre escrita (chip o lomo) con un animal de la base, con las reglas del importador. */
 function crearResolverMadre(animales: Animal[]) {
@@ -69,11 +111,18 @@ function crearResolverMadre(animales: Animal[]) {
 export default function Animales({ datos, ir, recargar, edicion, filtroAlertaInicial }: Props) {
   const { ed } = edicion;
   const [q, setQ] = useState('');
-  const [mostrar, setMostrar] = useState<Mostrar>(filtroAlertaInicial ? 'revisar' : 'todos');
+  const [inicial] = useState(() => filtroInicial(filtroAlertaInicial, datos));
+  const [vista, setVista] = useState<Vista>(inicial.vista);
+  const [solo, setSolo] = useState<Solo>('');
+  const [sel, setSel] = useState<Sel>(inicial.sel);
+  const [fechas, setFechas] = useState<Fechas>(inicial.fechas);
+  const [producto, setProducto] = useState<Producto | null>(inicial.producto);
+  const [verFiltros, setVerFiltros] = useState(false);
+  const [destino, setDestino] = useState('');
   const [fichaId, setFichaId] = useState<string | null>(null);
   const [activa, setActiva] = useState<Animal | null>(null);
   const [seleccion, setSeleccion] = useState<string[]>([]);
-  const [dialogo, setDialogo] = useState<'guardar' | 'descartar' | 'anular' | 'pegar' | null>(null);
+  const [dialogo, setDialogo] = useState<'guardar' | 'descartar' | 'anular' | 'pegar' | 'mover' | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const [version, setVersion] = useState(0);
@@ -142,20 +191,104 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
     return columnas.some((c) => c.revisar?.(a));
   }, [ed.invalidos, alertas, columnas]);
 
-  const { filtro, claveFiltro } = useMemo(() => {
-    const encontrados = q.trim() ? new Set(buscar(q, filas).map((c) => c.animal.id)) : null;
-    const usaContiene = encontrados !== null && encontrados.size === 0;
-    const f = (a: Animal) => {
-      if (encontrados && !(usaContiene ? contiene(q, a) : encontrados.has(a.id))) return false;
-      if (mostrar === 'activos' && a.estado !== 'Activo' && base.has(a.id)) return false;
-      if (mostrar === 'bajas' && a.estado === 'Activo') return false;
-      if (mostrar === 'revisar' && !conProblemas(a)) return false;
-      if (mostrar === 'cambios' && !(ed.cambios.has(a.id) || !base.has(a.id) || ed.anulados.has(a.id) || ed.invalidos.has(a.id))) return false;
-      return true;
+  // lo que no está en la fila: última vez en el corral, productos recibidos, tipos de alerta y candidatas a descarte
+  const extras = useMemo(() => extrasDeAnimales({ ...datos, animales: filas }, alertas), [filas, alertas, datos.trabajos, datos.sanidad, datos.productos, datos.eventos, datos.pasadas, datos.jornadas]);
+  const GRUPOS = useMemo((): { k: Grupo; t: string; v: (a: Animal) => string[] }[] => [
+    { k: 'lotes', t: 'Tropa (lote)', v: (a) => [a.lote || VACIAS] },
+    { k: 'categorias', t: 'Categoría', v: (a) => [a.categoria || VACIAS] },
+    { k: 'sexos', t: 'Sexo', v: (a) => [a.sexo || VACIAS] },
+    { k: 'razas', t: 'Raza', v: (a) => [a.raza || VACIAS] },
+    { k: 'repro', t: 'Estado reproductivo', v: (a) => [grupoRepro(a)] },
+    { k: 'registros', t: 'Registro', v: (a) => [a.tipoRegistro || 'Sin registro'] },
+    { k: 'funciones', t: 'Funciones', v: (a) => (a.funciones.length ? a.funciones : [VACIAS]) },
+    { k: 'alertas', t: 'Alertas', v: (a) => { const l = extras.get(a.id)?.alertas ?? []; return l.length ? [...new Set(l.map(tipoAlerta))] : [SIN_ALERTAS]; } },
+    { k: 'estados', t: 'Estado', v: (a) => [a.estado || VACIAS] },
+  ], [extras]);
+
+  const enVista = useCallback((a: Animal) => {
+    const nuevo = !base.has(a.id);
+    if (vista === 'activos') return nuevo || a.estado === 'Activo';
+    if (vista === 'bajas') return !nuevo && a.estado !== 'Activo';
+    return true;
+  }, [vista, base]);
+  const encontrados = useMemo(() => {
+    if (!q.trim()) return null;
+    const e = new Set(buscar(q, filas).map((c) => c.animal.id));
+    return e.size ? e : 'contiene';
+  }, [q, filas]);
+  /** Todos los filtros menos el de un grupo (para contar las opciones de ese grupo y las barras por tropa). */
+  const cumple = useCallback((a: Animal, salvo?: Grupo) => {
+    if (encontrados && !(encontrados === 'contiene' ? contiene(q, a) : encontrados.has(a.id))) return false;
+    if (!enVista(a)) return false;
+    if (solo === 'revisar' && !conProblemas(a)) return false;
+    if (solo === 'cambios' && !(ed.cambios.has(a.id) || !base.has(a.id) || ed.anulados.has(a.id) || ed.invalidos.has(a.id))) return false;
+    for (const g of GRUPOS) {
+      if (g.k === salvo || !sel[g.k].length) continue;
+      if (!g.v(a).some((x) => sel[g.k].includes(x))) return false;
+    }
+    if (fechas.partoDesde && (!a.partoProbable || a.partoProbable < fechas.partoDesde)) return false;
+    if (fechas.partoHasta && (!a.partoProbable || a.partoProbable > fechas.partoHasta)) return false;
+    const x = extras.get(a.id);
+    if (fechas.sinCorralDesde && x?.ultimaVez && x.ultimaVez >= fechas.sinCorralDesde) return false;
+    if (producto) {
+      const n = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      if (!(x?.productos ?? []).some((p) => n(p.producto).includes(producto.clave) && (!producto.desde || (!!p.fecha && p.fecha >= producto.desde)))) return false;
+    }
+    return true;
+  }, [encontrados, q, enVista, solo, conProblemas, ed, base, GRUPOS, sel, fechas, extras, producto]);
+  const filtro = useCallback((a: Animal) => cumple(a), [cumple]);
+  const hayFiltrosPanel = Object.values(sel).some((l) => l.length) || !!fechas.sinCorralDesde || !!fechas.partoDesde || !!fechas.partoHasta || !!producto;
+  // clave vacía = sin filtros: la planilla muestra todas las filas en el orden de tu Excel
+  const claveFiltro = q.trim() + '|' + vista + '|' + solo + (hayFiltrosPanel ? '|' + JSON.stringify([sel, fechas, producto]) : '');
+  const filtradas = useMemo(() => filas.filter((a) => !ed.anulados.has(a.id) && cumple(a)), [filas, ed.anulados, cumple]);
+  const cuenta = useMemo(() => {
+    const vivos = filas.filter((a) => !ed.anulados.has(a.id) && base.has(a.id));
+    const act = vivos.filter((a) => a.estado === 'Activo');
+    return {
+      activos: act.length + ed.nuevos.length, bajas: vivos.length - act.length, todos: vivos.length + ed.nuevos.length,
+      hembras: act.filter((a) => a.sexo === 'Hembra').length, machos: act.filter((a) => a.sexo === 'Macho').length,
+      tropas: new Set(act.map((a) => a.lote).filter(Boolean)).size,
     };
-    // clave vacía = sin filtros: la planilla muestra todas las filas en el orden de tu Excel
-    return { filtro: f, claveFiltro: q.trim() + (mostrar === 'todos' ? '' : '|' + mostrar) };
-  }, [q, mostrar, filas, base, ed, conProblemas]);
+  }, [filas, ed.anulados, ed.nuevos, base]);
+  // opciones de cada lista con cuántos animales tiene (con los demás filtros puestos)
+  const opciones = useMemo(() => {
+    const m = new Map<Grupo, [string, number][]>();
+    for (const g of GRUPOS) {
+      const c = new Map<string, number>();
+      for (const a of filas) {
+        if (ed.anulados.has(a.id) || !cumple(a, g.k)) continue;
+        for (const v of g.v(a)) c.set(v, (c.get(v) ?? 0) + 1);
+      }
+      for (const v of sel[g.k]) if (v !== NINGUNO && !c.has(v)) c.set(v, 0);
+      let l = [...c];
+      if (g.k === 'repro') l = GRUPOS_REPRO.filter((x) => c.has(x)).map((x) => [x, c.get(x)!]);
+      else if (g.k === 'lotes') l.sort((x, y) => (x[0] === VACIAS ? 1 : y[0] === VACIAS ? -1 : x[0].localeCompare(y[0], 'es')));
+      else l.sort((x, y) => (x[0] === VACIAS || x[0] === SIN_ALERTAS ? 1 : y[0] === VACIAS || y[0] === SIN_ALERTAS ? -1 : y[1] - x[1]));
+      m.set(g.k, l);
+    }
+    return m;
+  }, [GRUPOS, filas, ed.anulados, cumple, sel]);
+  const porTropa = useMemo(() => [...(opciones.get('lotes') ?? [])].filter(([, n]) => n > 0).sort((x, y) => y[1] - x[1]), [opciones]);
+  const marcar = (g: Grupo, v: string) => {
+    const todas = (opciones.get(g) ?? []).map(([x]) => x);
+    const cur = !sel[g].length ? todas : sel[g].filter((x) => x !== NINGUNO);
+    const sig = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v];
+    setSel({ ...sel, [g]: sig.length === 0 ? [NINGUNO] : todas.every((x) => sig.includes(x)) ? [] : sig });
+  };
+  const soloEsta = (g: Grupo, v: string) => setSel({ ...sel, [g]: sel[g].length === 1 && sel[g][0] === v ? [] : [v] });
+  const quitarFiltros = () => { setSel(selVacia()); setFechas({ sinCorralDesde: '', partoDesde: '', partoHasta: '' }); setProducto(null); };
+  const textoFiltros = (() => {
+    const p: string[] = [];
+    for (const g of GRUPOS) {
+      const l = sel[g.k];
+      if (!l.length) continue;
+      p.push(l[0] === NINGUNO ? `${g.t}: ninguna` : `${g.t}: ${l.slice(0, 3).join(', ')}${l.length > 3 ? ` y ${num(l.length - 3)} más` : ''}`);
+    }
+    if (fechas.partoDesde || fechas.partoHasta) p.push(`parto probable ${fechas.partoDesde ? 'desde el ' + fmt(fechas.partoDesde) : ''}${fechas.partoHasta ? ' hasta el ' + fmt(fechas.partoHasta) : ''}`.replace('  ', ' '));
+    if (fechas.sinCorralDesde) p.push('sin venir al corral desde el ' + fmt(fechas.sinCorralDesde));
+    if (producto) p.push(`recibieron «${producto.texto}»${producto.desde ? ' desde el ' + fmt(producto.desde) : ''}`);
+    return p.join(' · ');
+  })();
 
   // ---------------------------------------------------------------- escribir (desde la planilla)
   const escribir = useCallback((ops: Operacion[], nuevas: Animal[]) => {
@@ -265,7 +398,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
   const barra = (
     <>
       <div className="barra-planilla">
-        <div className="buscador" style={{ maxWidth: 420 }}>
+        <div className="buscador" style={{ maxWidth: 300, minWidth: 220 }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />
             <path d="m20 20-3.5-3.5" />
@@ -278,12 +411,10 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
             aria-label="Buscar animal"
           />
         </div>
-        <select value={mostrar} onChange={(e) => setMostrar(e.currentTarget.value as Mostrar)} aria-label="Mostrar">
-          <option value="todos">Todos (orden de tu Excel)</option>
-          <option value="activos">Activos</option>
-          <option value="bajas">Con baja</option>
-          <option value="revisar">Con algo por revisar</option>
-          <option value="cambios">Con cambios sin guardar</option>
+        <select value={solo} onChange={(e) => setSolo(e.currentTarget.value as Solo)} aria-label="Mostrar solo">
+          <option value="">Todas las filas</option>
+          <option value="revisar">Solo con algo por revisar</option>
+          <option value="cambios">Solo con cambios sin guardar</option>
         </select>
         <div className="separador" />
         <div className="grupo">
@@ -334,9 +465,112 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
     </>
   );
 
+  const maxTropa = Math.max(1, ...porTropa.map(([, n]) => n));
+  const selMover = seleccion.filter((id) => !ed.anulados.has(id));
+  const nFiltros = Object.values(sel).filter((l) => l.length).length + (fechas.sinCorralDesde ? 1 : 0) + (fechas.partoDesde || fechas.partoHasta ? 1 : 0) + (producto ? 1 : 0);
+  const cabeza = (
+    <section className="anim-cabeza">
+      <div className="anim-total">
+        <div className="fila" style={{ alignItems: 'baseline', gap: 10 }}>
+          <h1>Animales</h1>
+          <span className="suave">{vista === 'activos' ? 'de entrada se ven solo los activos' : vista === 'bajas' ? 'muertes, descartes y ventas' : 'activos y dados de baja'}</span>
+        </div>
+        <div className="anim-numero">
+          <span className="numero-grande">{num(vista === 'activos' ? cuenta.activos : vista === 'bajas' ? cuenta.bajas : cuenta.todos)}</span>
+          <span className="t">{vista === 'activos' ? 'animales activos' : vista === 'bajas' ? 'dados de baja' : 'animales en total'}</span>
+        </div>
+        <span className="anim-sub">{num(cuenta.hembras)} hembras · {num(cuenta.machos)} machos · {num(cuenta.tropas)} tropas · {num(cuenta.bajas)} dados de baja</span>
+        <div className="vista-seg" role="group" aria-label="Qué animales ver">
+          {([['activos', 'Activos', cuenta.activos], ['bajas', 'Dados de baja', cuenta.bajas], ['todos', 'Todos', cuenta.todos]] as [Vista, string, number][]).map(([v, t, n]) => (
+            <button key={v} type="button" className={vista === v ? 'activo' : ''} aria-pressed={vista === v} onClick={() => { setVista(v); if (v === 'activos') setSel({ ...sel, estados: [] }); }}>
+              {t} <span className="n">{num(n)}</span>
+            </button>
+          ))}
+        </div>
+        <div className="anim-acciones">
+          <button className={'boton chico' + (verFiltros ? ' activo' : '')} onClick={() => setVerFiltros(!verFiltros)} aria-expanded={verFiltros}>
+            Filtros{nFiltros ? ` (${num(nFiltros)})` : ''} {verFiltros ? '▴' : '▾'}
+          </button>
+          <BotonExcel texto={`Exportar Excel (${num(filtradas.length)})`} armar={() => ({
+            nombre: nombreArchivo('Animales' + (vista === 'bajas' ? ' dados de baja' : vista === 'activos' ? ' activos' : ''), datos.hoy),
+            datos: excelAnimales(columnas.map((c) => c.titulo), filtradas.map((a) => columnas.map((c) => c.texto(a))), columnas.map((c) => Math.max(8, Math.round(c.ancho / 7)))),
+          })} />
+          <button className="boton chico" disabled={!selMover.length} onClick={() => { setDestino(''); setDialogo('mover'); }} title="Selecciona filas en la planilla (clic en el N.º, Mayús+clic para varias)">
+            Mover {selMover.length > 1 ? `${num(selMover.length)} seleccionados` : 'a otra tropa'}…
+          </button>
+          <button className="boton chico" onClick={() => edicion.empujar((x) => ({ ...x, nuevos: [...x.nuevos, crearFila()] }))}>+ Nuevo animal</button>
+        </div>
+      </div>
+      <div className="anim-tropas">
+        <div className="cabeza"><span className="etiqueta-seccion">Por tropa (lote)</span><span className="sub">Toca una barra para ver solo esa tropa.</span></div>
+        <div className="barras-tropa">
+          {porTropa.map(([l, n]) => {
+            const solo1 = sel.lotes.length === 1 && sel.lotes[0] === l;
+            return (
+              <button key={l} className={solo1 ? 'sel' : sel.lotes.length && !sel.lotes.includes(l) ? 'apagada' : ''} onClick={() => soloEsta('lotes', l)} title={solo1 ? 'Ver todas las tropas' : 'Ver solo esta tropa'}>
+                <span className="t">{l === VACIAS ? 'Sin tropa' : l}</span>
+                <span className="barra"><span style={{ width: `${Math.round((n * 100) / maxTropa)}%`, background: colorDeTropa(l) }} /></span>
+                <span className="n">{num(n)}</span>
+              </button>
+            );
+          })}
+          {!porTropa.length && <span className="suave">Ningún animal con estos filtros.</span>}
+        </div>
+      </div>
+    </section>
+  );
+  const panelFiltros = verFiltros && (
+    <section className="anim-filtros">
+      <div className="fechas">
+        <label>Sin venir al corral desde<input type="date" value={fechas.sinCorralDesde} onChange={(e) => setFechas({ ...fechas, sinCorralDesde: e.currentTarget.value })} /></label>
+        <label>Parto probable desde<input type="date" value={fechas.partoDesde} onChange={(e) => setFechas({ ...fechas, partoDesde: e.currentTarget.value })} /></label>
+        <label>hasta<input type="date" value={fechas.partoHasta} onChange={(e) => setFechas({ ...fechas, partoHasta: e.currentTarget.value })} /></label>
+        {producto && (
+          <span className="pill por">Recibieron «{producto.texto}»{producto.desde ? ` desde el ${fmt(producto.desde)}` : ''} <button className="quitar" onClick={() => setProducto(null)} aria-label="Quitar el filtro del producto">×</button></span>
+        )}
+        <span style={{ flex: 1 }} />
+        <button className="boton chico" onClick={quitarFiltros} disabled={!hayFiltrosPanel}>Limpiar filtros</button>
+      </div>
+      <div className="grupos-filtro">
+        {GRUPOS.filter((g) => g.k !== 'estados' || vista !== 'activos').map((g) => {
+          const ops = opciones.get(g.k) ?? [];
+          const todo = !sel[g.k].length;
+          const marcadas = todo ? ops.length : sel[g.k].filter((x) => x !== NINGUNO).length;
+          return (
+            <div key={g.k} className={'grupo-filtro' + (todo ? '' : ' activo')}>
+              <div className="cab"><strong>{g.t}</strong><span>{todo ? 'todas' : `${num(marcadas)} de ${num(ops.length)}`}</span></div>
+              <label className="opcion-filtro todo"><input type="checkbox" checked={todo} onChange={() => setSel({ ...sel, [g.k]: todo ? [NINGUNO] : [] })} />Seleccionar todo</label>
+              <div className="opciones">
+                {ops.map(([v, n]) => (
+                  <div key={v} className="opcion">
+                    <label className="opcion-filtro"><input type="checkbox" checked={todo || sel[g.k].includes(v)} onChange={() => marcar(g.k, v)} /><span className="v">{v}</span><span className="n">{num(n)}</span></label>
+                    <button type="button" className="solo" onClick={() => soloEsta(g.k, v)} title="Solo esta">solo</button>
+                  </div>
+                ))}
+                {!ops.length && <span className="suave">—</span>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <span className="suave">Como en Excel: todo marcado = sin filtro; desmarca lo que no quieras ver o toca «solo». «{VACIAS}» son las celdas en blanco. Los filtros de cada columna de la planilla (▾) siguen funcionando encima de estos.</span>
+    </section>
+  );
+  const banda = (hayFiltrosPanel || q.trim() || solo) && (
+    <div className="banda-filtro">
+      <strong>{num(filtradas.length)}</strong> {filtradas.length === 1 ? 'animal' : 'animales'} en el rango
+      {textoFiltros && <span className="txt"> · {textoFiltros}</span>}
+      {q.trim() && <span className="txt"> · búsqueda «{q.trim()}»</span>}
+      {hayFiltrosPanel && <button className="boton chico" onClick={quitarFiltros}>Quitar filtros</button>}
+    </div>
+  );
+
   return (
     <div className="animales">
       <div className="izquierda">
+        {cabeza}
+        {panelFiltros}
+        {banda}
         <Planilla<Animal>
           filas={filas}
           columnas={columnas}
@@ -403,7 +637,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
           cerrar={() => setDialogo(null)}
           aplicar={(ops, nuevas) => {
             const r = escribir(ops, nuevas);
-            setMostrar('cambios');
+            setSolo('cambios');
             setQ('');
             setAviso({
               ok: r.errores === 0,
@@ -415,6 +649,37 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
             setDialogo(null);
           }}
         />
+      )}
+      {dialogo === 'mover' && (
+        <div className="dialogo-fondo">
+          <div className="dialogo">
+            <h2>Mover {num(selMover.length)} {selMover.length === 1 ? 'animal' : 'animales'} a otra tropa</h2>
+            <span className="muted">Pasan al lote:</span>
+            <div className="fila" style={{ gap: 6, flexWrap: 'wrap' }}>
+              {lotes.map((l) => (
+                <button key={l} type="button" className={'boton-tropa' + (destino === l ? ' sel' : '')} style={{ '--c': colorDeTropa(l) } as CSSProperties} onClick={() => setDestino(l)}>{l}</button>
+              ))}
+            </div>
+            <label className="campo-texto">O escribe una tropa nueva
+              <input value={destino} onChange={(e) => setDestino(e.currentTarget.value.toUpperCase())} list="opciones-lote" placeholder="Nombre de la tropa" />
+            </label>
+            {destino.trim() && (
+              <div className="lista-mover">
+                {selMover.slice(0, 6).map((id) => { const a = filas.find((x) => x.id === id); return a ? <div key={id}><strong>{identificacionDe(a)}</strong> <Etiqueta color={colorDeTropa(a.lote)}>{a.lote || 'sin tropa'}</Etiqueta> → <Etiqueta color={colorDeTropa(destino.trim())}>{destino.trim()}</Etiqueta></div> : null; })}
+                {selMover.length > 6 && <span className="suave">y {num(selMover.length - 6)} más</span>}
+              </div>
+            )}
+            <span className="suave">El cambio queda en amarillo en la planilla: se guarda con «Guardar cambios», con el lote anterior registrado.</span>
+            <div className="fila" style={{ justifyContent: 'flex-end', gap: 8 }}>
+              <button className="boton" onClick={() => setDialogo(null)}>Cancelar</button>
+              <button className="boton primario" disabled={!destino.trim()} onClick={() => {
+                const r = escribir(selMover.map((id) => ({ id, clave: 'lote', texto: destino.trim() })), []);
+                setAviso({ ok: true, texto: `${num(r.cambiaron)} ${r.cambiaron === 1 ? 'animal pasa' : 'animales pasan'} a ${destino.trim()} (en amarillo, sin guardar). Revisa y toca «Guardar cambios».` });
+                setDialogo(null);
+              }}>Confirmar el movimiento</button>
+            </div>
+          </div>
+        </div>
       )}
       {dialogo === 'descartar' && (
         <div className="dialogo-fondo">

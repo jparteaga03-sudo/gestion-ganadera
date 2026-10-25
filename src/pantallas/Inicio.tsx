@@ -17,6 +17,8 @@ import { colorTropa } from '../colores.ts';
 import { historialViejo } from './Reproduccion.tsx';
 import { LIMITE_ABIERTOS } from '../../packages/reglas/src/leche.ts';
 import { alertasLeche } from './leche/estado.ts';
+import Preguntar from './Preguntar.tsx';
+import { PREFIJO_TROPA } from '../datos/preguntar.ts';
 
 interface Props {
   datos: Datos;
@@ -196,6 +198,8 @@ export default function Inicio({ datos, ir, recargar }: Props) {
         ))}
       </div>
 
+      <Preguntar datos={datos} ir={ir} />
+
       <div className="doce">
         <section className="panel c3">
           <span className="etiqueta-seccion">Animales activos</span>
@@ -212,7 +216,7 @@ export default function Inicio({ datos, ir, recargar }: Props) {
           <div className="cabeza"><span className="etiqueta-seccion">Por tropa</span><span className="sub">toca una tropa para verla en Animales</span></div>
           <div className="barras-tropa">
             {c.lotes.slice(0, 14).map(([l, n]) => (
-              <button key={l} onClick={() => ir('animales', '')} title="Ver esta tropa en Animales">
+              <button key={l} onClick={() => ir('animales', PREFIJO_TROPA + l)} title="Ver esta tropa en Animales">
                 <span className="t">{l}</span>
                 <span className="barra"><span style={{ width: `${Math.round((n * 100) / maxLote)}%`, background: colorTropa(l, animales.map((x) => x.lote)) }} /></span>
                 <span className="n">{num(n)}</span>
