@@ -1,6 +1,6 @@
 // Trabajo de ASOCEBÚ en la manga: al pasar cada animal se ve el estado de su RGN, RGD y libro abierto y lo que le falta
-// (inspección pendiente, muestra de ADN, marca de fuego, arete ASOCEBÚ en Girolando), con botones grandes para anotar la
-// decisión del técnico, la muestra de ADN y la marca. Todo queda en los estados de ASOCEBÚ (una fila nueva por cada
+// (inspección pendiente, muestra de ADN, marca de fuego, arete ASOCEBÚ en Girolando), con un formulario de listas
+// desplegables para anotar la decisión del técnico (con motivo y nota), la muestra de ADN, la marca y el arete. Todo queda en los estados de ASOCEBÚ (una fila nueva por cada
 // cambio, con la jornada como origen). También la vista del módulo ASOCEBÚ que muestra cómo se ve, con tus animales.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { EstadoRegistro, EtapaRegistro } from '../../../packages/reglas/src/asocebu.ts';
@@ -11,6 +11,7 @@ import TablaDatos from '../../componentes/TablaDatos.tsx';
 import * as api from '../../datos/api.ts';
 import type { Equipo, EstadoAso } from '../../datos/asocebu.ts';
 import { filaEstado, guardar, leerAsocebu } from '../../datos/asocebu.ts';
+import { cambiosParaGuardar } from '../../datos/convertir.ts';
 import type { Animal } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
 import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
@@ -30,34 +31,53 @@ function etapaQueToca(a: Animal, est: EstadoRegistro[]): EtapaRegistro {
   return a.rgn || a.rgd ? 'RGD' : 'RGN';
 }
 
-/** El panel de la manga para un animal. `estados` = los suyos; `alGuardar` recarga. */
+/**
+ * El panel de la manga para un animal: el estado de cada etapa y un formulario compacto con listas desplegables
+ * (etapa, decisión con su motivo y una nota de por qué se descartó o queda pendiente, muestra de ADN, marca de fuego y,
+ * en Girolando, el arete ASOCEBÚ que se le asignó). «Guardar» anota todo lo que cambió. `estados` = los suyos.
+ */
 export function PanelAsocebu({ animal: a, estados, equipo, hoy, origen, alGuardar }: { animal: Animal; estados: EstadoRegistro[]; equipo: Equipo; hoy: string; origen: string; alGuardar: () => Promise<void> }) {
   const s = useMemo(() => situacionAsocebu(a, estados), [a, estados]);
-  const [etapa, setEtapa] = useState<EtapaRegistro>(() => etapaQueToca(a, estados));
-  const [motivo, setMotivo] = useState<{ estado: string; t: string } | null>(null);
-  const [arete, setArete] = useState('');
+  const giro = /girolando/i.test(a.raza);
+  const vacio = () => ({ etapa: etapaQueToca(a, estados), decision: '', motivo: '', nota: '', adn: '', marca: false, arete: '' });
+  const [f, setF] = useState(vacio);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
-  useEffect(() => { setEtapa(etapaQueToca(a, estados)); setMotivo(null); setArete(''); setMsg(null); }, [a.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const actual = s.etapas.find((e) => e.etapa === etapa);
-  const anotar = async (fila: Omit<EstadoRegistro, 'animalId' | 'creadoEn' | 'origen' | 'fecha'>, que: string) => {
+  const [guardando, setGuardando] = useState(false);
+  useEffect(() => { setF(vacio()); setMsg(null); }, [a.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const set = (c: Partial<ReturnType<typeof vacio>>) => setF({ ...f, ...c });
+  const conMotivo = f.decision === 'Descartado' || f.decision === 'Pendiente';
+  const notaDe = (k: string) => [...estados].filter((e) => e.etapa === k && e.observacion).sort((x, y) => (x.fecha ?? '').localeCompare(y.fecha ?? '') || x.creadoEn.localeCompare(y.creadoEn)).pop()?.observacion ?? '';
+  const hay = !!f.decision || !!f.adn || f.marca || !!f.arete.trim();
+
+  const guardarTodo = async () => {
+    if (conMotivo && !f.motivo && !f.nota.trim()) { setMsg({ ok: false, t: `Elige el motivo o escribe en la nota por qué ${f.decision === 'Descartado' ? 'se descarta' : 'queda pendiente'}.` }); return; }
+    const filas: Parameters<typeof filaEstado>[0][] = [];
+    const base = { animalId: a.id, fecha: hoy, origen };
+    const que: string[] = [];
+    if (f.decision || f.adn) {
+      filas.push({ ...base, etapa: f.etapa, estado: f.decision, motivo: conMotivo ? f.motivo : '', adn: f.adn, observacion: f.nota.trim() });
+      if (f.decision) que.push(`${NOMBRE[f.etapa]} ${f.decision.toLowerCase()}${conMotivo && f.motivo ? ` (${f.motivo})` : ''}`);
+      if (f.adn) que.push(`ADN ${f.adn === 'Sí' ? 'tomada' : f.adn === 'No' ? 'no tomada' : 'pendiente'}`);
+    }
+    if (f.marca) { filas.push({ ...base, etapa: ETAPA_MARCA, estado: 'Hecha', motivo: '', adn: '', observacion: '' }); que.push('marca de fuego hecha'); }
+    const arete = f.arete.trim().toUpperCase();
+    if (giro && arete) { filas.push({ ...base, etapa: ETAPA_ARETE, estado: '', motivo: '', adn: '', observacion: arete }); que.push(`arete ASOCEBÚ ${arete}`); }
+    if (!filas.length) return;
+    setGuardando(true);
     try {
-      await guardar('asocebu_manga', { insertar: { asocebu_estados: [filaEstado({ animalId: a.id, fecha: hoy, origen, ...fila }, equipo)] } });
+      await guardar('asocebu_manga', { insertar: { asocebu_estados: filas.map((x) => filaEstado(x, equipo)) } });
+      // el arete asignado también queda en la ficha del animal (así se lo encuentra por su arete)
+      if (giro && arete && arete !== a.areteA) await api.guardarCambios(cambiosParaGuardar(new Map([[a.id, a]]), new Map([[a.id, { areteA: arete }]]), [], new Set(), hoy, equipo));
       await alGuardar();
-      setMsg({ ok: true, t: `Guardado: ${que}.` });
+      setMsg({ ok: true, t: `Guardado: ${que.join(' · ')}.` });
+      setF({ ...vacio(), etapa: f.etapa });
     } catch (err) {
       setMsg({ ok: false, t: 'No se guardó: ' + api.textoError(err) });
+    } finally {
+      setGuardando(false);
     }
   };
-  const decidir = (estado: string) => {
-    if (estado === 'Aceptado') { setMotivo(null); void anotar({ etapa, estado, motivo: '', adn: '', observacion: '' }, `${NOMBRE[etapa]} aceptado`); return; }
-    setMotivo({ estado, t: '' });
-  };
-  const confirmarMotivo = () => {
-    if (!motivo) return;
-    if (!motivo.t.trim()) { setMsg({ ok: false, t: 'Escribe el motivo o toca uno.' }); return; }
-    void anotar({ etapa, estado: motivo.estado, motivo: motivo.t.trim(), adn: '', observacion: '' }, `${NOMBRE[etapa]} ${motivo.estado.toLowerCase()} (${motivo.t.trim()})`);
-    setMotivo(null);
-  };
+
   return (
     <div className="manga-aso">
       <div className="aso-etapas">
@@ -65,7 +85,7 @@ export function PanelAsocebu({ animal: a, estados, equipo, hoy, origen, alGuarda
           const e = s.etapas.find((x) => x.etapa === k);
           const num_ = k === 'RGN' ? a.rgn : k === 'RGD' ? a.rgd : a.la;
           return (
-            <div key={k} className={'aso-etapa ' + claseEstado(e?.estado ?? '')}>
+            <div key={k} className={'aso-etapa ' + claseEstado(e?.estado ?? '')} title={notaDe(k) || e?.motivo || ''}>
               <span className="k">{NOMBRE[k]}</span>
               <span className="v">{e?.estado || (num_ ? 'Sí' : '—')}</span>
               <span className="d">{num_ || (e?.fecha ? fmt(e.fecha) : '')}{e?.motivo ? ` · ${e.motivo}` : ''}</span>
@@ -74,59 +94,56 @@ export function PanelAsocebu({ animal: a, estados, equipo, hoy, origen, alGuarda
         })}
         <div className={'aso-etapa ' + (s.adn === 'Sí' ? 'bien' : s.adn ? 'falta' : '')}><span className="k">ADN</span><span className="v">{s.adn === 'Sí' ? 'Tomada' : s.adn === 'No' ? 'Sin muestra' : s.adn || '—'}</span><span className="d">muestra</span></div>
         <div className={'aso-etapa ' + (s.marca ? 'bien' : '')}><span className="k">Marca</span><span className="v">{s.marca ? 'Hecha' : '—'}</span><span className="d">de fuego</span></div>
-        {/girolando/i.test(a.raza) && <div className={'aso-etapa ' + (s.arete ? 'bien' : 'falta')}><span className="k">Arete</span><span className="v">{s.arete || 'Falta'}</span><span className="d">ASOCEBÚ</span></div>}
+        {giro && <div className={'aso-etapa ' + (s.arete || a.areteA ? 'bien' : 'falta')}><span className="k">Arete</span><span className="v">{s.arete || a.areteA || 'Falta'}</span><span className="d">ASOCEBÚ</span></div>}
       </div>
       {s.pendientes.length > 0
         ? <ul className="aso-pendientes">{s.pendientes.map((p) => <li key={p.k + p.texto}>{p.texto}</li>)}</ul>
         : <span className="aso-nada">{s.ajeno ? 'Sin registro ni revisiones de ASOCEBÚ: nada que hacerle.' : 'No le falta nada de ASOCEBÚ.'}</span>}
-      <div className="aso-bloque">
-        <span className="etiqueta-seccion">Decisión del técnico</span>
-        <div className="lotes-elegir">{ETAPAS.map((k) => <button key={k} className={etapa === k ? 'on' : ''} onClick={() => { setEtapa(k); setMotivo(null); }}>{NOMBRE[k]}</button>)}</div>
-        <div className="aso-botones">
-          {BOTONES_REGISTRO.map((x) => (
-            <button key={x} className={'aso-grande ' + claseEstado(x) + (actual?.estado === x ? ' on' : '')} aria-pressed={actual?.estado === x} onClick={() => decidir(x)}>
-              {x === 'Aceptado' ? '✓ Aceptado' : x === 'Descartado' ? '✕ Descartado' : '… Pendiente'}
-            </button>
-          ))}
-        </div>
-        {motivo && (
-          <div className="form-notrab">
-            <span className="titulo">{motivo.estado === 'Descartado' ? 'Motivo del descarte' : 'Por qué queda pendiente'} ({NOMBRE[etapa]})</span>
-            <div className="chips-motivo">{MOTIVOS_ASO.map((m) => <button key={m} className={motivo.t === m ? 'on' : ''} onClick={() => setMotivo({ ...motivo, t: m })}>{m}</button>)}</div>
-            <input type="text" autoFocus value={motivo.t} aria-label="Motivo ASOCEBÚ" placeholder="Escribe el motivo o toca uno de arriba" onChange={(e) => setMotivo({ ...motivo, t: e.currentTarget.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmarMotivo(); } }} />
-            <div className="acciones">
-              <button className="principal" onClick={confirmarMotivo}>{motivo.estado === 'Descartado' ? 'Descartar' : 'Dejar pendiente'}</button>
-              <button className="boton" onClick={() => setMotivo(null)}>Cancelar</button>
-            </div>
-          </div>
+      {notaDe(f.etapa) && <span className="suave">Nota anterior ({NOMBRE[f.etapa]}): {notaDe(f.etapa)}</span>}
+
+      <div className="aso-form">
+        <label>Etapa
+          <select value={f.etapa} aria-label="Etapa ASOCEBÚ" onChange={(e) => set({ etapa: e.currentTarget.value as EtapaRegistro })}>
+            {ETAPAS.map((k) => <option key={k} value={k}>{NOMBRE[k]}</option>)}
+          </select>
+        </label>
+        <label>Decisión del técnico
+          <select value={f.decision} aria-label="Decisión del técnico" className={claseEstado(f.decision)} onChange={(e) => set({ decision: e.currentTarget.value, motivo: '' })}>
+            <option value="">— sin cambio —</option>
+            {BOTONES_REGISTRO.map((x) => <option key={x} value={x}>{x}</option>)}
+          </select>
+        </label>
+        <label>Muestra de ADN
+          <select value={f.adn} aria-label="Muestra de ADN" onChange={(e) => set({ adn: e.currentTarget.value })}>
+            <option value="">— sin cambio —</option><option value="Sí">Tomada</option><option value="No">No se tomó</option><option value="Pendiente">Pendiente</option>
+          </select>
+        </label>
+        <label>Marca de fuego
+          <select value={s.marca ? 'hecha' : f.marca ? 'hecha' : ''} disabled={s.marca} aria-label="Marca de fuego" onChange={(e) => set({ marca: e.currentTarget.value === 'hecha' })}>
+            <option value="">{s.marca ? 'Ya está hecha' : '— sin hacer —'}</option><option value="hecha">Hecha hoy</option>
+          </select>
+        </label>
+        {conMotivo && (
+          <label>{f.decision === 'Descartado' ? 'Motivo del descarte' : 'Motivo de pendiente'}
+            <select value={f.motivo} aria-label="Motivo ASOCEBÚ" onChange={(e) => set({ motivo: e.currentTarget.value })}>
+              <option value="">— elige o escribe la nota —</option>
+              {MOTIVOS_ASO.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+          </label>
         )}
-      </div>
-      <div className="aso-dos">
-        <div className="aso-bloque">
-          <span className="etiqueta-seccion">Muestra de ADN</span>
-          <div className="aso-botones">
-            {[['Sí', 'Tomada'], ['No', 'No'], ['Pendiente', 'Pendiente']].map(([v, t]) => (
-              <button key={v} className={'aso-grande chico ' + (v === 'Sí' ? 'bien' : 'falta') + (s.adn === v ? ' on' : '')} aria-pressed={s.adn === v} onClick={() => void anotar({ etapa, estado: '', motivo: '', adn: v, observacion: '' }, `ADN ${v === 'No' ? 'no tomada' : t.toLowerCase()}`)}>{t}</button>
-            ))}
-          </div>
-        </div>
-        <div className="aso-bloque">
-          <span className="etiqueta-seccion">Marca de fuego</span>
-          <div className="aso-botones">
-            <button className={'aso-grande chico bien' + (s.marca ? ' on' : '')} aria-pressed={s.marca} disabled={s.marca} onClick={() => void anotar({ etapa: ETAPA_MARCA, estado: 'Hecha', motivo: '', adn: '', observacion: '' }, 'marca de fuego hecha')}>{s.marca ? 'Marca hecha ✓' : 'Marcar hecha'}</button>
-          </div>
-        </div>
-        {/girolando/i.test(a.raza) && !a.areteA && (
-          <div className="aso-bloque">
-            <span className="etiqueta-seccion">Arete ASOCEBÚ</span>
-            <div className="campos-manga" style={{ gridTemplateColumns: '1fr auto' }}>
-              <label>Número<input value={arete} aria-label="Arete ASOCEBÚ" placeholder={s.arete || '1234-A'} onChange={(e) => setArete(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && arete.trim()) { e.preventDefault(); void anotar({ etapa: ETAPA_ARETE, estado: '', motivo: '', adn: '', observacion: arete.trim() }, `arete ${arete.trim()}`); } }} /></label>
-              <button className="aso-grande chico bien" disabled={!arete.trim()} onClick={() => void anotar({ etapa: ETAPA_ARETE, estado: '', motivo: '', adn: '', observacion: arete.trim() }, `arete ${arete.trim()}`)}>Guardar</button>
-            </div>
-          </div>
+        {giro && (
+          <label>Arete ASOCEBÚ asignado
+            <input value={f.arete} aria-label="Arete ASOCEBÚ asignado" placeholder={s.arete || a.areteA || 'Ej.: 1234-A'} onChange={(e) => set({ arete: e.currentTarget.value })} />
+          </label>
         )}
+        <label className="ancho">{conMotivo ? `Nota: por qué ${f.decision === 'Descartado' ? 'se descartó' : 'queda pendiente'}` : 'Nota (opcional)'}
+          <input value={f.nota} aria-label="Nota ASOCEBÚ" placeholder={conMotivo ? 'Ej.: hernia de 3 cm, volver a revisar en la próxima visita' : 'Lo que dijo el técnico'} onChange={(e) => set({ nota: e.currentTarget.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void guardarTodo(); } }} />
+        </label>
       </div>
-      {msg && <div className={'campo-aviso' + (msg.ok ? ' ok' : '')} role={msg.ok ? 'status' : 'alert'}><span>{msg.t}</span></div>}
+      <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
+        <button className="boton primario chico" disabled={!hay || guardando} onClick={() => void guardarTodo()}>{guardando ? 'Guardando…' : 'Guardar ASOCEBÚ'}</button>
+        {msg && <span className={'campo-aviso' + (msg.ok ? ' ok' : '')} role={msg.ok ? 'status' : 'alert'}>{msg.t}</span>}
+      </div>
     </div>
   );
 }
