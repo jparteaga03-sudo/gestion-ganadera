@@ -7,6 +7,8 @@ import type { ReactNode } from 'react';
 import { MenuFiltro, VACIAS } from '../planilla/Planilla.tsx';
 import { celdaDato, claseDeTitulo } from './Etiqueta.tsx';
 import { num } from '../util.ts';
+import type { ConBaja } from './marcaBaja.ts';
+import { columnaBaja, filaClaseBaja, tieneBaja } from './marcaBaja.ts';
 
 export interface ColumnaTabla<T> {
   titulo: string;
@@ -36,11 +38,19 @@ interface Props<T> {
   sinCuenta?: boolean;
   /** Para avisar afuera cuántas quedaron con los filtros. */
   alFiltrar?: (visibles: T[]) => void;
+  /**
+   * El animal de cada fila (listas de participación en trabajos): si murió, se vendió o se descartó, su fila va en
+   * rojo con «murió el …» (columna «Baja», si la lista no la trae) y la cuenta dice cuántos no cuentan.
+   */
+  animal?: (f: T) => ConBaja | null | undefined;
 }
 
 const texto = (v: string | number | null | undefined) => (v === null || v === undefined ? '' : String(v)).trim();
 
-export default function TablaDatos<T>({ filas, columnas, clave, vacio = 'Nada para mostrar.', alto = 'min(70vh, 760px)', compacta = true, porPagina = 300, filaClase, alFila, sinCuenta = false, alFiltrar }: Props<T>) {
+export default function TablaDatos<T>({ filas, columnas, clave, vacio = 'Nada para mostrar.', alto = 'min(70vh, 760px)', compacta = true, porPagina = 300, filaClase, alFila, sinCuenta = false, alFiltrar, animal }: Props<T>) {
+  const hayBajas = useMemo(() => !!animal && filas.some((f) => tieneBaja(animal(f))), [filas, animal]);
+  const columnasIn = columnas;
+  columnas = useMemo(() => (hayBajas && animal && !columnasIn.some((c) => c.titulo === 'Baja') ? [...columnasIn, columnaBaja(animal)] : columnasIn), [columnasIn, hayBajas, animal]);
   const [filtros, setFiltros] = useState<Map<number, Set<string>>>(new Map());
   const [orden, setOrden] = useState<{ c: number; dir: 1 | -1 } | null>(null);
   const [menu, setMenu] = useState<{ c: number; x: number; y: number } | null>(null);
@@ -101,6 +111,7 @@ export default function TablaDatos<T>({ filas, columnas, clave, vacio = 'Nada pa
       {!sinCuenta && (
         <div className="tabla-cuenta">
           <span>{hayFiltros ? <><strong>{num(vistas.length)}</strong> de {num(filas.length)}</> : <><strong>{num(filas.length)}</strong> {filas.length === 1 ? 'fila' : 'filas'}</>}</span>
+          {hayBajas && animal && (() => { const n = vistas.filter((f) => tieneBaja(animal(f))).length; return n ? <span className="cuenta-baja">{num(n)} con baja (en rojo, no cuentan)</span> : null; })()}
           {hayFiltros && <button className="boton chico" onClick={() => setFiltros(new Map())}>Quitar filtros</button>}
           {orden && <button className="boton chico" onClick={() => setOrden(null)}>Quitar orden</button>}
           <span className="suave">Toca ▾ en una columna para filtrar u ordenar, como en Excel.</span>
@@ -138,7 +149,7 @@ export default function TablaDatos<T>({ filas, columnas, clave, vacio = 'Nada pa
           </thead>
           <tbody>
             {mostradas.map((f, i) => (
-              <tr key={clave(f, i)} className={filaClase?.(f) ?? ''} onClick={alFila ? () => alFila(f) : undefined} style={alFila ? undefined : { cursor: 'default' }}>
+              <tr key={clave(f, i)} className={[filaClase?.(f) ?? '', animal ? filaClaseBaja(animal(f)) : ''].join(' ').trim()} onClick={alFila ? () => alFila(f) : undefined} style={alFila ? undefined : { cursor: 'default' }}>
                 {columnas.map((c, j) => <td key={j} className={[c.num ? 'num' : '', c.clase?.(f) ?? ''].join(' ')}>{c.celda ? c.celda(f) : conColor[j] ? celdaDato(c.titulo, c.valor(f)) ?? texto(c.valor(f)) : texto(c.valor(f))}</td>)}
               </tr>
             ))}

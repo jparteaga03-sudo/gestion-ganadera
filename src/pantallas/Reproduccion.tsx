@@ -333,7 +333,7 @@ function PestanaPartida({ partida, porId }: { partida: EventoRepro[]; porId: Map
         )}
       </div>
       <TablaDatos<(typeof vis)[number]>
-        filas={vis} clave={(e) => e.id} vacio={partida.length ? 'Ninguna coincide.' : 'Todas las preñadas tienen su servicio en el Excel.'}
+        filas={vis} clave={(e) => e.id} vacio={partida.length ? 'Ninguna coincide.' : 'Todas las preñadas tienen su servicio en el Excel.'} animal={(e) => porId.get(e.animalId)}
         columnas={[
           { titulo: 'Animal', valor: (e) => { const a = porId.get(e.animalId); return a ? textoAnimal(a) : ''; }, celda: (e) => { const a = porId.get(e.animalId); return a ? <ChipAnimal a={a} /> : '—'; } },
           { titulo: 'Raza y categoría', valor: (e) => { const a = porId.get(e.animalId); return a ? descripcionAnimal(a) : ''; } },

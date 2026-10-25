@@ -234,7 +234,7 @@ function CrearCds({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoServicio; cerrar: () =
           <label className="campo-editar"><span className="k">Fecha de envío</span><input type="text" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} /></label>
           <label className="campo-editar"><span className="k">RGD del toro</span><input type="text" value={rgd} onChange={(e) => setRgd(e.currentTarget.value)} placeholder="anótalo en REPRODUCCIÓN › Toros" /></label>
         </div>
-        <TablaDatos alto="320px" filas={g.filas} clave={(x) => x.clave} columnas={[
+        <TablaDatos alto="320px" filas={g.filas} clave={(x) => x.clave} animal={(x) => ctx.porId.get(x.animalId)} columnas={[
           { titulo: 'Matriz', valor: (x) => { const a = ctx.porId.get(x.animalId); return a ? textoAnimal(a) : ''; }, celda: (x) => { const a = ctx.porId.get(x.animalId); return a ? <ChipAnimal a={a} sinLapiz /> : '—'; } },
           { titulo: 'RGN', valor: (x) => x.rgn },
           { titulo: 'RGD / L.A.', valor: (x) => x.rgd },

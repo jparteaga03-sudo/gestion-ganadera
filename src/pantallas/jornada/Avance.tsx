@@ -8,6 +8,7 @@ import type { Datos } from '../../App.tsx';
 import * as api from '../../datos/api.ts';
 import { excelLista, nombreArchivo } from '../../datos/exportarSanidad.ts';
 import { num } from '../../util.ts';
+import { textoCuenta } from '../../componentes/marcaBaja.ts';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
 import { ChipAnimal, coincideAnimal, textoAnimal } from '../Identidad.tsx';
 import { Buscador, pct } from '../repro/comun.tsx';
@@ -71,7 +72,7 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
       {aviso && <div className="aviso error" onClick={() => setAviso('')}><span>{aviso}</span></div>}
       <div className="rejilla">
         <div className="tarjeta dato"><span className="etiqueta">En lista</span><span className="valor">{num(r.enLista)}</span><span className="detalle">{j.alcance.lotes.length ? j.alcance.lotes.join(', ') : 'todos los activos'}</span></div>
-        <div className="tarjeta dato"><span className="etiqueta">Vinieron</span><span className="valor">{num(r.vinieron)}</span><span className="detalle">{pct0} de la lista{r.fueraDeLista ? ` · ${num(r.fueraDeLista)} fuera de lista` : ''}</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Vinieron</span><span className="valor">{num(r.vinieron)}</span><span className="detalle">{pct0} de la lista{r.fueraDeLista ? ` · ${num(r.fueraDeLista)} fuera de lista` : ''}{r.conBaja.length ? ` · sin contar ${num(r.conBaja.length)} con baja` : ''}</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Faltan</span><span className="valor" style={{ color: r.faltan.length ? 'var(--rojo)' : undefined }}>{num(r.faltan.length)}</span><span className="detalle">en lista y todavía no pasaron</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Trabajadas</span><span className="valor">{num(r.trabajadas)}</span><span className="detalle">{num(r.noTrabajadas)} vinieron sin trabajarse</span></div>
         {j.actividades.calif && <div className="tarjeta dato"><span className="etiqueta">Calificación</span><span className="valor">{num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))}</span><span className="detalle">entran a servicio · {num(r.refugadas)} refugo · {num(r.descartes)} descarte</span></div>}
@@ -131,8 +132,8 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
       </div>
 
       <div className="panel">
-        <span className="etiqueta-seccion">Pasadas ({num(suyas.length)})</span>
-        <TablaDatos filas={[...suyas].reverse()} clave={(p) => p.id} vacio="Todavía no pasó ningún animal." columnas={[
+        <span className="etiqueta-seccion">Pasadas: {textoCuenta(suyas, (p) => porId.get(p.animalId))}</span>
+        <TablaDatos filas={[...suyas].reverse()} clave={(p) => p.id} vacio="Todavía no pasó ningún animal." animal={(p) => porId.get(p.animalId)} columnas={[
           { titulo: 'N.º', num: true, valor: (p) => p.orden, celda: (p) => num(p.orden) },
           { titulo: 'Hora', valor: (p) => p.hora.slice(0, 5) },
           { titulo: 'Animal', valor: (p) => { const a = porId.get(p.animalId); return a ? textoAnimal(a) : ''; }, celda: (p) => { const a = porId.get(p.animalId); return a ? <ChipAnimal a={a} /> : '—'; } },

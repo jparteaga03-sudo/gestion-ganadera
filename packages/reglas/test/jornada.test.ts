@@ -104,3 +104,14 @@ test('control lechero y toro asignado: lo que queda en la hoja de vida y el resu
   const t = eventosDePasada(j, pasada('p9', '0419', 9, { calif: 'Buena', toro: 'Tsunami (RGD REI-5120)' }));
   assert.deepEqual(t.filter((e) => e.tipo === 'toro').map((e) => [e.texto, e.resultado]), [['Tsunami (RGD REI-5120)', 'Asignado']]);
 });
+
+test('un animal que pasó y después murió queda en la historia pero no cuenta', () => {
+  const ps = [pasada('p1', '0419', 1, { peso: 400, calif: 'Buena' }), pasada('p2', '0444', 2, { peso: 500, calif: 'Buena' })];
+  const r = resumirJornada(j, ps, animales);
+  assert.deepEqual(r.conBaja, ['0444']);
+  assert.equal(r.vinieron, 1);
+  assert.equal(r.trabajadas, 1);
+  assert.equal(r.pesados, 1);
+  assert.equal(r.promedio, 400);
+  assert.deepEqual(r.porCalif, { Buena: 1 });
+});

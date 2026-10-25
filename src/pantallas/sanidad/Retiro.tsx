@@ -63,7 +63,7 @@ export function PestanaRetiro({ datos, ix, irProductos, sinLista = false }: { da
           </select>
         </div>
         <TablaDatos
-          filas={vis} clave={(e) => e.id} vacio="Ningún tratamiento coincide."
+          filas={vis} clave={(e) => e.id} vacio="Ningún tratamiento coincide." animal={(e) => ix.porId.get(e.animalId)}
           columnas={[
             { titulo: 'Animal', valor: (e) => { const a = ix.porId.get(e.animalId); return a ? textoAnimal(a) : ''; }, celda: (e) => { const a = ix.porId.get(e.animalId); return a ? <ChipAnimal a={a} /> : '—'; } },
             { titulo: 'Fecha', valor: (e) => e.fecha ?? '', celda: (e) => fechaTxt(e.fecha, e.fechaAprox) },

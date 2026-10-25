@@ -253,11 +253,18 @@ export interface ResumenJornada {
   porTropa: Record<string, number>;
   /** Diagnóstico: preñadas y vacías. */
   diag: { prenadas: number; vacias: number };
+  /** Pasaron por la manga y hoy tienen baja (murieron, se vendieron o descartaron): no cuentan en nada de arriba. */
+  conBaja: string[];
 }
 
 export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJornada[]): ResumenJornada {
   const lista = animales.filter((a) => enLista(j, a));
-  const suyas = pasadas.filter((p) => p.jornadaId === j.id);
+  // los que pasaron y hoy tienen baja siguen en la historia, pero no cuentan en ningún conteo
+  const estadoDe = new Map(animales.map((a) => [a.id, a.estado]));
+  const deBaja = (id: string) => { const e = estadoDe.get(id); return !!e && e !== 'Activo'; };
+  const todas = pasadas.filter((p) => p.jornadaId === j.id);
+  const conBaja = [...new Set(todas.filter((p) => deBaja(p.animalId)).map((p) => p.animalId))];
+  const suyas = todas.filter((p) => !deBaja(p.animalId));
   const vinieron = new Set(suyas.map((p) => p.animalId));
   const ultimaDe = new Map<string, Pasada>();
   for (const p of [...suyas].sort((x, y) => x.orden - y.orden)) ultimaDe.set(p.animalId, p);
@@ -310,7 +317,7 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
     pesados, promedio: pesados ? Math.round((suma / pesados) * 10) / 10 : null,
     leche: { enProduccion: lProd, secas: lSecas, litros: Math.round(litrosT * 10) / 10, promedio: lProd ? Math.round((litrosT / lProd) * 100) / 100 : null },
     porLote: [...lotes.entries()].map(([lote, r]) => ({ lote, ...r })).sort((x, y) => y.enLista - x.enLista),
-    porTrabajo, porTropa, diag,
+    porTrabajo, porTropa, diag, conBaja,
   };
 }
 

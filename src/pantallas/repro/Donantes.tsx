@@ -122,7 +122,7 @@ function ResumenDonantes({ eventos, porId, toros, volverAPasar }: { eventos: Eve
         </label>
       </div>
       <TablaDatos<(typeof vis)[number]>
-        filas={vis} clave={(f) => f.id} vacio="Ninguna donante coincide."
+        filas={vis} clave={(f) => f.id} vacio="Ninguna donante coincide." animal={(f) => f.animal}
         columnas={[
           { titulo: 'Donante', valor: (f) => (f.animal ? textoAnimal(f.animal) : ''), celda: (f) => (f.animal ? <ChipAnimal a={f.animal} /> : '—') },
           { titulo: 'Raza', valor: (f) => (f.animal ? f.animal.raza + (f.animal.grado ? ' ' + f.animal.grado : '') : '') },

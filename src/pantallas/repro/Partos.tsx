@@ -99,7 +99,7 @@ export function HistorialPartos({ datos, familia, porId }: { datos: Datos; famil
         <div className="tarjeta dato"><span className="etiqueta">Destetados · al pie</span><span className="valor">{num(n('Destetado'))} · {num(n('Al pie'))}</span><span className="detalle">terneros vivos</span></div>
       </div>
       <div className="tarjeta">
-        <TablaDatos<Parto> filas={vis} clave={(p) => p.clave} vacio="Ningún parto en esas fechas." columnas={[
+        <TablaDatos<Parto> filas={vis} clave={(p) => p.clave} vacio="Ningún parto en esas fechas." animal={(p) => porId.get(p.madreId)} columnas={[
           { titulo: 'Fecha', valor: (p) => p.fecha, celda: (p) => fmt(p.fecha) },
           { titulo: 'Madre', valor: (p) => { const a = porId.get(p.madreId); return a ? textoAnimal(a) : ''; }, celda: (p) => { const a = porId.get(p.madreId); return a ? <ChipAnimal a={a} /> : '—'; } },
           { titulo: 'Raza', valor: (p) => porId.get(p.madreId)?.raza ?? '' },

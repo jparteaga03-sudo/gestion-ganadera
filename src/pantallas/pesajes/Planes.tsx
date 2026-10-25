@@ -301,7 +301,7 @@ function TableroPlan({ datos, x, recargar, volver, msgInicial }: { datos: Datos;
 
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <h2>Cada animal del grupo</h2>
-        <TablaDatos filas={filas} clave={(r) => r.animalId} alto="460px" filaClase={(r) => (conBaja(porId.get(r.animalId)) ? 'plan-baja' : '')} columnas={[
+        <TablaDatos filas={filas} clave={(r) => r.animalId} alto="460px" animal={(r) => porId.get(r.animalId)} filaClase={(r) => (conBaja(porId.get(r.animalId)) ? 'plan-baja' : '')} columnas={[
           { titulo: 'Animal', valor: (r) => { const a = porId.get(r.animalId); return a ? textoAnimal(a) : ''; }, celda: (r) => { const a = porId.get(r.animalId); return a ? <ChipAnimal a={a} /> : <span className="suave">(ya no está en la base)</span>; } },
           { titulo: 'Categoría', valor: (r) => porId.get(r.animalId)?.categoria ?? '' },
           { titulo: 'Tropa', valor: (r) => porId.get(r.animalId)?.lote ?? '' },

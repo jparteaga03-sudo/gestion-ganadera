@@ -1155,3 +1155,5 @@ button.linea-preg:hover { background: #fff; }
 .alerta-manga.dejada { border-width: 1px; border-style: dashed; background: #fbfcfd; border-color: #b8c3cf; color: var(--texto-2); padding: 5px 10px; }
 .alerta-manga.dejada .texto { display: block; font-size: 13px; }
 .alerta-manga.dejada .texto b { font-size: 13px; color: var(--texto); }
+/* cuenta de la tabla: cuántos con baja (no cuentan) */
+.tabla-cuenta .cuenta-baja { color: var(--rojo-texto); font-weight: 600; }

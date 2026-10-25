@@ -202,7 +202,7 @@ export default function JornadaPantalla({ datos, ir, recargar }: Props) {
                   <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
                     <strong style={{ fontSize: 16 }}>{x.nombre}{x.fecha === hoy ? <span className="pill en-curso">hoy</span> : null}{x.id === activa?.id ? <span className="pill por" style={{ marginLeft: 6 }}>activa</span> : null}</strong>
                     <span className="muted" style={{ fontSize: 13 }}>
-                      {fmt(x.fecha)} · en lista {num(r.enLista)} · vinieron {num(r.vinieron)} · faltan {num(r.faltan.length)}
+                      {fmt(x.fecha)} · en lista {num(r.enLista)} · vinieron {num(r.vinieron)}{r.conBaja.length ? ` (sin contar ${num(r.conBaja.length)} con baja)` : ''} · faltan {num(r.faltan.length)}
                       {x.actividades.calif ? ` · entran ${num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))} · refugadas ${num(r.refugadas)}${r.descartes ? ` · descarte ${num(r.descartes)}` : ''}` : ''}
                       {x.actividades.peso && r.promedio !== null ? ` · peso promedio ${num(r.promedio, 1)} kg` : ''}
                       {x.actividades.leche ? ` · ${num(r.leche.litros, 1)} litros de ${num(r.leche.enProduccion)} vacas (${num(r.leche.secas)} secas)` : ''}
@@ -229,7 +229,7 @@ export default function JornadaPantalla({ datos, ir, recargar }: Props) {
               { titulo: 'Tipo', valor: (x) => x.tipo },
               { titulo: 'Fecha', valor: (x) => x.fecha, celda: (x) => fmt(x.fecha) },
               { titulo: 'En lista', num: true, valor: (x) => resumenDe.get(x.id)!.enLista, celda: (x) => num(resumenDe.get(x.id)!.enLista) },
-              { titulo: 'Vinieron', num: true, valor: (x) => resumenDe.get(x.id)!.vinieron, celda: (x) => num(resumenDe.get(x.id)!.vinieron) },
+              { titulo: 'Vinieron', num: true, valor: (x) => resumenDe.get(x.id)!.vinieron, celda: (x) => { const r = resumenDe.get(x.id)!; return <>{num(r.vinieron)}{r.conBaja.length ? <div className="suave" style={{ color: 'var(--rojo-texto)' }}>sin contar {num(r.conBaja.length)} con baja</div> : null}</>; } },
               { titulo: 'Qué se cargó', valor: (x) => { const r = resumenDe.get(x.id)!; return [Object.entries(r.porCalif).map(([k, n]) => `${k} ${num(n)}`).join(' · '), r.pesados ? `${num(r.pesados)} pesos (promedio ${num(r.promedio ?? 0, 1)} kg)` : ''].filter(Boolean).join(' · '); } },
               { titulo: '', sinFiltro: true, valor: () => '', celda: (x) => <>
                 <button className="boton chico" onClick={() => { setActivaId(x.id); setVista('avance'); }}>Avance</button>{' '}

@@ -102,7 +102,7 @@ export function PestanaRegistros({ ctx }: { ctx: Ctx }) {
           {BOTONES_REGISTRO.map((x) => <button key={x} className={'boton chico estado-aso ' + BOTON_ESTADO[x].clase} disabled={!visibles.length} onClick={() => setCambio({ ids: visibles.map((f) => f.id), estado: x })}>{BOTON_ESTADO[x].t}…</button>)}
         </div>
         {aviso && <div className="aviso ok"><span>{aviso}</span></div>}
-        <TablaDatos alFiltrar={ponerVisibles} filas={filas} clave={(f) => f.id} columnas={[
+        <TablaDatos alFiltrar={ponerVisibles} filas={filas} clave={(f) => f.id} animal={(f) => ctx.porId.get(f.id)} columnas={[
           { titulo: 'Animal', valor: (f) => textoAnimal(ctx.porId.get(f.id)!), celda: (f) => <ChipAnimal a={ctx.porId.get(f.id)!} /> },
           { titulo: 'Raza', valor: (f) => ctx.porId.get(f.id)?.raza ?? '' },
           { titulo: 'Categoría', valor: (f) => ctx.porId.get(f.id)?.categoria ?? '' },
