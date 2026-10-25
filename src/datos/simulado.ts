@@ -5,10 +5,10 @@ type Fila = Record<string, unknown>;
 const tablas: Record<string, Fila[]> = {
   importaciones: [], animales: [], funciones: [], registros_asocebu: [], toros: [], eventos_repro: [], eventos_sanidad: [], productos_sanitarios: [], eventos_trabajo: [],
   jornadas: [], pasadas: [], alertas_silenciadas: [], campanas: [], campana_animales: [],
-  asocebu_documentos: [], asocebu_estados: [], embriones_fiv: [], asocebu_plantillas: [],
+  asocebu_documentos: [], asocebu_estados: [], embriones_fiv: [], asocebu_plantillas: [], partos: [],
 };
 /** Una importación nueva no anula los productos sanitarios ni las jornadas y pasadas (como en lib.rs). */
-const NO_SE_ANULAN = new Set(['productos_sanitarios', 'jornadas', 'pasadas', 'alertas_silenciadas', 'campanas', 'campana_animales', 'asocebu_documentos', 'asocebu_estados', 'embriones_fiv', 'asocebu_plantillas']);
+const NO_SE_ANULAN = new Set(['productos_sanitarios', 'jornadas', 'pasadas', 'alertas_silenciadas', 'campanas', 'campana_animales', 'asocebu_documentos', 'asocebu_estados', 'embriones_fiv', 'asocebu_plantillas', 'partos']);
 const TABLAS_ASOCEBU = ['asocebu_documentos', 'asocebu_estados', 'embriones_fiv', 'asocebu_plantillas'];
 const esManga = (f: Fila) => String(f.origen ?? '').startsWith('Manga');
 const config: Record<string, string> = {};
@@ -75,11 +75,13 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
         for (const f of vivos('pasadas')) if (f.animal_id === r.antes) f.animal_id = r.despues;
         for (const f of vivos('alertas_silenciadas')) if (f.animal_id === r.antes) f.animal_id = r.despues;
         for (const f of vivos('campana_animales')) if (f.animal_id === r.antes) f.animal_id = r.despues;
+        for (const f of vivos('partos')) if (f.madre_id === r.antes) f.madre_id = r.despues;
         for (const f of vivos('asocebu_estados')) if (f.animal_id === r.antes) f.animal_id = r.despues;
         for (const f of vivos('embriones_fiv')) if (f.donante_id === r.antes) f.donante_id = r.despues;
       }
       const activos = new Set(vivos('animales').map((a) => a.id));
       for (const t of ['eventos_trabajo', 'eventos_sanidad', 'pasadas', 'alertas_silenciadas', 'campana_animales', 'asocebu_estados']) for (const f of vivos(t)) if (!activos.has(f.animal_id)) { f.anulado = 1; mangaSinAnimal++; }
+      for (const f of vivos('partos')) if (!activos.has(f.madre_id)) { f.anulado = 1; mangaSinAnimal++; }
       return { insertados, anulados, respaldo, mangaReenlazados, mangaSinAnimal };
     }
     case 'guardar_asocebu': {
@@ -203,6 +205,19 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       for (const k of Object.keys(d.jornada)) { if (k === 'id') continue; if (!EDIT.includes(k)) throw new Error(`El campo ${k} no se puede cambiar`); ya[k] = d.jornada[k]; }
       ya.modificado_en = d.cuando;
       return { id: d.jornada.id, nueva: false };
+    }
+    case 'guardar_parto': {
+      const d = args.datos as { cuando: string; parto?: Fila; anular?: string };
+      if (d.parto) {
+        if (!vivos('animales').some((a) => a.id === d.parto!.madre_id)) throw new Error('FOREIGN KEY constraint failed');
+        tablas.partos.push({ ...d.parto });
+        return { id: d.parto.id };
+      }
+      const f = vivos('partos').find((x) => x.id === d.anular);
+      if (!f) throw new Error('No se encontró el parto');
+      f.anulado = 1;
+      f.modificado_en = d.cuando;
+      return { id: d.anular };
     }
     case 'guardar_campana': {
       const d = args.datos as { cuando: string; campana: Fila; animales?: Fila[]; cambios_animales?: Fila[] };

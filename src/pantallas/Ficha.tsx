@@ -158,6 +158,8 @@ export default function Ficha({ animal: a, alertas, asocebu, importaciones, madr
             <Campo k="Categoría" v={a.categoria} />
             <Campo k="Lote" v={a.lote} />
             <Campo k="Nacimiento" v={fmt(a.nacimiento)} />
+            <Campo k="Peso al nacer" v={a.pesoNacimiento !== null && a.pesoNacimiento !== undefined ? `${String(a.pesoNacimiento).replace('.', ',')} kg` : ''} />
+            <Campo k="Ternero al pie" v={a.separadoMadre ? 'Se separó de la madre al nacer' : ''} />
             <Campo k="Último trabajo" v={fmt(a.ultimoTrabajo)} />
             <Campo k="Nota" v={a.nota} />
             <Campo k="Baja" v={a.estado !== 'Activo' ? [a.bajaFecha ? fmt(a.bajaFecha) + (a.bajaFechaAprox ? ' aprox.' : '') : 'fecha sin dato', a.bajaCausa || 'causa sin dato'].join(' · ') + (a.baja ? ` (${a.baja})` : '') : a.baja} />

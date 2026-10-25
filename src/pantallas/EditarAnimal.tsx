@@ -29,7 +29,7 @@ interface FormBaja { tipo: string; fecha: string; causa: string; destino: string
 
 const GRUPOS: { t: string; claves: string[] }[] = [
   { t: 'Identificación', claves: ['eid', 'eid4', 'lomo', 'ternero', 'areteA', 'rgn', 'rgd', 'la'] },
-  { t: 'Datos', claves: ['raza', 'mocho', 'grado', 'sexo', 'nacimiento', 'categoria', 'lote', 'estado', 'funciones'] },
+  { t: 'Datos', claves: ['raza', 'mocho', 'grado', 'sexo', 'nacimiento', 'pesoNacimiento', 'categoria', 'lote', 'estado', 'funciones'] },
   { t: 'Reproducción', claves: ['estadoRepro', 'fechaServicio', 'partoProbable', 'madreEid', 'madreLid', 'donante', 'padre'] },
   { t: 'Nota', claves: ['nota'] },
 ];

@@ -119,7 +119,7 @@ export default function Inicio({ datos, ir, recargar }: Props) {
     { t: 'Sanidad', dibujo: 'jeringa', n: `${num(c.san30)} aplicaciones en 30 días${c.ref.length ? ` · ${num(c.ref.length)} refuerzos tocan` : ''}`, color: '#1E7A4C', ir: () => ir('sanidad'), ...listo },
     { t: 'Reproducción', dibujo: 'pajuela', n: `${num(c.prenadas)} preñadas · ${num(c.pendDiag)} servidas sin diagnóstico`, color: '#2F6FC0', ir: () => ir('reproduccion'), ...listo },
     { t: 'Producción lechera', dibujo: 'leche', n: `${num(c.enOrdeno)} en ordeño`, color: '#15807A', ir: () => ir('leche'), ...listo },
-    { t: 'Nacimientos', dibujo: 'parto', n: `${num(c.parir.length)} partos esperados en 30 días`, color: '#C2477E', ...pronto },
+    { t: 'Nacimientos', dibujo: 'parto', n: `${num(c.parir.length)} partos esperados en 30 días`, color: '#C2477E', ir: () => ir('nacimientos'), ...listo },
     { t: 'ASOCEBÚ', dibujo: 'medalla', n: datos.asocebu.length ? `${num(c.asoPend)} pendientes · ${num(c.asoRech)} rechazados (en la ficha)` : 'Registro de terneros y decisiones', color: '#C98A12', ir: () => ir('asocebu'), ...listo },
     { t: 'Muertes, descartes y ventas', dibujo: 'baja', n: `${num(c.bajasAnio)} bajas en ${hoy.slice(0, 4)}`, color: '#4a5868', ir: () => ir('bajas'), ...listo },
     { t: 'Pesajes', dibujo: 'balanza', n: `${num(c.pes30)} pesados en 30 días`, color: '#6B4FBB', ir: () => ir('pesajes'), ...listo },

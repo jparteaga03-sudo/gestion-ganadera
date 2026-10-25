@@ -301,7 +301,7 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
         const doc: DocCdn = {
           metodo, raza: g.raza, numero: numero + i, anio: g.desde.slice(0, 4),
           filas: h.map((f) => ({
-            nombre: nombres[f.clave].trim(), rgn: f.rgn, arete: f.areteA, sexo: f.sexo, nacimiento: f.nacimiento, peso: null, padre: f.padre, padreRgd: f.padreRgd,
+            nombre: nombres[f.clave].trim(), rgn: f.rgn, arete: f.areteA, sexo: f.sexo, nacimiento: f.nacimiento, peso: ctx.porId.get(f.animalId)?.pesoNacimiento ?? null, padre: f.padre, padreRgd: f.padreRgd,
             recp: f.receptoraTxt, madreRgn: f.madreRgn, madreRgd: f.madreRgd, cds: cdsDe(f),
           })),
         };

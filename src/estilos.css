@@ -839,3 +839,8 @@ td.resultado.falta { color: var(--ambar); }
 .cabecera-sub h1 { margin: 0; }
 .cabecera-sub .volver-sub { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--primario); font-weight: 700; font-size: 13px; cursor: pointer; font-family: inherit; }
 .cabecera-sub .acciones-sub { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+
+/* NACIMIENTOS: formulario del parto */
+.form-parto .cria-parto { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--borde-tarjeta); border-left: 4px solid #C2477E; border-radius: 10px; background: #fff; }
+.form-parto .caja-al-pie { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--superficie-2); border: 1px solid var(--borde-tarjeta); }
+.form-parto .lotes-elegir button:disabled { opacity: 0.45; cursor: not-allowed; }

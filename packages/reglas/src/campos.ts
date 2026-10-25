@@ -19,6 +19,8 @@ export interface AnimalCampos {
   grado: string;
   sexo: string;
   nacimiento: Fecha | null;
+  /** Peso al nacer (kg). */
+  pesoNacimiento?: number | null;
   categoria: string;
   lote: string;
   funciones: string[];
@@ -260,6 +262,18 @@ export const CAMPOS_ANIMAL: DefCampoAnimal[] = [
     },
   },
   fecha('nacimiento', 'Fecha nac.'),
+  {
+    clave: 'pesoNacimiento', titulo: 'Peso al nacer (kg)', ancho: 90, ayuda: 'Kilos al nacer (de 5 a 90).',
+    texto: (a) => (a.pesoNacimiento === null || a.pesoNacimiento === undefined ? '' : String(a.pesoNacimiento).replace('.', ',')),
+    escribir: (t) => {
+      const x = s(t).replace(/\s*kg$/i, '').replace(',', '.');
+      if (!x) return { cambio: { pesoNacimiento: null } };
+      const n = Number(x);
+      if (!Number.isFinite(n) || n < 5 || n > 90) return { error: `«${t.trim()}» no es un peso al nacer: escribe los kilos (de 5 a 90)` };
+      return { cambio: { pesoNacimiento: Math.round(n * 10) / 10 } };
+    },
+    orden: (a) => String(a.pesoNacimiento ?? '').padStart(6, '0'),
+  },
   {
     clave: 'categoria', titulo: 'Categoría', ancho: 110, opciones: CATEGORIAS,
     texto: (a) => a.categoria,

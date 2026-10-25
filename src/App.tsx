@@ -13,19 +13,21 @@ import Pesajes from './pantallas/Pesajes.tsx';
 import Bajas from './pantallas/Bajas.tsx';
 import Descartes from './pantallas/Descartes.tsx';
 import Leche from './pantallas/Leche.tsx';
+import Nacimientos from './pantallas/Nacimientos.tsx';
 import Asocebu from './pantallas/Asocebu.tsx';
 import JornadaPantalla from './pantallas/Jornada.tsx';
 import EditarAnimal from './pantallas/EditarAnimal.tsx';
 import { EditorAnimal } from './pantallas/editorContexto.ts';
 import { tipoAlerta } from '../packages/reglas/src/alertas.ts';
 import type { Campana, MiembroCampana } from '../packages/reglas/src/campanas.ts';
+import type { Parto } from '../packages/reglas/src/nacimientos.ts';
 
-export type Pantalla = 'inicio' | 'jornada' | 'animales' | 'reproduccion' | 'sanidad' | 'pesajes' | 'bajas' | 'descartes' | 'leche' | 'asocebu' | 'importar';
+export type Pantalla = 'inicio' | 'jornada' | 'animales' | 'reproduccion' | 'sanidad' | 'pesajes' | 'bajas' | 'descartes' | 'leche' | 'asocebu' | 'nacimientos' | 'importar';
 
 /** Título de cada pantalla (las migas de la cabecera), como en el lienzo. */
 export const TITULOS: Record<Pantalla, string> = {
   inicio: 'Inicio', jornada: 'Jornada de trabajo', animales: 'Animales', reproduccion: 'Reproducción', sanidad: 'Sanidad', pesajes: 'Pesajes',
-  bajas: 'Muertes, descartes y ventas', descartes: 'Candidatas a descarte', leche: 'Producción lechera', asocebu: 'ASOCEBÚ', importar: 'Importar el Excel',
+  bajas: 'Muertes, descartes y ventas', descartes: 'Candidatas a descarte', leche: 'Producción lechera', asocebu: 'ASOCEBÚ', nacimientos: 'Nacimientos', importar: 'Importar el Excel',
 };
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -59,6 +61,8 @@ export interface Datos {
   /** CAMPAÑAS (trabajos de varios días) y sus animales con tropa de destino y toro. */
   campanas: Campana[];
   miembros: MiembroCampana[];
+  /** NACIMIENTOS: partos registrados en la app (con sus crías). */
+  partos: Parto[];
   hoy: string;
 }
 
@@ -79,6 +83,7 @@ export default function App() {
   const [silenciadas, setSilenciadas] = useState<AlertaSilenciada[]>([]);
   const [campanas, setCampanas] = useState<Campana[]>([]);
   const [miembros, setMiembros] = useState<MiembroCampana[]>([]);
+  const [partos, setPartos] = useState<Parto[]>([]);
   const [editando, setEditandoE] = useState<{ id: string; modo?: 'baja' } | null>(null);
   const setEditando = useCallback((id: string | null, modo?: 'baja') => setEditandoE(id ? { id, modo } : null), []);
   const [error, setError] = useState('');
@@ -91,10 +96,10 @@ export default function App() {
 
   const recargar = useCallback(async () => {
     try {
-      const [i, a, r, imp, ev, t, san, prod, trab, jor, pas, sil, cam, mie] = await Promise.all([
+      const [i, a, r, imp, ev, t, san, prod, trab, jor, pas, sil, cam, mie, par] = await Promise.all([
         api.info(), api.animales(), api.registrosAsocebu(), api.importaciones(), api.eventosRepro(), api.toros(),
         api.eventosSanidad(), api.productosSanitarios(), api.eventosTrabajo(), api.jornadas(), api.pasadas(), api.alertasSilenciadas(),
-        api.campanas(), api.miembrosCampanas(),
+        api.campanas(), api.miembrosCampanas(), api.partos(),
       ]);
       setInfo(i);
       setAnimales(a);
@@ -110,6 +115,7 @@ export default function App() {
       setSilenciadas(sil);
       setCampanas(cam);
       setMiembros(mie);
+      setPartos(par);
       setError('');
     } catch (err) {
       setError(api.textoError(err));
@@ -148,7 +154,7 @@ export default function App() {
     for (const m of miembros) por.set(m.campanaId, [...(por.get(m.campanaId) ?? []), m.animalId]);
     return jornadas.map((j) => (j.campanaId ? { ...j, alcance: { lotes: [], animales: por.get(j.campanaId) ?? [] } } : j));
   }, [jornadas, miembros]);
-  const datos: Datos = { info, animales, alertas, asocebu, importaciones, eventos, toros, sanidad, productos, trabajos, jornadas: jornadasEf, pasadas, silenciadas, campanas, miembros, hoy };
+  const datos: Datos = { info, animales, alertas, asocebu, importaciones, eventos, toros, sanidad, productos, trabajos, jornadas: jornadasEf, pasadas, silenciadas, campanas, miembros, partos, hoy };
   const ir = (p: Pantalla, alerta = '') => {
     setFiltroAlerta(alerta);
     if (p !== pantalla) setHistorial((h) => [...h.slice(-20), pantalla]);
@@ -200,6 +206,7 @@ export default function App() {
         {!cargando && pantalla === 'bajas' && <Bajas datos={datos} ir={ir} />}
         {!cargando && pantalla === 'descartes' && <Descartes datos={datos} ir={ir} />}
         {!cargando && pantalla === 'asocebu' && <Asocebu datos={datos} ir={ir} />}
+        {!cargando && pantalla === 'nacimientos' && <Nacimientos datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'leche' && <Leche datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'jornada' && <JornadaPantalla datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'importar' && <Importar datos={datos} ir={ir} recargar={recargar} hayCambiosSinGuardar={pendientes} />}
