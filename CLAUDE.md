@@ -829,3 +829,19 @@ pasado, días en leche y alertas se calculan al fin del rango.
   ámbar con «✎ Corregir». Trabajo: servicio de la madre más cercano a 283 días dentro de 240–320; si no, el de su último
   servicio antes del parto; si no, se junta con terneros de la misma raza/método/padre a ±20 días. Hijos de madre
   comercial (sin RGN, RGD, L.A., arete -A ni ASOCRALE) no se muestran. Se llenan RGN madre, RGD padre y receptora.
+
+## CDN como la que el dueño dio por correcta (v0.9.3)
+- El formato «CDN» (Nelore y Gyr) sale de la CDN N.º 13 que el dueño llenó a mano (con la columna ARETE), vaciada
+  antes de leerla con scratchpad/aso-gen/generar.py (el logo, de su dibujo). Retoques en formatosAsocebu.ts: la fecha
+  con la letra del peso y «[[C D S]]\nIA MN\nTE FIV» (htmlHoja agranda lo que va entre [[ ]]). CDN-Girolando sigue
+  siendo el formulario oficial (ya traía ARETE).
+- formularioCdn: nombre en mayúsculas, RGN, ARETE (N.º de ternero o arete ASOCEBÚ), HEMBRA / MACHO, dd/mm/aaaa, peso al
+  nacer, padre tal como está en el inventario («EL CRIADOR»; la regla de Carcaza es solo de la CDS) con su RGD del
+  catálogo, madre (Recp solo en FIV / TE, RGN, RGD o L.A.), CDS del servicio «IA-17». Criador y cabaña en mayúsculas.
+- Al crear la CDN: nombre de cada ternero (`nombreCdn`, con «DEL REINO» si se marca; aviso si se repite; queda en la
+  ficha: columna `animales.nombre`, migración 0024); RGD de cada toro (si falta se pregunta y queda en el catálogo con
+  guardar_toros); CDS de cada fila (`cdsDeNacimiento`: el documento CDS armado o marcado como enviado que tiene la
+  clave del servicio; si no, se escribe y se copia a las del mismo toro y día); filas ordenadas por N.º de CDS y fecha
+  (`ordenarCdn`); los RGN se proponen en ese orden y con las cifras del que escribió el dueño (REI-41 → REI-42).
+- Excel de un documento sin plantilla cargada: `excelDeFormato` (misma disposición de celdas del formulario, una
+  pestaña por hoja), no la lista simple.

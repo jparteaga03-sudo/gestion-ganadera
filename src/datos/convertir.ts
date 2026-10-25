@@ -277,7 +277,7 @@ export function filasParaGuardar(
       parto_probable: a.partoProbable, ultimo_trabajo: a.ultimoTrabajo, nacimiento: a.nacimiento, nota: a.nota, baja: a.baja,
       baja_fecha: a.bajaFecha, baja_fecha_aprox: a.bajaFechaAprox ? 1 : 0, baja_causa: a.bajaCausa,
       baja_destino: a.bajaDestino, baja_comprador: a.bajaComprador, baja_peso: a.bajaPeso, baja_precio: a.bajaPrecio,
-      peso_nacimiento: a.pesoNacimiento, separado_madre: a.separadoMadre ? 1 : 0, carimbo: a.carimbo ?? null,
+      peso_nacimiento: a.pesoNacimiento, separado_madre: a.separadoMadre ? 1 : 0, carimbo: a.carimbo ?? null, nombre: a.nombre ?? '',
       alertas_importacion: JSON.stringify(a.alertas), origen: JSON.stringify(a.origen),
     };
   });
@@ -339,7 +339,7 @@ export function animalDeFila(f: Fila): Animal {
     nacimiento: fecha(f.nacimiento), nota: txt(f.nota), baja: txt(f.baja), bajaFecha: fecha(f.baja_fecha), bajaFechaAprox: Number(f.baja_fecha_aprox) === 1,
     bajaCausa: txt(f.baja_causa), bajaDestino: txt(f.baja_destino), bajaComprador: txt(f.baja_comprador), bajaPeso: numONull(f.baja_peso), bajaPrecio: numONull(f.baja_precio),
     pesoNacimiento: numONull(f.peso_nacimiento), separadoMadre: Number(f.separado_madre) === 1,
-    procedencia: txt(f.procedencia), marca: txt(f.marca), fechaIngreso: fecha(f.fecha_ingreso), carimbo: numONull(f.carimbo),
+    procedencia: txt(f.procedencia), marca: txt(f.marca), fechaIngreso: fecha(f.fecha_ingreso), carimbo: numONull(f.carimbo), nombre: txt(f.nombre),
     alertasImportacion: json<string[]>(f.alertas_importacion, []),
     origen: json(f.origen, []),
   };
@@ -392,7 +392,7 @@ export const COLUMNA_BD: Record<string, string> = {
   bajaFecha: 'baja_fecha', bajaFechaAprox: 'baja_fecha_aprox', bajaCausa: 'baja_causa', bajaDestino: 'baja_destino',
   bajaComprador: 'baja_comprador', bajaPeso: 'baja_peso', bajaPrecio: 'baja_precio',
   pesoNacimiento: 'peso_nacimiento', separadoMadre: 'separado_madre',
-  procedencia: 'procedencia', marca: 'marca', fechaIngreso: 'fecha_ingreso', carimbo: 'carimbo',
+  procedencia: 'procedencia', marca: 'marca', fechaIngreso: 'fecha_ingreso', carimbo: 'carimbo', nombre: 'nombre',
 };
 
 const valorBD = (v: unknown) => (typeof v === 'boolean' ? (v ? 1 : 0) : v ?? null);

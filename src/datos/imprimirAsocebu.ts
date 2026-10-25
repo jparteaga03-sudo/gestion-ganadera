@@ -4,7 +4,8 @@
 import type { Valor } from './plantillaAsocebu.ts';
 import type { ClavePlantilla, DocCdn, DocCds, DocFiv } from './formulariosAsocebu.ts';
 import { formularioCdn, formularioCds, formularioFiv } from './formulariosAsocebu.ts';
-import { htmlDocumento, ubicarEnFormato } from './documentoAsocebu.ts';
+import * as XLSX from 'xlsx';
+import { hojaDeFormato, htmlDocumento, ubicarEnFormato } from './documentoAsocebu.ts';
 import type { FormatoAsocebu } from './documentoAsocebu.ts';
 import { FORMATOS_ASOCEBU } from './formatosAsocebu.ts';
 
@@ -54,4 +55,21 @@ export function hojasDocumento(clave: ClavePlantilla, doc: DocCds | DocFiv | Doc
 export function htmlDocumentoAsocebu(clave: ClavePlantilla, doc: DocCds | DocFiv | DocCdn, titulo: string): { html: string; hojas: number } {
   const { f, hojas } = hojasDocumento(clave, doc);
   return { html: htmlDocumento(f, titulo, hojas), hojas: hojas.length };
+}
+
+/**
+ * El documento en Excel con la misma disposición de celdas del formulario (mismas columnas, filas, celdas combinadas,
+ * textos impresos y dónde va cada dato), una pestaña por hoja. SheetJS no guarda bordes ni letras: el idéntico es el PDF.
+ */
+export function excelDeFormato(clave: ClavePlantilla, doc: DocCds | DocFiv | DocCdn): Uint8Array {
+  const { f, hojas } = hojasDocumento(clave, doc);
+  const wb = XLSX.utils.book_new();
+  hojas.forEach((valores, i) => {
+    const ws = hojaDeFormato(f);
+    for (const [ref, v] of valores) ws[ref] = typeof v === 'number' ? { t: 'n', v } : { t: 's', v };
+    ws['!cols'] = f.cols.map((w) => ({ wpx: w }));
+    ws['!rows'] = f.filas.map((h) => ({ hpx: h }));
+    XLSX.utils.book_append_sheet(wb, ws, hojas.length > 1 ? `Hoja ${i + 1}` : 'Comunicación');
+  });
+  return new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer);
 }

@@ -372,7 +372,8 @@ export function nacimientosParaCdn(
     }
     if (!a.padre.trim()) problemas.push('falta el padre');
     const servs = madreId ? servPor.get(madreId) ?? [] : [];
-    const padre = a.padre.trim() ? toroDeComunicacion(a.padre).toro : '';
+    // en la CDN el padre va tal como está en el inventario («EL CRIADOR», «DELTA EAO»): la regla de Carcaza es solo de la CDS
+    const padre = a.padre.trim();
     const m = metodoConcepcion(a, donanteId, madreId, servs);
     const serv = servicioDelTernero(servs, a.nacimiento);
     let metodo: MetodoCdn | '' = esFiv ? 'FIV' : m === 'IA' ? 'IA' : m === 'TE' ? 'TE' : serv ? (serv.tipo === 'transferencia' ? 'TE' : 'IA') : '';
@@ -448,7 +449,8 @@ export function leerRgn(t: string): { prefijo: string; n: number; cifras: number
   return m ? { prefijo: m[1].toUpperCase(), n: Number(m[2]), cifras: m[2].length } : null;
 }
 
-export const escribirRgn = (prefijo: string, n: number, cifras = 3) => `${prefijo}-${String(n).padStart(Math.max(3, cifras), '0')}`;
+/** Con las mismas cifras del que se tomó de ejemplo («REI-41» → «REI-42»; «REIL-036» → «REIL-037»). */
+export const escribirRgn = (prefijo: string, n: number, cifras = 3) => `${prefijo}-${String(n).padStart(cifras, '0')}`;
 
 /** El que sigue en esa serie: el mayor RGN de ese prefijo que ya hay en el hato + 1 (null si no hay ninguno). */
 export function siguienteRgn(prefijo: string, existentes: string[]): string | null {
@@ -531,6 +533,36 @@ export function enHojas<T>(filas: T[], porHoja: number): T[][] {
 export function nombreRepetido(nombre: string, usados: string[]): boolean {
   const n = nombre.trim().toUpperCase().replace(/\s+/g, ' ');
   return !!n && usados.some((u) => u.trim().toUpperCase().replace(/\s+/g, ' ') === n);
+}
+
+// ---------------------------------------------------------------- CDN: nombre, CDS de origen y orden (v0.9.3)
+
+export const SUFIJO_NOMBRE = ' DEL REINO';
+
+/** Nombre del ternero para la CDN: en mayúsculas y, si se pide, con «DEL REINO» al final (sin repetirlo). */
+export function nombreCdn(nombre: string, conSufijo = true): string {
+  const n = nombre.trim().toUpperCase().replace(/\s+/g, ' ');
+  if (!n) return '';
+  return conSufijo && !n.endsWith(SUFIJO_NOMBRE.trim()) ? n + SUFIJO_NOMBRE : n;
+}
+
+/**
+ * La CDS que comunicó el servicio de la madre: «IA-17» (método y N.º). Busca el documento (armado o marcado como ya
+ * enviado) que tiene la clave del servicio; un servicio de monta natural puede haberse comunicado como MN.
+ */
+export function cdsDeNacimiento(claveServicio: string, docs: (DocumentoNumerado & { claves: string[] })[]): string {
+  if (!claveServicio) return '';
+  const variantes = new Set([claveServicio, claveServicio.replace(/^CDS\|IA\|/, 'CDS|MN|'), claveServicio.replace(/^CDS\|MN\|/, 'CDS|IA|')]);
+  const d = docs.find((x) => x.tipo === 'CDS' && x.numero !== null && x.claves.some((k) => variantes.has(k)));
+  return d ? `${d.metodo}-${d.numero}` : '';
+}
+
+/** N.º de una CDS escrita («IA-17», «17», «IA 17») para ordenar; sin número va al final. */
+export const numeroCds = (t: string): number => { const m = /(\d+)\s*$/.exec(t.trim()); return m ? Number(m[1]) : Number.POSITIVE_INFINITY; };
+
+/** Las filas de la CDN como en la que el dueño dio por correcta: por N.º de CDS y, dentro, por fecha de nacimiento. */
+export function ordenarCdn<T extends { nacimiento: Fecha; cds: string }>(filas: T[]): T[] {
+  return [...filas].sort((x, y) => numeroCds(x.cds) - numeroCds(y.cds) || x.nacimiento.localeCompare(y.nacimiento));
 }
 
 // ---------------------------------------------------------------- estado de registro (RGN, RGD, L.A.)

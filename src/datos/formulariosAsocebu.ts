@@ -115,16 +115,24 @@ export function formularioFiv(d: DocFiv): { encabezados: Encabezado[]; tablas: T
   return { encabezados: enc, tablas };
 }
 
+/**
+ * CDN como la que el dueño llenó a mano y dio por correcta (25/10/2026): nombre en mayúsculas, RGN, ARETE (N.º de
+ * ternero), sexo HEMBRA / MACHO, fecha dd/mm/aaaa, peso al nacer, padre tal como está en el inventario con su RGD,
+ * madre (receptora solo en FIV / TE, RGN y RGD o L.A.) y la CDS del servicio («IA-17»). Criador y cabaña en mayúsculas.
+ */
 export function formularioCdn(d: DocCdn): { encabezados: Encabezado[]; tablas: Tabla[] } {
-  const giro = d.raza === 'Girolando';
-  const enc: Encabezado[] = [{ etiqueta: 'CDN Nº', valor: num(d.numero) }, ...comun(d.raza), { etiqueta: 'AÑO:', valor: d.anio }];
+  const enc: Encabezado[] = [
+    { etiqueta: 'CDN Nº', valor: num(d.numero) },
+    ...comun(d.raza).map((e) => (e.etiqueta === 'CRIADOR:' || e.etiqueta === 'CABAÑA:' ? { ...e, valor: String(e.valor).toUpperCase() } : e)),
+    { etiqueta: 'AÑO:', valor: d.anio },
+  ];
   const columnas = [
-    { etiqueta: 'NOMBRE', empieza: true }, { etiqueta: 'RGN' }, ...(giro ? [{ etiqueta: 'ARETE' }] : []), { etiqueta: 'Sexo' }, { etiqueta: 'FECHA', empieza: true },
+    { etiqueta: 'NOMBRE', empieza: true }, { etiqueta: 'RGN' }, { etiqueta: 'ARETE' }, { etiqueta: 'Sexo' }, { etiqueta: 'FECHA', empieza: true },
     { etiqueta: 'Peso' }, { etiqueta: 'NOMBRE', n: 2, empieza: true }, { etiqueta: 'RGD' }, { etiqueta: 'Recp' }, { etiqueta: 'RGN', n: 2 }, { etiqueta: 'RGD', n: 2 },
     { etiqueta: 'CDS', empieza: true },
   ];
   const filas: Valor[][] = d.filas.map((f) => [
-    f.nombre.toUpperCase(), f.rgn, ...(giro ? [f.arete] : []), f.sexo === 'Macho' ? 'M' : f.sexo === 'Hembra' ? 'H' : '', fmt(f.nacimiento), num(f.peso),
+    f.nombre.toUpperCase(), f.rgn.toUpperCase(), f.arete, f.sexo === 'Macho' ? 'MACHO' : f.sexo === 'Hembra' ? 'HEMBRA' : f.sexo.toUpperCase(), f.nacimiento ? fmt(f.nacimiento) : '', num(f.peso),
     f.padre.toUpperCase(), f.padreRgd, f.recp, f.madreRgn, f.madreRgd, f.cds,
   ]);
   return { encabezados: enc, tablas: [{ numero: { etiqueta: 'Nº' }, columnas, filas }] };

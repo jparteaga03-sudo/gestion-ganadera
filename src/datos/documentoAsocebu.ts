@@ -77,7 +77,7 @@ export function hojaDeFormato(f: FormatoAsocebu): XLSX.WorkSheet {
   const ws: XLSX.WorkSheet = {};
   const merges: XLSX.Range[] = [];
   for (const [r, c, rs, cs, , t] of f.celdas as [number, number, number, number, number, string?][]) {
-    if (t !== undefined) ws[ref(r, c)] = { t: 's', v: t };
+    if (t !== undefined) ws[ref(r, c)] = { t: 's', v: t.replace(/\[\[|\]\]/g, '') };
     if ((rs as number) > 1 || (cs as number) > 1) merges.push({ s: { r, c }, e: { r: r + (rs as number) - 1, c: c + (cs as number) - 1 } });
   }
   ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: f.filas.length - 1, c: f.cols.length - 1 } });
@@ -138,7 +138,8 @@ export function htmlHoja(f: FormatoAsocebu, valores: Map<string, Valor>, pie = '
         fs.push(`justify-content:${h === 'c' ? 'center' : h === 'r' ? 'flex-end' : 'flex-start'}`);
         fs.push(`text-align:${h === 'c' ? 'center' : h === 'r' ? 'right' : 'left'}`);
         fs.push(`align-items:${e.v === 't' ? 'flex-start' : e.v === 'm' ? 'center' : 'flex-end'}`);
-        const lineas = esc(texto).replace(/\n/g, '<br>');
+        // «[[C D S]]»: un tramo más grande dentro de la misma casilla (como el texto con dos letras del formulario)
+        const lineas = esc(texto).replace(/\[\[(.+?)\]\]/g, '<b style="font-size:1.45em">$1</b>').replace(/\n/g, '<br>');
         // un dato en una casilla con bordes a los lados se achica para caber; en una raya (sin bordes) sigue de largo, como en Excel
         const caja = !!e.bd && (e.bd[1] !== '-' || e.bd[3] !== '-');
         inner = `<div class="${(e.w ? 'w' : 'n') + (v !== undefined ? ' dato' + (caja ? ' caja' : '') : '')}" style="${fs.join(';')}"><span>${lineas}</span></div>`;

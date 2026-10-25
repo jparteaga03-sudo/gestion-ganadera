@@ -7,7 +7,7 @@ import { useContext, useMemo, useState } from 'react';
 import type { FilaNacimiento, GrupoNacimiento, GrupoServicio, MetodoCdn, SesionEmbriones } from '../../../packages/reglas/src/asocebu.ts';
 import {
   METODOS_CDN, METODOS_CDS, NOMBRE_METODO, RAZAS_ASOCEBU, agruparNacimientos, agruparServicios, claveRgn, nacimientosParaCdn, nombreRepetido, plazoComunicacion,
-  esMarcada, estadosActuales, prefijoRgn, proponerRgns, razaAsocebu, rgnRepetidos, serviciosParaCds, siguienteNumero, siguienteRgn, tituloMarcada,
+  cdsDeNacimiento, esMarcada, estadosActuales, nombreCdn, ordenarCdn, prefijoRgn, proponerRgns, razaAsocebu, rgnRepetidos, serviciosParaCds, siguienteNumero, siguienteRgn, tituloMarcada,
 } from '../../../packages/reglas/src/asocebu.ts';
 import { leerFecha } from '../../../packages/reglas/src/campos.ts';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
@@ -18,9 +18,10 @@ import type { ClavePlantilla, DocCdn, DocCds, DocFiv } from '../../datos/formula
 import { formularioCdn, formularioCds, formularioFiv } from '../../datos/formulariosAsocebu.ts';
 import { num } from '../../util.ts';
 import type { Animal } from '../../datos/tipos.ts';
-import { cambiosParaGuardar } from '../../datos/convertir.ts';
+import { ahoraLocal, cambiosParaGuardar } from '../../datos/convertir.ts';
+import { buscarToro } from '../../datos/toros.ts';
 import { imprimirHtml } from '../../datos/imprimir.ts';
-import { POR_HOJA, clavePlantilla, htmlDocumentoAsocebu, trozos } from '../../datos/imprimirAsocebu.ts';
+import { POR_HOJA, clavePlantilla, excelDeFormato, htmlDocumentoAsocebu, trozos } from '../../datos/imprimirAsocebu.ts';
 import { EditorAnimal } from '../editorContexto.ts';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
 import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
@@ -345,85 +346,114 @@ export function PestanaNacimientos({ ctx }: { ctx: Ctx }) {
   );
 }
 
+/** Fecha del servicio que dice la clave «CDS|IA|vaca|aaaa-mm-dd» (para proponer la misma CDS a las vacas de ese día). */
+const fechaServicio = (clave: string) => clave.split('|')[3] ?? '';
+
 function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: () => void }) {
   const editar = useContext(EditorAnimal);
   const [metodo, setMetodo] = useState<MetodoCdn | ''>(g.metodo);
   const raza = g.raza === POR_DEFINIR ? '' : g.raza;
   const sugerido = metodo ? siguienteNumero(ctx.aso.documentos, 'CDN', metodo, raza) : null;
   const [n, setN] = useState(sugerido === null ? '' : String(sugerido));
-  const [nombres, setNombres] = useState<Record<string, string>>({});
+  // nombre: el que escribe el dueño (o el que ya tiene el ternero), en mayúsculas y con «DEL REINO» si se marca
+  const [nombres, setNombres] = useState<Record<string, string>>(() => Object.fromEntries(g.filas.map((f) => [f.clave, ctx.porId.get(f.animalId)?.nombre ?? ''])));
+  const [sufijo, setSufijo] = useState(true);
+  const final = (f: FilaNacimiento) => nombreCdn(nombres[f.clave] ?? '', sufijo);
   // RGN: el que escribe el dueño; la app propone los correlativos de cada serie (REI, REIG, REIL)
   const [rgns, setRgns] = useState<Record<string, string>>(() => Object.fromEntries(g.filas.filter((f) => f.rgn).map((f) => [f.clave, f.rgn])));
+  // CDS del servicio de cada madre («IA-17»): la del documento que la comunicó; si no se sabe, se escribe
+  const [cds, setCds] = useState<Record<string, string>>(() => Object.fromEntries(g.filas.map((f) => [f.clave, cdsDeNacimiento(f.claveServicio, ctx.aso.documentos)])));
+  // RGD de cada toro: del catálogo; si falta, se pregunta una vez y queda en el catálogo
+  const padres = useMemo(() => [...new Set(g.filas.map((f) => f.padre).filter(Boolean))], [g.filas]);
+  const [rgdToros, setRgdToros] = useState<Record<string, string>>(() => Object.fromEntries(padres.map((p) => [p, ctx.toros.rgd(p)])));
+  const sinRgd = padres.filter((p) => !ctx.toros.rgd(p));
   const { msg, setMsg, guardando, correr } = useCrear(ctx, cerrar);
-  const usados = useMemo(() => ctx.aso.documentos.filter((d) => d.tipo === 'CDN').flatMap((d) => ((d.datos.filas as { nombre: string }[] | undefined) ?? []).map((f) => f.nombre)), [ctx.aso.documentos]);
+  const usados = useMemo(() => [
+    ...ctx.aso.documentos.filter((d) => d.tipo === 'CDN').flatMap((d) => ((d.datos.filas as { nombre: string }[] | undefined) ?? []).map((f) => f.nombre)),
+    ...ctx.datos.animales.filter((a) => a.nombre && !g.filas.some((f) => f.animalId === a.id)).map((a) => a.nombre ?? ''),
+  ], [ctx.aso.documentos, ctx.datos.animales, g.filas]);
   const existentes = useMemo(() => ctx.datos.animales.flatMap((a) => [a.rgn, a.rgd]).filter(Boolean), [ctx.datos.animales]);
   const usadosPorOtros = useMemo(() => {
     const m = new Map<string, string>();
     for (const a of ctx.datos.animales) for (const r of [a.rgn, a.rgd]) if (r) m.set(claveRgn(r), textoAnimal(a));
     return m;
   }, [ctx.datos.animales]);
-  const filasRgn = g.filas.map((f) => ({ clave: f.clave, raza: f.raza }));
-  const propuestos = useMemo(() => proponerRgns(filasRgn, rgns, existentes), [rgns, existentes]); // eslint-disable-line react-hooks/exhaustive-deps
   const propios = Object.fromEntries(g.filas.map((f) => { const a = ctx.porId.get(f.animalId); return [f.clave, a ? textoAnimal(a) : '']; }));
   const repRgn = rgnRepetidos(Object.fromEntries(g.filas.map((f) => [f.clave, rgns[f.clave] ?? ''])), usadosPorOtros, propios);
   const repetido = (f: FilaNacimiento) => {
-    const v = nombres[f.clave] ?? '';
-    if (!v.trim()) return '';
-    if (nombreRepetido(v, usados)) return 'ya se usó en otra CDN';
-    if (g.filas.some((o) => o.clave !== f.clave && nombreRepetido(v, [nombres[o.clave] ?? '']))) return 'repetido en esta lista';
+    const v = final(f);
+    if (!v) return '';
+    if (nombreRepetido(v, usados)) return 'ese nombre ya lo tiene otro animal';
+    if (g.filas.some((o) => o.clave !== f.clave && nombreRepetido(v, [final(o)]))) return 'repetido en esta lista';
     return '';
   };
-  const cdsDe = (f: FilaNacimiento) => {
-    const d = ctx.aso.documentos.find((x) => x.tipo === 'CDS' && x.claves.includes(f.claveServicio));
-    return d ? `${d.numero} ${d.metodo}` : metodo;
+  // al escribir la CDS de una vaca, las demás del mismo toro y el mismo día de servicio que estén vacías toman la misma
+  const ponerCds = (f: FilaNacimiento, v: string) => {
+    const x = { ...cds, [f.clave]: v };
+    const dia = fechaServicio(f.claveServicio);
+    for (const o of g.filas) if (o.clave !== f.clave && !(cds[o.clave] ?? '').trim() && o.padre === f.padre && dia && fechaServicio(o.claveServicio) === dia) x[o.clave] = v;
+    setCds(x);
   };
   const clave: ClavePlantilla = raza === 'Girolando' ? 'CDN-Girolando' : 'CDN';
   const nHojas = trozos(g.filas, POR_HOJA[clave]).length;
   const series = [...new Set(g.filas.map((f) => prefijoRgn(f.raza)).filter(Boolean))];
   const rellenar = () => setRgns({ ...propuestos, ...Object.fromEntries(Object.entries(rgns).filter(([, v]) => v.trim())) });
+  const ordenadas = ordenarCdn(g.filas.map((f) => ({ ...f, cds: (cds[f.clave] ?? '').trim().toUpperCase() })));
+  // los RGN se proponen en el orden del documento (correlativos de arriba abajo)
+  const propuestos = useMemo(() => proponerRgns(ordenadas.map((f) => ({ clave: f.clave, raza: f.raza })), rgns, existentes), [rgns, existentes, cds]); // eslint-disable-line react-hooks/exhaustive-deps
   const crear = () => {
     const numero = Number(n);
     if (!metodo) { setMsg({ ok: false, t: 'Elige el método reproductivo.' }); return; }
     if (!raza) { setMsg({ ok: false, t: 'La raza de estos terneros está pendiente: corrígela con el lápiz antes de crear la comunicación.' }); return; }
     if (!Number.isInteger(numero) || numero <= 0) { setMsg({ ok: false, t: 'Escribe el N.º del documento.' }); return; }
-    if (g.filas.some((f) => !(nombres[f.clave] ?? '').trim())) { setMsg({ ok: false, t: 'Escribe el nombre de cada ternero.' }); return; }
+    if (g.filas.some((f) => !final(f))) { setMsg({ ok: false, t: 'Escribe el nombre de cada ternero.' }); return; }
     if (g.filas.some((f) => repetido(f))) { setMsg({ ok: false, t: 'Hay nombres repetidos (en rojo): cámbialos.' }); return; }
     const faltan = g.filas.filter((f) => !(rgns[f.clave] ?? '').trim()).length;
     if (faltan) { setMsg({ ok: false, t: `Falta el RGN de ${num(faltan)} ${faltan === 1 ? 'ternero' : 'terneros'}: escríbelo o usa «Rellenar automáticamente».` }); return; }
     if (Object.keys(repRgn).length) { setMsg({ ok: false, t: 'Hay RGN repetidos (en rojo): cámbialos.' }); return; }
     void correr(async () => {
+      // los RGD de toro escritos aquí quedan en el catálogo (REPRODUCCIÓN › Toros)
+      const cambiosToros = padres.filter((p) => (rgdToros[p] ?? '').trim() && (rgdToros[p] ?? '').trim().toUpperCase() !== ctx.toros.rgd(p))
+        .map((p) => ({ t: buscarToro(ctx.datos.toros, p), rgd: rgdToros[p].trim().toUpperCase() })).filter((x) => x.t).map((x) => ({ id: x.t!.id, rgd: x.rgd }));
+      if (cambiosToros.length) await api.guardarToros({ cuando: ahoraLocal(), usuario: '', cambios: cambiosToros });
       const doc: DocCdn = {
         metodo, raza, numero, anio: g.desde.slice(0, 4),
-        filas: g.filas.map((f) => ({
-          nombre: nombres[f.clave].trim(), rgn: rgns[f.clave].trim().toUpperCase(), arete: f.areteA, sexo: f.sexo, nacimiento: f.nacimiento, peso: ctx.porId.get(f.animalId)?.pesoNacimiento ?? null, padre: f.padre, padreRgd: f.padreRgd,
-          recp: f.receptoraTxt, madreRgn: f.madreRgn, madreRgd: f.madreRgd, cds: cdsDe(f),
-        })),
+        filas: ordenadas.map((f) => {
+          const a = ctx.porId.get(f.animalId);
+          return {
+            nombre: final(f), rgn: rgns[f.clave].trim().toUpperCase(), arete: a?.ternero || f.areteA, sexo: f.sexo, nacimiento: f.nacimiento, peso: a?.pesoNacimiento ?? null,
+            padre: f.padre.toUpperCase(), padreRgd: (rgdToros[f.padre] ?? f.padreRgd).trim().toUpperCase(), recp: f.receptoraTxt, madreRgn: f.madreRgn, madreRgd: f.madreRgd, cds: f.cds,
+          };
+        }),
       };
       const titulo = `CDN ${metodo} N.º ${numero} · ${raza} · ${g.trabajo}`;
       const { html, hojas } = htmlDocumentoAsocebu(clave, doc, titulo);
       // cada ternero queda con su RGN y en estado PENDIENTE hasta que el técnico lo confirme
       const estados = g.filas.map((f) => filaEstado({ animalId: f.animalId, etapa: 'RGN', estado: 'Pendiente', motivo: 'Esperando confirmación del técnico', fecha: ctx.datos.hoy, adn: '', observacion: `RGN ${rgns[f.clave].trim().toUpperCase()} · CDN ${metodo} N.º ${numero}`, origen: `CDN ${metodo} N.º ${numero}` }, ctx.equipo));
-      await guardar('cdn_crear', { insertar: { asocebu_documentos: [filaDocumento({ tipo: 'CDN', metodo, raza, numero, fecha: ctx.datos.hoy, titulo, datos: { ...doc, animales: g.filas.map((f) => f.animalId) }, claves: g.filas.map((f) => f.clave) }, ctx.equipo)], asocebu_estados: estados } });
+      await guardar('cdn_crear', { insertar: { asocebu_documentos: [filaDocumento({ tipo: 'CDN', metodo, raza, numero, fecha: ctx.datos.hoy, titulo, datos: { ...doc, animales: ordenadas.map((f) => f.animalId) }, claves: g.filas.map((f) => f.clave) }, ctx.equipo)], asocebu_estados: estados } });
+      // el RGN y el nombre quedan en la ficha de cada ternero
       const base = new Map<string, Animal>();
       const cambios = new Map<string, Partial<Animal>>();
       for (const f of g.filas) {
         const a = ctx.porId.get(f.animalId);
+        if (!a) continue;
+        const c: Partial<Animal> = {};
         const r = rgns[f.clave].trim().toUpperCase();
-        if (a && a.rgn !== r) { base.set(a.id, a); cambios.set(a.id, { rgn: r }); }
+        if (a.rgn !== r) c.rgn = r;
+        if ((a.nombre ?? '') !== final(f)) c.nombre = final(f);
+        if (Object.keys(c).length) { base.set(a.id, a); cambios.set(a.id, c); }
       }
-      if (cambios.size) {
-        await api.guardarCambios(cambiosParaGuardar(base, cambios, [], new Set(), ctx.datos.hoy, ctx.equipo));
-        await ctx.recargarDatos?.();
-      }
+      if (cambios.size) await api.guardarCambios(cambiosParaGuardar(base, cambios, [], new Set(), ctx.datos.hoy, ctx.equipo));
+      if (cambios.size || cambiosToros.length) await ctx.recargarDatos?.();
       imprimirHtml(html);
-      return `Listo: la CDN N.º ${numero} quedó guardada${hojas > 1 ? ` (${hojas} hojas con el mismo N.º)` : ''} y se abrió para imprimirla o guardarla en PDF. ${num(g.filas.length)} terneros quedan con su RGN en estado pendiente hasta que el técnico lo confirme.`;
+      return `Listo: la CDN N.º ${numero} quedó guardada${hojas > 1 ? ` (${hojas} hojas con el mismo N.º)` : ''} y se abrió para imprimirla o guardarla en PDF. ${num(g.filas.length)} terneros quedan con su nombre y su RGN en estado pendiente hasta que el técnico lo confirme.${cambiosToros.length ? ` El RGD de ${num(cambiosToros.length)} ${cambiosToros.length === 1 ? 'toro' : 'toros'} quedó en el catálogo.` : ''}`;
     });
   };
   return (
     <div className="dialogo-fondo" onMouseDown={cerrar}>
-      <div className="dialogo" style={{ width: 'min(1100px, 100%)', maxHeight: '90vh', overflow: 'auto' }} onMouseDown={(e) => e.stopPropagation()}>
+      <div className="dialogo" style={{ width: 'min(1220px, 100%)', maxHeight: '92vh', overflow: 'auto' }} onMouseDown={(e) => e.stopPropagation()}>
         <h2 style={{ margin: 0 }}>Comunicación de nacimiento · {raza || 'raza por definir'} · {g.trabajo}</h2>
-        <span className="muted">{num(g.filas.length)} terneros{nHojas > 1 ? ` · van en ${nHojas} hojas (${POR_HOJA[clave]} por hoja), todas con el mismo N.º` : ''}</span>
+        <span className="muted">{num(g.filas.length)} terneros{nHojas > 1 ? ` · van en ${nHojas} hojas (${POR_HOJA[clave]} por hoja), todas con el mismo N.º` : ''} · ordenados por la CDS de su servicio y la fecha de nacimiento</span>
         <div className="rejilla-editar">
           {!g.metodo && (
             <label className="campo-editar"><span className="k">Método reproductivo</span>
@@ -434,19 +464,27 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
             </label>
           )}
           <CampoNumero n={n} setN={setN} sugerido={sugerido} />
+          {padres.map((p) => (
+            <label key={p} className="campo-editar"><span className="k">RGD de {p.toUpperCase()}</span>
+              <input type="text" value={rgdToros[p] ?? ''} aria-label={'RGD del toro ' + p} placeholder={sinRgd.includes(p) ? 'falta: escríbelo una vez' : ''} style={{ borderColor: !(rgdToros[p] ?? '').trim() ? 'var(--ambar)' : undefined }}
+                onChange={(e) => { const v = e.currentTarget.value.toUpperCase(); setRgdToros((x) => ({ ...x, [p]: v })); }} />
+              {sinRgd.includes(p) && <span className="suave">No está en el catálogo de toros: queda guardado ahí.</span>}
+            </label>
+          ))}
         </div>
-        <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
+        <div className="fila" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <button className="boton chico primario" onClick={rellenar} disabled={!series.length}>Rellenar automáticamente los RGN</button>
+          <label className="fila" style={{ gap: 6, alignItems: 'center' }}><input type="checkbox" checked={sufijo} onChange={(e) => setSufijo(e.currentTarget.checked)} /> Agregar «DEL REINO» al nombre</label>
           <span className="suave">
             Escribe el RGN del primer ternero de cada serie ({series.join(', ') || 'REI, REIG, REIL'}) y la app propone los que siguen, cada serie por su lado.
             {series.map((p) => { const s0 = siguienteRgn(p, existentes); return s0 ? ` ${p}: el siguiente en tu hato es ${s0}.` : ` ${p}: no hay ninguno todavía, escribe el primero.`; }).join('')}
           </span>
         </div>
-        <span className="suave">El nombre lo escribes tú (la app avisa si se repite). Color y «Control Asocebu» quedan vacíos. Los RGN quedan guardados en cada ternero como PENDIENTES hasta que el técnico los confirme.</span>
+        <span className="suave">El nombre lo escribes tú (va en mayúsculas; la app avisa si se repite). La columna CDS es la comunicación del servicio de la madre («IA-17»): sale sola si esa CDS está en la app (armada o marcada como enviada con su N.º); si no, escríbela y se copia a las vacas del mismo toro y día. Color y «Control Asocebu» quedan vacíos.</span>
         <table className="tabla-mini">
-          <thead><tr><th>Ternero</th><th>Sexo</th><th>Nació</th><th>Padre</th><th>Madre</th><th>RGN</th><th>Nombre</th></tr></thead>
+          <thead><tr><th>Ternero</th><th>Arete</th><th>Sexo</th><th>Nació</th><th>Peso</th><th>Padre</th><th>Madre</th><th>CDS</th><th>RGN</th><th>Nombre del animal</th></tr></thead>
           <tbody>
-            {g.filas.map((f) => {
+            {ordenadas.map((f) => {
               const a = ctx.porId.get(f.animalId);
               const rep = repetido(f);
               const rr = repRgn[f.clave];
@@ -461,18 +499,25 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
                       </div>
                     )}
                   </td>
-                  <td>{f.sexo}</td>
+                  <td>{a?.ternero || f.areteA || '—'}</td>
+                  <td>{f.sexo === 'Macho' ? 'MACHO' : f.sexo === 'Hembra' ? 'HEMBRA' : f.sexo}</td>
                   <td>{fmt(f.nacimiento)}</td>
-                  <td>{f.padre || <span className="pill ambar">falta</span>}{f.padreRgd ? ` (${f.padreRgd})` : ''}</td>
+                  <td>{a?.pesoNacimiento != null ? String(a.pesoNacimiento).replace('.', ',') : <span className="suave">—</span>}</td>
+                  <td>{f.padre ? f.padre.toUpperCase() : <span className="pill ambar">falta</span>}{(rgdToros[f.padre] ?? '') ? ` (${rgdToros[f.padre]})` : ''}</td>
                   <td>{f.madreTxt}{f.madreRgn ? ` · RGN ${f.madreRgn}` : ''}{f.receptoraTxt ? ` · receptora ${f.receptoraTxt}` : ''}</td>
                   <td>
-                    <input type="text" value={rgns[f.clave] ?? ''} aria-label="RGN del ternero" placeholder={propuestos[f.clave] || prefijoRgn(f.raza) + '-…'} style={{ width: 110, borderColor: rr ? 'var(--rojo)' : undefined }}
+                    <input type="text" value={cds[f.clave] ?? ''} aria-label="CDS del servicio" placeholder={metodo ? `${metodo}-…` : 'IA-…'} style={{ width: 70, borderColor: !(cds[f.clave] ?? '').trim() ? 'var(--ambar)' : undefined }}
+                      onChange={(e) => ponerCds(f, e.currentTarget.value.toUpperCase())} />
+                  </td>
+                  <td>
+                    <input type="text" value={rgns[f.clave] ?? ''} aria-label="RGN del ternero" placeholder={propuestos[f.clave] || prefijoRgn(f.raza) + '-…'} style={{ width: 100, borderColor: rr ? 'var(--rojo)' : undefined }}
                       onChange={(e) => { const v = e.currentTarget.value.toUpperCase(); setRgns((x) => ({ ...x, [f.clave]: v })); }}
                       onKeyDown={(e) => { if (e.key === 'Tab' && !(rgns[f.clave] ?? '').trim() && propuestos[f.clave]) setRgns((x) => ({ ...x, [f.clave]: propuestos[f.clave] })); }} />
                     {rr && <div style={{ color: 'var(--rojo)', fontSize: 12 }}>{rr}</div>}
                   </td>
                   <td>
-                    <input type="text" value={nombres[f.clave] ?? ''} aria-label="Nombre del ternero" style={{ borderColor: rep ? 'var(--rojo)' : undefined }} onChange={(e) => { const v = e.currentTarget.value; setNombres((x) => ({ ...x, [f.clave]: v })); }} />
+                    <input type="text" value={nombres[f.clave] ?? ''} aria-label="Nombre del ternero" placeholder="Ej.: Alquimia" style={{ width: 150, borderColor: rep ? 'var(--rojo)' : undefined }} onChange={(e) => { const v = e.currentTarget.value; setNombres((x) => ({ ...x, [f.clave]: v })); }} />
+                    {final(f) && <div className="suave" style={{ fontSize: 11, fontWeight: 700 }}>{final(f)}</div>}
                     {rep && <div style={{ color: 'var(--rojo)', fontSize: 12 }}>{rep}</div>}
                   </td>
                 </tr>
@@ -592,8 +637,9 @@ function Emitidos({ ctx, docs }: { ctx: Ctx; docs: DocumentoAso[] }) {
       const datos = d.datos as unknown;
       const f = d.tipo === 'CDN' ? formularioCdn(datos as DocCdn) : d.metodo === 'FIV' ? formularioFiv(datos as DocFiv) : formularioCds(datos as DocCds);
       const clave: ClavePlantilla = d.tipo === 'CDN' ? (d.raza === 'Girolando' ? 'CDN-Girolando' : 'CDN') : d.metodo === 'FIV' ? 'CDS-FIV' : d.metodo === 'IA' ? 'CDS-IA' : 'CDS-MN';
-      const a = armarArchivo(ctx.aso, clave, d.titulo, f, []);
-      setMsg('Guardado: ' + (await bajar(d.titulo, a.datos)));
+      // con la plantilla que cargó el dueño, esa; si no, la misma disposición del formulario (no la lista simple)
+      const datosXlsx = ctx.aso.plantillas.some((p) => p.clave === clave) ? armarArchivo(ctx.aso, clave, d.titulo, f, []).datos : excelDeFormato(clave, datos as DocCds | DocFiv | DocCdn);
+      setMsg('Guardado: ' + (await bajar(d.titulo, datosXlsx)));
     } catch (err) {
       setMsg('No se pudo: ' + api.textoError(err));
     }

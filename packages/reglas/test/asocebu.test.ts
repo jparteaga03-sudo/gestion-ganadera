@@ -223,7 +223,7 @@ test('RGN correlativos por serie (REI, REIG, REIL independientes)', () => {
   assert.equal(siguienteRgn('REI', ['REIL-036']), null);
   const filas = [{ clave: 'a', raza: 'Nelore' }, { clave: 'b', raza: 'Girolando' }, { clave: 'c', raza: 'Nelore' }, { clave: 'd', raza: 'Girolando' }, { clave: 'e', raza: 'Gyr' }];
   const p = proponerRgns(filas, { a: 'REI-200' }, ['REIL-104', 'REIG-31']);
-  assert.deepEqual(p, { a: 'REI-200', b: 'REIL-105', c: 'REI-201', d: 'REIL-106', e: 'REIG-032' });
+  assert.deepEqual(p, { a: 'REI-200', b: 'REIL-105', c: 'REI-201', d: 'REIL-106', e: 'REIG-32' }, 'con las cifras del ejemplo (REIG-31 → REIG-32)');
   const p2 = proponerRgns(filas, { a: 'REI-200', d: 'REIL-300' }, ['REIL-104', 'REIG-31']);
   assert.equal(p2.d, 'REIL-300');
   assert.equal(p2.b, 'REIL-105');
