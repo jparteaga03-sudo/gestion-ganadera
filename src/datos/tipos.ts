@@ -138,6 +138,8 @@ export interface EventoTrabajo {
   /** Asistencia: Vino, Vino sin pesarse, Se pasó. Calificación: Entra al servicio, Refugada. */
   resultado: string;
   origen: string;
+  /** Leche: litros de la mañana y de la tarde ({ am, pm }). */
+  datos?: Record<string, unknown> | null;
 }
 
 export interface ResultadoHistorialGuardado {

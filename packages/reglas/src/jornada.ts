@@ -13,6 +13,8 @@ export interface ActividadesJornada {
   calif: boolean;
   peso: boolean;
   cc: boolean;
+  /** Control lechero: litros de la mañana y de la tarde. */
+  leche?: boolean;
 }
 
 /** Quiénes están en la lista. Sin lotes ni animales = todos los activos. */
@@ -52,6 +54,10 @@ export interface DatosPasada {
   noTrab: NoTrabajar | null;
   /** No estaba en la lista de la jornada (otro lote): se trabajó igual. */
   fueraDeLista: boolean;
+  /** Control lechero: litros de la mañana y de la tarde (vacía = seca). */
+  leche?: { am: number | null; pm: number | null; seca?: boolean } | null;
+  /** Día 0: toro o semen asignado para el servicio (nombre y RGD). */
+  toro?: string;
 }
 
 export interface Pasada {
@@ -66,6 +72,7 @@ export interface Pasada {
 export const TIPOS_JORNADA: { tipo: string; actividades: ActividadesJornada; ayuda: string }[] = [
   { tipo: 'Día 0', actividades: { calif: true, peso: true, cc: true }, ayuda: 'Calificación para el servicio (Buena, Regular, Refugo o Descarte), peso y condición corporal.' },
   { tipo: 'Pesaje', actividades: { calif: false, peso: true, cc: true }, ayuda: 'Peso y condición corporal.' },
+  { tipo: 'Control lechero', actividades: { calif: false, peso: false, cc: false, leche: true }, ayuda: 'Litros de la mañana y de la tarde de cada vaca (o «Seca»).' },
   { tipo: 'Asistencia', actividades: { calif: false, peso: false, cc: false }, ayuda: 'Solo quién vino (pre-servicio, Día 8, Día 10, destete…).' },
 ];
 
@@ -163,6 +170,11 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
   });
   if (trabajada && d.peso !== null) evs.push({ ...base, tipo: 'peso', valor: d.peso, texto: '', nota: '', resultado: '' });
   if (trabajada && d.cc !== null) evs.push({ ...base, tipo: 'cc', valor: d.cc, texto: '', nota: '', resultado: '' });
+  if (trabajada && d.leche && (d.leche.seca || d.leche.am !== null || d.leche.pm !== null)) {
+    const total = d.leche.seca ? 0 : Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 100) / 100;
+    evs.push({ ...base, tipo: 'leche', valor: total, texto: d.leche.seca || !total ? 'Seca' : 'En producción', nota: '', resultado: '', datos: { am: d.leche.seca ? 0 : d.leche.am, pm: d.leche.seca ? 0 : d.leche.pm } });
+  }
+  if (trabajada && d.toro?.trim()) evs.push({ ...base, tipo: 'toro', valor: null, texto: d.toro.trim(), nota: '', resultado: 'Asignado' });
   if (d.calif) {
     const resultado = d.calif === 'Descarte' ? 'Descarte' : esRefugo(d.calif) ? 'Refugada' : 'Entra al servicio';
     evs.push({ ...base, tipo: 'calificacion', valor: null, texto: d.calif, nota: d.noTrab?.refugo ? d.noTrab.motivo : d.nota, resultado });
@@ -185,6 +197,8 @@ export interface ResumenJornada {
   motivosPorCalif: Record<string, Record<string, number>>;
   pesados: number;
   promedio: number | null;
+  /** Control lechero: vacas ordeñadas (en producción), secas y litros. */
+  leche: { enProduccion: number; secas: number; litros: number; promedio: number | null };
   porLote: { lote: string; enLista: number; vinieron: number }[];
 }
 
@@ -194,6 +208,7 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
   const vinieron = new Set(suyas.map((p) => p.animalId));
   const ultimaDe = new Map<string, Pasada>();
   for (const p of [...suyas].sort((x, y) => x.orden - y.orden)) ultimaDe.set(p.animalId, p);
+  let lProd = 0, lSecas = 0, litrosT = 0;
   let trabajadas = 0, noTrabajadas = 0, refugadas = 0, descartes = 0, fueraDeLista = 0, pesados = 0, suma = 0;
   const porCalif: Record<string, number> = {};
   const motivos: Record<string, Record<string, number>> = {};
@@ -213,6 +228,11 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
       }
     }
     if (d.peso !== null && (!d.noTrab || d.noTrab.refugo)) { pesados++; suma += d.peso; }
+    if (d.leche && !d.noTrab) {
+      const t = d.leche.seca ? 0 : (d.leche.am ?? 0) + (d.leche.pm ?? 0);
+      if (d.leche.seca || (d.leche.am !== null || d.leche.pm !== null) && !t) lSecas++;
+      else if (t) { lProd++; litrosT += t; }
+    }
   }
   const lotes = new Map<string, { enLista: number; vinieron: number }>();
   for (const a of lista) {
@@ -227,6 +247,7 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
     porCalif: Object.fromEntries(CALIFICACIONES.filter((k) => porCalif[k]).map((k) => [k, porCalif[k]])),
     motivosPorCalif: motivos,
     pesados, promedio: pesados ? Math.round((suma / pesados) * 10) / 10 : null,
+    leche: { enProduccion: lProd, secas: lSecas, litros: Math.round(litrosT * 10) / 10, promedio: lProd ? Math.round((litrosT / lProd) * 100) / 100 : null },
     porLote: [...lotes.entries()].map(([lote, r]) => ({ lote, ...r })).sort((x, y) => y.enLista - x.enLista),
   };
 }

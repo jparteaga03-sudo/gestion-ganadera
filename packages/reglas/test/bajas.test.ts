@@ -14,3 +14,11 @@ test('causa resumida para agrupar las bajas', () => {
   assert.equal(causaCorta('DESCONOCIDA'), 'Desconocida');
   assert.equal(causaCorta(''), 'Desconocida');
 });
+
+test('destino del descarte escrito en la causa', async () => {
+  const { destinoDeCausa, causaSinDestino } = await import('../src/bajas.ts');
+  assert.equal(destinoDeCausa('DESCARTE POR INFERTILIDAD. DESTINADO PARA CONSUMO INTERNO'), 'Consumo interno');
+  assert.equal(destinoDeCausa('MAL TEMPERAMENTO, VA AL MATADERO'), 'Matadero');
+  assert.equal(destinoDeCausa('INFERTILIDAD'), '');
+  assert.equal(causaSinDestino('DESCARTE POR INFERTILIDAD. DESTINADO PARA CONSUMO INTERNO'), 'DESCARTE POR INFERTILIDAD');
+});

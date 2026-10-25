@@ -6,6 +6,7 @@ import {
   diasEntre, eidNorm, esAreteA, esFechaCelda, fechaDe, fechaDeTitulo, fmt, lomoNorm, numNorm, partes, regNorm,
   s, sumarDias, titulo, toDate, vacia, capitalizar,
 } from './texto.ts';
+import { destinoDeCausa } from './bajas.ts';
 import { alertasDe, contextoAlertas } from './alertas.ts';
 import type { CampoAsocebu, CampoBaja, CampoInventario, ColumnaDetectada, Mapa } from './columnas.ts';
 import {
@@ -61,6 +62,11 @@ export interface AnimalImportado {
   bajaFecha: Fecha | null;
   bajaFechaAprox: boolean;
   bajaCausa: string;
+  /** Matadero, Consumo interno o Venta en pie (del texto de la causa); vacío = sin especificar. */
+  bajaDestino: string;
+  bajaComprador: string;
+  bajaPeso: number | null;
+  bajaPrecio: number | null;
   alertas: string[];
   /** Celdas originales de la fila, tal cual (para trabajos futuros sin volver a importar). Vacío en los animales que solo
    *  están en MUERTES-VENTAS (su fila es negativa: −3 = fila 3 de esa hoja). */
@@ -778,6 +784,7 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
       bajaFecha: a.bajaDe?.fechaIso ?? null,
       bajaFechaAprox: a.bajaDe?.aprox ?? false,
       bajaCausa: a.bajaDe?.causa ?? '',
+      bajaDestino: destinoDeCausa(a.bajaDe?.causa ?? ''), bajaComprador: '', bajaPeso: null, bajaPrecio: null,
       alertas: [],
       origen: a.r,
     });
@@ -807,6 +814,7 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
       nacimiento: null, nota: '',
       baja: `${d.tipo.toLowerCase() || 'baja'} · causa ${d.causa.toLowerCase() || 'sin dato'} · fecha ${d.fecha.toLowerCase() || 'sin dato'} (MUERTES-VENTAS fila ${d.fila})`,
       bajaFecha: d.fechaIso, bajaFechaAprox: d.aprox, bajaCausa: d.causa,
+      bajaDestino: destinoDeCausa(d.causa), bajaComprador: '', bajaPeso: null, bajaPrecio: null,
       alertas: [], origen: [],
     });
     bajasAgregadas.push(`${identificacion}: ${estado.toLowerCase()} (MUERTES-VENTAS fila ${d.fila})`);

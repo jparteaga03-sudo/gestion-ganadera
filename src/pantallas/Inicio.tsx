@@ -116,7 +116,7 @@ export default function Inicio({ datos, ir, recargar }: Props) {
     { t: 'Candidatas a descarte', n: `${num(c.descartes)} marcadas en la manga`, color: '#B42318', ir: () => ir('descartes'), ...listo },
     { t: 'Sanidad', n: `${num(c.san30)} aplicaciones en 30 días${c.ref.length ? ` · ${num(c.ref.length)} refuerzos tocan` : ''}`, color: '#1E7A4C', ir: () => ir('sanidad'), ...listo },
     { t: 'Reproducción', n: `${num(c.prenadas)} preñadas · ${num(c.pendDiag)} servidas sin diagnóstico`, color: '#2F6FC0', ir: () => ir('reproduccion'), ...listo },
-    { t: 'Producción lechera', n: `${num(c.enOrdeno)} en ordeño`, color: '#15807A', ...pronto },
+    { t: 'Producción lechera', n: `${num(c.enOrdeno)} en ordeño`, color: '#15807A', ir: () => ir('leche'), ...listo },
     { t: 'Nacimientos', n: `${num(c.parir.length)} partos esperados en 30 días`, color: '#C2477E', ...pronto },
     { t: 'ASOCEBÚ', n: datos.asocebu.length ? `${num(c.asoPend)} pendientes · ${num(c.asoRech)} rechazados (en la ficha)` : 'Registro de terneros y decisiones', color: '#C98A12', ...pronto },
     { t: 'Muertes, descartes y ventas', n: `${num(c.bajasAnio)} bajas en ${hoy.slice(0, 4)}`, color: '#4a5868', ir: () => ir('bajas'), ...listo },

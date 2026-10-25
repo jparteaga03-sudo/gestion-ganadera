@@ -170,7 +170,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
     id: nuevoId(), importacionId: '', fila: 0, identificacion: '', eid: '', eid4: '', lomo: '', ternero: '', raza: 'Pendiente', mocho: false,
     grado: '', sexo: '', categoria: 'Por definir', funciones: [], lote: '', estado: 'Activo', rgn: '', rgd: '', la: '', tipoRegistro: '',
     numRegistro: '', resultadoAsocebu: '', areteA: '', madreEid: '', madreLid: '', madre: '', donante: '', padre: '', estadoRepro: '',
-    fechaServicio: null, partoProbable: null, ultimoTrabajo: null, nacimiento: null, nota: '', baja: '', bajaFecha: null, bajaFechaAprox: false, bajaCausa: '',
+    fechaServicio: null, partoProbable: null, ultimoTrabajo: null, nacimiento: null, nota: '', baja: '', bajaFecha: null, bajaFechaAprox: false, bajaCausa: '', bajaDestino: '', bajaComprador: '', bajaPeso: null, bajaPrecio: null,
     alertasImportacion: [], origen: [],
   }), []);
 

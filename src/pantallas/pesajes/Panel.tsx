@@ -11,6 +11,7 @@ import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
 import { rango } from '../repro/comun.tsx';
 import type { IndicePesos } from './comun.tsx';
 import { gananciaTxt } from './comun.tsx';
+import { GraficoLinea } from '../../componentes/Graficos.tsx';
 
 export type PestanaPes = 'panel' | 'trabajos' | 'dia0' | 'hoja';
 
@@ -32,7 +33,17 @@ export function PestanaPanel({ datos, ix, ir }: { datos: Datos; ix: IndicePesos;
     const viejos = conPeso.filter((x) => x.dias > 90).length;
     const ultimoD0 = dias0[dias0.length - 1];
     const entran = ultimoD0 ? datos.trabajos.filter((e) => e.trabajo === ultimoD0.nombre && e.tipo === 'calificacion' && e.resultado !== 'Refugada').length : 0;
-    return { trabajos, pesajes, dias0, actuales, conPeso, sinPeso, bajaron, viejos, ultimoD0, entran };
+    const porTropa = new Map<string, { n: number; suma: number; conG: number; sumaG: number }>();
+    for (const x of conPeso) {
+      const lote = ix.porId.get(x.id)?.lote || 'Sin tropa';
+      const t = porTropa.get(lote) ?? { n: 0, suma: 0, conG: 0, sumaG: 0 };
+      t.n++; t.suma += x.valor;
+      if (x.ganancia !== null) { t.conG++; t.sumaG += x.ganancia; }
+      porTropa.set(lote, t);
+    }
+    const tropas = [...porTropa.entries()].map(([lote, t]) => ({ lote, n: t.n, promedio: t.suma / t.n, ganancia: t.conG ? t.sumaG / t.conG : null, conG: t.conG }))
+      .sort((a, b) => (b.ganancia ?? -99) - (a.ganancia ?? -99));
+    return { trabajos, pesajes, dias0, actuales, conPeso, sinPeso, bajaron, viejos, ultimoD0, entran, tropas };
   }, [datos, ix, hoy]);
   const ultimo = c.pesajes[c.pesajes.length - 1];
   const Tile = ({ et, v, d, rojo, p }: { et: string; v: string; d: string; rojo?: boolean; p: PestanaPes }) => (
@@ -51,6 +62,23 @@ export function PestanaPanel({ datos, ix, ir }: { datos: Datos; ix: IndicePesos;
         <Tile et="Bajaron de peso" v={num(c.bajaron.length)} d="entre sus dos últimos pesajes" rojo={c.bajaron.length > 0} p="hoja" />
         <Tile et="Nunca se pesaron" v={num(c.sinPeso.length)} d="animales del hato sin ningún peso" p="hoja" />
         <Tile et="Trabajos" v={num(c.trabajos.length)} d={`${num(c.pesajes.length)} pesajes · ${num(c.dias0.length)} ${c.dias0.length === 1 ? 'Día 0' : 'Días 0'}`} p="trabajos" />
+      </div>
+
+      <div className="fila" style={{ alignItems: 'stretch' }}>
+        <div className="tarjeta" style={{ flex: '1 1 380px' }}>
+          <GraficoLinea titulo="Peso promedio en cada pesaje (kg)" unidad="kg" puntos={c.pesajes.filter((t) => t.desde && t.promedio !== null).map((t) => ({ fecha: t.desde!, valor: t.promedio!, detalle: `${t.nombre}: ${num(t.promedio ?? 0, 1)} kg de promedio en ${num(t.pesados)} animales` }))} />
+          <span className="suave">Cada pesaje junta animales distintos (terneros, vacas…): mira la tendencia de una misma tropa en «Ganancia por tropa».</span>
+        </div>
+        <div className="tarjeta" style={{ flex: '1 1 380px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <h2>Ganancia por tropa</h2>
+          <TablaDatos sinCuenta alto="300px" filas={c.tropas} clave={(t) => t.lote} columnas={[
+            { titulo: 'Tropa', valor: (t) => t.lote },
+            { titulo: 'Con peso', num: true, valor: (t) => t.n },
+            { titulo: 'Peso promedio', num: true, valor: (t) => t.promedio, celda: (t) => `${num(t.promedio, 1)} kg` },
+            { titulo: 'Ganancia diaria promedio', num: true, valor: (t) => t.ganancia, celda: (t) => (t.ganancia === null ? '—' : `${gananciaTxt(t.ganancia)} (${num(t.conG)})`), clase: (t) => (t.ganancia !== null && t.ganancia < 0 ? 'resultado mal' : '') },
+          ]} />
+          <span className="suave">Ganancia entre los dos últimos pesos de cada animal de la tropa (de los que tienen dos).</span>
+        </div>
       </div>
 
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

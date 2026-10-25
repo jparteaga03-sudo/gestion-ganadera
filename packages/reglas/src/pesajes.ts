@@ -21,7 +21,7 @@ export const TEXTO_COMO: Record<ComoPeso, string> = {
   NO: 'No pasar',
 };
 
-export type TipoEventoTrabajo = 'peso' | 'cc' | 'calificacion' | 'asistencia';
+export type TipoEventoTrabajo = 'peso' | 'cc' | 'calificacion' | 'asistencia' | 'leche' | 'toro';
 
 /** Un dato de un animal en un trabajo: un peso, una condición corporal, una calificación o una asistencia. */
 export interface EventoTrabajo {
@@ -40,6 +40,8 @@ export interface EventoTrabajo {
   /** Asistencia: Vino sin pesarse, Se pasó. Calificación: Entra al servicio, Refugada. */
   resultado: string;
   origen: string;
+  /** Leche: litros de la mañana y de la tarde ({ am, pm }). */
+  datos?: Record<string, number | string | null>;
 }
 
 export interface ColumnaPeso {

@@ -12,17 +12,18 @@ import Sanidad from './pantallas/Sanidad.tsx';
 import Pesajes from './pantallas/Pesajes.tsx';
 import Bajas from './pantallas/Bajas.tsx';
 import Descartes from './pantallas/Descartes.tsx';
+import Leche from './pantallas/Leche.tsx';
 import JornadaPantalla from './pantallas/Jornada.tsx';
 import EditarAnimal from './pantallas/EditarAnimal.tsx';
 import { EditorAnimal } from './pantallas/editorContexto.ts';
 import { tipoAlerta } from '../packages/reglas/src/alertas.ts';
 
-export type Pantalla = 'inicio' | 'jornada' | 'animales' | 'reproduccion' | 'sanidad' | 'pesajes' | 'bajas' | 'descartes' | 'importar';
+export type Pantalla = 'inicio' | 'jornada' | 'animales' | 'reproduccion' | 'sanidad' | 'pesajes' | 'bajas' | 'descartes' | 'leche' | 'importar';
 
 /** Título de cada pantalla (las migas de la cabecera), como en el lienzo. */
 export const TITULOS: Record<Pantalla, string> = {
   inicio: 'Inicio', jornada: 'Jornada de trabajo', animales: 'Animales', reproduccion: 'Reproducción', sanidad: 'Sanidad', pesajes: 'Pesajes',
-  bajas: 'Muertes, descartes y ventas', descartes: 'Candidatas a descarte', importar: 'Importar el Excel',
+  bajas: 'Muertes, descartes y ventas', descartes: 'Candidatas a descarte', leche: 'Producción lechera', importar: 'Importar el Excel',
 };
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -71,7 +72,8 @@ export default function App() {
   const [jornadas, setJornadas] = useState<Jornada[]>([]);
   const [pasadas, setPasadas] = useState<Pasada[]>([]);
   const [silenciadas, setSilenciadas] = useState<AlertaSilenciada[]>([]);
-  const [editando, setEditando] = useState<string | null>(null);
+  const [editando, setEditandoE] = useState<{ id: string; modo?: 'baja' } | null>(null);
+  const setEditando = useCallback((id: string | null, modo?: 'baja') => setEditandoE(id ? { id, modo } : null), []);
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(true);
   const [historial, setHistorial] = useState<Pantalla[]>([]);
@@ -180,13 +182,14 @@ export default function App() {
         {!cargando && pantalla === 'pesajes' && <Pesajes datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'bajas' && <Bajas datos={datos} ir={ir} />}
         {!cargando && pantalla === 'descartes' && <Descartes datos={datos} ir={ir} />}
+        {!cargando && pantalla === 'leche' && <Leche datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'jornada' && <JornadaPantalla datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'importar' && <Importar datos={datos} ir={ir} recargar={recargar} hayCambiosSinGuardar={pendientes} />}
         {!cargando && pantalla === 'animales' && (
           <Animales datos={datos} ir={ir} recargar={recargar} edicion={edicion} filtroAlertaInicial={filtroAlerta} />
         )}
       </main>
-      {editando && <EditarAnimal datos={datos} animalId={editando} alertasTodas={alertasTodas.get(editando) ?? []} cerrar={() => setEditando(null)} recargar={recargar} />}
+      {editando && <EditarAnimal key={editando.id + (editando.modo ?? '')} datos={datos} animalId={editando.id} modo={editando.modo} alertasTodas={alertasTodas.get(editando.id) ?? []} cerrar={() => setEditando(null)} recargar={recargar} />}
     </div>
     </EditorAnimal.Provider>
   );

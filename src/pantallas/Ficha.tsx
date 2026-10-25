@@ -3,7 +3,8 @@ import { esFechaCelda, fmt } from '../../packages/reglas/src/texto.ts';
 import { noAsistio, ordenarEventos, textoResultado } from '../../packages/reglas/src/historial.ts';
 import type { IndiceToros } from '../datos/toros.ts';
 import type { Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, ProductoSanitario, RegistroAsocebuBD } from '../datos/tipos.ts';
-import { HojaPesos, textoUltimoPeso } from './pesajes/comun.tsx';
+import { HojaPesos, PesosDeAnimal } from './pesajes/comun.tsx';
+import { LecheDeVaca } from './leche/comun.tsx';
 import { HojaSanitaria } from './sanidad/comun.tsx';
 import { ChipAnimal } from './Identidad.tsx';
 
@@ -191,9 +192,16 @@ export default function Ficha({ animal: a, alertas, asocebu, importaciones, madr
         </section>
         <section>
           <h3>Pesos y condición corporal</h3>
-          {textoUltimoPeso(trabajos) && <p className="muted" style={{ margin: '0 0 8px' }}>Último peso: {textoUltimoPeso(trabajos)}</p>}
-          <HojaPesos eventos={trabajos} />
+          <PesosDeAnimal eventos={trabajos} />
+          <div style={{ height: 8 }} />
+          <HojaPesos eventos={trabajos.filter((e) => e.tipo !== 'leche' && e.tipo !== 'toro')} />
         </section>
+        {trabajos.some((e) => e.tipo === 'leche') && (
+          <section>
+            <h3>Producción lechera</h3>
+            <LecheDeVaca eventos={trabajos} />
+          </section>
+        )}
         {regs.map((r) => (
           <section key={r.id}>
             <h3>Registro ASOCEBÚ · {r.hoja}, fila {r.fila}</h3>

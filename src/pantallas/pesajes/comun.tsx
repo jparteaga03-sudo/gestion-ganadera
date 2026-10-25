@@ -2,7 +2,8 @@
 // ficha) y los textos de cada tipo de dato.
 import type { EventoTrabajoResumen } from '../../../packages/reglas/src/pesajes.ts';
 import { gananciaDiaria, pesosDe, ultimoPeso } from '../../../packages/reglas/src/pesajes.ts';
-import { fmt } from '../../../packages/reglas/src/texto.ts';
+import { diasEntre, fmt } from '../../../packages/reglas/src/texto.ts';
+import { GraficoLinea } from '../../componentes/Graficos.tsx';
 import type { Datos } from '../../App.tsx';
 import { conBaja } from '../../datos/identidad.ts';
 import type { Animal, EventoTrabajo } from '../../datos/tipos.ts';
@@ -20,10 +21,12 @@ export interface IndicePesos {
 export function indicePesos(datos: Datos): IndicePesos {
   const porId = new Map(datos.animales.map((a) => [a.id, a]));
   const porAnimal = new Map<string, EventoTrabajo[]>();
-  for (const e of datos.trabajos) porAnimal.set(e.animalId, [...(porAnimal.get(e.animalId) ?? []), e]);
+  // la leche tiene su módulo (PRODUCCIÓN LECHERA); el toro asignado es de reproducción
+  const trabajos = datos.trabajos.filter((e) => e.tipo !== 'leche' && e.tipo !== 'toro');
+  for (const e of trabajos) porAnimal.set(e.animalId, [...(porAnimal.get(e.animalId) ?? []), e]);
   return {
     porId, porAnimal,
-    resumen: datos.trabajos.map((e) => ({ id: e.id, animal: e.animalId, fecha: e.fecha, fechaAprox: e.fechaAprox, tipo: e.tipo, trabajo: e.trabajo, valor: e.valor, texto: e.texto, resultado: e.resultado, e })),
+    resumen: trabajos.map((e) => ({ id: e.id, animal: e.animalId, fecha: e.fecha, fechaAprox: e.fechaAprox, tipo: e.tipo, trabajo: e.trabajo, valor: e.valor, texto: e.texto, resultado: e.resultado, e })),
     esActual: (id) => { const a = porId.get(id); return !!a && !conBaja(a); },
   };
 }
@@ -87,5 +90,25 @@ export function HojaPesos({ eventos }: { eventos: EventoTrabajo[] }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+/** Peso de un animal de un vistazo: último peso, el anterior y la ganancia diaria, con la curva de todos sus pesos. */
+export function PesosDeAnimal({ eventos, alto = 150 }: { eventos: EventoTrabajo[]; alto?: number }) {
+  const pesos = pesosDe(eventos.filter((e) => e.tipo === 'peso').map((e) => ({ ...e, animal: e.animalId })));
+  if (!pesos.length) return <p className="muted" style={{ margin: 0 }}>Sin pesos anotados.</p>;
+  const u = pesos[pesos.length - 1];
+  const ant = pesos.length > 1 ? pesos[pesos.length - 2] : null;
+  const g = ant ? gananciaDiaria(ant, u) : null;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div className="cuadros-dato">
+        <div className="cuadro destacado"><span className="k">Último peso</span><span className="v">{num(u.valor, 1).replace(',0', '')} kg</span><span className="d">{fechaTxt(u.fecha, u.aprox)}</span></div>
+        <div className="cuadro"><span className="k">Pesaje anterior</span><span className="v">{ant ? `${num(ant.valor, 1).replace(',0', '')} kg` : '—'}</span><span className="d">{ant ? fechaTxt(ant.fecha, ant.aprox) : 'solo un peso'}</span></div>
+        <div className="cuadro"><span className="k">Ganancia diaria</span><span className={'v' + (g !== null && g < 0 ? ' mal' : g !== null && g > 0 ? ' bien' : '')}>{g === null ? '—' : `${g >= 0 ? '+' : ''}${num(g * 1000)} g`}</span><span className="d">{ant ? `en ${num(diasEntre(ant.fecha, u.fecha))} días` : ''}</span></div>
+      </div>
+      <GraficoLinea titulo={`Pesos (${pesos.length} ${pesos.length === 1 ? 'pesaje' : 'pesajes'})`} unidad="kg" alto={alto}
+        puntos={pesos.map((p, i) => ({ fecha: p.fecha, valor: p.valor, detalle: `${fmt(p.fecha)}: ${num(p.valor, 1).replace(',0', '')} kg${i ? ` · ${gananciaTxt(gananciaDiaria(pesos[i - 1], p))}` : ''}` }))} />
+    </div>
   );
 }

@@ -146,6 +146,7 @@ export default function JornadaPantalla({ datos, ir, recargar }: Props) {
                       {fmt(x.fecha)} · en lista {num(r.enLista)} · vinieron {num(r.vinieron)} · faltan {num(r.faltan.length)}
                       {x.actividades.calif ? ` · entran ${num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))} · refugadas ${num(r.refugadas)}${r.descartes ? ` · descarte ${num(r.descartes)}` : ''}` : ''}
                       {x.actividades.peso && r.promedio !== null ? ` · peso promedio ${num(r.promedio, 1)} kg` : ''}
+                      {x.actividades.leche ? ` · ${num(r.leche.litros, 1)} litros de ${num(r.leche.enProduccion)} vacas (${num(r.leche.secas)} secas)` : ''}
                     </span>
                   </span>
                   <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>

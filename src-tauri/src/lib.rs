@@ -25,6 +25,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0007_bajas.sql"),
     include_str!("../migraciones/0008_jornadas.sql"),
     include_str!("../migraciones/0009_alertas_silenciadas.sql"),
+    include_str!("../migraciones/0010_bajas_destino.sql"),
 ];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.
@@ -32,6 +33,7 @@ const EDITABLES: &[&str] = &[
     "identificacion", "eid", "eid4", "lomo", "ternero", "rgn", "rgd", "registro_la", "arete_a", "raza", "mocho",
     "grado", "sexo", "categoria", "lote", "estado", "tipo_registro", "num_registro", "madre", "madre_eid", "madre_lid",
     "donante", "padre", "estado_repro", "fecha_servicio", "parto_probable", "nacimiento", "nota", "baja",
+    "baja_fecha", "baja_fecha_aprox", "baja_causa", "baja_destino", "baja_comprador", "baja_peso", "baja_precio",
 ];
 
 /// Tablas que se pueden llenar desde la importación, en el orden en que se insertan. Una importación nueva anula lo

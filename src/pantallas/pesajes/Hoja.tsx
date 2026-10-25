@@ -7,7 +7,7 @@ import { num } from '../../util.ts';
 import { ChipAnimal, coincideAnimal, puntajeAnimal } from '../Identidad.tsx';
 import { Buscador, descripcionAnimal } from '../repro/comun.tsx';
 import type { IndicePesos } from './comun.tsx';
-import { HojaPesos, textoUltimoPeso } from './comun.tsx';
+import { HojaPesos, PesosDeAnimal, textoUltimoPeso } from './comun.tsx';
 
 export function PestanaHoja({ datos, ix }: { datos: Datos; ix: IndicePesos }) {
   const [q, setQ] = useState('');
@@ -59,6 +59,7 @@ export function PestanaHoja({ datos, ix }: { datos: Datos; ix: IndicePesos }) {
                 </span>
               )}
             </div>
+            <PesosDeAnimal eventos={suyos} />
             <HojaPesos eventos={suyos} />
           </div>
         )}

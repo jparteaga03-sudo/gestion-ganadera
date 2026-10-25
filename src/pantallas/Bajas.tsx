@@ -42,6 +42,8 @@ export default function Bajas({ datos, ir }: Props) {
     const meses = [...porMes.entries()].sort((x, y) => (x[0] === 'sin fecha' ? 1 : y[0] === 'sin fecha' ? -1 : y[0].localeCompare(x[0])));
     return {
       deAnio, porTipo, porCausa, porCategoria, meses,
+      salidas: bajas.filter((a) => a.estado !== 'Muerto').length,
+      porDestino: ordenarConteo(bajas.filter((a) => a.estado !== 'Muerto').reduce((m, a) => { const k = a.bajaDestino || 'Sin especificar'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>)),
       sinFecha: bajas.filter((a) => !a.bajaFecha).length, sinCausa: bajas.filter((a) => causaCorta(a.bajaCausa) === 'Desconocida').length,
       muertesAnio: deAnio.filter((a) => a.estado === 'Muerto').length, terneros: deAnio.filter((a) => a.estado === 'Muerto' && (a.categoria === 'Lactante' || a.categoria === 'Destete')).length,
     };
@@ -68,15 +70,15 @@ export default function Bajas({ datos, ir }: Props) {
           <h1>BAJAS</h1>
           <span className="muted">
             {num(bajas.length)} animales con baja: {c.porTipo.map(([k, n]) => `${num(n)} ${TIPO_TXT[k]?.toLowerCase() ?? k.toLowerCase()}${n === 1 ? '' : 's'}`).join(', ') || 'ninguna'}.
-            De la hoja MUERTES-VENTAS de tu Excel; dar de baja desde la app llega con la jornada de trabajo.
+            De la hoja MUERTES-VENTAS de tu Excel y de las que das de baja con el lápiz ✎ (muerte, venta o descarte con su destino).
           </span>
         </div>
         <BotonExcel texto="Descargar Excel de bajas" armar={() => ({
           nombre: nombreArchivo('Bajas', hoy),
           datos: excelLista([{
             nombre: 'Bajas',
-            titulos: ['Tipo', 'Fecha', 'Causa', 'Causa resumida', 'Texto original'],
-            filas: bajas.map((a) => ({ a, resto: [TIPO_TXT[a.estado] ?? a.estado, { fecha: a.bajaFecha }, a.bajaCausa, causaCorta(a.bajaCausa), a.baja] })),
+            titulos: ['Tipo', 'Fecha', 'Causa', 'Causa resumida', 'Destino', 'Comprador', 'Peso (kg)', 'Precio (Bs)', 'Texto original'],
+            filas: bajas.map((a) => ({ a, resto: [TIPO_TXT[a.estado] ?? a.estado, { fecha: a.bajaFecha }, a.bajaCausa, causaCorta(a.bajaCausa), a.estado === 'Muerto' ? '' : a.bajaDestino || 'Sin especificar', a.bajaComprador, a.bajaPeso ?? '', a.bajaPrecio ?? '', a.baja] })),
           }]),
         })} />
       </div>
@@ -88,6 +90,8 @@ export default function Bajas({ datos, ir }: Props) {
           <span className="detalle">con fecha de este año</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Causa principal</span><span className="valor" style={{ fontSize: 20 }}>{c.porCausa.find(([k]) => k !== 'Desconocida')?.[0] ?? '—'}</span>
           <span className="detalle">{(() => { const x = c.porCausa.find(([k]) => k !== 'Desconocida'); return x ? `${num(x[1])} (${pct(x[1], bajas.length)})` : ''; })()}</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Descartes y ventas por destino</span><span className="valor" style={{ fontSize: 20 }}>{num(c.salidas)}</span>
+          <span className="detalle">{c.porDestino.map(([k, n]) => `${k}: ${num(n)}`).join(' · ') || 'ninguno'}</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Sin fecha o sin causa</span><span className="valor">{num(c.sinFecha)} · {num(c.sinCausa)}</span>
           <span className="detalle">complétalos en tu Excel y vuelve a importar</span></div>
       </div>
@@ -140,6 +144,10 @@ export default function Bajas({ datos, ir }: Props) {
           { titulo: 'Fecha', valor: (a: Animal) => a.bajaFecha, celda: (a: Animal) => (a.bajaFecha ? fmt(a.bajaFecha) + (a.bajaFechaAprox ? ' aprox.' : '') : <span className="suave">sin fecha</span>) },
           { titulo: 'Causa', valor: (a: Animal) => a.bajaCausa, celda: (a: Animal) => a.bajaCausa || <span className="suave">sin dato</span> },
           { titulo: 'Causa resumida', valor: (a: Animal) => causaCorta(a.bajaCausa) },
+          { titulo: 'Destino', valor: (a: Animal) => (a.estado === 'Muerto' ? '' : a.bajaDestino || 'Sin especificar'), clase: (a: Animal) => (a.estado !== 'Muerto' && !a.bajaDestino ? 'resultado falta' : '') },
+          { titulo: 'Comprador', valor: (a: Animal) => a.bajaComprador },
+          { titulo: 'Peso (kg)', num: true, valor: (a: Animal) => a.bajaPeso, celda: (a: Animal) => (a.bajaPeso === null ? '' : num(a.bajaPeso)) },
+          { titulo: 'Precio (Bs)', num: true, valor: (a: Animal) => a.bajaPrecio, celda: (a: Animal) => (a.bajaPrecio === null ? '' : num(a.bajaPrecio)) },
         ]} />
         <span className="suave">Los animales con baja no cuentan en el hato ni en las alertas; conservan su ficha y su hoja de vida en ANIMALES.</span>
       </div>

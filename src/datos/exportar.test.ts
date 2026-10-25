@@ -10,7 +10,7 @@ const animal = (id: string, eid: string, extra: Partial<Animal> = {}): Animal =>
   id, importacionId: 'i1', fila: 1, identificacion: eid, eid, eid4: '', lomo: '', ternero: '', raza: 'Gyr', mocho: false, grado: '',
   sexo: 'Hembra', categoria: 'Multípara', funciones: [], lote: 'LECHERAS', estado: 'Activo', rgn: '', rgd: '', la: '', tipoRegistro: '',
   numRegistro: '', resultadoAsocebu: '', areteA: '', madreEid: '', madreLid: '', madre: '', donante: '', padre: '', estadoRepro: '',
-  fechaServicio: null, partoProbable: null, ultimoTrabajo: null, nacimiento: null, nota: '', baja: '', bajaFecha: null, bajaFechaAprox: false, bajaCausa: '',
+  fechaServicio: null, partoProbable: null, ultimoTrabajo: null, nacimiento: null, nota: '', baja: '', bajaFecha: null, bajaFechaAprox: false, bajaCausa: '', bajaDestino: '', bajaComprador: '', bajaPeso: null, bajaPrecio: null,
   alertasImportacion: [], origen: [],
   ...extra,
 });

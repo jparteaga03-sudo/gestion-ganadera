@@ -91,3 +91,14 @@ test('resumen en tiempo real: en lista, vinieron, faltan, por calificación y po
   assert.deepEqual([r.pesados, r.promedio], [3, 364]);
   assert.deepEqual(r.porLote, [{ lote: 'L.A. VACIAS', enLista: 3, vinieron: 2 }]);
 });
+
+test('control lechero y toro asignado: lo que queda en la hoja de vida y el resumen', () => {
+  const jl: Jornada = { ...j, id: 'j2', tipo: 'Control lechero', actividades: { calif: false, peso: false, cc: false, leche: true } };
+  const p1 = { ...pasada('l1', '0419', 1, { leche: { am: 6.5, pm: 4 } }), jornadaId: 'j2' };
+  const p2 = { ...pasada('l2', '0427', 2, { leche: { am: null, pm: null, seca: true } }), jornadaId: 'j2' };
+  assert.deepEqual(eventosDePasada(jl, p1).map((e) => [e.tipo, e.valor, e.texto, e.datos]), [['asistencia', null, '', undefined], ['leche', 10.5, 'En producción', { am: 6.5, pm: 4 }]]);
+  assert.deepEqual(eventosDePasada(jl, p2).map((e) => [e.tipo, e.valor, e.texto]), [['asistencia', null, ''], ['leche', 0, 'Seca']]);
+  assert.deepEqual(resumirJornada(jl, [p1, p2], animales).leche, { enProduccion: 1, secas: 1, litros: 10.5, promedio: 10.5 });
+  const t = eventosDePasada(j, pasada('p9', '0419', 9, { calif: 'Buena', toro: 'Tsunami (RGD REI-5120)' }));
+  assert.deepEqual(t.filter((e) => e.tipo === 'toro').map((e) => [e.texto, e.resultado]), [['Tsunami (RGD REI-5120)', 'Asignado']]);
+});

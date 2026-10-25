@@ -1,7 +1,8 @@
 // CANDIDATAS A DESCARTE: los animales activos cuya última calificación es DESCARTE (en la manga, el Día 0 de un
 // protocolo), con su motivo, la fecha y el trabajo. Se filtran como en Excel y se bajan a Excel. Las candidatas
 // automáticas (infertilidad: 3 servicios seguidos sin ternero) llegan en una próxima versión.
-import { useMemo } from 'react';
+import { useContext, useMemo } from 'react';
+import { EditorAnimal } from './editorContexto.ts';
 import { candidatasDescarte } from '../../packages/reglas/src/descarte.ts';
 import { fmt } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
@@ -17,6 +18,7 @@ interface Props {
 }
 
 export default function Descartes({ datos, ir }: Props) {
+  const editar = useContext(EditorAnimal);
   const porId = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
   const lista = useMemo(() => candidatasDescarte(datos.trabajos, (id) => { const a = porId.get(id); return !!a && !conBaja(a); }), [datos.trabajos, porId]);
   const porMotivo = ordenarConteo(lista.reduce((m, c) => { m[c.motivo] = (m[c.motivo] ?? 0) + 1; return m; }, {} as Record<string, number>));
@@ -51,8 +53,9 @@ export default function Descartes({ datos, ir }: Props) {
           { titulo: 'Desde', valor: (c) => c.fecha ?? '', celda: (c) => fmt(c.fecha) },
           { titulo: 'Trabajo', valor: (c) => c.trabajo },
           { titulo: 'Motivo', valor: (c) => c.motivo, clase: () => 'resultado mal' },
+          { titulo: '', sinFiltro: true, valor: () => '', celda: (c) => (editar ? <button className="boton chico rojo" onClick={() => editar(c.animalId, 'baja')}>Confirmar descarte…</button> : null) },
         ]} />
-        <span className="suave">Una candidata deja de serlo cuando le das la baja (descarte) o cuando una calificación posterior la vuelve a poner en servicio. Las automáticas por infertilidad (3 servicios seguidos sin ternero) llegan en una próxima versión.</span>
+        <span className="suave">Una candidata deja de serlo cuando confirmas el descarte (con su destino: matadero, consumo interno o venta en pie) o cuando una calificación posterior la vuelve a poner en servicio. Las automáticas por infertilidad (3 servicios seguidos sin ternero) llegan en una próxima versión.</span>
       </div>
     </div>
   );

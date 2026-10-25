@@ -4,8 +4,10 @@
 import { useMemo, useState } from 'react';
 import { tipoAlerta } from '../../packages/reglas/src/alertas.ts';
 import type { AnimalCampos } from '../../packages/reglas/src/campos.ts';
-import { CAMPOS_ANIMAL, FUNCIONES } from '../../packages/reglas/src/campos.ts';
+import { CAMPOS_ANIMAL, FUNCIONES, leerFecha } from '../../packages/reglas/src/campos.ts';
+import { DESTINOS_BAJA, TIPOS_BAJA } from '../../packages/reglas/src/bajas.ts';
 import { fmt } from '../../packages/reglas/src/texto.ts';
+import { num } from '../util.ts';
 import type { Datos } from '../App.tsx';
 import * as api from '../datos/api.ts';
 import { cambiosParaGuardar, datosSilenciar } from '../datos/convertir.ts';
@@ -19,7 +21,11 @@ interface Props {
   alertasTodas: string[];
   cerrar: () => void;
   recargar: () => Promise<void>;
+  /** «baja»: abre con el formulario para dar de baja. */
+  modo?: 'baja';
 }
+
+interface FormBaja { tipo: string; fecha: string; causa: string; destino: string; comprador: string; peso: string; precio: string }
 
 const GRUPOS: { t: string; claves: string[] }[] = [
   { t: 'Identificación', claves: ['eid', 'eid4', 'lomo', 'ternero', 'areteA', 'rgn', 'rgd', 'la'] },
@@ -28,7 +34,7 @@ const GRUPOS: { t: string; claves: string[] }[] = [
   { t: 'Nota', claves: ['nota'] },
 ];
 
-export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, recargar }: Props) {
+export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, recargar, modo }: Props) {
   const a = datos.animales.find((x) => x.id === animalId);
   const defs = useMemo(() => new Map(CAMPOS_ANIMAL.map((d) => [d.clave as string, d])), []);
   const inicial = useMemo(() => (a ? Object.fromEntries(CAMPOS_ANIMAL.map((d) => [d.clave, d.clave === 'funciones' ? '' : d.texto(a as unknown as AnimalCampos)])) : {}), [a]);
@@ -39,6 +45,8 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
   const [guardando, setGuardando] = useState(false);
   const [motivo, setMotivo] = useState<{ tipo: string; texto: string; m: string } | null>(null);
   const silenciadas = datos.silenciadas.filter((s) => s.animalId === animalId);
+  const [baja, setBaja] = useState<FormBaja | null>(modo === 'baja' && a && a.estado === 'Activo'
+    ? { tipo: 'Descarte', fecha: fmt(datos.hoy), causa: '', destino: '', comprador: '', peso: '', precio: '' } : null);
   if (!a) return null;
   const equipo = { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' };
 
@@ -75,6 +83,46 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
       setMsg({ ok: false, t: 'No se guardó: ' + api.textoError(err) });
     } finally {
       setGuardando(false);
+    }
+  };
+
+  const numero = (t: string): number | null | 'error' => {
+    const x = t.trim().replace(/\./g, '').replace(',', '.');
+    if (!x) return null;
+    const n = Number(x);
+    return Number.isFinite(n) && n >= 0 ? n : 'error';
+  };
+  const darDeBaja = async () => {
+    if (!baja) return;
+    const f = leerFecha(baja.fecha);
+    const peso = numero(baja.peso), precio = numero(baja.precio);
+    if (!f || f === 'error') { setMsg({ ok: false, t: 'Escribe la fecha de la baja como dd/mm/aaaa.' }); return; }
+    if (peso === 'error' || precio === 'error') { setMsg({ ok: false, t: 'El peso y el precio van solo con números.' }); return; }
+    if (baja.tipo !== 'Muerto' && !baja.destino) { setMsg({ ok: false, t: 'Elige el destino: matadero, consumo interno o venta en pie.' }); return; }
+    const cambio: Partial<Animal> = {
+      estado: baja.tipo, bajaFecha: f, bajaFechaAprox: false, bajaCausa: baja.causa.trim().toUpperCase(),
+      bajaDestino: baja.tipo === 'Muerto' ? '' : baja.destino, bajaComprador: baja.comprador.trim(), bajaPeso: peso, bajaPrecio: precio,
+    };
+    setGuardando(true);
+    try {
+      await api.guardarCambios(cambiosParaGuardar(new Map([[a.id, a]]), new Map([[a.id, cambio]]), [], new Set(), datos.hoy, equipo));
+      await recargar();
+      setBaja(null);
+      setMsg({ ok: true, t: `Baja registrada (${TIPOS_BAJA.find((x) => x.estado === baja.tipo)?.t.toLowerCase()}${cambio.bajaDestino ? ' · ' + cambio.bajaDestino.toLowerCase() : ''}). Sigue en las listas como historia y ya no cuenta como animal actual.` });
+    } catch (err) {
+      setMsg({ ok: false, t: 'No se guardó: ' + api.textoError(err) });
+    } finally {
+      setGuardando(false);
+    }
+  };
+  const volverActivo = async () => {
+    if (!window.confirm('¿Volver a poner este animal como activo? Se borran la fecha, la causa y el destino de la baja (queda registrado el cambio).')) return;
+    try {
+      await api.guardarCambios(cambiosParaGuardar(new Map([[a.id, a]]), new Map([[a.id, { estado: 'Activo', bajaFecha: null, bajaFechaAprox: false, bajaCausa: '', bajaDestino: '', bajaComprador: '', bajaPeso: null, bajaPrecio: null }]]), [], new Set(), datos.hoy, equipo));
+      await recargar();
+      setMsg({ ok: true, t: 'Vuelve a estar activo.' });
+    } catch (err) {
+      setMsg({ ok: false, t: 'No se guardó: ' + api.textoError(err) });
     }
   };
 
@@ -146,6 +194,50 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
           <button className="boton chico" onClick={cerrar} aria-label="Cerrar">✕</button>
         </div>
         {msg && <div className={'aviso ' + (msg.ok ? 'ok' : 'error')}><span>{msg.t}</span></div>}
+
+        <section className="panel" style={{ gap: 8 }}>
+          <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="etiqueta-seccion">Baja (muerte, venta o descarte)</span>
+            {a.estado === 'Activo' && !baja && <button className="boton chico rojo" onClick={() => setBaja({ tipo: 'Descarte', fecha: fmt(datos.hoy), causa: '', destino: '', comprador: '', peso: '', precio: '' })}>Dar de baja…</button>}
+            {a.estado !== 'Activo' && <button className="boton chico" onClick={() => void volverActivo()}>Volver a activo</button>}
+          </div>
+          {a.estado !== 'Activo' && (
+            <span>{TIPOS_BAJA.find((x) => x.estado === a.estado)?.t ?? a.estado}{a.bajaFecha ? ` el ${fmt(a.bajaFecha)}` : ''}{a.bajaCausa ? ` · ${a.bajaCausa.toLowerCase()}` : ''}{a.bajaDestino ? ` · destino: ${a.bajaDestino.toLowerCase()}` : a.estado !== 'Muerto' ? ' · destino sin especificar' : ''}
+              {a.bajaComprador ? ` · comprador: ${a.bajaComprador}` : ''}{a.bajaPeso !== null ? ` · ${num(a.bajaPeso)} kg` : ''}{a.bajaPrecio !== null ? ` · Bs ${num(a.bajaPrecio)}` : ''}</span>
+          )}
+          {a.estado === 'Activo' && !baja && <span className="suave">Activo.</span>}
+          {baja && (
+            <div className="form-baja">
+              <div className="lotes-elegir">
+                {TIPOS_BAJA.map((x) => <button key={x.estado} type="button" className={baja.tipo === x.estado ? 'on' : ''} onClick={() => setBaja({ ...baja, tipo: x.estado, destino: x.estado === 'Muerto' ? '' : baja.destino })}>{x.t}</button>)}
+              </div>
+              <div className="rejilla-editar">
+                <label className="campo-editar"><span className="k">Fecha</span><input type="text" value={baja.fecha} placeholder="dd/mm/aaaa" onChange={(e) => setBaja({ ...baja, fecha: e.currentTarget.value })} /></label>
+                <label className="campo-editar ancho"><span className="k">{baja.tipo === 'Muerto' ? 'Causa de la muerte' : baja.tipo === 'Descarte' ? 'Causa del descarte' : 'Motivo de la venta'}</span><input type="text" value={baja.causa} onChange={(e) => setBaja({ ...baja, causa: e.currentTarget.value })} /></label>
+              </div>
+              {baja.tipo !== 'Muerto' && (
+                <>
+                  <span className="k" style={{ fontSize: 12, fontWeight: 700 }}>Destino</span>
+                  <div className="lotes-elegir">
+                    {DESTINOS_BAJA.map((d) => <button key={d} type="button" className={baja.destino === d ? 'on' : ''} onClick={() => setBaja({ ...baja, destino: d })}>{d}</button>)}
+                  </div>
+                </>
+              )}
+              {(baja.tipo === 'Vendido' || baja.destino === 'Venta en pie' || baja.destino === 'Matadero') && (
+                <div className="rejilla-editar">
+                  <label className="campo-editar"><span className="k">Comprador</span><input type="text" value={baja.comprador} onChange={(e) => setBaja({ ...baja, comprador: e.currentTarget.value })} /></label>
+                  <label className="campo-editar"><span className="k">Peso (kg)</span><input type="text" inputMode="decimal" value={baja.peso} onChange={(e) => setBaja({ ...baja, peso: e.currentTarget.value })} /></label>
+                  <label className="campo-editar"><span className="k">Precio total (Bs)</span><input type="text" inputMode="decimal" value={baja.precio} onChange={(e) => setBaja({ ...baja, precio: e.currentTarget.value })} /></label>
+                </div>
+              )}
+              <div className="acciones fila" style={{ gap: 8 }}>
+                <button className="boton primario rojo" disabled={guardando} onClick={() => void darDeBaja()}>{guardando ? 'Guardando…' : 'Registrar la baja'}</button>
+                <button className="boton" onClick={() => setBaja(null)}>Cancelar</button>
+              </div>
+              <span className="suave">El animal sigue en las listas como historia, con su marca, y deja de contar como animal actual. Comprador, peso y precio son opcionales.</span>
+            </div>
+          )}
+        </section>
 
         <section className="panel" style={{ gap: 8 }}>
           <span className="etiqueta-seccion">Alertas</span>

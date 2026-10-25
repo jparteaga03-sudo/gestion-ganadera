@@ -343,3 +343,31 @@ Mensajes en español. Terminar con las líneas de atribución que indique la ses
 - Calificación del Día 0 en lista desplegable: BUENA, REGULAR, REFUGO (con motivo), DESCARTE (con motivo). Las teclas 1 a 4 en la casilla siguen funcionando. «Preñada» de los Excel viejos cuenta como refugo.
 - DESCARTE deja resultado «Descarte» y el animal aparece en CANDIDATAS A DESCARTE (manuales: última calificación Descarte y activo). Las automáticas por infertilidad quedan para después.
 - AVANCE muestra cada calificación con su número y la lista de motivos.
+
+## PRODUCCIÓN LECHERA, bajas con destino y manga 0.6 (25/10/2026; v0.6.0)
+- Respuestas del dueño: destinos de un descarte o venta = **Matadero, Consumo interno, Venta en pie**; venta con comprador,
+  peso (kg) y precio total (Bs), opcionales. Al 11/09/2026 valen **52** vacas en producción (no 54 del cuadro). La leche:
+  **solo controles por vaca** (no el total diario del tanque) y **también con el bastón** (jornada «Control lechero»).
+  Hoja ASOCEBÚ de adultas: la columna «INFORMACIÓN PREVIA A REVISIÓN» eran anotaciones suyas → **no se usa**, vale el
+  registro real. El grupo HGA-… con «21/10/26» **no vino ese día: no se les tomó muestra** (aunque diga SI).
+- Bajas: migración 0010 (`baja_destino`, `baja_comprador`, `baja_peso`, `baja_precio`); del Excel el destino sale del
+  texto de la causa (`destinoDeCausa`); dar de baja desde el lápiz ✎ (o «Confirmar descarte…» en Candidatas a descarte),
+  «Volver a activo» deshace. EDITABLES de Rust incluye las columnas de baja.
+- Leche (`packages/reglas/src/leche.ts`): hoja cuyo nombre contiene LECHER; columnas por título «ESTADO fecha»,
+  «PESAJE fecha AM/PM», «PRODUCCIÓN TOTAL/DIA fecha»; fecha siempre del título (día/mes). Enlace: chip de 15; si no, lomo
+  único; si no, últimos 4 entre hembras (35 chips de 14 números en la hoja real). Evento `eventos_trabajo` tipo **leche**:
+  valor = litros del día, texto = En producción / Seca, `datos` = { am, pm }; origen «Leche · Excel …» (anular_origen
+  «Leche · Excel», así pasar pesos —«Excel»— no los anula). El resumen por control lo calcula la app (solo vacas en
+  producción; los litros escritos como texto también suman: el cuadro del Excel con SUMA no los contaba).
+- Manga (imagen del 25/10): sin el recuadro «Pasada N…» (redundante), sin texto dentro de la casilla de lectura, pie =
+  ✓ GUARDADO + lista «Otras acciones» (No trabajar con motivo, Anular, Se escapó → si vuelve a pasar ese día, banda roja
+  «¡Cuidado! Se escapó…» y queda lista para trabajar, con nota), los últimos leídos llenan hasta abajo
+  (`.manga-pagina` mide 100vh − 84 px). En lugar de «Lo que hay que saber»: botones Reproducción / Sanidad / Pesos / Leche
+  (panel encima de la manga), ternero al pie o madre, último parto, último servicio con toro y resultado, genealogía
+  (padre, madre o donante + receptora, método, hijos vivos y muertos), **línea de asistencias al último protocolo**
+  (boceto para aprobar: puntos con color y nota al pasar el mouse) y alertas. Registro con colores (RGD azul, RGN
+  celeste, L.A. violeta, arete ASOCEBÚ ámbar) y estado ASOCEBÚ por etapa (provisional, `estadoAsocebu`). Día 0: toro o
+  semen asignado (evento tipo **toro**) y la nota se llama «Nota de la calificación».
+- Familia (`packages/reglas/src/familia.ts`): ternero al pie = hijo vivo LACTANTE parido por la vaca; nunca en tropa de
+  lechería; deja de serlo al pasar a DESTETE. Pendiente de confirmar con el dueño (preguntas del 25/10).
+- Gráficos propios en SVG (`src/componentes/Graficos.tsx`): una serie, línea 2 px, puntos, dato al pasar el mouse.
