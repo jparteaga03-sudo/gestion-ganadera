@@ -531,3 +531,34 @@ Mensajes en español. Terminar con las líneas de atribución que indique la ses
 - Migraciones: 0013 nacimientos (peso_nacimiento, separado_madre, partos), 0014 recordatorios del calendario.
 - Revisión antes de la piloto: `scratchpad/rec/qa_piloto.py` recorre cada módulo, submódulo, pestaña y el primer filtro
   de cada tabla con el Excel real: 0 errores, sin desbordes; más los recorridos de cada módulo.
+
+## PRODUCCIÓN LECHERA por submódulos (v0.9)
+
+Punto 7 de sus pedidos del 25/10/2026. El módulo abre en tarjetas con dibujo (como SANIDAD y REPRODUCCIÓN):
+**Vacas en producción** (la principal), **Vacas secas**, **Controles**, **Hoja de la vaca**, **Alertas: pico y días
+abiertos**, **Panel y resumen** y **Pasar el Excel**. Dentro de cada submódulo, una barra de filtros común (se conserva
+al cambiar de submódulo): rango de fechas (atajos 30/90/180/365 días, este año, o desde/hasta) y trabajos específicos
+(cada «Control lechero · dd/mm/aaaa» del Excel y cada jornada «Control lechero» de la manga; se combinan). Con un rango
+pasado, días en leche y alertas se calculan al fin del rango.
+- Reglas puras en `packages/reglas/src/leche.ts` (con pruebas): `ultimoPartoHasta`, `diasEnLeche`, `vacaEnLeche`
+  (estado produccion / seca / parida / sin control, lactancia actual = controles en producción desde el parto sin una
+  «Seca» de por medio, pico, servicio después del parto, días abiertos, parto probable y días al parto, seca desde),
+  `filtrarLeche`, `fechaReferencia`. Constantes `PICO_DESDE` 40, `PICO_HASTA` 70, `LIMITE_ABIERTOS` 90.
+- **Días en leche** = días desde el último parto. Los partos salen del nacimiento de sus hijos (familia) y de NACIMIENTOS
+  (`datos.partos`). En su hoja de LECHERÍA muchas vacas no tienen hijos en el inventario: quedan «sin parto registrado».
+- **Parida**: parió después de su último control → cuenta como en producción (sin litros todavía).
+- **Pico productivo**: 40 a 70 días en leche, o su último control supera a todos los anteriores de la lactancia (con al
+  menos 2 controles; un empate no es pico).
+- **Más de 90 días abiertas**: en producción o parida, más de 90 días desde el parto y sin servicio (inseminación,
+  transferencia, monta), diagnóstico de preñez, fecha de servicio de la ficha ni preñez con parto probable posterior.
+- Secas: parto probable de la ficha o, si está «preñada», servicio + 283 días; un parto probable anterior al último
+  parto no cuenta. Ordenadas por días al parto.
+- `src/pantallas/leche/estado.ts` arma el contexto de cada vaca (con caché) y `alertasLeche` para INICIO: dos líneas
+  adicionales en el panel Alertas («Leche: vacas en su pico productivo», «Leche: más de 90 días abiertas») que abren el
+  submódulo Alertas (`ir('leche', 'pico' | 'abiertas')` → `vistaInicial`).
+- Manga: `DiasEnLeche` (de `src/pantallas/leche/MangaLeche.tsx`) junto a los campos de leche del control lechero: días
+  en leche, fecha del parto, máximo de la lactancia y las alertas. En `jornada/Manga.tsx` es solo un enganche de 2 líneas
+  marcado con un comentario.
+- Prueba en el navegador: `rec/rec_leche.py` (importa, pasa el historial y la hoja LECHERÍA, recorre submódulos, filtros,
+  alertas, INICIO y un control en la manga). Con el inventario real: 52 en producción (40 sin parto registrado), 41 secas,
+  10 en su pico, 0 con más de 90 días abiertas (la más larga sin servicio va en 81 días).

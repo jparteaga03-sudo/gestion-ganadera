@@ -39,3 +39,81 @@ test('enlaza por chip, por lomo y por los últimos 4 del chip mal copiado', () =
   assert.deepEqual(estadisticaVaca(evs.filter((x) => x.animal === 'a').map((x) => ({ animalId: x.animal, fecha: x.fecha, valor: x.valor, texto: x.texto }))).maximo, 22.6);
   assert.deepEqual(rangosExclusivos([1, 3, 22.6]).map((x) => x.valor), [1, 1, 0, 0, 0, 1]);
 });
+
+// ── v0.9: días en leche, secas, pico y días abiertos ──
+import { diasEnLeche, fechaReferencia, filtrarLeche, ultimoPartoHasta, vacaEnLeche } from '../src/leche.ts';
+import type { ContextoVaca, EventoLeche } from '../src/leche.ts';
+
+const ctl = (fecha: string, valor: number, seca = false): EventoLeche => ({ animalId: 'v', fecha, valor: seca ? 0 : valor, texto: seca ? 'Seca' : 'En producción', datos: null });
+const ctx = (x: Partial<ContextoVaca> = {}): ContextoVaca => ({ partos: [], repro: [], fechaServicio: null, partoProbable: null, estadoRepro: '', ...x });
+
+test('días en leche desde el parto más reciente hasta la fecha', () => {
+  assert.equal(ultimoPartoHasta(['2025-03-01', null, '2026-08-01', '2026-12-01'], '2026-10-25'), '2026-08-01', 'el de diciembre aún no pasó');
+  assert.equal(diasEnLeche('2026-08-01', '2026-10-25'), 85);
+  assert.equal(diasEnLeche(null, '2026-10-25'), null);
+  assert.equal(diasEnLeche('2026-11-01', '2026-10-25'), null);
+});
+
+test('en producción: DEL, lactancia actual y pico entre 40 y 70 días', () => {
+  const v = vacaEnLeche([ctl('2026-05-18', 4, true), ctl('2026-09-11', 12), ctl('2026-10-01', 14)], ctx({ partos: ['2026-08-20'] }), '2026-10-05');
+  assert.equal(v.estado, 'produccion');
+  assert.equal(v.del, 46);
+  assert.equal(v.delControl, 42);
+  assert.equal(v.lactancia.length, 2, 'la «Seca» de mayo corta la lactancia');
+  assert.equal(v.maximoLactancia, 14);
+  assert.equal(v.pico, 'dias');
+  assert.equal(v.abiertaMas90, false);
+});
+
+test('pico por máximo: su último control supera a los anteriores de la lactancia (sin parto conocido)', () => {
+  const v = vacaEnLeche([ctl('2026-05-18', 8), ctl('2026-09-11', 11)], ctx(), '2026-10-25');
+  assert.equal(v.del, null);
+  assert.equal(v.pico, 'maximo');
+  const w = vacaEnLeche([ctl('2026-05-18', 11), ctl('2026-09-11', 11)], ctx(), '2026-10-25');
+  assert.equal(w.pico, null, 'empate no es pico');
+  assert.equal(vacaEnLeche([ctl('2026-09-11', 11)], ctx(), '2026-10-25').pico, null, 'con un solo control no se sabe');
+});
+
+test('más de 90 días abiertos: sin servicio ni preñez después del parto', () => {
+  const evs = [ctl('2026-09-11', 9)];
+  const base = { partos: ['2026-06-01'] };
+  const a = vacaEnLeche(evs, ctx(base), '2026-10-25');
+  assert.equal(a.diasAbiertos, 146);
+  assert.equal(a.abiertaMas90, true);
+  const b = vacaEnLeche(evs, ctx({ ...base, repro: [{ fecha: '2026-08-15', tipo: 'inseminacion' }] }), '2026-10-25');
+  assert.equal(b.abiertaMas90, false);
+  assert.equal(b.servicio, '2026-08-15');
+  assert.equal(b.diasAbiertos, 75);
+  const c = vacaEnLeche(evs, ctx({ ...base, repro: [{ fecha: '2026-03-01', tipo: 'inseminacion' }] }), '2026-10-25');
+  assert.equal(c.abiertaMas90, true, 'el servicio de antes del parto no cuenta');
+  const d = vacaEnLeche(evs, ctx({ ...base, estadoRepro: 'PREÑADA', partoProbable: '2027-06-10' }), '2026-10-25');
+  assert.equal(d.abiertaMas90, false, 'preñada de nuevo (el parto probable es posterior)');
+  assert.equal(d.partoProbable, '2027-06-10');
+  const e = vacaEnLeche(evs, ctx({ ...base, estadoRepro: 'PREÑADA', partoProbable: '2026-06-01' }), '2026-10-25');
+  assert.equal(e.abiertaMas90, true, 'un «preñada» viejo (de ese mismo parto) no cuenta');
+  assert.equal(e.partoProbable, null);
+});
+
+test('seca: desde cuándo y cuántos días faltan para el parto probable', () => {
+  const v = vacaEnLeche([ctl('2026-03-01', 6), ctl('2026-05-18', 0, true), ctl('2026-09-11', 0, true)], ctx({ partos: ['2025-07-01'], estadoRepro: 'PREÑADA', fechaServicio: '2026-02-01' }), '2026-10-25');
+  assert.equal(v.estado, 'seca');
+  assert.equal(v.secaDesde, '2026-05-18');
+  assert.equal(v.del, null);
+  assert.equal(v.partoProbable, '2026-11-11');
+  assert.equal(v.diasAlParto, 17);
+  assert.equal(v.abiertaMas90, false);
+});
+
+test('parida después de su último control: cuenta como en producción, sin control todavía', () => {
+  const v = vacaEnLeche([ctl('2026-09-11', 0, true)], ctx({ partos: ['2026-10-10'] }), '2026-10-25');
+  assert.equal(v.estado, 'parida');
+  assert.equal(v.del, 15);
+});
+
+test('filtro por rango de fechas y por trabajo; la referencia es el fin del rango o hoy', () => {
+  const evs = [{ fecha: '2026-05-18', trabajo: 'Control lechero · 18/05/2026' }, { fecha: '2026-09-11', trabajo: 'Control lechero · 11/09/2026' }, { fecha: '2026-10-20', trabajo: 'Control octubre' }];
+  assert.equal(filtrarLeche(evs, { desde: '2026-06-01', hasta: null, trabajos: [] }).length, 2);
+  assert.deepEqual(filtrarLeche(evs, { desde: null, hasta: null, trabajos: ['Control octubre'] }).map((e) => e.fecha), ['2026-10-20']);
+  assert.equal(fechaReferencia({ desde: null, hasta: '2026-09-30', trabajos: [] }, '2026-10-25'), '2026-09-30');
+  assert.equal(fechaReferencia({ desde: null, hasta: '2027-01-01', trabajos: [] }, '2026-10-25'), '2026-10-25');
+});

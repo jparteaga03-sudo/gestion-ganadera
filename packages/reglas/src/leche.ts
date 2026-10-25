@@ -5,7 +5,8 @@
 import type { EventoTrabajo } from './pesajes.ts';
 import { normTitulo } from './columnas.ts';
 import type { Celda, Fecha, Hoja, Libro } from './texto.ts';
-import { esFechaCelda, fechaDeTitulo, fmt, s } from './texto.ts';
+import { diasEntre, esFechaCelda, fechaDeTitulo, fmt, s, sumarDias } from './texto.ts';
+import { estaPrenada } from './alertas.ts';
 
 export const ESTADO_PRODUCCION = 'En producción';
 export const ESTADO_SECA = 'Seca';
@@ -266,3 +267,123 @@ export function estadisticaVaca(evs: EventoLeche[]): { ultimo: EventoLeche | nul
     controles: l.length,
   };
 }
+
+// ── Lactancia: días en leche, vacas en producción y secas, pico productivo y días abiertos (v0.9) ──────────────────────
+
+/** Pico productivo: entre estos días en leche (o cuando el último control es el máximo de su lactancia). */
+export const PICO_DESDE = 40;
+export const PICO_HASTA = 70;
+/** Días abiertos: con más de estos días desde el parto y sin servicio ni preñez después, salta la alerta. */
+export const LIMITE_ABIERTOS = 90;
+/** Gestación para estimar el parto probable cuando solo se sabe la fecha de servicio. */
+const GESTACION = 283;
+const TIPOS_SERVICIO = new Set(['inseminacion', 'transferencia', 'monta']);
+
+/** El parto más reciente hasta `hasta` (incluido) entre las fechas conocidas (hijos, NACIMIENTOS, partos). */
+export function ultimoPartoHasta(fechas: (Fecha | null | undefined)[], hasta: Fecha): Fecha | null {
+  let u: Fecha | null = null;
+  for (const f of fechas) if (f && f <= hasta && (!u || f > u)) u = f;
+  return u;
+}
+
+/** Días en leche: días desde el último parto hasta `fecha` (null si no se sabe el parto o es posterior). */
+export function diasEnLeche(parto: Fecha | null, fecha: Fecha): number | null {
+  return parto && parto <= fecha ? diasEntre(parto, fecha) : null;
+}
+
+export interface ContextoVaca {
+  /** Fechas de parto conocidas (nacimiento de sus hijos, partos registrados en NACIMIENTOS). */
+  partos: (Fecha | null | undefined)[];
+  /** Su hoja de vida reproductiva: servicios (inseminación, transferencia, monta) y diagnósticos. */
+  repro: { fecha: Fecha | null; tipo: string; resultado?: string }[];
+  fechaServicio: Fecha | null;
+  partoProbable: Fecha | null;
+  estadoRepro: string;
+}
+
+/** produccion: su último control fue «En producción»; parida: parió después de su último control (aún sin control). */
+export type EstadoLactancia = 'produccion' | 'seca' | 'parida' | 'sin control';
+
+export interface VacaEnLeche {
+  estado: EstadoLactancia;
+  ultimo: EventoLeche | null;
+  parto: Fecha | null;
+  /** Días en leche a la fecha de referencia (solo en producción o recién parida). */
+  del: number | null;
+  /** Días en leche el día de su último control. */
+  delControl: number | null;
+  /** Controles en producción de la lactancia actual (desde el parto, sin una «Seca» de por medio). */
+  lactancia: EventoLeche[];
+  maximoLactancia: number | null;
+  promedioLactancia: number | null;
+  /** «dias»: está entre PICO_DESDE y PICO_HASTA días en leche; «maximo»: su último control es el máximo de la lactancia. */
+  pico: 'dias' | 'maximo' | null;
+  /** Primer servicio (o preñez) después del parto. */
+  servicio: Fecha | null;
+  diasAbiertos: number | null;
+  abiertaMas90: boolean;
+  partoProbable: Fecha | null;
+  diasAlParto: number | null;
+  /** Seca: el primer control de la racha de «Seca» actual. */
+  secaDesde: Fecha | null;
+}
+
+/** El estado de lactancia de una vaca a la fecha `ref`, con sus controles (solo cuentan los de hasta `ref`). */
+export function vacaEnLeche(evs: EventoLeche[], ctx: ContextoVaca, ref: Fecha): VacaEnLeche {
+  const l = evs.filter((e) => e.fecha && e.fecha <= ref).sort((a, b) => a.fecha!.localeCompare(b.fecha!));
+  const ultimo = l[l.length - 1] ?? null;
+  const parto = ultimoPartoHasta(ctx.partos, ref);
+  const estado: EstadoLactancia = !ultimo ? (parto ? 'parida' : 'sin control') : parto && parto > ultimo.fecha! ? 'parida' : ultimo.texto === ESTADO_PRODUCCION ? 'produccion' : 'seca';
+  const lact: EventoLeche[] = [];
+  if (estado === 'produccion') {
+    for (let i = l.length - 1; i >= 0; i--) {
+      const e = l[i];
+      if (e.texto !== ESTADO_PRODUCCION || (parto && e.fecha! < parto)) break;
+      lact.unshift(e);
+    }
+  }
+  const valores = lact.map((e) => e.valor ?? 0);
+  const maximo = valores.length ? Math.max(...valores) : null;
+  const ordeno = estado === 'produccion' || estado === 'parida';
+  const del = ordeno ? diasEnLeche(parto, ref) : null;
+  let pico: VacaEnLeche['pico'] = null;
+  if (estado === 'produccion') {
+    if (del !== null && del >= PICO_DESDE && del <= PICO_HASTA) pico = 'dias';
+    else if (lact.length >= 2 && (ultimo!.valor ?? 0) > 0 && valores.slice(0, -1).every((v) => v < (ultimo!.valor ?? 0))) pico = 'maximo';
+  }
+  // servicio o preñez después del parto
+  const cand: (Fecha | null | undefined)[] = [];
+  if (parto) {
+    for (const r of ctx.repro) if (TIPOS_SERVICIO.has(r.tipo) || (r.tipo === 'diagnostico' && /preñ/i.test(r.resultado ?? ''))) cand.push(r.fecha);
+    cand.push(ctx.fechaServicio);
+    if (estaPrenada(ctx.estadoRepro) && ctx.partoProbable) cand.push(sumarDias(ctx.partoProbable, -GESTACION));
+  }
+  const servicio = cand.filter((f): f is Fecha => !!f && !!parto && f > parto && f <= ref).sort()[0] ?? null;
+  const diasAbiertos = parto && ordeno ? diasEntre(parto, servicio ?? ref) : null;
+  let pp = ctx.partoProbable ?? (ctx.fechaServicio && estaPrenada(ctx.estadoRepro) ? sumarDias(ctx.fechaServicio, GESTACION) : null);
+  if (pp && parto && pp <= parto) pp = null; // es el parto que ya tuvo
+  let secaDesde: Fecha | null = null;
+  if (estado === 'seca') for (let i = l.length - 1; i >= 0 && l[i].texto !== ESTADO_PRODUCCION; i--) secaDesde = l[i].fecha;
+  return {
+    estado, ultimo, parto, del, delControl: ultimo && parto ? diasEnLeche(parto, ultimo.fecha!) : null,
+    lactancia: lact, maximoLactancia: maximo, promedioLactancia: valores.length ? red(valores.reduce((a, b) => a + b, 0) / valores.length) : null,
+    pico, servicio, diasAbiertos, abiertaMas90: ordeno && !!parto && !servicio && diasEntre(parto, ref) > LIMITE_ABIERTOS,
+    partoProbable: pp, diasAlParto: pp ? diasEntre(ref, pp) : null, secaDesde,
+  };
+}
+
+export interface FiltroLeche {
+  desde: Fecha | null;
+  hasta: Fecha | null;
+  /** Trabajos elegidos (vacío = todos): «Control lechero · dd/mm/aaaa» del Excel o el nombre de la jornada de la manga. */
+  trabajos: string[];
+}
+
+/** Los controles que entran en el filtro (rango de fechas y trabajos). */
+export function filtrarLeche<T extends { fecha: string | null; trabajo?: string }>(evs: T[], f: FiltroLeche): T[] {
+  const tr = new Set(f.trabajos);
+  return evs.filter((e) => e.fecha && (!f.desde || e.fecha >= f.desde) && (!f.hasta || e.fecha <= f.hasta) && (!tr.size || tr.has(e.trabajo ?? '')));
+}
+
+/** Fecha a la que se calculan los días en leche: el fin del rango (si es pasado) o hoy. */
+export const fechaReferencia = (f: FiltroLeche, hoy: Fecha): Fecha => (f.hasta && f.hasta < hoy ? f.hasta : hoy);
