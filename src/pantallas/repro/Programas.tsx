@@ -112,7 +112,7 @@ function TablaTrabajos({ programas, eventos, porId, elegir }: { programas: Resum
 
 const textoRefugo = (r: Refugo) => `${pct(r.refugadas, r.vinieron)} (${num(r.refugadas)} de ${num(r.vinieron)})`;
 
-function Trabajo({ p, eventos, porId, hoy, toros }: { p: ResumenPrograma; eventos: EventoRepro[]; porId: Map<string, Animal>; hoy: string; toros: IndiceToros }) {
+export function Trabajo({ p, eventos, porId, hoy, toros }: { p: ResumenPrograma; eventos: EventoRepro[]; porId: Map<string, Animal>; hoy: string; toros: IndiceToros }) {
   const [guardando, setGuardando] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const nBaja = useMemo(() => [...miembros(eventos)].filter((id) => conBaja(porId.get(id))).length, [eventos, porId]);
