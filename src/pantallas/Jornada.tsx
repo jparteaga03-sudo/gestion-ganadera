@@ -27,12 +27,12 @@ interface Props {
 
 type Vista = 'lista' | 'nueva' | 'manga' | 'avance' | 'campanas' | 'campana' | 'nuevaCampana' | 'editar';
 
-export default function JornadaPantalla({ datos, ir, recargar }: Props) {
+export default function JornadaPantalla({ datos, ir, recargar, vistaInicial = '' }: Props & { /** Desde INICIO: «manga», «nueva» o «lista» (jornadas y campañas). */ vistaInicial?: string }) {
   const hoy = datos.hoy;
   const jornadas = datos.jornadas;
   const abiertas = useMemo(() => jornadas.filter((x) => x.estado === 'abierta').sort((x, y) => y.fecha.localeCompare(x.fecha) || x.nombre.localeCompare(y.nombre)), [jornadas]);
   const cerradas = useMemo(() => jornadas.filter((x) => x.estado === 'cerrada').sort((x, y) => y.fecha.localeCompare(x.fecha)), [jornadas]);
-  const [vista, setVista] = useState<Vista>(abiertas.length ? 'manga' : 'lista');
+  const [vista, setVista] = useState<Vista>(vistaInicial === 'lista' || vistaInicial === 'campanas' || vistaInicial === 'nueva' ? vistaInicial : abiertas.length ? 'manga' : 'lista');
   const [activaId, setActivaId] = useState<string | null>(abiertas[0]?.id ?? null);
   const [aviso, setAviso] = useState<{ ok: boolean; t: string } | null>(null);
   const [campanaId, setCampanaId] = useState<string | null>(null);

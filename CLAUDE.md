@@ -790,3 +790,19 @@ pasado, días en leche y alertas se calculan al fin del rango.
   Comando `guardar_resultados_pruebas` (una transacción, auditoría con lo anterior, prueba Rust; espejo en simulado).
   `ultimaPrueba` ya no deja que una prueba pendiente tape la última con resultado. Ojo: los resultados cargados sobre
   pruebas del Excel se pierden si se vuelve a pasar lo sanitario del Excel (las de la manga se conservan).
+
+## INICIO con barra lateral, filtros con Enter y servicios de la manga (v0.9.1)
+- INICIO: los módulos van en una barra lateral a la izquierda (solo en INICIO; al entrar a un módulo no está). «Jornadas
+  y campañas» reemplaza a «Jornada de trabajo» y abre JORNADA en la lista (`ir('jornada', 'lista')`; JornadaPantalla
+  acepta `vistaInicial` manga | nueva | lista | campanas). La franja de jornada entera es el acceso a la manga. Orden:
+  título, franja, números y gráficos, «Preguntar» compacto (una línea; ejemplos a pedido), alertas chicas (vacunas,
+  planes de pesaje que tocan, alertas de animales), respaldos.
+- MenuFiltro (Planilla y TablaDatos): como en Excel, al buscar se marca todo lo que coincide y Enter aplica solo eso
+  (o lo suma a lo ya filtrado); el menú siempre cabe en la ventana (`posicionMenu`). Sin efectos que se repitan (antes
+  un useEffect sobre `lista` hacía un bucle en TablaDatos, cuyo `col` cambia en cada render). NACIMIENTOS: Enter en el
+  buscador de cada lista elige lo que coincide. Revisión: rec/qa_filtros.py (escribe un valor y Enter en cada módulo).
+- Servicios y diagnósticos de la manga = eventos de REPRODUCCIÓN (`reproDeManga`, se calculan en App: `eventosEf`).
+  «Pendiente de confirmación» (servida sin diagnóstico, servicio ≤ 300 días, sin parto después): `animalesEf` lo
+  muestra en el estado reproductivo con la fecha del servicio (no se guarda); al terminar la jornada sí se guarda.
+  En la manga y la ficha: «PENDIENTE DE CONFIRMACIÓN · servida el dd/mm/aaaa · hace N días».
+- Motivos de descarte: texto libre (Día 0 y ASOCEBÚ).

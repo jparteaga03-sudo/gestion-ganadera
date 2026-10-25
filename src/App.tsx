@@ -254,7 +254,7 @@ export default function App() {
         {!cargando && pantalla === 'nacimientos' && <Nacimientos datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'calendario' && <Calendario datos={datos} ir={ir} />}
         {!cargando && pantalla === 'leche' && <Leche datos={datos} ir={ir} recargar={recargar} vistaInicial={filtroAlerta} />}
-        {!cargando && pantalla === 'jornada' && <JornadaPantalla datos={datos} ir={ir} recargar={recargar} />}
+        {!cargando && pantalla === 'jornada' && <JornadaPantalla key={'jornada-' + filtroAlerta} datos={datos} ir={ir} recargar={recargar} vistaInicial={filtroAlerta} />}
         {!cargando && pantalla === 'importar' && <Importar datos={datos} ir={ir} recargar={recargar} hayCambiosSinGuardar={pendientes} />}
         {!cargando && pantalla === 'animales' && (
           <Animales datos={datos} ir={ir} recargar={recargar} edicion={edicion} filtroAlertaInicial={filtroAlerta} />

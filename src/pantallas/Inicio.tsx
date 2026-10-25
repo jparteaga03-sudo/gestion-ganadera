@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { NombreDibujo } from '../componentes/Dibujos.tsx';
-import { TarjetaModulo } from '../componentes/Dibujos.tsx';
+import { Dibujo } from '../componentes/Dibujos.tsx';
 import { candidatasDescarte } from '../../packages/reglas/src/descarte.ts';
 import type { CSSProperties } from 'react';
 import { tipoAlerta } from '../../packages/reglas/src/alertas.ts';
@@ -121,7 +121,7 @@ export default function Inicio({ datos, ir, recargar }: Props) {
   const modulos: { t: string; n: string; color: string; ir?: () => void; insignia: string; pronto: boolean; dibujo: NombreDibujo }[] = [
     { t: 'Animales', dibujo: 'vaca', n: `${num(activos.length)} activos · ${num(c.lotes.length)} tropas`, color: '#1c5d7a', ir: () => ir('animales'), ...listo },
     { t: 'Calendario de trabajo', dibujo: 'calendario', n: 'Campañas, protocolos, partos y plazos', color: '#1F4E9A', ir: () => ir('calendario'), ...listo },
-    { t: 'Jornada de trabajo', dibujo: 'manga', n: c.abiertas.length ? `${num(c.abiertas.length)} ${c.abiertas.length === 1 ? 'jornada abierta' : 'jornadas abiertas'}` : 'La manga: nueva jornada y avance', color: '#1E7A4C', ir: () => ir('jornada'), ...listo },
+    { t: 'Jornadas y campañas', dibujo: 'campana-trabajo', n: `${num(datos.jornadas.length)} jornadas · ${num(datos.campanas.length)} campañas`, color: '#1E7A4C', ir: () => ir('jornada', 'lista'), ...listo },
     { t: 'Candidatas a descarte', dibujo: 'descarte', n: `${num(c.descartes)} marcadas en la manga`, color: '#B42318', ir: () => ir('descartes'), ...listo },
     { t: 'Sanidad', dibujo: 'jeringa', n: `${num(c.san30)} aplicaciones en 30 días${c.ref.length ? ` · ${num(c.ref.length)} refuerzos tocan` : ''}`, color: '#1E7A4C', ir: () => ir('sanidad'), ...listo },
     { t: 'Reproducción', dibujo: 'pajuela', n: `${num(c.prenadas)} preñadas · ${num(c.pendDiag)} servidas sin diagnóstico`, color: '#2F6FC0', ir: () => ir('reproduccion'), ...listo },
@@ -144,7 +144,17 @@ export default function Inicio({ datos, ir, recargar }: Props) {
   const colorFecha = (n: 'hoy' | 'atrasado' | 'normal') => (n === 'atrasado' ? { background: '#FAD4D1', color: '#7A1A12', borderColor: '#B42318' } : n === 'hoy' ? { background: '#FCE7B2', color: '#5C3B00', borderColor: '#C98A12' } : { background: '#E2E8F5', color: '#1E3A5F', borderColor: '#7A97C9' });
 
   return (
-    <div className="pagina">
+    <div className="inicio-con-lateral">
+    <aside className="inicio-lateral" aria-label="Módulos">
+      <span className="etiqueta-seccion">Módulos</span>
+      {modulos.map((m) => (
+        <button key={m.t} className="mod-lateral" style={{ '--color': m.color } as CSSProperties} onClick={m.ir} disabled={m.pronto}>
+          <span className="ico"><Dibujo nombre={m.dibujo} tam={24} /></span>
+          <span className="txt"><span className="t">{m.t}</span><span className="n">{m.n}</span></span>
+        </button>
+      ))}
+    </aside>
+    <div className="pagina inicio-principal">
       {impEnUso && !impEnUso.versionApp && (
         <div className="aviso error">
           <strong>Vuelve a importar tu Excel.</strong>
@@ -184,36 +194,21 @@ export default function Inicio({ datos, ir, recargar }: Props) {
         </div>
       )}
 
-      {planes.filter((x) => x.estado.nivel === 'atrasado' || x.estado.nivel === 'hoy').map((x) => (
-        <div key={x.plan.id} className={'aviso ' + (x.estado.nivel === 'atrasado' ? 'error' : 'atencion')}>
-          <span><strong>Toca pesar «{x.plan.nombre}»</strong> · {x.estado.texto} · {num(x.plan.animales.length)} animales.</span>
-          <div><button className="boton chico" onClick={() => abrirPlan(x.plan.id)}>Abrir el plan en PESAJES</button></div>
-        </div>
-      ))}
 
       <section className="inicio-titulo">
         <h1>Cabaña El Reino</h1>
         <span className="lugar">Santa Cruz, Bolivia · {fechaLarga(hoy)} · {num(activos.length)} animales activos</span>
       </section>
 
-      <AlertasVacunasInicio datos={datos} ir={ir} />
-
-      <section className="franja-jornada">
+      {/* la franja de jornada: acceso directo a la manga */}
+      <section className="franja-jornada" role="button" tabIndex={0} title="Abrir la manga" onClick={() => ir('jornada', 'manga')} onKeyDown={(e) => { if (e.key === 'Enter') ir('jornada', 'manga'); }}>
         <span className="titulo">Jornada de trabajo <span className="sub">{c.abiertas.length ? `${num(c.abiertas.length)} ${c.abiertas.length === 1 ? 'abierta' : 'abiertas'}` : 'ninguna abierta'}</span></span>
         {c.resJor.slice(0, 4).map(({ j, r }) => (
-          <button key={j.id} className="chip" onClick={() => ir('jornada')}><span className="punto" />{j.nombre} · {num(r.vinieron)} de {num(r.enLista)}</button>
+          <span key={j.id} className="chip"><span className="punto" />{j.nombre} · {num(r.vinieron)} de {num(r.enLista)}</span>
         ))}
-        <button className="accion" onClick={() => ir('jornada')}>Manga</button>
-        <button className="accion secundaria" onClick={() => ir('jornada')}>+ Nueva jornada</button>
+        <button className="accion" onClick={(e) => { e.stopPropagation(); ir('jornada', 'manga'); }}>Manga</button>
+        <button className="accion secundaria" onClick={(e) => { e.stopPropagation(); ir('jornada', 'nueva'); }}>+ Nueva jornada</button>
       </section>
-
-      <div className="modulos">
-        {modulos.map((m) => (
-          <TarjetaModulo key={m.t} m={{ t: m.t, n: m.n, color: m.color, dibujo: m.dibujo, ir: m.pronto ? undefined : m.ir, insignia: m.insignia }} />
-        ))}
-      </div>
-
-      <Preguntar datos={datos} ir={ir} />
 
       <div className="doce">
         <section className="panel c3">
@@ -262,7 +257,7 @@ export default function Inicio({ datos, ir, recargar }: Props) {
       </div>
 
       <div className="doce">
-        <section className="panel raya c4" style={{ '--color': '#C2477E' } as CSSProperties}>
+        <section className="panel raya c6" style={{ '--color': '#C2477E' } as CSSProperties}>
           <div className="cabeza"><span className="etiqueta-seccion">Próximas a parir</span><span className="sub">30 días</span></div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}><span className="numero-medio" style={{ color: '#6B1F4A' }}>{num(c.parir.length)}</span><span className="sub muted">{c.parir.filter((a) => a.partoProbable! < hoy).length ? `${num(c.parir.filter((a) => a.partoProbable! < hoy).length)} con la fecha pasada` : 'según el parto probable'}</span></div>
           <div className="lista-lineas">
@@ -275,7 +270,32 @@ export default function Inicio({ datos, ir, recargar }: Props) {
             {!c.parir.length && <span className="linea muted" style={{ fontSize: 13 }}>Ningún parto probable en los próximos 30 días.</span>}
           </div>
         </section>
-        <section className="panel raya c4" style={{ '--color': '#B42318' } as CSSProperties}>
+        <section className="panel raya c6" style={{ '--color': '#1c5d7a' } as CSSProperties}>
+          <div className="cabeza"><span className="etiqueta-seccion">Próximas fechas de trabajo</span><span className="sub">jornadas, pesajes y refuerzos · 30 días</span></div>
+          <div className="lista-lineas">
+            {proximas.map((x, i) => (
+              <button key={i} className="fila-fecha" onClick={x.ir}>
+                <span className="dia" style={colorFecha(x.nivel)}><b>{diaCorto(x.fecha).dia}</b>{diaCorto(x.fecha).mes}</span>
+                <span className="txt"><span>{x.t}</span><span>{x.d}</span></span>
+              </button>
+            ))}
+            {!proximas.length && <span className="linea muted" style={{ fontSize: 13 }}>Ninguna jornada ni refuerzo en los próximos 30 días.</span>}
+          </div>
+          <div><button className="boton chico" onClick={() => ir('calendario')}>Ver todo en el CALENDARIO (partos, protocolos, plazos…)</button></div>
+        </section>
+      </div>
+
+      <Preguntar datos={datos} ir={ir} compacto />
+
+      {/* alertas (más chicas, debajo de los números) */}
+      <section className="inicio-alertas">
+        <AlertasVacunasInicio datos={datos} ir={ir} />
+        {planes.filter((x) => x.estado.nivel === 'atrasado' || x.estado.nivel === 'hoy').map((x) => (
+          <button key={x.plan.id} className={'alerta-chica ' + (x.estado.nivel === 'atrasado' ? 'roja' : 'ambar')} onClick={() => abrirPlan(x.plan.id)}>
+            <b>Toca pesar «{x.plan.nombre}»</b> · {x.estado.texto} · {num(x.plan.animales.length)} animales
+          </button>
+        ))}
+        <section className="panel raya alertas-animales" style={{ '--color': '#B42318' } as CSSProperties}>
           <div className="cabeza"><span className="etiqueta-seccion">Alertas</span><span className="sub">{num(conAlertas)} animales · toca una para verlos</span></div>
           <div className="lista-lineas">
             {porTipo.map(([t, n]) => (
@@ -291,22 +311,10 @@ export default function Inicio({ datos, ir, recargar }: Props) {
             {!porTipo.length && !lecheAl.pico.length && !lecheAl.abiertas.length && <span className="linea muted" style={{ fontSize: 13 }}>Sin alertas.</span>}
           </div>
         </section>
-        <section className="panel raya c4" style={{ '--color': '#1c5d7a' } as CSSProperties}>
-          <div className="cabeza"><span className="etiqueta-seccion">Próximas fechas de trabajo</span><span className="sub">jornadas, pesajes y refuerzos · 30 días</span></div>
-          <div className="lista-lineas">
-            {proximas.map((x, i) => (
-              <button key={i} className="fila-fecha" onClick={x.ir}>
-                <span className="dia" style={colorFecha(x.nivel)}><b>{diaCorto(x.fecha).dia}</b>{diaCorto(x.fecha).mes}</span>
-                <span className="txt"><span>{x.t}</span><span>{x.d}</span></span>
-              </button>
-            ))}
-            {!proximas.length && <span className="linea muted" style={{ fontSize: 13 }}>Ninguna jornada ni refuerzo en los próximos 30 días.</span>}
-          </div>
-          <div><button className="boton chico" onClick={() => ir('calendario')}>Ver todo en el CALENDARIO (partos, protocolos, plazos…)</button></div>
-        </section>
-      </div>
+      </section>
 
       <Respaldos datos={datos} respaldar={respaldar} respaldando={respaldando} msg={respaldoMsg} />
+    </div>
     </div>
   );
 }

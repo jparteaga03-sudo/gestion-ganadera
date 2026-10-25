@@ -11,8 +11,9 @@ import { textoAnimal } from '../datos/identidad.ts';
 import { num } from '../util.ts';
 import { BotonExcel } from './sanidad/comun.tsx';
 
-export default function Preguntar({ datos, ir }: { datos: Datos; ir: (p: Pantalla, alerta?: string) => void }) {
+export default function Preguntar({ datos, ir, compacto = false }: { datos: Datos; ir: (p: Pantalla, alerta?: string) => void; /** INICIO: una sola línea discreta; los ejemplos, a pedido. */ compacto?: boolean }) {
   const [preg, setPreg] = useState('');
+  const [verEjemplos, setVerEjemplos] = useState(false);
   const [res, setRes] = useState<{ q: string; r: Respuesta } | null>(null);
   const extras = useMemo(() => extrasDeAnimales(datos), [datos.animales, datos.alertas, datos.trabajos, datos.sanidad, datos.eventos, datos.pasadas, datos.jornadas]);
   const lotes = useMemo(() => {
@@ -42,21 +43,27 @@ export default function Preguntar({ datos, ir }: { datos: Datos; ir: (p: Pantall
   const titulo = !it?.ok ? '' : n === 0 ? 'Ninguno cumple' : it.tipo === 'tropas' ? 'Por tropa' : it.quiereLista || n <= 8 ? 'Lista' : 'Los primeros 8';
 
   return (
-    <section className="panel preguntar">
-      <div className="cabeza-preg">
-        <h2>Preguntar a la app</h2>
-        <span className="sub">Con tus palabras. La app la convierte en un filtro, calcula con sus datos y te muestra qué entendió.</span>
-      </div>
+    <section className={'panel preguntar' + (compacto ? ' compacto' : '')}>
+      {!compacto && (
+        <div className="cabeza-preg">
+          <h2>Preguntar a la app</h2>
+          <span className="sub">Con tus palabras. La app la convierte en un filtro, calcula con sus datos y te muestra qué entendió.</span>
+        </div>
+      )}
       <form className="fila-preg" onSubmit={(e) => { e.preventDefault(); responder(preg); }}>
+        {compacto && <span className="icono-preg" aria-hidden="true">?</span>}
         <input
           value={preg} onChange={(e) => setPreg(e.currentTarget.value)} aria-label="Pregunta"
-          placeholder={'Ej.: ' + ejemplos[0].replace('¿C', '¿c')}
+          placeholder={compacto ? 'Pregúntale a la app… (ej.: ' + ejemplos[0].replace('¿C', '¿c').replace(/\?$/, '') + ')' : 'Ej.: ' + ejemplos[0].replace('¿C', '¿c')}
         />
-        <button type="submit" className="boton primario">Preguntar</button>
+        {compacto && <button type="button" className="boton chico" onClick={() => setVerEjemplos(!verEjemplos)} aria-expanded={verEjemplos}>Ejemplos</button>}
+        <button type="submit" className={compacto ? 'boton chico primario' : 'boton primario'}>Preguntar</button>
       </form>
-      <div className="ejemplos-preg">
-        {ejemplos.map((t) => <button key={t} type="button" onClick={() => { setPreg(t); responder(t); }}>{t}</button>)}
-      </div>
+      {(!compacto || verEjemplos) && (
+        <div className="ejemplos-preg">
+          {ejemplos.map((t) => <button key={t} type="button" onClick={() => { setPreg(t); responder(t); }}>{t}</button>)}
+        </div>
+      )}
       {res && it && (
         it.ok ? (
           <div className="respuesta-preg">
@@ -88,10 +95,10 @@ export default function Preguntar({ datos, ir }: { datos: Datos; ir: (p: Pantall
           </div>
         ) : <div className="aviso atencion">{it.entendi}</div>
       )}
-      <span className="suave">
+      {!compacto && <span className="suave">
         La app entiende un conjunto de preguntas sobre tus animales (sin internet): traduce la pregunta a un filtro, como el que ves en
         «Lo que entendí», y cuenta con sus propios datos. Si no entiende, lo dice.
-      </span>
+      </span>}
     </section>
   );
 }

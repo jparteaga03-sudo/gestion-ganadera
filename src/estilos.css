@@ -1159,3 +1159,36 @@ button.linea-preg:hover { background: #fff; }
 .alerta-manga.dejada .texto b { font-size: 13px; color: var(--texto); }
 /* cuenta de la tabla: cuántos con baja (no cuentan) */
 .tabla-cuenta .cuenta-baja { color: var(--rojo-texto); font-weight: 600; }
+
+/* INICIO con barra lateral de módulos (v0.9.1): los módulos a la izquierda (solo en INICIO), la franja de jornada como
+   acceso a la manga, números y gráficos, la pregunta discreta y las alertas chicas debajo */
+.inicio-con-lateral { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 0; min-height: calc(100vh - 64px); }
+.inicio-lateral { position: sticky; top: 0; align-self: start; max-height: calc(100vh - 64px); overflow-y: auto; display: flex; flex-direction: column; gap: 3px; padding: 14px 10px 20px; background: var(--superficie); border-right: 1px solid var(--borde); }
+.inicio-lateral .etiqueta-seccion { padding: 0 8px 6px; }
+.mod-lateral { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-left: 3px solid transparent; border-radius: 8px; background: none; color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
+.mod-lateral:hover { background: var(--superficie-2); border-left-color: var(--color); }
+.mod-lateral .ico { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; color: var(--color); background: color-mix(in srgb, var(--color) 10%, transparent); }
+.mod-lateral .txt { display: flex; flex-direction: column; min-width: 0; }
+.mod-lateral .t { font-size: 13px; font-weight: 800; letter-spacing: 0.02em; text-transform: uppercase; line-height: 1.15; }
+.mod-lateral .n { font-size: 11.5px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.inicio-principal { width: 100%; }
+.franja-jornada[role='button'] { cursor: pointer; }
+.franja-jornada[role='button']:hover { filter: brightness(1.06); }
+.preguntar.compacto { padding: 8px 10px; gap: 8px; box-shadow: none; }
+.preguntar.compacto .fila-preg { flex-wrap: nowrap; align-items: center; gap: 6px; }
+.preguntar.compacto .fila-preg input { flex: 1 1 auto; height: 36px; border-width: 1px; font-size: 14px; border-radius: 999px; padding: 0 14px; }
+.preguntar.compacto .fila-preg .boton { min-height: 34px; padding: 0 12px; font-size: 13px; }
+.preguntar.compacto .icono-preg { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--superficie-2); color: var(--primario); font-weight: 800; }
+.inicio-alertas { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px; align-items: start; }
+.inicio-alertas .alertas-vacunas-inicio { padding: 8px 12px; border-radius: 10px; }
+.inicio-alertas .alertas-vacunas-inicio button { font-size: 13px; padding: 2px 0; }
+.inicio-alertas .alertas-vacunas-inicio .titulo { font-size: 11px; }
+.inicio-alertas .alertas-animales { padding: 8px 12px; }
+.inicio-alertas .alertas-animales .lista-lineas button { font-size: 13px; min-height: 26px; }
+.alerta-chica { text-align: left; padding: 6px 12px; border-radius: 10px; border: 1px solid; font: inherit; font-size: 13px; cursor: pointer; }
+.alerta-chica.roja { background: #fdeceb; border-color: #f1b8b3; color: var(--rojo-texto); }
+.alerta-chica.ambar { background: var(--ambar-suave); border-color: #ecd08a; color: var(--ambar-texto); }
+@media (max-width: 900px) { .inicio-con-lateral { grid-template-columns: 1fr; } .inicio-lateral { position: static; max-height: none; border-right: 0; } }
+.preguntar.compacto { border: 1px solid var(--borde); background: var(--superficie); }
+.preguntar.compacto .fila-preg .boton:not(.primario) { background: #fff; color: var(--texto); border-color: var(--borde-fuerte); font-weight: 600; }
+.inicio-alertas .fila-alerta { text-align: left; }
