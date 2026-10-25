@@ -166,6 +166,24 @@ export function BloqueCria({ a, familia, porId, eventos, pasaronHoy, lotesDestin
   return <div className="bloque-cria">{L.map((x) => <div key={x.k} className="linea"><span className="k">{x.k}</span><span className={'v ' + (x.n ?? '')}>{x.v}</span></div>)}</div>;
 }
 
+/** Donante: ovocitos totales y viables de su última aspiración (y el promedio de todas). */
+export function LineaAspiracion({ eventos, manga = [] }: { eventos: EventoRepro[]; manga?: EventoTrabajo[] }) {
+  const asp = [
+    ...eventos.filter((e) => e.tipo === 'aspiracion' && e.fecha).map((e) => ({ fecha: e.fecha, datos: e.datos as Record<string, unknown> | null, empresa: e.empresa })),
+    ...manga.filter((e) => e.tipo === 'aspiracion' && e.fecha).map((e) => ({ fecha: e.fecha, datos: (e.datos ?? null) as Record<string, unknown> | null, empresa: '' })),
+  ].sort((x, y) => y.fecha!.localeCompare(x.fecha!));
+  if (!asp.length) return null;
+  const u = asp[0];
+  const n = (v: unknown) => (typeof v === 'number' ? v : Number(v ?? 0) || 0);
+  const tot = asp.reduce((s, e) => s + n(e.datos?.viables), 0);
+  return (
+    <div className="bloque-cria aspiracion">
+      <div className="linea"><span className="k">Última aspiración</span><span className="v ok">{fmt(u.fecha)} · {num(n(u.datos?.aspirados))} ovocitos totales · {num(n(u.datos?.viables))} viables{u.empresa ? ` · ${u.empresa}` : ''}</span></div>
+      {asp.length > 1 && <div className="linea"><span className="k">Promedio</span><span className="v">{num(tot / asp.length, 1)} viables por aspiración ({num(asp.length)} aspiraciones)</span></div>}
+    </div>
+  );
+}
+
 /** Padre y madre con raza, método de concepción (FIV: donante y receptora) e hijos vivos y muertos. */
 export function LineaGenealogia({ a, familia, porId, eventosMadre }: { a: Animal; familia: Familia; porId: Map<string, Animal>; eventosMadre: EventoRepro[] }) {
   const madre = familia.madreId.get(a.id) ? porId.get(familia.madreId.get(a.id)!) : undefined;

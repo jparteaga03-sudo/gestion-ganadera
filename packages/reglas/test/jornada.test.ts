@@ -99,6 +99,8 @@ test('control lechero y toro asignado: lo que queda en la hoja de vida y el resu
   assert.deepEqual(eventosDePasada(jl, p1).map((e) => [e.tipo, e.valor, e.texto, e.datos]), [['asistencia', null, '', undefined], ['leche', 10.5, 'En producción', { am: 6.5, pm: 4 }]]);
   assert.deepEqual(eventosDePasada(jl, p2).map((e) => [e.tipo, e.valor, e.texto]), [['asistencia', null, ''], ['leche', 0, 'Seca']]);
   assert.deepEqual(resumirJornada(jl, [p1, p2], animales).leche, { enProduccion: 1, secas: 1, litros: 10.5, promedio: 10.5 });
+  const opu = eventosDePasada({ ...j, actividades: { calif: false, peso: false, cc: false, opu: true } }, pasada('o1', '0419', 1, { opu: { aspirados: 24, viables: 18 } }));
+  assert.deepEqual(opu.map((e) => [e.tipo, e.valor, e.datos]), [['asistencia', null, undefined], ['aspiracion', 18, { aspirados: 24, viables: 18 }]]);
   const t = eventosDePasada(j, pasada('p9', '0419', 9, { calif: 'Buena', toro: 'Tsunami (RGD REI-5120)' }));
   assert.deepEqual(t.filter((e) => e.tipo === 'toro').map((e) => [e.texto, e.resultado]), [['Tsunami (RGD REI-5120)', 'Asignado']]);
 });

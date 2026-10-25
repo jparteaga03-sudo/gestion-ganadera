@@ -22,7 +22,7 @@ import { indiceFamilia } from '../../../packages/reglas/src/familia.ts';
 import { estadosActuales } from '../../../packages/reglas/src/asocebu.ts';
 import { leerAsocebu } from '../../datos/asocebu.ts';
 import type { TabHistorial } from './Historiales.tsx';
-import { BloqueCria, LineaGenealogia, LineaProtocolo, PanelHistorial, TABS_HISTORIAL, estadoAsocebu } from './Historiales.tsx';
+import { BloqueCria, LineaAspiracion, LineaGenealogia, LineaProtocolo, PanelHistorial, TABS_HISTORIAL, estadoAsocebu } from './Historiales.tsx';
 import type { Animal, EventoTrabajo } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
 import Ficha from '../Ficha.tsx';
@@ -47,7 +47,7 @@ const datosVacios = (leido: string, por: string, fueraDeLista: boolean): DatosPa
 /** Resumen de una pasada en una línea: «Buena · 412 kg · CC 3,5» o «No se trabajó: enferma». */
 export function resumenPasada(d: DatosPasada): string {
   if (d.noTrab && !d.noTrab.refugo) return (d.noTrab.escapo ? 'Se escapó' : 'No se trabajó: ' + d.noTrab.motivo.toLowerCase());
-  const p = [d.calif ? (califConMotivo(d.calif) || d.calif === 'Preñada' ? `${d.calif}${d.noTrab?.motivo ? ' (' + d.noTrab.motivo.toLowerCase() + ')' : ''}` : d.calif) : '', d.peso !== null ? fmtN(d.peso) + ' kg' : '', d.cc !== null ? 'CC ' + fmtN(d.cc) : '', d.leche?.seca ? 'seca' : d.leche && (d.leche.am !== null || d.leche.pm !== null) ? `${fmtN(Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 10) / 10)} L` : '', d.toro ? `toro ${d.toro}` : ''].filter(Boolean);
+  const p = [d.calif ? (califConMotivo(d.calif) || d.calif === 'Preñada' ? `${d.calif}${d.noTrab?.motivo ? ' (' + d.noTrab.motivo.toLowerCase() + ')' : ''}` : d.calif) : '', d.peso !== null ? fmtN(d.peso) + ' kg' : '', d.cc !== null ? 'CC ' + fmtN(d.cc) : '', d.leche?.seca ? 'seca' : d.leche && (d.leche.am !== null || d.leche.pm !== null) ? `${fmtN(Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 10) / 10)} L` : '', d.toro ? `toro ${d.toro}` : '', d.opu && d.opu.aspirados !== null ? `${fmtN(d.opu.aspirados)} ovocitos (${fmtN(d.opu.viables)} viables)` : ''].filter(Boolean);
   return p.join(' · ') || 'Vino';
 }
 
@@ -79,6 +79,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const [toroTxt, setToroTxt] = useState('');
   const [amTxt, setAmTxt] = useState('');
   const [pmTxt, setPmTxt] = useState('');
+  const [opuTxt, setOpuTxt] = useState({ a: '', v: '' });
   const amRef = useRef<HTMLInputElement>(null);
   const pmRef = useRef<HTMLInputElement>(null);
 
@@ -159,6 +160,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
       setToroTxt(ya.datos.toro || (j.campanaId ? datos.miembros.find((m) => m.campanaId === j.campanaId && m.animalId === a.id)?.toro ?? '' : ''));
       setAmTxt(fmtN(ya.datos.leche?.am ?? null));
       setPmTxt(fmtN(ya.datos.leche?.pm ?? null));
+      setOpuTxt({ a: fmtN(ya.datos.opu?.aspirados ?? null), v: fmtN(ya.datos.opu?.viables ?? null) });
       if (ya.datos.noTrab?.escapo) {
         // volvió después de escaparse: se avisa y queda lista para trabajarla (la nota lo recuerda)
         const nota = [ya.datos.nota, `Se escapó a las ${ya.hora.slice(0, 5)} y volvió`].filter(Boolean).join(' · ');
@@ -185,6 +187,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     setToroTxt(j.campanaId ? datos.miembros.find((m) => m.campanaId === j.campanaId && m.animalId === a.id)?.toro ?? '' : '');
     setAmTxt('');
     setPmTxt('');
+    setOpuTxt({ a: '', v: '' });
     const cuando = `N.º ${num(p.orden)} de hoy · ${p.hora.slice(0, 5)}`;
     if (conBaja(a)) setBanda({ n: 'rojo', t: `No aplica: tiene baja (${a.estado.toLowerCase()})`, d: cuando });
     else if (!enLista(j, a)) setBanda({ n: 'rojo', t: j.campanaId ? `No aplica: no es de la campaña (tropa ${a.lote || 'sin tropa'})` : `No aplica: es de otra tropa (${a.lote || 'sin tropa'})`, d: cuando });
@@ -320,6 +323,16 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
       else enfocarSiguiente('leche');
     }
   };
+  const commitOpu = (cual: 'a' | 'v') => {
+    if (!actual) return;
+    const r = leerNumero(cual === 'a' ? opuTxt.a : opuTxt.v, [0, 300]);
+    if (!r.ok) { setCampoAviso('Ovocitos: ' + r.error); return; }
+    setCampoAviso('');
+    const ant = actual.datos.opu ?? { aspirados: null, viables: null };
+    const n = { aspirados: cual === 'a' ? r.v : ant.aspirados, viables: cual === 'v' ? r.v : ant.viables };
+    if (n.aspirados !== null && n.viables !== null && n.viables > n.aspirados) { setCampoAviso('Los viables no pueden ser más que los ovocitos totales.'); return; }
+    if (n.aspirados !== ant.aspirados || n.viables !== ant.viables) cambiar(actual, { opu: n });
+  };
   const marcarSeca = () => {
     if (!actual) return;
     setAmTxt('');
@@ -386,6 +399,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     ...(act.calif ? [{ k: 'calif', label: 'Calificación para el servicio', modulo: 'Reproducción', hecha: !!d.calif, estado: d.calif ? `Hecho: ${d.calif}${d.noTrab?.refugo ? ` (${d.noTrab.motivo.toLowerCase()})` : ''}` : 'Pendiente · elige en la lista' }] : []),
     ...(act.peso ? [{ k: 'peso', label: 'Pesaje', modulo: 'Pesajes', hecha: d.peso !== null, estado: d.peso !== null ? `Hecho: ${fmtN(d.peso)} kg` : 'Pendiente · escribe el peso' }] : []),
     ...(act.cc ? [{ k: 'cc', label: 'Condición corporal', modulo: 'Pesajes', hecha: d.cc !== null, estado: d.cc !== null ? `Hecho: ${fmtN(d.cc)}` : 'Pendiente · 1 a 5, con decimales' }] : []),
+    ...(act.opu ? [{ k: 'opu', label: 'Aspiración', modulo: 'Reproducción', hecha: !!d.opu && d.opu.aspirados !== null, estado: d.opu && d.opu.aspirados !== null ? `Hecho: ${fmtN(d.opu.aspirados)} ovocitos, ${fmtN(d.opu.viables)} viables` : 'Pendiente · ovocitos totales y viables' }] : []),
     ...(act.leche ? [{ k: 'leche', label: 'Leche', modulo: 'Producción lechera', hecha: !!d.leche && (!!d.leche.seca || d.leche.am !== null || d.leche.pm !== null), estado: d.leche?.seca ? 'Hecho: seca' : d.leche && (d.leche.am !== null || d.leche.pm !== null) ? `Hecho: ${fmtN(Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 10) / 10)} L` : 'Pendiente · mañana y tarde' }] : []),
     { k: 'asis', label: 'Asistencia', modulo: 'Jornada', hecha: true, estado: `Hecho: ${actual!.hora.slice(0, 5)}` },
   ] : [];
@@ -532,6 +546,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   {TABS_HISTORIAL.map((t) => <button key={t.k} onClick={() => setHistorial(t.k)}>{t.t}</button>)}
                 </div>
                 <BloqueCria a={animal} familia={familia} porId={porId} eventos={repro} pasaronHoy={pasaronHoy} lotesDestino={campana ? destinos : undefined} hoy={hoy} />
+                <LineaAspiracion eventos={repro} manga={(trabajosPor.get(animal.id) ?? []).filter((e) => e.fecha && e.fecha < j.fecha)} />
                 <LineaGenealogia a={animal} familia={familia} porId={porId} eventosMadre={madreId ? reproPor.get(madreId) ?? [] : []} />
                 <LineaProtocolo eventos={repro} />
                 {avisosAnimal(animal).length > 0 && (
@@ -615,6 +630,16 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   <div className="lotes-elegir">
                     {campana.tropas.map((t) => <button key={t} type="button" className={destinos.get(actual.animalId) === t ? 'on' : ''} onClick={() => cambiarDestino(destinos.get(actual.animalId) === t ? '' : t)}>{t}</button>)}
                   </div>
+                </div>
+              )}
+              {act.opu && (
+                <div className="campos-manga">
+                  <label>Ovocitos totales
+                    <input value={opuTxt.a} inputMode="numeric" aria-label="Ovocitos totales" placeholder="aspirados" onChange={(e) => setOpuTxt({ ...opuTxt, a: e.currentTarget.value })} onBlur={() => commitOpu('a')} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitOpu('a'); (e.currentTarget.parentElement?.nextElementSibling?.querySelector('input') as HTMLInputElement | null)?.select(); } }} />
+                  </label>
+                  <label>Ovocitos viables
+                    <input value={opuTxt.v} inputMode="numeric" aria-label="Ovocitos viables" placeholder="viables" onChange={(e) => setOpuTxt({ ...opuTxt, v: e.currentTarget.value })} onBlur={() => commitOpu('v')} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitOpu('v'); enfocarScan(); } }} />
+                  </label>
                 </div>
               )}
               {act.leche && (

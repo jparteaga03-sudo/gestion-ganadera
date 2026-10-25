@@ -22,7 +22,7 @@ export function indicePesos(datos: Datos): IndicePesos {
   const porId = new Map(datos.animales.map((a) => [a.id, a]));
   const porAnimal = new Map<string, EventoTrabajo[]>();
   // la leche tiene su módulo (PRODUCCIÓN LECHERA); el toro asignado es de reproducción
-  const trabajos = datos.trabajos.filter((e) => e.tipo !== 'leche' && e.tipo !== 'toro');
+  const trabajos = datos.trabajos.filter((e) => e.tipo !== 'leche' && e.tipo !== 'toro' && e.tipo !== 'aspiracion');
   for (const e of trabajos) porAnimal.set(e.animalId, [...(porAnimal.get(e.animalId) ?? []), e]);
   return {
     porId, porAnimal,

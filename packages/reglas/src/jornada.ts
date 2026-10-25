@@ -15,6 +15,8 @@ export interface ActividadesJornada {
   cc: boolean;
   /** Control lechero: litros de la mañana y de la tarde. */
   leche?: boolean;
+  /** Aspiración de donantes (OPU): ovocitos totales y viables. */
+  opu?: boolean;
 }
 
 /** Quiénes están en la lista. Sin lotes ni animales = todos los activos. */
@@ -60,6 +62,8 @@ export interface DatosPasada {
   leche?: { am: number | null; pm: number | null; seca?: boolean } | null;
   /** Día 0: toro o semen asignado para el servicio (nombre y RGD). */
   toro?: string;
+  /** Aspiración: ovocitos totales y viables de la donante. */
+  opu?: { aspirados: number | null; viables: number | null } | null;
 }
 
 export interface Pasada {
@@ -75,6 +79,7 @@ export const TIPOS_JORNADA: { tipo: string; actividades: ActividadesJornada; ayu
   { tipo: 'Día 0', actividades: { calif: true, peso: true, cc: true }, ayuda: 'Calificación para el servicio (Buena, Regular, Refugo o Descarte), peso y condición corporal.' },
   { tipo: 'Pesaje', actividades: { calif: false, peso: true, cc: true }, ayuda: 'Peso y condición corporal.' },
   { tipo: 'Control lechero', actividades: { calif: false, peso: false, cc: false, leche: true }, ayuda: 'Litros de la mañana y de la tarde de cada vaca (o «Seca»).' },
+  { tipo: 'Aspiración', actividades: { calif: false, peso: false, cc: false, opu: true }, ayuda: 'Ovocitos totales y viables de cada donante (OPU).' },
   { tipo: 'Asistencia', actividades: { calif: false, peso: false, cc: false }, ayuda: 'Solo quién vino (pre-servicio, Día 8, Día 10, destete…).' },
 ];
 
@@ -175,6 +180,9 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
   if (trabajada && d.leche && (d.leche.seca || d.leche.am !== null || d.leche.pm !== null)) {
     const total = d.leche.seca ? 0 : Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 100) / 100;
     evs.push({ ...base, tipo: 'leche', valor: total, texto: d.leche.seca || !total ? 'Seca' : 'En producción', nota: '', resultado: '', datos: { am: d.leche.seca ? 0 : d.leche.am, pm: d.leche.seca ? 0 : d.leche.pm } });
+  }
+  if (trabajada && d.opu && (d.opu.aspirados !== null || d.opu.viables !== null)) {
+    evs.push({ ...base, tipo: 'aspiracion', valor: d.opu.viables, texto: '', nota: '', resultado: '', datos: { aspirados: d.opu.aspirados, viables: d.opu.viables } });
   }
   if (trabajada && d.toro?.trim()) evs.push({ ...base, tipo: 'toro', valor: null, texto: d.toro.trim(), nota: '', resultado: 'Asignado' });
   if (d.calif) {
