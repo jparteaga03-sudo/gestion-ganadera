@@ -163,7 +163,8 @@ export function Trabajo({ p, eventos, porId, hoy, toros }: { p: ResumenPrograma;
 function ResumenArriba({ p, eventos, toros }: { p: ResumenPrograma; eventos: EventoRepro[]; toros: IndiceToros }) {
   const sv = SERVICIO[p.tipo];
   const base = p.servidas || p.prenadas + p.vacias;
-  const dia0 = p.asistencia.find((d) => d.etiqueta === 'Día 0');
+  const dias0 = p.asistencia.filter((d) => d.etiqueta === 'Día 0');
+  const dia0 = dias0.length ? { trabajadas: dias0.reduce((n, d) => n + d.trabajadas, 0), fecha: dias0[0].fecha } : null;
   const fechasServicio = [...new Set(eventos.filter(esServicio).map((e) => e.fecha).filter(Boolean) as string[])].sort();
   const empresa = [...new Set(eventos.map((e) => e.empresa).filter(Boolean))].join(', ');
   return (
@@ -173,7 +174,7 @@ function ResumenArriba({ p, eventos, toros }: { p: ResumenPrograma; eventos: Eve
           <span className="etiqueta">{sv.plural}{fechasServicio.length ? ' · ' + fechasServicio.map(fmt).join(', ') : ''}</span>
           {p.servidas ? <span className="valor-grande">{num(p.servidas)}</span> : <span className="valor-grande pendiente">Todavía no</span>}
           <div className="detalle-servicio">
-            {p.tipo !== 'Aspiración' && dia0 && p.servidas > 0 && <div>De {num(dia0.trabajadas)} que entraron al Día 0 ({fmt(dia0.fecha)})</div>}
+            {p.tipo !== 'Aspiración' && dia0 && p.servidas > 0 && <div>De {num(dia0.trabajadas)} que entraron al Día 0 ({dias0.map((d) => fmt(d.fecha)).join(', ')})</div>}
             {p.tipo === 'Aspiración' && p.ovocitos && (
               <>
                 <div><strong>{num(p.ovocitos.aspirados)}</strong> ovocitos aspirados · <strong>{num(p.ovocitos.viables)}</strong> viables ({pct(p.ovocitos.viables, p.ovocitos.aspirados)})</div>

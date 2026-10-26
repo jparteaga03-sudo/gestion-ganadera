@@ -18,7 +18,7 @@ import { agruparNacimientos, agruparServicios, nacimientosParaCdn, NOMBRE_METODO
 import { indiceFamilia } from '../../packages/reglas/src/familia.ts';
 import { esServicio, etiquetaDia } from '../../packages/reglas/src/historial.ts';
 import { refuerzos } from '../../packages/reglas/src/sanidad.ts';
-import { fmt, sumarDias, toDate } from '../../packages/reglas/src/texto.ts';
+import { diasEntre, fmt, sumarDias, toDate } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import { TITULOS } from '../App.tsx';
 import * as api from '../datos/api.ts';
@@ -92,10 +92,22 @@ export default function Calendario({ datos, ir }: Props) {
     for (const e of datos.eventos) if (e.programa && e.fecha) progs.set(e.programa, [...(progs.get(e.programa) ?? []), e]);
     const enCurso: { nombre: string; dia0: string | null; hechos: string[]; animales: number }[] = [];
     for (const [nombre, evs] of progs) {
-      if (evs.some((e) => e.tipo === 'inseminacion' || e.tipo === 'transferencia' || e.tipo === 'aspiracion')) continue;
-      const d0 = evs.filter((e) => etiquetaDia(e) === 'Día 0').map((e) => e.fecha!).sort().pop() ?? null;
-      if (!d0 || d0 < sumarDias(hoy, -15)) continue;
-      enCurso.push({ nombre, dia0: d0, hechos: [...new Set(evs.map((e) => etiquetaDia(e)))], animales: new Set(evs.filter((e) => e.fecha === d0).map((e) => e.animalId)).size });
+      const servido = evs.some((e) => e.tipo === 'inseminacion' || e.tipo === 'transferencia' || e.tipo === 'aspiracion');
+      // un protocolo con grupos en distintas fechas tiene un Día 0 por grupo: cada uno proyecta su Día 8 y su IATF
+      const dias0 = [...new Set(evs.filter((e) => etiquetaDia(e) === 'Día 0' && e.resultado === 'Trabajada').map((e) => e.fecha!))].sort();
+      const varios = dias0.length > 1;
+      if (servido && !varios) continue;
+      for (const d0 of dias0) {
+        if (d0 < sumarDias(hoy, -15)) continue;
+        const cerca = (e: (typeof evs)[number], n: number) => !!e.fecha && Math.abs(diasEntre(sumarDias(d0, n), e.fecha)) <= 1;
+        const hechos = varios
+          ? [...new Set(evs.filter((e) => (etiquetaDia(e) === 'Día 8' && cerca(e, 8)) || (etiquetaDia(e) === 'Inseminación' && cerca(e, 10))).map((e) => etiquetaDia(e)))]
+          : [...new Set(evs.map((e) => etiquetaDia(e)))];
+        enCurso.push({
+          nombre: varios ? `${nombre} · Día 0 del ${fmt(d0)}` : nombre, dia0: d0, hechos,
+          animales: new Set(evs.filter((e) => e.fecha === d0 && e.resultado === 'Trabajada').map((e) => e.animalId)).size,
+        });
+      }
     }
     L.push(...itemsProtocolos(enCurso));
     // partos probables

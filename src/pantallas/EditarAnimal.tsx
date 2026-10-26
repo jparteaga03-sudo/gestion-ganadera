@@ -11,7 +11,9 @@ import { fmt } from '../../packages/reglas/src/texto.ts';
 import { num } from '../util.ts';
 import type { Datos } from '../App.tsx';
 import * as api from '../datos/api.ts';
-import { cambiosParaGuardar, datosSilenciar } from '../datos/convertir.ts';
+import { cambiosParaGuardar, datosGestacionEstimada, datosSilenciar } from '../datos/convertir.ts';
+import { DIAS_GESTACION, leerGestacion, servicioEstimado, textoGestacion } from '../../packages/reglas/src/gestacion.ts';
+import { sumarDias } from '../../packages/reglas/src/texto.ts';
 import type { Animal } from '../datos/tipos.ts';
 import { ChipAnimal } from './Identidad.tsx';
 
@@ -45,6 +47,9 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [motivo, setMotivo] = useState<{ tipo: string; texto: string; m: string } | null>(null);
+  // gestación estimada al palpar (sin fecha de servicio): calcula la fecha de servicio y el parto
+  const [gest, setGest] = useState({ txt: '', palp: fmt(datos.hoy) });
+  const [estimada, setEstimada] = useState<{ palpacion: string; dias: number; servicio: string } | null>(null);
   const silenciadas = datos.silenciadas.filter((s) => s.animalId === animalId);
   const [baja, setBaja] = useState<FormBaja | null>(modo && a && a.estado === 'Activo'
     ? { tipo: modo === 'venta' ? 'Vendido' : modo === 'muerte' ? 'Muerto' : 'Descarte', fecha: fmt(datos.hoy), causa: '', destino: '', comprador: '', peso: '', precio: '' } : null);
@@ -78,6 +83,9 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
     setGuardando(true);
     try {
       await api.guardarCambios(cambiosParaGuardar(new Map([[a.id, a]]), new Map([[a.id, r.cambio]]), [], new Set(), datos.hoy, equipo));
+      if (estimada && r.cambio.fechaServicio === estimada.servicio) {
+        await api.guardarTrabajos(datosGestacionEstimada(a.id, estimada.palpacion, estimada.dias, estimada.servicio, datos.info?.ultimaImportacion?.id ?? datos.importaciones[0]?.id ?? null, equipo));
+      }
       await recargar();
       // guardado: se cierra (el «✓ Guardado» lo confirma); si hay avisos, queda abierta para leerlos
       if (!r.avisos.length) { cerrar(); return; }
@@ -185,6 +193,17 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
     );
   };
 
+  const calcularGestacion = () => {
+    const g = leerGestacion(gest.txt);
+    const p = leerFecha(gest.palp);
+    if (!g.ok) { setMsg({ ok: false, t: g.error }); return; }
+    if (!p || p === 'error') { setMsg({ ok: false, t: 'Escribe la fecha de la palpación como dd/mm/aaaa.' }); return; }
+    const s = servicioEstimado(p, g.dias);
+    setEstimada({ palpacion: p, dias: g.dias, servicio: s });
+    setTxt({ ...txt, fechaServicio: fmt(s), partoProbable: fmt(sumarDias(s, DIAS_GESTACION)), estadoRepro: /preñ/i.test(txt.estadoRepro ?? '') ? txt.estadoRepro : 'Preñada' });
+    setMsg({ ok: true, t: `${textoGestacion(g.dias)} al ${fmt(p)}: servicio estimado el ${fmt(s)} y parto esperado el ${fmt(sumarDias(s, DIAS_GESTACION))}. Toca «Guardar cambios».` });
+  };
+
   const tiposSil = new Set(silenciadas.map((s) => s.tipo));
   return (
     <div className="dialogo-fondo" onMouseDown={cerrar}>
@@ -281,6 +300,18 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
             <section key={g.t} className="panel" style={{ gap: 8 }}>
               <span className="etiqueta-seccion">{g.t}</span>
               <div className="rejilla-editar">{g.claves.map(campo)}</div>
+              {g.t === 'Reproducción' && (
+                <div className="gestacion-estimada">
+                  <span className="k">¿Preñada sin fecha de servicio? Gestación estimada al palpar</span>
+                  <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
+                    <input type="text" value={gest.txt} placeholder="meses (5 o 5,5) o días (150 d)" aria-label="Gestación estimada" style={{ maxWidth: 220 }}
+                      onChange={(e) => setGest({ ...gest, txt: e.currentTarget.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); calcularGestacion(); } }} />
+                    <span>al</span>
+                    <input type="text" value={gest.palp} placeholder="dd/mm/aaaa" aria-label="Fecha de la palpación" style={{ maxWidth: 130, fontFamily: 'var(--mono)' }} onChange={(e) => setGest({ ...gest, palp: e.currentTarget.value })} />
+                    <button type="button" className="boton chico" onClick={calcularGestacion}>Calcular servicio y parto</button>
+                  </div>
+                </div>
+              )}
             </section>
           ))}
         </div>

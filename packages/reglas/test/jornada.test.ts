@@ -89,7 +89,8 @@ test('resumen en tiempo real: en lista, vinieron, faltan, por calificación y po
   assert.deepEqual(r2.porCalif, { Regular: 1, Refugo: 1, Descarte: 2 }, 'cuenta la última pasada de cada animal');
   assert.deepEqual(r2.motivosPorCalif, { Refugo: { Preñada: 1 }, Descarte: { 'Repetidora (no preña)': 1, 'Sin motivo': 1 } });
   assert.deepEqual([r.pesados, r.promedio], [3, 364]);
-  assert.deepEqual(r.porLote, [{ lote: 'L.A. VACIAS', enLista: 3, vinieron: 2 }]);
+  // el que vino de otra tropa (fuera de lista) cuenta en su tropa (v0.9.8)
+  assert.deepEqual(r.porLote, [{ lote: 'L.A. VACIAS', enLista: 3, vinieron: 2 }, { lote: 'COMERCIALES VACIAS', enLista: 0, vinieron: 1 }]);
 });
 
 test('control lechero y toro asignado: lo que queda en la hoja de vida y el resumen', () => {

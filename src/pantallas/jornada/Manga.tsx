@@ -9,8 +9,11 @@ import type { CSSProperties } from 'react';
 import type { DatosPasada, Jornada, NoTrabajar, Pasada } from '../../../packages/reglas/src/jornada.ts';
 import {
   CALIF_OPCIONES, MOTIVOS_NO_TRABAJAR, MOTIVOS_REFUGO, MOTIVO_ESCAPO, RANGO_CC, RANGO_PESO, califConMotivo, enLista, leerLectura, leerNumero, pesoRaro, resumirJornada,
-  ultimoPesoAntes,
+  trabajosDePasada, ultimoPesoAntes,
 } from '../../../packages/reglas/src/jornada.ts';
+import { prenezDe } from '../../datos/gestacionAnimal.ts';
+import type { ClaseTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import { nuevoTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { ultimaPrueba } from '../../../packages/reglas/src/sanidad.ts';
 import { fmt, mayusculaInicial } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
@@ -28,7 +31,7 @@ import { ESTADO_PENDIENTE, detallePendiente } from '../../../packages/reglas/src
 import MangaAsocebu from '../asocebu/MangaAsocebu.tsx';
 import { AvisosAlertaManga, BotonAlertaManga } from './AlertasManga.tsx';
 import type { TabHistorial } from './Historiales.tsx';
-import { BloqueCria, LineaAspiracion, LineaGenealogia, LineaProtocolo, PanelHistorial, TABS_HISTORIAL, estadoAsocebu } from './Historiales.tsx';
+import { BloqueCria, BloqueGestacion, LineaAspiracion, LineaGenealogia, LineaProtocolo, PanelHistorial, TABS_HISTORIAL, estadoAsocebu } from './Historiales.tsx';
 import type { Animal, EventoTrabajo } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
 import Ficha from '../Ficha.tsx';
@@ -40,7 +43,7 @@ import type { TrabajoJornada } from '../../../packages/reglas/src/tipoTrabajo.ts
 import { cambiosParaGuardar } from '../../datos/convertir.ts';
 import { EditorAnimal } from '../editorContexto.ts';
 import { useTrabajos } from './Campanas.tsx';
-import { AltaManga, TrabajosManga, VerExtras } from './MangaTrabajos.tsx';
+import { AgregarAislado, AltaManga, TrabajosManga, VerExtras } from './MangaTrabajos.tsx';
 import { esLoteAislado, esPruebaBrucelosis, indiceSanidad, retirosHoy } from '../sanidad/comun.tsx';
 
 interface Props {
@@ -84,6 +87,14 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const [varios, setVarios] = useState<{ lista: Animal[]; leido: string } | null>(null);
   const [noEnc, setNoEnc] = useState('');
   const [actual, setActual] = useState<Pasada | null>(null);
+  // los trabajos de la pasada: los de la jornada y los aislados que se agregaron para este animal
+  const tsA = useMemo(() => (actual ? trabajosDePasada(j, actual.datos) : ts), [j, actual, ts]);
+  const actA = useMemo(() => cargasDe(tsA), [tsA]);
+  const [aislado, setAislado] = useState<{ clase: ClaseTrabajo; sub?: string } | 'nuevo' | null>(null);
+  // v0.9.8: sonido y animación al leer un animal (se pueden apagar)
+  const [sonido, setSonido] = useState(() => { try { return localStorage.getItem('manga-sonido') !== 'no'; } catch { return true; } });
+  const [llegada, setLlegada] = useState(0);
+  const audio = useRef<AudioContext | null>(null);
   const [pesoTxt, setPesoTxt] = useState('');
   const [ccTxt, setCcTxt] = useState('');
   const [pesoPend, setPesoPend] = useState<{ v: number; txt: string } | null>(null);
@@ -150,6 +161,74 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const extraPasada = useRef<{ id: string } | null>(null);
   useEffect(() => { enfocarScan(); }, [enfocarScan]);
 
+  /** Un sonido corto al leer: dos tonos que suben = animal nuevo; dos iguales = ya pasó hoy; uno grave = no aplica o no está. */
+  const sonar = useCallback((tipo: 'nuevo' | 'repetido' | 'error') => {
+    if (!sonido) return;
+    try {
+      const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = audio.current ?? (audio.current = new Ctx());
+      if (ctx.state === 'suspended') void ctx.resume();
+      const notas: [number, number, number][] = tipo === 'nuevo' ? [[880, 0, 0.09], [1320, 0.1, 0.14]] : tipo === 'repetido' ? [[700, 0, 0.1], [700, 0.15, 0.1]] : [[200, 0, 0.38]];
+      for (const [f, t0, dur] of notas) {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = tipo === 'error' ? 'square' : 'sine';
+        o.frequency.value = f;
+        const t = ctx.currentTime + t0;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(tipo === 'error' ? 0.18 : 0.4, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g);
+        g.connect(ctx.destination);
+        o.start(t);
+        o.stop(t + dur + 0.03);
+      }
+    } catch { /* sin audio en este equipo */ }
+  }, [sonido]);
+  const cambiarSonido = () => { const v = !sonido; setSonido(v); try { localStorage.setItem('manga-sonido', v ? 'si' : 'no'); } catch { /* sin almacenamiento */ } enfocarScan(); };
+
+  // v0.9.8: el cursor vuelve solo a la casilla de lectura. Después de tocar un botón o elegir en una lista, vuelve a la
+  // casilla; y si el bastón escribe mientras el cursor está en otro lado (un botón, una lista), la lectura va igual a la
+  // casilla. No se toca si se está escribiendo en otra casilla o hay una ventana abierta (historial, ficha, lápiz).
+  const escanearRef = useRef<(t: string) => void>(() => undefined);
+  useEffect(() => {
+    const abierta = () => !!document.querySelector('.cajon-fondo, .ficha-flotante, .dialogo-fondo, .aislado-manga, .form-notrab input:focus');
+    const esTexto = (el: Element | null) => !!el && ((el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit'].includes((el as HTMLInputElement).type)) || el.tagName === 'TEXTAREA');
+    const tecla = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || abierta()) return;
+      const el = document.activeElement;
+      if (esTexto(el)) return;
+      if (e.key.length === 1 && e.key !== ' ') {
+        e.preventDefault();
+        scanRef.current?.focus();
+        setScan((s) => s + e.key);
+      } else if (e.key === 'Enter' && scanRef.current && scanRef.current.value.trim() && el?.tagName !== 'BUTTON') {
+        e.preventDefault();
+        scanRef.current.focus();
+        escanearRef.current(scanRef.current.value);
+      }
+    };
+    const volver = () => setTimeout(() => {
+      const el = document.activeElement;
+      if (abierta() || esTexto(el) || el?.tagName === 'SELECT') return;
+      scanRef.current?.focus();
+    }, 80);
+    const clic = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('select, input, textarea, label, .cajon-fondo, .ficha-flotante, .dialogo-fondo, .aislado-manga')) return;
+      volver();
+    };
+    const cambio = (e: Event) => { if ((e.target as HTMLElement).tagName === 'SELECT') setTimeout(() => { if (!abierta() && !esTexto(document.activeElement)) scanRef.current?.focus(); }, 80); };
+    document.addEventListener('keydown', tecla, true);
+    document.addEventListener('click', clic);
+    document.addEventListener('change', cambio);
+    return () => {
+      document.removeEventListener('keydown', tecla, true);
+      document.removeEventListener('click', clic);
+      document.removeEventListener('change', cambio);
+    };
+  }, []);
+
   const equipo = { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' };
 
   /** Guarda la pasada (nueva o corregida) y lo que deja en la hoja de vida. */
@@ -166,12 +245,12 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     }
   }, [j, recargar, equipo.cabanaId, equipo.dispositivoId]);
 
-  const enfocarSiguiente = (desde: 'scan' | 'calif' | 'peso' | 'cc' | 'leche') => {
+  const enfocarSiguiente = (desde: 'scan' | 'calif' | 'peso' | 'cc' | 'leche', cargas = actA) => {
     const orden: ('calif' | 'peso' | 'cc' | 'leche')[] = [];
-    if (act.calif) orden.push('calif');
-    if (act.peso) orden.push('peso');
-    if (act.cc) orden.push('cc');
-    if (act.leche) orden.push('leche');
+    if (cargas.calif) orden.push('calif');
+    if (cargas.peso) orden.push('peso');
+    if (cargas.cc) orden.push('cc');
+    if (cargas.leche) orden.push('leche');
     const sig = orden[desde === 'scan' ? 0 : orden.indexOf(desde) + 1];
     if (sig === 'leche') setTimeout(() => amRef.current?.select(), 0);
     else if (sig === 'peso') setTimeout(() => pesoRef.current?.select(), 0);
@@ -190,7 +269,10 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     setCampoAviso('');
     const ya = suyas.filter((p) => p.animalId === a.id).pop();
     setHistorial(null);
+    setAislado(null);
+    setLlegada((n) => n + 1);
     if (ya) {
+      sonar('repetido');
       setPesoTxt(fmtN(ya.datos.peso));
       setCcTxt(fmtN(ya.datos.cc));
       setToroTxt(ya.datos.toro || (j.campanaId ? datos.miembros.find((m) => m.campanaId === j.campanaId && m.animalId === a.id)?.toro ?? '' : ''));
@@ -214,7 +296,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
           : { n: 'ambar' as const, t: 'Ya pasó hoy: estás corrigiendo esa pasada', d: `N.º ${num(ya.orden)} de hoy · ${ya.hora.slice(0, 5)}` });
         if (turnoTarde) { setTimeout(() => pmRef.current?.select(), 0); return; }
       }
-      enfocarSiguiente('scan');
+      enfocarSiguiente('scan', cargasDe(trabajosDePasada(j, ya.datos)));
       return;
     }
     const toroCampana = j.campanaId ? datos.miembros.find((m) => m.campanaId === j.campanaId && m.animalId === a.id)?.toro ?? '' : '';
@@ -240,15 +322,41 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     const cuando = `N.º ${num(p.orden)} de hoy · ${p.hora.slice(0, 5)}`;
     if (conBaja(a)) setBanda({ n: 'rojo', t: `No aplica: tiene baja (${a.estado.toLowerCase()})`, d: cuando });
     else if (!enLista(j, a)) setBanda({ n: 'rojo', t: j.campanaId ? `No aplica: no es de la campaña (tropa ${a.lote || 'sin tropa'})` : `No aplica: es de otra tropa (${a.lote || 'sin tropa'})`, d: cuando });
-    else setBanda({ n: 'verde', t: cuando, d: '' });
+    else setBanda({ n: 'verde', t: cuando, d: `Nuevo animal: …${partesChip(a)[1]}` });
+    sonar(conBaja(a) || !enLista(j, a) ? 'error' : 'nuevo');
     void guardar(p);
-    enfocarSiguiente('scan');
+    enfocarSiguiente('scan', act);
   };
 
   const cambiar = (p: Pasada, cambios: Partial<DatosPasada>) => {
     const q: Pasada = { ...p, datos: { ...p.datos, ...cambios } };
     setActual(q);
     void guardar(q);
+  };
+
+  /** Un trabajo aislado para este animal: queda en su pasada (lo sanitario y el solo check, ya marcados como hechos). */
+  const agregarAislado = (t: TrabajoJornada) => {
+    if (!actual) return;
+    const marcar = t.clase === 'sanitario' || soloCheck(t);
+    cambiar(actual, { extras: [...(actual.datos.extras ?? []), t], hechos: marcar ? [...(actual.datos.hechos ?? []), t.id] : actual.datos.hechos, noTrab: actual.datos.noTrab?.refugo ? actual.datos.noTrab : null });
+    setAislado(null);
+    const c = cargasDe([t]);
+    setTimeout(() => {
+      if (c.peso) pesoRef.current?.select();
+      else if (c.leche) amRef.current?.select();
+      else if (c.calif) califRef.current?.focus();
+      else scanRef.current?.focus();
+    }, 60);
+  };
+  const quitarAislado = (id: string) => {
+    if (!actual) return;
+    cambiar(actual, { extras: (actual.datos.extras ?? []).filter((x) => x.id !== id), hechos: (actual.datos.hechos ?? []).filter((x) => x !== id) });
+    enfocarScan();
+  };
+  /** Desde un historial: anotar algo en la pasada de hoy (lo sanitario pide el producto). */
+  const anotarDesdeHistorial = (clase: ClaseTrabajo, sub?: string) => {
+    if (clase === 'sanitario') { setAislado({ clase, sub }); return; }
+    agregarAislado(nuevoTrabajo(clase, sub));
   };
 
   const marcarCalif = (calif: string) => {
@@ -283,6 +391,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     }
   };
 
+  escanearRef.current = (txt: string) => escanear(txt);
   const escanear = (txt: string) => {
     const t = txt.trim();
     if (!t) return;
@@ -291,7 +400,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
       if (a) registrar(a, varios.leido, 'elegido de la lista');
       return;
     }
-    const puedeCalif = !!actual && !!animal && act.calif && !(actual.datos.noTrab && !actual.datos.noTrab.refugo);
+    const puedeCalif = !!actual && !!animal && actA.calif && !(actual.datos.noTrab && !actual.datos.noTrab.refugo);
     const l = leerLectura(t, datos.animales, { calif: puedeCalif });
     if (l.tipo === 'calif') { setScan(''); marcarCalif(l.calif); return; }
     if (l.tipo === 'animal') { registrar(l.animal, t, l.por); return; }
@@ -310,6 +419,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
       setActual(null);
       setScan('');
       setBanda({ n: 'rojo', t: 'No está en la base', d: altaT ? `«${t}»: complétalo para darlo de alta aquí.` : `«${t}»: revisa la lectura o da de alta el animal en ANIMALES.` });
+      sonar('error');
+      setLlegada((n) => n + 1);
       enfocarScan();
     }
   };
@@ -460,7 +571,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
 
   // la baja hecha en la manga (venta o descarte) queda en la pasada
   useEffect(() => {
-    if (!actual || !animal || !act.baja || actual.datos.baja || !conBaja(animal) || actual.animalId !== animal.id) return;
+    if (!actual || !animal || !actA.baja || actual.datos.baja || !conBaja(animal) || actual.animalId !== animal.id) return;
     cambiar(actual, { baja: animal.estado });
   }, [animal?.estado, actual?.id]);
 
@@ -486,8 +597,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     return trabajadaEn(t, x) ? `Hecho: ${v.join(' · ') || '✓'}` : 'Pendiente';
   };
   const tareas = d ? [
-    ...ts.filter((t) => t.clase !== 'asistencia').map((t) => ({ k: t.id, label: nombreTrabajo(t), modulo: t.clase, hecha: trabajadaEn(t, d), estado: estadoTrabajo(t, d) })),
-    { k: 'asis', label: 'Asistencia', modulo: 'Jornada', hecha: true, estado: `Hecho: ${actual!.hora.slice(0, 5)}` },
+    ...tsA.filter((t) => t.clase !== 'asistencia').map((t) => ({ k: t.id, label: nombreTrabajo(t), modulo: t.clase, hecha: trabajadaEn(t, d), estado: estadoTrabajo(t, d), aislado: (d.extras ?? []).some((x) => x.id === t.id) })),
+    { k: 'asis', label: 'Asistencia', modulo: 'Jornada', hecha: true, estado: `Hecho: ${actual!.hora.slice(0, 5)}`, aislado: false },
   ] : [];
   const pesoAnt = animal ? ultimoPesoAntes((trabajosPor.get(animal.id) ?? []).map((e) => ({ ...e, animal: e.animalId })), j.fecha) : null;
   const ccAnt = animal ? [...(trabajosPor.get(animal.id) ?? [])].filter((e) => e.tipo === 'cc' && e.valor !== null && e.fecha && e.fecha < j.fecha).sort((x, y) => y.fecha!.localeCompare(x.fecha!))[0] : null;
@@ -532,6 +643,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         <button className="boton mini" onClick={() => setCajon({ tab: 'faltan', lote: 'Todos' })}>Faltan</button>
         <button className="boton mini" onClick={() => setCajon({ tab: 'pasaron', lote: 'Todos' })}>Pasaron</button>
         <button className="boton mini" onClick={irAvance}>Avance</button>
+        <button className={'boton mini sonido' + (sonido ? ' on' : '')} onClick={cambiarSonido} title={sonido ? 'Sonido al leer: prendido (toca para apagarlo)' : 'Sonido al leer: apagado (toca para prenderlo)'} aria-pressed={sonido}>{sonido ? '🔊' : '🔇'}</button>
         {j.estado === 'abierta'
           ? <button className="boton mini verde" onClick={cerrarJornada}>Terminar</button>
           : <button className="boton mini azul" onClick={reabrirJornada}>Volver a abrir</button>}
@@ -549,7 +661,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
             <button className="buscar" onClick={() => escanear(scan)}>Buscar</button>
           </div>
         </div>
-        <div className={'banda-aviso ' + banda.n} aria-live="polite">
+        <div className={'banda-aviso ' + banda.n + (llegada ? ` llega-${llegada % 2}` : '')} aria-live="polite">
           <Ico n={banda.n} />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 0, minWidth: 0 }}>
             <div className="t">{banda.t}</div>
@@ -560,7 +672,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
       {errorGuardar && <div className="aviso error" onClick={() => setErrorGuardar('')}><strong>{errorGuardar}</strong><span>La pantalla sigue; vuelve a leer el animal para reintentar.</span></div>}
 
       <div className="manga">
-        <section className="ficha-manga">
+        <section className={'ficha-manga' + (llegada ? ` llega-${llegada % 2}` : '')}>
           {!actual && !varios && !noEnc && <div style={{ padding: '40px 12px', textAlign: 'center', fontSize: 20, color: 'var(--texto-2)' }}>Escanea un animal para ver su ficha.</div>}
           {noEnc && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -634,13 +746,14 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   {campana && destinos.get(animal.id) && <span className="loseta destino" style={{ '--c': colorTropa(destinos.get(animal.id)!, [...lotesTodos, ...campana.tropas]) } as CSSProperties}><span className="k">Va a la tropa</span><span className="v">{destinos.get(animal.id)}</span></span>}
                 </div>
                 <VerExtras animal={animal} ver={j.actividades.ver} trabajos={elegibles} />
+                <BloqueGestacion a={animal} eventos={repro} trabajos={trabajosPor.get(animal.id) ?? []} hoy={j.fecha} diagHoy={d.diag ?? null} />
+                <LineaProtocolo eventos={repro} hoy={j.fecha} />
                 <div className="botones-historial">
-                  {TABS_HISTORIAL.map((t) => <button key={t.k} onClick={() => setHistorial(t.k)}>{t.t}</button>)}
+                  {TABS_HISTORIAL.map((t) => <button key={t.k} onClick={() => setHistorial(t.k)}>{t.t} <span className="ed">ver y editar</span></button>)}
                 </div>
-                <BloqueCria a={animal} familia={familia} porId={porId} eventos={repro} pasaronHoy={pasaronHoy} lotesDestino={campana ? destinos : undefined} hoy={hoy} partos={datos.partos} />
+                <BloqueCria a={animal} familia={familia} porId={porId} pasaronHoy={pasaronHoy} lotesDestino={campana ? destinos : undefined} partos={datos.partos} />
                 <LineaAspiracion eventos={repro} manga={(trabajosPor.get(animal.id) ?? []).filter((e) => e.fecha && e.fecha < j.fecha)} />
                 <LineaGenealogia a={animal} familia={familia} porId={porId} eventosMadre={madreId ? reproPor.get(madreId) ?? [] : []} />
-                <LineaProtocolo eventos={repro} />
                 {avisosAnimal(animal).length > 0 && (
                   <div className="atencion">
                     {avisosAnimal(animal).map((x, i) => (
@@ -658,23 +771,30 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
 
         <section className="trabajo-hoy">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <h2 style={{ fontSize: 16 }}>Trabajo de hoy</h2>
+            <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <h2 style={{ fontSize: 16 }}>Trabajo de hoy</h2>
+              {actual && animal && !noTrabajada && <button type="button" className="boton chico aislado-btn" onClick={() => setAislado(aislado ? null : 'nuevo')}>+ Trabajo aislado</button>}
+            </div>
             <span style={{ fontSize: 13, color: 'var(--texto-2)' }}>
               {!actual ? 'Lee un animal para empezar.' : noTrabajada ? (d!.noTrab!.escapo ? 'Se escapó de la manga: si vuelve a pasar hoy, léela de nuevo y se trabaja.' : `No se trabajó («${d!.noTrab!.motivo}»). Queda la asistencia.`) : `${num(tareas.filter((t) => t.hecha).length)} de ${num(tareas.length)} tareas hechas.`}
             </span>
           </div>
+          {actual && d && aislado && (
+            <AgregarAislado productos={datos.productos} inicial={aislado === 'nuevo' ? null : aislado} agregar={agregarAislado} cerrar={() => { setAislado(null); enfocarScan(); }} />
+          )}
           {actual && d && !noTrabajada && (
             <>
               <div className="tareas compactas">
                 {tareas.map((t, i) => (
-                  <div key={t.k} className={'tarea' + (t.hecha ? ' hecha' : '')} title={mayusculaInicial(t.modulo)}>
+                  <div key={t.k} className={'tarea' + (t.hecha ? ' hecha' : '') + (t.aislado ? ' aislada' : '')} title={mayusculaInicial(t.modulo)}>
                     <span className="ico">{t.hecha ? '✓' : i + 1}</span>
-                    <span className="label">{t.label}</span>
+                    <span className="label">{t.label}{t.aislado ? <span className="marca-aislado">aislado</span> : null}</span>
                     <span className="estado">{t.estado.replace(/^Hecho: /, '').replace(/^Pendiente · /, '')}</span>
+                    {t.aislado && <button type="button" className="quitar-aislado" aria-label={`Quitar ${t.label}`} title="Quitar este trabajo aislado" onClick={() => quitarAislado(t.k)}>×</button>}
                   </div>
                 ))}
               </div>
-              {act.calif && (
+              {actA.calif && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <span className="etiqueta-seccion">Calificación para el servicio</span>
                   <select
@@ -721,7 +841,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
               )}
               {animal && (
                 <TrabajosManga
-                  key={actual.id} ts={ts} d={d} animal={animal} tropas={tropasManga} lotesTodos={lotesTodos} opcionesToro={opcionesToro} enfocarScan={enfocarScan}
+                  key={actual.id} ts={tsA} d={d} animal={animal} fechaJornada={j.fecha}
+                  sinFechaServicio={!prenezDe(animal, (reproPor.get(animal.id) ?? []).filter((e) => !(trabajosPor.get(animal.id) ?? []).some((x) => x.pasadaId === actual.id && e.id === 'manga-' + x.id)), (trabajosPor.get(animal.id) ?? []).filter((e) => e.pasadaId !== actual.id), j.fecha)} tropas={tropasManga} lotesTodos={lotesTodos} opcionesToro={opcionesToro} enfocarScan={enfocarScan}
                   recomendada={(() => { const rec = dividir?.rangos?.length && d.peso !== null ? tropaPorPeso(dividir.rangos, d.peso) : null; const r = rec ? dividir!.rangos!.find((x) => x.tropa === rec) : null; return rec && r ? { tropa: rec, por: `${fmtN(d.peso)} kg: ${txtRango(r)}` } : null; })()}
                   darDeBaja={() => editarAnimal?.(animal.id, ts.find((t) => t.clase === 'baja')?.sub === 'venta' ? 'venta' : 'baja')}
                   cambiar={(c) => {
@@ -730,8 +851,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   }}
                 />
               )}
-              {act.asocebu && animal && actual && <MangaAsocebu animal={animal} datos={datos} origen={`Manga · ${j.nombre}`} alRevisar={() => cambiar(actual, { asocebu: { revisado: true } })} />}
-              {act.opu && (
+              {actA.asocebu && animal && actual && <MangaAsocebu animal={animal} datos={datos} origen={`Manga · ${j.nombre}`} alRevisar={() => cambiar(actual, { asocebu: { revisado: true } })} />}
+              {actA.opu && (
                 <div className="campos-manga">
                   <label>Ovocitos totales
                     <input value={opuTxt.a} inputMode="numeric" aria-label="Ovocitos totales" placeholder="aspirados" onChange={(e) => setOpuTxt({ ...opuTxt, a: e.currentTarget.value })} onBlur={() => commitOpu('a')} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitOpu('a'); (e.currentTarget.parentElement?.nextElementSibling?.querySelector('input') as HTMLInputElement | null)?.select(); } }} />
@@ -741,7 +862,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   </label>
                 </div>
               )}
-              {act.leche && (
+              {actA.leche && (
                 <div className="campos-manga">
                   {/* v0.9 PRODUCCIÓN LECHERA: días en leche de la vaca (componente de leche/MangaLeche.tsx) */}
                   {animal && <DiasEnLeche animal={animal} datos={datos} fecha={j.fecha} />}
@@ -773,9 +894,9 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   {animal && <AvisoSecar animal={animal} datos={datos} fecha={j.fecha} am={d.leche?.am ?? null} pm={d.leche?.pm ?? null} seca={!!d.leche?.seca} preguntar={preguntaSecar === actual.id} secar={secarHoy} seguir={() => { setNoSecar(new Set(noSecar).add(actual.id)); setPreguntaSecar(null); enfocarScan(); }} />}
                 </div>
               )}
-              {(act.peso || act.cc) && (
+              {(actA.peso || actA.cc) && (
                 <div className="campos-manga">
-                  {act.peso && (
+                  {actA.peso && (
                     <label>Peso (kg)
                       <input
                         ref={pesoRef} value={pesoTxt} inputMode="decimal" aria-label="Peso (kg)" placeholder="Escribe el peso" className={pesoPend ? 'invalido' : ''}
@@ -785,7 +906,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                       <span className="ant">{pesoAnt ? `Anterior: ${fmtN(pesoAnt.ultimo.valor)} kg el ${fmt(pesoAnt.ultimo.fecha)}${pesoAnt.anterior ? ` · ${gananciaTxt(pesoAnt.ganancia)}` : ''}` : 'Sin peso anterior'}</span>
                     </label>
                   )}
-                  {act.cc && (
+                  {actA.cc && (
                     <label>Condición corporal (1 a 5)
                       <input
                         ref={ccRef} value={ccTxt} inputMode="decimal" aria-label="Condición corporal" placeholder="Por ejemplo 3,2"
@@ -795,7 +916,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                       <span className="ant">{ccAnt ? `Anterior: ${fmtN(ccAnt.valor)} el ${fmt(ccAnt.fecha)}` : 'Sin condición anterior'}</span>
                     </label>
                   )}
-                  <label className="ancho">{act.calif ? 'Nota de la calificación (se verá el día de la inseminación)' : 'Nota'}
+                  <label className="ancho">{actA.calif ? 'Nota de la calificación (se verá el día de la inseminación)' : 'Nota'}
                     <input
                       className="texto" value={notaTxt} aria-label="Nota" placeholder="lo que haga falta recordar de esta pasada"
                       onChange={(e) => setNotaTxt(e.currentTarget.value)} onBlur={commitNota}
@@ -836,9 +957,10 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         </section>
       </div>
 
-      <section className="ultimas-pasadas" aria-label="Últimos animales leídos">
-        <span className="etiqueta-seccion">Últimos leídos</span>
-        {[...suyas].reverse().slice(0, 60).map((p) => {
+      <section className="ultimas-pasadas" aria-label="Últimos animales leídos"
+        onWheel={(e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY; }}>
+        <button type="button" className="ult-titulo" onClick={irAvance} title="Ver todos en AVANCE">Últimos leídos ({num(suyas.length)}) ›</button>
+        {[...suyas].reverse().slice(0, 150).map((p) => {
           const a = porId.get(p.animalId);
           const otra = p.datos.fueraDeLista;
           const mal = p.datos.calif === 'Refugo' || p.datos.calif === 'Preñada';
@@ -888,6 +1010,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         <PanelHistorial
           animal={animal} tab={historial} setTab={setHistorial} cerrar={() => { setHistorial(null); enfocarScan(); }} datos={datos}
           eventos={reproPor.get(animal.id) ?? []} trabajos={trabajosPor.get(animal.id) ?? []} familia={familia} porId={porId} toros={toros}
+          anotar={actual && actual.animalId === animal.id ? anotarDesdeHistorial : undefined} recargar={recargar} pasadaId={actual?.id}
         />
       )}
       {fichaAbierta && animal && (

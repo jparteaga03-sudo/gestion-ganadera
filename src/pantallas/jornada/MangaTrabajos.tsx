@@ -2,7 +2,11 @@
 // aplicó), la inseminación con su toro, la transferencia, el diagnóstico, la tropa al dividir (recomendada por el peso o
 // elegida antes), la baja (venta o descarte), los trabajos de solo el check, el alta de un animal que no está en la
 // base y los datos extra que se eligieron para ver en la manga.
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { DIAS_POR_MES, leerGestacion, textoGestacion } from '../../../packages/reglas/src/gestacion.ts';
+import { CATALOGO_TRABAJOS, claseDe, nuevoTrabajo, subDe } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import type { ClaseTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import type { ProductoSanitario } from '../../datos/tipos.ts';
 import type { CSSProperties } from 'react';
 import type { DatosPasada } from '../../../packages/reglas/src/jornada.ts';
 import type { TrabajoElegible } from '../../../packages/reglas/src/campanas.ts';
@@ -10,7 +14,8 @@ import type { TrabajoJornada, VerManga } from '../../../packages/reglas/src/tipo
 import { nombreTrabajo, soloCheck } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import type { AnimalCampos } from '../../../packages/reglas/src/campos.ts';
 import { CAMPOS_ANIMAL, CATEGORIAS, RAZAS_APP, SEXOS, funcionesSugeridas, identificacionDe, leerFecha, tipoRegistroDe } from '../../../packages/reglas/src/campos.ts';
-import { fmt } from '../../../packages/reglas/src/texto.ts';
+import { fmt, hoyLocal, sumarDias } from '../../../packages/reglas/src/texto.ts';
+
 import type { Animal } from '../../datos/tipos.ts';
 import { nuevoId } from '../../datos/convertir.ts';
 import { colorTropa } from '../../colores.ts';
@@ -51,11 +56,31 @@ interface PropsTrabajos {
   opcionesToro: string[];
   darDeBaja: () => void;
   enfocarScan: () => void;
+  /** Preñada sin fecha de servicio conocida: al marcar PREÑADA, el cursor va a la gestación estimada. */
+  sinFechaServicio?: boolean;
+  /** Fecha de la jornada (la gestación estimada es a esa fecha). */
+  fechaJornada?: string;
 }
 
 /** Los bloques de la derecha para los trabajos que no son calificación, peso, condición, leche ni aspiración. */
-export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, recomendada, opcionesToro, darDeBaja, enfocarScan }: PropsTrabajos) {
+export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, recomendada, opcionesToro, darDeBaja, enfocarScan, sinFechaServicio, fechaJornada }: PropsTrabajos) {
   const [servicio, setServicio] = useState(d.servicio?.toro ?? '');
+  const [gestTxt, setGestTxt] = useState(d.diag?.dias ? String(Math.round((d.diag.dias / DIAS_POR_MES) * 10) / 10).replace('.', ',') : '');
+  const [gestError, setGestError] = useState('');
+  const gestRef = useRef<HTMLInputElement>(null);
+  const guardarGest = (enter: boolean) => {
+    if (!gestTxt.trim()) {
+      setGestError('');
+      if (d.diag?.dias) cambiar({ diag: { resultado: 'Preñada', dias: null } });
+      if (enter) enfocarScan();
+      return;
+    }
+    const g = leerGestacion(gestTxt);
+    if (!g.ok) { setGestError(g.error); return; }
+    setGestError('');
+    if (g.dias !== d.diag?.dias || d.diag?.resultado !== 'Preñada') cambiar({ diag: { resultado: 'Preñada', dias: g.dias } });
+    if (enter) enfocarScan();
+  };
   const [embrion, setEmbrion] = useState(d.transferencia?.embrion ?? '');
   const hechos = new Set(d.hechos ?? []);
   const tog = (id: string) => { const h = new Set(hechos); if (h.has(id)) h.delete(id); else h.add(id); cambiar({ hechos: [...h] }); };
@@ -107,9 +132,26 @@ export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, reco
           <span className="etiqueta-seccion">Diagnóstico de preñez</span>
           <div className="botones">
             {(['Preñada', 'Vacía'] as const).map((r) => (
-              <button key={r} type="button" className={(d.diag?.resultado === r ? 'on ' : '') + (r === 'Preñada' ? 'p' : 'v')} onClick={() => { cambiar({ diag: d.diag?.resultado === r ? null : { resultado: r } }); enfocarScan(); }}>{r.toUpperCase()}</button>
+              <button key={r} type="button" className={(d.diag?.resultado === r ? 'on ' : '') + (r === 'Preñada' ? 'p' : 'v')} onClick={() => {
+                const quita = d.diag?.resultado === r;
+                cambiar({ diag: quita ? null : r === 'Preñada' ? { resultado: r, dias: d.diag?.dias ?? null } : { resultado: r } });
+                if (!quita && r === 'Preñada' && sinFechaServicio) setTimeout(() => gestRef.current?.focus(), 0);
+                else enfocarScan();
+              }}>{r.toUpperCase()}</button>
             ))}
           </div>
+          {d.diag?.resultado === 'Preñada' && (
+            <label className={'gestacion-input' + (sinFechaServicio && !d.diag.dias ? ' falta' : '')}>
+              <span>Gestación estimada al palpar {sinFechaServicio ? '(no tiene fecha de servicio)' : '(opcional: corrige la fecha de servicio)'}</span>
+              <span className="fila" style={{ gap: 6, alignItems: 'center' }}>
+                <input ref={gestRef} value={gestTxt} inputMode="decimal" aria-label="Gestación estimada" placeholder="meses (5 o 5,5) o días (150 d)"
+                  onChange={(e) => setGestTxt(e.currentTarget.value)} onBlur={() => guardarGest(false)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); guardarGest(true); } else if (e.key === 'Escape') enfocarScan(); }} />
+                {d.diag.dias ? <span className="ok-txt">= {textoGestacion(d.diag.dias)} · Servicio estimado el {fmt(sumarDias(fechaJornada ?? hoyLocal(), -d.diag.dias))}</span> : null}
+              </span>
+              {gestError && <span className="rojo-txt">{gestError}</span>}
+            </label>
+          )}
         </div>
       )}
       {tropas.length > 0 && (
@@ -190,6 +232,69 @@ export function AltaManga({ leido, trabajo, fecha, lotes, crear, cancelar }: {
         <button type="button" className="boton primario" disabled={guardando} onClick={() => void guardar()}>{guardando ? 'Guardando…' : 'Dar de alta y trabajarlo'}</button>
         <button type="button" className="boton" onClick={cancelar}>Cancelar</button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Trabajo aislado en la manga (v0.9.8): cualquier trabajo del catálogo (reproductivo, sanitario, pesaje, leche, ASOCEBÚ,
+ * baja…) para el animal que está en la manga, aunque no sea de lo planeado para la jornada. Queda en su pasada y se
+ * completa como los demás en «Trabajo de hoy».
+ */
+export function AgregarAislado({ productos, agregar, cerrar, inicial }: {
+  productos: ProductoSanitario[]; agregar: (t: TrabajoJornada) => void; cerrar: () => void; inicial?: { clase: ClaseTrabajo; sub?: string } | null;
+}) {
+  const [clase, setClase] = useState<ClaseTrabajo | null>(inicial?.clase ?? null);
+  const [sub, setSub] = useState<string>(inicial?.sub ?? '');
+  const [prod, setProd] = useState('');
+  const [prodTxt, setProdTxt] = useState('');
+  const [dosis, setDosis] = useState('');
+  const [detalle, setDetalle] = useState('');
+  const [error, setError] = useState('');
+  const clases = CATALOGO_TRABAJOS.filter((c) => c.clase !== 'alta' && c.clase !== 'dividir' && c.clase !== 'asistencia');
+  const cl = clase ? claseDe(clase) : null;
+  const s = clase ? subDe(clase, sub || cl!.subs[0].sub) : null;
+  const ordenados = useMemo(() => [...productos].sort((a, b) => Number(b.tipo === s?.sub) - Number(a.tipo === s?.sub) || a.nombre.localeCompare(b.nombre)), [productos, s?.sub]);
+  const listo = () => {
+    if (!clase || !s) return;
+    const t = nuevoTrabajo(clase, s.sub);
+    if (clase === 'sanitario') {
+      const p = productos.find((x) => x.id === prod);
+      const nombre = p?.nombre ?? prodTxt.trim();
+      if (!nombre) { setError('Elige o escribe el producto.'); return; }
+      t.producto = { id: p?.id ?? null, nombre, tipo: s.sub, dosis: dosis.trim() || p?.dosis || '' };
+    }
+    if (detalle.trim()) t.detalle = detalle.trim();
+    agregar(t);
+  };
+  return (
+    <div className="aislado-manga" role="dialog" aria-label="Trabajo aislado">
+      <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <span className="etiqueta-seccion">Trabajo aislado para este animal</span>
+        <button type="button" className="boton chico" onClick={cerrar}>Cancelar</button>
+      </div>
+      <div className="clases-aislado">
+        {clases.map((c) => <button key={c.clase} type="button" className={clase === c.clase ? 'on' : ''} onClick={() => { setClase(c.clase); setSub(c.subs[0].sub); setError(''); }}>{c.nombre}</button>)}
+      </div>
+      {cl && cl.subs.length > 1 && (
+        <div className="lotes-elegir subs">
+          {cl.subs.map((x) => <button key={x.sub} type="button" className={s?.sub === x.sub ? 'on' : ''} onClick={() => setSub(x.sub)}>{x.nombre}</button>)}
+        </div>
+      )}
+      {s && <span className="suave">{s.ayuda}</span>}
+      {clase === 'sanitario' && (
+        <div className="fila" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <select value={prod} aria-label="Producto" onChange={(e) => setProd(e.currentTarget.value)} style={{ flex: '1 1 220px' }}>
+            <option value="">Elige el producto del catálogo…</option>
+            {ordenados.map((p) => <option key={p.id} value={p.id}>{p.nombre}{p.tipo ? ` (${p.tipo.toLowerCase()})` : ''}</option>)}
+          </select>
+          {!prod && <input value={prodTxt} placeholder="o escríbelo" aria-label="Producto escrito" onChange={(e) => setProdTxt(e.currentTarget.value)} style={{ flex: '1 1 160px' }} />}
+          <input value={dosis} placeholder="Dosis (ej. 5 ml)" aria-label="Dosis" onChange={(e) => setDosis(e.currentTarget.value)} style={{ flex: '0 1 140px' }} />
+        </div>
+      )}
+      {clase && clase !== 'sanitario' && <input value={detalle} placeholder="Detalle (opcional)" aria-label="Detalle del trabajo aislado" onChange={(e) => setDetalle(e.currentTarget.value)} />}
+      {error && <span className="rojo-txt">{error}</span>}
+      <button type="button" className="boton primario" disabled={!clase} onClick={listo}>Agregar a esta pasada</button>
     </div>
   );
 }

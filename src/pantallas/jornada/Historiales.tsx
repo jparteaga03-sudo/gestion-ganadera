@@ -1,12 +1,19 @@
 // La ficha corta de la manga: los cuatro botones (reproducción, sanidad, pesos, leche) abren su historial encima de la
 // manga, sin perder la pasada; la línea de asistencias al último protocolo; la familia (ternero al pie, madre, padre,
 // donante y receptora, hijos) y el estado de registro en ASOCEBÚ.
+import { useState } from 'react';
 import type { Familia } from '../../../packages/reglas/src/familia.ts';
+import type { ClaseTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import { DIAS_GESTACION, leerGestacion, servicioEstimado } from '../../../packages/reglas/src/gestacion.ts';
+import { ESTADOS_REPRO, aplicaRepro, leerFecha } from '../../../packages/reglas/src/campos.ts';
+import * as api from '../../datos/api.ts';
+import { cambiosParaGuardar, datosGestacionEstimada, datosQuitarTrabajos } from '../../datos/convertir.ts';
 import { contarHijos, metodoConcepcion, terneroAlPie, ultimoParto } from '../../../packages/reglas/src/familia.ts';
 import { partosDeVaca } from '../../../packages/reglas/src/nacimientos.ts';
-import { gestacion } from '../../../packages/reglas/src/campanas.ts';
 import { SE_PASO, SIN_APLICAR, REFUGADA, etiquetaDia, esServicio, noAsistio, ordenarEventos, textoResultado } from '../../../packages/reglas/src/historial.ts';
-import { fmt, frases } from '../../../packages/reglas/src/texto.ts';
+import { diasEntre, fmt, frases, sumarDias } from '../../../packages/reglas/src/texto.ts';
+import { textoServicio } from '../../../packages/reglas/src/gestacion.ts';
+import { prenezDe } from '../../datos/gestacionAnimal.ts';
 import type { Datos } from '../../App.tsx';
 import { partesChip, registroDe } from '../../datos/identidad.ts';
 import type { IndiceToros } from '../../datos/toros.ts';
@@ -22,11 +29,66 @@ export const TABS_HISTORIAL: { k: TabHistorial; t: string }[] = [
   { k: 'repro', t: 'Reproducción' }, { k: 'sanidad', t: 'Sanidad' }, { k: 'pesos', t: 'Pesos' }, { k: 'leche', t: 'Leche' },
 ];
 
-/** El historial elegido, encima de la manga. */
-export function PanelHistorial({ animal, tab, setTab, cerrar, datos, eventos, trabajos, familia, porId, toros }: {
+/** Lo que se puede anotar en la pasada de hoy desde cada historial (queda como trabajo aislado de esa pasada). */
+const ANOTAR: Record<TabHistorial, { clase: ClaseTrabajo; sub?: string; t: string }[]> = {
+  repro: [
+    { clase: 'reproductivo', sub: 'diagnostico', t: 'Diagnóstico de preñez' }, { clase: 'reproductivo', sub: 'inseminacion', t: 'Inseminación' },
+    { clase: 'reproductivo', sub: 'transferencia', t: 'Transferencia' }, { clase: 'reproductivo', sub: 'dia0', t: 'Día 0 (calificación)' },
+    { clase: 'reproductivo', sub: 'preservicio', t: 'Día del protocolo' }, { clase: 'reproductivo', sub: 'aspiracion', t: 'Aspiración' },
+  ],
+  sanidad: ['Vacuna', 'Desparasitación', 'Vitamina o mineral', 'Tratamiento', 'Prueba'].map((s) => ({ clase: 'sanitario' as ClaseTrabajo, sub: s, t: s })),
+  pesos: [{ clase: 'pesaje', sub: 'pesaje', t: 'Peso y condición corporal' }],
+  leche: [{ clase: 'leche', sub: 'control', t: 'Control lechero (mañana y tarde)' }],
+};
+
+/**
+ * El historial elegido, encima de la manga (v0.9.8: también se edita desde aquí). Cada pestaña permite anotar algo en
+ * la pasada de hoy (queda como trabajo aislado y se completa en «Trabajo de hoy»), corregir los datos reproductivos de
+ * la ficha (estado, servicio, parto, gestación estimada) y quitar datos cargados en la app de otros días.
+ */
+export function PanelHistorial({ animal, tab, setTab, cerrar, datos, eventos, trabajos, familia, porId, toros, anotar, recargar, pasadaId }: {
   animal: Animal; tab: TabHistorial; setTab: (t: TabHistorial) => void; cerrar: () => void; datos: Datos;
   eventos: EventoRepro[]; trabajos: EventoTrabajo[]; familia: Familia; porId: Map<string, Animal>; toros: IndiceToros;
+  /** Agrega un trabajo aislado a la pasada de hoy (si hay una). */
+  anotar?: (clase: ClaseTrabajo, sub?: string) => void;
+  recargar?: () => Promise<void>;
+  /** La pasada de hoy: lo suyo se corrige en «Trabajo de hoy», no se quita desde aquí. */
+  pasadaId?: string;
 }) {
+  const [aviso, setAviso] = useState<{ ok: boolean; t: string } | null>(null);
+  const quitar = async (e: EventoTrabajo) => {
+    const m = window.prompt(`¿Por qué quitas «${e.trabajo}» del ${fmt(e.fecha)}? (queda anulado y registrado, no se borra)`);
+    if (m === null) return;
+    try {
+      await api.guardarTrabajos(datosQuitarTrabajos([e.id], `Quitado desde la manga: ${m.trim() || 'sin motivo'}`));
+      await recargar?.();
+      setAviso({ ok: true, t: 'Quitado. Queda registrado en la auditoría.' });
+    } catch (err) {
+      setAviso({ ok: false, t: 'No se pudo quitar: ' + api.textoError(err) });
+    }
+  };
+  const deApp = (e: EventoTrabajo) => e.origen.startsWith('Manga') && e.pasadaId !== pasadaId;
+  const ListaQuitar = ({ tipos }: { tipos: string[] }) => {
+    const l = trabajos.filter((e) => tipos.includes(e.tipo) && deApp(e)).sort((x, y) => (y.fecha ?? '').localeCompare(x.fecha ?? ''));
+    if (!l.length) return null;
+    return (
+      <div className="quitar-datos">
+        <span className="etiqueta-seccion">Cargado en la app (se puede quitar si fue un error)</span>
+        {l.slice(0, 30).map((e) => (
+          <div key={e.id} className="fila-quitar">
+            <span><b>{fmt(e.fecha)}</b> · {e.tipo === 'peso' ? `${num(e.valor ?? 0, 1)} kg` : e.tipo === 'cc' ? `CC ${num(e.valor ?? 0, 1)}` : e.tipo === 'leche' ? `${num(e.valor ?? 0, 1)} L` : e.texto || e.resultado} · <span className="suave">{e.trabajo}</span></span>
+            <button type="button" className="boton chico" onClick={() => void quitar(e)}>Quitar</button>
+          </div>
+        ))}
+      </div>
+    );
+  };
+  const BarraAnotar = () => (anotar ? (
+    <div className="anotar-pasada">
+      <span className="k">Anotar en la pasada de hoy:</span>
+      {ANOTAR[tab].map((x) => <button key={x.t} type="button" className="boton chico" onClick={() => { anotar(x.clase, x.sub); cerrar(); }}>+ {x.t}</button>)}
+    </div>
+  ) : <span className="suave">Lee el animal en la manga para anotar algo en su pasada de hoy.</span>);
   const partos = (familia.hijosParidos.get(animal.id) ?? []).map((id) => porId.get(id)).filter((h): h is Animal => !!h && !!h.nacimiento)
     .sort((x, y) => (y.nacimiento ?? '').localeCompare(x.nacimiento ?? ''));
   const califs = trabajos.filter((e) => e.tipo === 'calificacion' || e.tipo === 'toro').sort((x, y) => (y.fecha ?? '').localeCompare(x.fecha ?? ''));
@@ -38,9 +100,12 @@ export function PanelHistorial({ animal, tab, setTab, cerrar, datos, eventos, tr
           <button className="cerrar" onClick={cerrar} aria-label="Cerrar">×</button>
         </div>
         <div className="suave" style={{ padding: '0 2px' }}>{partesChip(animal).join('')}{registroDe(animal) ? ' · ' + registroDe(animal) : ''} · {animal.raza} · {animal.categoria}</div>
+        {aviso && <div className={'aviso ' + (aviso.ok ? 'ok' : 'error')} onClick={() => setAviso(null)}><span>{aviso.t}</span></div>}
+        <BarraAnotar />
         <div className="lista" style={{ padding: 2 }}>
           {tab === 'repro' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <CorregirRepro animal={animal} datos={datos} recargar={recargar} avisar={setAviso} />
               {partos.length > 0 && (
                 <div>
                   <span className="etiqueta-seccion">Partos ({num(partos.length)})</span>
@@ -58,6 +123,7 @@ export function PanelHistorial({ animal, tab, setTab, cerrar, datos, eventos, tr
                 </div>
               )}
               <div><span className="etiqueta-seccion">Hoja de vida reproductiva</span><HojaDeVida eventos={eventos} toros={toros} /></div>
+              <ListaQuitar tipos={['diagnostico', 'servicio', 'calificacion', 'toro']} />
             </div>
           )}
           {tab === 'sanidad' && <HojaSanitaria eventos={datos.sanidad.filter((e) => e.animalId === animal.id)} nombre={(id, r = '') => datos.productos.find((p) => p.id === id)?.nombre ?? (r || id)} />}
@@ -65,10 +131,81 @@ export function PanelHistorial({ animal, tab, setTab, cerrar, datos, eventos, tr
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <PesosDeAnimal eventos={trabajos} alto={130} />
               <HojaPesos eventos={trabajos.filter((e) => e.tipo === 'peso' || e.tipo === 'cc')} />
+              <ListaQuitar tipos={['peso', 'cc']} />
             </div>
           )}
-          {tab === 'leche' && <LecheDeVaca eventos={trabajos} />}
+          {tab === 'leche' && <><LecheDeVaca eventos={trabajos} /><ListaQuitar tipos={['leche']} /></>}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Corregir los datos reproductivos de la ficha desde la manga: estado, fecha de servicio, parto probable y la
+ *  gestación estimada al palpar (que calcula el servicio y el parto). Queda en la auditoría con lo anterior. */
+function CorregirRepro({ animal: a, datos, recargar, avisar }: { animal: Animal; datos: Datos; recargar?: () => Promise<void>; avisar: (x: { ok: boolean; t: string }) => void }) {
+  const [abierto, setAbierto] = useState(false);
+  const [estado, setEstado] = useState(a.estadoRepro);
+  const [serv, setServ] = useState(fmt(a.fechaServicio));
+  const [parto, setParto] = useState(fmt(a.partoProbable));
+  const [gest, setGest] = useState('');
+  const [est, setEst] = useState<{ dias: number; servicio: string } | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const equipo = { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' };
+  if (!aplicaRepro(a)) return null;
+  const calcular = () => {
+    const g = leerGestacion(gest);
+    if (!g.ok) { avisar({ ok: false, t: g.error }); return; }
+    const s = servicioEstimado(datos.hoy, g.dias);
+    setEst({ dias: g.dias, servicio: s });
+    setServ(fmt(s));
+    setParto(fmt(sumarDias(s, DIAS_GESTACION)));
+    if (!/preñ/i.test(estado)) setEstado('Preñada');
+  };
+  const guardar = async () => {
+    const fs = leerFecha(serv), fp = leerFecha(parto);
+    if (fs === 'error' || fp === 'error') { avisar({ ok: false, t: 'Escribe las fechas como dd/mm/aaaa (o déjalas vacías).' }); return; }
+    const cambio: Partial<Animal> = {};
+    if (estado !== a.estadoRepro) cambio.estadoRepro = estado;
+    if (fs !== a.fechaServicio) cambio.fechaServicio = fs;
+    if (fp !== a.partoProbable) cambio.partoProbable = fp;
+    if (!Object.keys(cambio).length) { avisar({ ok: true, t: 'No hay cambios.' }); return; }
+    setGuardando(true);
+    try {
+      await api.guardarCambios(cambiosParaGuardar(new Map([[a.id, a]]), new Map([[a.id, cambio]]), [], new Set(), datos.hoy, equipo));
+      if (est && fs === est.servicio) await api.guardarTrabajos(datosGestacionEstimada(a.id, datos.hoy, est.dias, est.servicio, datos.info?.ultimaImportacion?.id ?? datos.importaciones[0]?.id ?? null, equipo));
+      await recargar?.();
+      avisar({ ok: true, t: 'Datos reproductivos guardados (quedan en la auditoría con lo anterior).' });
+      setAbierto(false);
+    } catch (err) {
+      avisar({ ok: false, t: 'No se guardó: ' + api.textoError(err) });
+    } finally {
+      setGuardando(false);
+    }
+  };
+  if (!abierto) return <div><button type="button" className="boton chico" onClick={() => setAbierto(true)}>✎ Corregir estado, servicio, parto o gestación</button></div>;
+  return (
+    <div className="corregir-repro">
+      <span className="etiqueta-seccion">Corregir los datos reproductivos</span>
+      <div className="rejilla-editar">
+        <label className="campo-editar"><span className="k">Estado reproductivo</span>
+          <select value={estado} onChange={(e) => setEstado(e.currentTarget.value)}>
+            {!ESTADOS_REPRO.includes(estado) && <option value={estado}>{estado || '—'}</option>}
+            {ESTADOS_REPRO.map((x) => <option key={x} value={x}>{x}</option>)}
+          </select>
+        </label>
+        <label className="campo-editar"><span className="k">Fecha de servicio</span><input value={serv} placeholder="dd/mm/aaaa" onChange={(e) => setServ(e.currentTarget.value)} /></label>
+        <label className="campo-editar"><span className="k">Parto probable</span><input value={parto} placeholder="dd/mm/aaaa" onChange={(e) => setParto(e.currentTarget.value)} /></label>
+        <label className="campo-editar"><span className="k">Gestación estimada hoy</span>
+          <span className="fila" style={{ gap: 6 }}>
+            <input value={gest} placeholder="meses (5,5) o días (150 d)" onChange={(e) => setGest(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); calcular(); } }} />
+            <button type="button" className="boton chico" onClick={calcular}>Calcular</button>
+          </span>
+        </label>
+      </div>
+      <div className="fila" style={{ gap: 8 }}>
+        <button type="button" className="boton chico primario" disabled={guardando} onClick={() => void guardar()}>{guardando ? 'Guardando…' : 'Guardar'}</button>
+        <button type="button" className="boton chico" onClick={() => setAbierto(false)}>Cancelar</button>
       </div>
     </div>
   );
@@ -87,15 +224,25 @@ export function estadoAsocebu(a: Animal, registros: RegistroAsocebuBD[], revisad
   return { rgn, rgd };
 }
 
-/** Línea de asistencias al último protocolo: un punto por día (verde trabajada, gris vino sin aplicar, rojo refugo,
- *  hueco no asistió, ámbar se pasó); al pasar el mouse, la fecha, la etapa y la nota de ese día. */
-export function LineaProtocolo({ eventos }: { eventos: EventoRepro[] }) {
+/**
+ * Asistencia al protocolo, en grande (v0.9.8): un punto por cada día del último protocolo (pre-servicios, Día 0, Día 8,
+ * inseminación o transferencia, diagnóstico), con la etapa y la fecha debajo, y los días que faltan (proyectados desde
+ * su Día 0) en gris punteado. Al pasar el mouse por un punto se ve lo que pasó ese día. Verde trabajada, gris vino sin
+ * aplicar, rojo refugo o vacía, ámbar se pasó, hueco no asistió, azul preñada.
+ */
+export function LineaProtocolo({ eventos, hoy }: { eventos: EventoRepro[]; hoy?: string }) {
   const porPrograma = new Map<string, EventoRepro[]>();
   for (const e of eventos) if (e.programa && e.fecha && e.tipo !== 'recomendacion' && e.tipo !== 'punto_partida') porPrograma.set(e.programa, [...(porPrograma.get(e.programa) ?? []), e]);
-  const progs = [...porPrograma.entries()].sort((x, y) => (Math.max(...y[1].map((e) => Date.parse(e.fecha!))) - Math.max(...x[1].map((e) => Date.parse(e.fecha!)))));
+  // el protocolo más reciente (con días de protocolo o un servicio); un control o un diagnóstico suelto no es protocolo
+  const esProt = (l: EventoRepro[]) => l.some((e) => ['preservicio', 'protocolo', 'inseminacion', 'transferencia'].includes(e.tipo));
+  const progs = [...porPrograma.entries()].filter(([, l]) => esProt(l))
+    .sort((x, y) => (Math.max(...y[1].map((e) => Date.parse(e.fecha!))) - Math.max(...x[1].map((e) => Date.parse(e.fecha!)))));
   if (!progs.length) return null;
   const [nombre, evs] = progs[0];
   const dias = ordenarEventos(evs);
+  const ultimo = dias[dias.length - 1]?.fecha ?? null;
+  const conDiag = dias.some((e) => e.tipo === 'diagnostico' || e.tipo === 'control');
+  const enCurso = !conDiag && !!ultimo && (!hoy || diasEntre(ultimo, hoy) <= 60);
   const clase = (e: EventoRepro) => {
     if (e.tipo === 'diagnostico' || e.tipo === 'control') return e.resultado.startsWith('Preñada') ? 'p-prenada' : e.resultado === 'Vacía' ? 'p-vacia' : 'p-gris';
     if (esServicio(e)) return 'p-ok';
@@ -105,32 +252,106 @@ export function LineaProtocolo({ eventos }: { eventos: EventoRepro[] }) {
     if (e.resultado === SIN_APLICAR) return 'p-gris';
     return 'p-ok';
   };
+  const icono = (c: string) => (c === 'p-ok' ? '✓' : c === 'p-prenada' ? 'P' : c === 'p-vacia' ? 'V' : c === 'p-refugo' ? '✕' : c === 'p-paso' ? '↷' : c === 'p-falto' ? '' : '·');
+  const etapa = (e: EventoRepro) => (e.tipo === 'diagnostico' || e.tipo === 'control' ? 'Diagnóstico' : etiquetaDia(e).replace(/^Pre-servicio día /, 'Pre-serv. '));
+  // días que faltan del protocolo IATF: desde el Día 0 en que se trabajó (no si la refugaron)
+  const proyectados: { etapa: string; fecha: string }[] = [];
+  const d0 = [...dias].reverse().find((e) => etiquetaDia(e) === 'Día 0' && e.resultado === 'Trabajada');
+  const refugada = dias.some((e) => etiquetaDia(e) === 'Día 0' && e.resultado === REFUGADA) && !d0;
+  if (enCurso && d0?.fecha && !refugada && !dias.some((e) => e.tipo === 'transferencia')) {
+    if (!dias.some((e) => etiquetaDia(e) === 'Día 8' && e.fecha! >= d0.fecha!)) proyectados.push({ etapa: 'Día 8', fecha: sumarDias(d0.fecha, 8) });
+    if (!dias.some((e) => e.tipo === 'inseminacion')) proyectados.push({ etapa: 'IATF (Día 10)', fecha: sumarDias(d0.fecha, 10) });
+    proyectados.push({ etapa: 'Diagnóstico', fecha: sumarDias(d0.fecha, 45) });
+  }
+  const resultado = (e: EventoRepro) => (e.tipo === 'diagnostico' || esServicio(e) ? e.resultado || 'Hecho' : textoResultado(e.resultado) || 'Trabajada');
   return (
-    <div className="linea-protocolo" aria-label={`Asistencias a ${nombre}`}>
-      <span className="nombre" title={nombre}>{nombre}</span>
-      <span className="puntos">
+    <div className="grafico-protocolo" aria-label={`Asistencias a ${nombre}`}>
+      <div className="gp-cabeza">
+        <span className="gp-nombre" title={nombre}>{nombre}</span>
+        <span className={'gp-estado' + (enCurso ? ' curso' : '')}>{enCurso ? 'En curso' : conDiag ? 'Terminado' : 'Sin terminar'}</span>
+        <span className="gp-leyenda"><i className="p-ok" />Trabajada <i className="p-gris" />Vino sin aplicar <i className="p-refugo" />Refugo <i className="p-paso" />Se pasó <i className="p-falto" />No asistió</span>
+      </div>
+      <div className="gp-pista">
         {dias.map((e) => {
-          const nota = [e.detalle, e.toro && esServicio(e) ? `Toro ${e.toro}` : ''].filter(Boolean).join(' · ');
+          const c = clase(e);
+          const nota = [e.detalle, e.toro && !e.detalle.includes(e.toro) ? `Toro ${e.toro}` : ''].filter(Boolean).join(' · ');
           return (
-            <span key={e.id} className={'punto ' + clase(e) + (nota ? ' con-nota' : '')}
-              title={`${fmt(e.fecha)} · ${e.tipo === 'diagnostico' ? 'Diagnóstico' : etiquetaDia(e)} · ${e.tipo === 'diagnostico' || esServicio(e) ? e.resultado || 'Hecho' : textoResultado(e.resultado) || 'Trabajada'}${nota ? '\nNota: ' + nota : ''}`} />
+            <div key={e.id} className={'gp-dia' + (e.fecha === hoy ? ' hoy' : '')} tabIndex={0}>
+              <span className={'gp-punto ' + c}>{icono(c)}</span>
+              <span className="gp-et">{etapa(e)}</span>
+              <span className="gp-f">{fmt(e.fecha).slice(0, 5)}</span>
+              <span className="gp-tip" role="tooltip">
+                <b>{fmt(e.fecha)}{e.fechaAprox ? ' (aprox.)' : ''} · {etapa(e)}</b>
+                <span>{resultado(e)}</span>
+                {nota && <span>{nota}</span>}
+              </span>
+            </div>
           );
         })}
-      </span>
+        {proyectados.map((x) => (
+          <div key={x.etapa} className="gp-dia futuro" tabIndex={0}>
+            <span className="gp-punto p-futuro" />
+            <span className="gp-et">{x.etapa}</span>
+            <span className="gp-f">{fmt(x.fecha).slice(0, 5)}</span>
+            <span className="gp-tip" role="tooltip"><b>{fmt(x.fecha)} · {x.etapa}</b><span>Por venir (calculado desde su Día 0)</span></span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Gestación (v0.9.8): para una preñada, el servicio que la preñó, la fecha esperada de parto y el tiempo de gestación a
+ * hoy, en grande; si no hay fecha de servicio, lo dice (se anota la gestación estimada en «Trabajo de hoy»). Para las
+ * demás hembras, el último servicio con su resultado.
+ */
+export function BloqueGestacion({ a, eventos, trabajos, hoy, diagHoy }: {
+  a: Animal; eventos: EventoRepro[]; trabajos: EventoTrabajo[]; hoy: string;
+  /** Lo que se diagnosticó en la pasada de hoy (con la gestación estimada, si se anotó). */
+  diagHoy?: { resultado: string; dias?: number | null } | null;
+}) {
+  if (a.sexo !== 'Hembra' || a.categoria === 'Lactante' || a.categoria === 'Destete') return null;
+  const prenada = diagHoy ? diagHoy.resultado === 'Preñada' : /preñ/i.test(a.estadoRepro);
+  if (prenada) {
+    const p = prenezDe(a, eventos, trabajos, hoy, diagHoy?.dias ? { palpacion: hoy, dias: diagHoy.dias } : null);
+    if (!p) {
+      return (
+        <div className="gestacion-manga sin">
+          <span className="k">Preñada · sin fecha de servicio</span>
+          <span className="v">Anota la gestación estimada al palpar (en «Trabajo de hoy», junto a PREÑADA) y se calculan el servicio y el parto.</span>
+        </div>
+      );
+    }
+    return (
+      <div className={'gestacion-manga' + (p.faltan < 0 ? ' atrasada' : p.faltan <= 30 ? ' cerca' : '')}>
+        <div className="g-celda"><span className="k">Servicio que la preñó</span><span className="v">{textoServicio(p)}</span>{p.programa && <span className="d">{p.programa}</span>}</div>
+        <div className="g-celda"><span className="k">Parto esperado</span><span className="v grande">{fmt(p.parto)}</span><span className="d">{p.faltan >= 0 ? `Faltan ${num(p.faltan)} ${p.faltan === 1 ? 'día' : 'días'}` : `Atrasado ${num(-p.faltan)} ${p.faltan === -1 ? 'día' : 'días'}`}</span></div>
+        <div className="g-celda"><span className="k">Gestación hoy</span><span className="v grande">{p.texto}</span><span className="d">{num(p.dias)} días{p.fuente === 'estimada' ? ' · Estimada al palpar' : ''}</span></div>
+      </div>
+    );
+  }
+  const serv = ordenarEventos(eventos.filter((e) => esServicio(e) && e.tipo !== 'aspiracion' && e.fecha)).pop();
+  if (!serv) return <div className="gestacion-manga sin"><span className="k">Último servicio</span><span className="v">Sin servicios en la hoja de vida.</span></div>;
+  const diag = eventos.find((e) => e.vieneDe === serv.id && (e.tipo === 'diagnostico' || e.tipo === 'control'));
+  const met = serv.tipo === 'transferencia' ? (serv.donante ? 'FIV' : 'TE') : /IATF/i.test(serv.programa) ? 'IATF' : 'IA';
+  return (
+    <div className="gestacion-manga vacia">
+      <div className="g-celda"><span className="k">Último servicio</span><span className="v">{met} el {fmt(serv.fecha)}{serv.toro ? ` con ${serv.toro}` : ''}</span><span className="d">{serv.programa}{serv.fecha ? ` · Hace ${num(diasEntre(serv.fecha, hoy))} días` : ''}</span></div>
+      <div className="g-celda"><span className="k">Resultado</span><span className={'v ' + (diag?.resultado.startsWith('Preñada') ? 'ok' : diag?.resultado === 'Vacía' ? 'rojo' : '')}>{diag ? diag.resultado : 'Sin diagnóstico'}</span>{diag?.fecha && <span className="d">{fmt(diag.fecha)}</span>}</div>
     </div>
   );
 }
 
 /** Ternero al pie, último parto y último servicio (vaca), o la madre (ternero lactante). */
-export function BloqueCria({ a, familia, porId, eventos, pasaronHoy, lotesDestino, hoy, partos = [] }: {
-  a: Animal; familia: Familia; porId: Map<string, Animal>; eventos: EventoRepro[];
+export function BloqueCria({ a, familia, porId, pasaronHoy, lotesDestino, partos = [] }: {
+  a: Animal; familia: Familia; porId: Map<string, Animal>;
   /** Partos registrados en NACIMIENTOS (para contar los partos de la vaca). */
   partos?: { madreId: string; fecha: string; tipo: string }[];
   /** Hora de la pasada de hoy de cada animal de esta jornada. */
   pasaronHoy: Map<string, string>;
   /** Campaña: tropa de destino de cada animal (para no separar a la madre de su ternero). */
   lotesDestino?: Map<string, string>;
-  hoy: string;
 }) {
   const L: { k: string; v: string; n?: 'ok' | 'ambar' | 'rojo' }[] = [];
   const destinoPropio = lotesDestino?.get(a.id) ?? '';
@@ -149,10 +370,6 @@ export function BloqueCria({ a, familia, porId, eventos, pasaronHoy, lotesDestin
     const up = ultimoParto(a, familia, porId);
     const np = partosDeVaca(a, familia, porId, partos);
     L.push({ k: 'Partos', v: np ? `${num(np)} ${np === 1 ? 'parto' : 'partos'}${up ? ` · Último el ${fmt(up)}` : ''}` : (a.categoria === 'Primípara' || a.categoria === 'Multípara' ? `${a.categoria.toLowerCase()} · Sin partos registrados en la app` : 'nunca parió') });
-    if (/preñ/i.test(a.estadoRepro)) {
-      const g = gestacion(a.fechaServicio, a.partoProbable, hoy);
-      L.push({ k: 'Gestación', v: g ? `${g.texto} (${g.dias} días) · Parto esperado el ${fmt(g.parto)}` : 'preñada · Sin fecha de servicio', n: 'ok' });
-    }
     if (t) {
       const h = pasaronHoy.get(t.id);
       const dt = lotesDestino?.get(t.id) ?? '';
@@ -160,11 +377,6 @@ export function BloqueCria({ a, familia, porId, eventos, pasaronHoy, lotesDestin
       if (dt && destinoPropio && dt !== destinoPropio) L.push({ k: '¡Cuidado!', v: `Su ternero va a ${dt} y ella a ${destinoPropio}: quedarían separados`, n: 'rojo' });
     } else {
       L.push({ k: 'Ternero al pie', v: 'No tiene' });
-      const serv = ordenarEventos(eventos.filter((e) => esServicio(e) && e.tipo !== 'aspiracion' && e.fecha)).pop();
-      if (serv) {
-        const diag = eventos.find((e) => e.vieneDe === serv.id && (e.tipo === 'diagnostico' || e.tipo === 'control'));
-        L.push({ k: 'Último servicio', v: `${fmt(serv.fecha)} · ${serv.tipo === 'transferencia' ? 'transferencia' : 'inseminación'}${serv.toro ? ` con ${serv.toro}` : ''} · ${diag ? diag.resultado.toLowerCase() : 'sin diagnóstico'}`, n: diag?.resultado.startsWith('Preñada') ? 'ok' : diag?.resultado === 'Vacía' ? 'rojo' : undefined });
-      }
     }
   }
   if (!L.length) return null;

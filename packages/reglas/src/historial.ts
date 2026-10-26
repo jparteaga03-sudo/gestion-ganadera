@@ -155,6 +155,16 @@ interface Col {
   fecha: Fecha | null;
 }
 
+/** Un grupo dentro de un protocolo IATF hecho en varias fechas («DIA 0 19/10/26 GRUPO 1 (ROJO)», su calificación,
+ *  su Día 8 y su inseminación). Un protocolo de una sola fecha tiene un solo subgrupo. */
+interface SubGrupo {
+  etiqueta: string;
+  dia0?: Col;
+  calif?: Col;
+  dia8?: Col;
+  ia?: Col;
+}
+
 interface Blq {
   tipo: Bloque;
   grupo: string;
@@ -162,6 +172,7 @@ interface Blq {
   anio: number | null;
   cols: Col[];
   fiv: Blq | null;
+  subs: SubGrupo[];
 }
 
 const compacto = (v: Celda) => normTitulo(v).replace(/ /g, '');
@@ -187,9 +198,16 @@ function rolColumna(tipo: Bloque, t: string): string {
   switch (tipo) {
     case 'IATF':
       if (t.includes('PRESERV')) return 'preservicio';
+      // columnas de la IATF N.º 8 en adelante: toro asignado, calificación del Día 0, resultado final y motivo
+      if (t.startsWith('TORO')) return 'toroAsignado';
+      if (t.startsWith('RESULTADO')) return 'resultadoFinal';
+      if (/MOTIVO|OBSERV/.test(t)) return 'motivo';
+      if (/CALIFIC|EVALUACION/.test(t)) return 'calificacion';
+      // el peso y la condición del Día 0 los lee PESAJES
+      if (t === 'PESO' || t === 'CC' || t.startsWith('CONDICIONCORPORAL')) return 'otro';
       if (t.includes('INSEMINA')) return 'inseminacion';
       if (/CONF|PRENEZ|DIAGN/.test(t)) return 'diagnostico';
-      if (/DIA(2|8)/.test(t)) return 'dia8';
+      if (/DIA(2|8)|RETIRO/.test(t)) return 'dia8';
       if (/INICIO|PROT|DIA(0|1)/.test(t)) return 'dia0';
       return '';
     case 'FIV':
@@ -413,6 +431,25 @@ export function asistenciaPorDia(evs: EventoParaResumen[]): DiaAsistencia[] {
   });
 }
 
+/**
+ * Refugo del Día 0 contando cada animal una vez, aunque el protocolo tenga varios Días 0 (grupos en distintas
+ * fechas): vino = tuvo algún Día 0 trabajado, sin aplicar o refugado; refugada = vino y en ninguno entró.
+ */
+export function refugoDia0(evs: EventoParaResumen[]): Refugo | null {
+  const porAnimal = new Map<string, string[]>();
+  let fecha: Fecha | null = null;
+  for (const e of evs) {
+    if (e.tipo !== 'protocolo' || etiquetaDia(e) !== 'Día 0') continue;
+    if (e.resultado !== TRABAJADA && e.resultado !== SIN_APLICAR && e.resultado !== REFUGADA) continue;
+    if (e.fecha && (!fecha || e.fecha < fecha)) fecha = e.fecha;
+    porAnimal.set(e.animal, [...(porAnimal.get(e.animal) ?? []), e.resultado]);
+  }
+  if (!porAnimal.size) return null;
+  let refugadas = 0;
+  for (const rs of porAnimal.values()) if (!rs.includes(TRABAJADA)) refugadas++;
+  return { fecha, refugadas, vinieron: porAnimal.size };
+}
+
 const numero = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 /** Refugo de un día: las que vinieron y no entraron (ASISTENCIA o REFUGO) sobre todas las que vinieron. */
@@ -484,7 +521,7 @@ export function resumirProgramas(eventos: EventoParaResumen[], info?: Map<string
       sinAplicar: todos.size - delPrograma.size,
       enCurso,
       refugo: {
-        dia0: esProtocolo ? refugoDe(asistencia.find((d) => d.etiqueta === 'Día 0')) : null,
+        dia0: esProtocolo ? refugoDia0(evs) : null,
         transferencia: base.tipo === 'FIV' ? refugoDe(asistencia.find((d) => d.etiqueta === 'Transferencia')) : null,
       },
       ovocitos: base.tipo === 'Aspiración'
@@ -493,6 +530,46 @@ export function resumirProgramas(eventos: EventoParaResumen[], info?: Map<string
     });
   }
   return programas.sort((p, q) => ((p.desde ?? '9') < (q.desde ?? '9') ? -1 : (p.desde ?? '9') > (q.desde ?? '9') ? 1 : 0));
+}
+
+/**
+ * Subgrupos de un protocolo IATF: cada «Día 0» que aparece después de otro (o después de una inseminación) empieza un
+ * grupo nuevo; la calificación, el Día 8 y la inseminación que le siguen son de ese grupo. Lo demás (pre-servicios,
+ * resultado final, confirmación de preñez, toro asignado, peso, CC) es de todo el protocolo.
+ */
+function subgruposIatf(cols: Col[]): SubGrupo[] {
+  const subs: SubGrupo[] = [];
+  let cur: SubGrupo | null = null;
+  for (const c of cols) {
+    const k = c.rol === 'dia0' ? 'dia0' : c.rol === 'calificacion' ? 'calif' : c.rol === 'dia8' ? 'dia8' : c.rol === 'inseminacion' ? 'ia' : null;
+    if (!k) continue;
+    if (!cur || cur[k] || cur.ia || (k === 'dia0' && (cur.calif || cur.dia8))) {
+      cur = { etiqueta: '' };
+      subs.push(cur);
+    }
+    cur[k] = c;
+  }
+  subs.forEach((g, n) => {
+    const m = /GRUPO\s*(\d+)\s*(?:\(([^)]+)\))?/i.exec(g.dia0?.titulo ?? '');
+    g.etiqueta = m ? `Grupo ${m[1]}${m[2] ? ` (${m[2].trim().toLowerCase()})` : ''}` : `Grupo ${n + 1}`;
+  });
+  return subs.length ? subs : [{ etiqueta: 'Grupo 1' }];
+}
+
+/** Calificación del Día 0 en el Excel: BUENA / REGULAR entran; REFUGO, DESCARTE o PREÑADA no; ASISTENCIA = vino sin aplicar. */
+function calificacionIatf(v: Celda): { entra: boolean; texto: string; asistencia: string; raro: boolean } {
+  const c = compacto(v);
+  const nada = { entra: false, texto: '', asistencia: '', raro: false };
+  if (!c) return nada;
+  if (c.startsWith('BUENA')) return { ...nada, entra: true, texto: 'Buena' };
+  if (c.startsWith('REGULAR')) return { ...nada, entra: true, texto: 'Regular' };
+  if (c.startsWith('REFUG') || c.startsWith('MALA')) return { ...nada, texto: 'Refugo' };
+  if (c.startsWith('DESCARTE')) return { ...nada, texto: 'Descarte' };
+  if (c.startsWith('PRENADA')) return { ...nada, texto: 'Preñada' };
+  const x = asistencia(v);
+  if (x.r === TRABAJADA) return { ...nada, entra: true };
+  if (x.r) return { ...nada, asistencia: x.r };
+  return { ...nada, raro: true };
 }
 
 export function historialDelExcel(
@@ -511,7 +588,7 @@ export function historialDelExcel(
   for (let i = Math.max(0, op.inicio); i < H.length; i++) {
     const g = s(G[i]);
     if (g) {
-      actual = { tipo: tipoBloque(g), grupo: g.replace(/\s+/g, ' ').trim(), nombre: '', anio: null, cols: [], fiv: null };
+      actual = { tipo: tipoBloque(g), grupo: g.replace(/\s+/g, ' ').trim(), nombre: '', anio: null, cols: [], fiv: null, subs: [] };
       bloques.push(actual);
     }
     if (actual) actual.cols.push({ i, titulo: s(H[i]).replace(/\s+/g, ' ').trim(), rol: '', fecha: null });
@@ -542,6 +619,7 @@ export function historialDelExcel(
     }
     if (b.tipo === 'FIV') ultimoFiv = b;
     else if (b.tipo === 'ACASALAMIENTO') b.fiv = ultimoFiv;
+    if (b.tipo === 'IATF') b.subs = subgruposIatf(b.cols);
   }
 
   // ---- 2) eventos por animal
@@ -592,8 +670,6 @@ export function historialDelExcel(
   for (const a of animales) {
     for (const b of bloques) {
       if (b.tipo === 'IATF') {
-        const ia = rol(b, 'inseminacion');
-        const fIA = ia?.fecha ?? null;
         for (const c of roles(b, 'preservicio')) {
           const v = cel(a, c.i);
           const x = asistencia(v);
@@ -601,35 +677,96 @@ export function historialDelExcel(
           if (!x.r) continue;
           nuevo(a, b, c, { tipo: 'preservicio', fecha: c.fecha, titulo: `${b.nombre} · ${etiquetaPreservicio(c.titulo)}`, resultado: x.r });
         }
-        for (const [r0, dias, etiqueta] of [['dia0', -10, 'Día 0'], ['dia8', -2, 'Día 8']] as const) {
-          const c = rol(b, r0);
-          if (!c) continue;
-          const v = cel(a, c.i);
-          const x = asistencia(v);
-          if (x.raro) anotarRaro(b, c, v);
-          if (!x.r) continue;
-          const calc = !c.fecha && fIA ? sumarDias(fIA, dias) : null;
-          nuevo(a, b, c, { tipo: 'protocolo', fecha: c.fecha ?? calc, fechaAprox: !!calc, titulo: `${b.nombre} · ${etiqueta}`, resultado: x.r });
+        const cToroA = rol(b, 'toroAsignado');
+        const toroAsignado = cToroA ? toroNombre(cel(a, cToroA.i)) : '';
+        const cFinal = rol(b, 'resultadoFinal');
+        const cMotivo = rol(b, 'motivo');
+        const final = cFinal ? s(cel(a, cFinal.i)).trim() : '';
+        const motivo = cMotivo ? s(cel(a, cMotivo.i)).trim() : '';
+        const varios = b.subs.length > 1;
+        // cómo le fue en el Día 0 de cada grupo
+        const dia0De = b.subs.map((sg) => {
+          const v0 = sg.dia0 ? cel(a, sg.dia0.i) : null;
+          const x0 = asistencia(v0);
+          if (x0.raro && sg.dia0) anotarRaro(b, sg.dia0, v0);
+          const vc = sg.calif ? cel(a, sg.calif.i) : null;
+          const cf = calificacionIatf(vc);
+          if (cf.raro && sg.calif) anotarRaro(b, sg.calif, vc);
+          let r = '';
+          if (cf.entra) r = TRABAJADA;
+          else if (cf.texto) r = REFUGADA;
+          else if (cf.asistencia) r = cf.asistencia;
+          else r = x0.r;
+          return { r, calif: cf.texto };
+        });
+        // el grupo del animal: donde se trabajó o se refugó; si no, el último donde tiene algo; si no, el primero
+        let propio = -1;
+        dia0De.forEach((d, k) => { if (d.r === TRABAJADA || d.r === REFUGADA) propio = k; });
+        if (propio < 0) {
+          b.subs.forEach((sg, k) => {
+            const algo = [sg.dia8, sg.ia].some((c) => c && s(cel(a, c.i)));
+            if (algo || dia0De[k].r) propio = k;
+          });
         }
+        if (propio < 0) propio = 0;
         let iServ: number | null = null;
-        if (ia) {
-          const v = cel(a, ia.i);
-          const x = asistencia(v);
-          if (NO_TRABAJADA.has(x.r)) {
-            // en la columna de la inseminación: no se inseminó (faltó, no aplicaba…)
-            nuevo(a, b, ia, { tipo: 'protocolo', fecha: fIA, titulo: `${b.nombre} · Inseminación`, resultado: x.r });
-          } else if (s(v)) {
-            const toro = toroNombre(v);
-            iServ = nuevo(a, b, ia, { tipo: 'inseminacion', fecha: fIA, titulo: `IATF · ${toro ? 'toro ' + toro : 'toro sin anotar'}`, toro, resultado: 'Inseminada' });
+        b.subs.forEach((sg, k) => {
+          const fIA = sg.ia?.fecha ?? null;
+          const f0 = sg.dia0?.fecha ?? null;
+          const d = dia0De[k];
+          const cBase = sg.dia0 ?? sg.calif;
+          if (d.r && cBase) {
+            const calc = !f0 && fIA ? sumarDias(fIA, -10) : null;
+            const det = [
+              varios ? sg.etiqueta : '',
+              d.calif ? `Calificación: ${d.calif}` : '',
+              k === propio && d.r === REFUGADA && final ? `Resultado final: ${capitalizar(final)}` : '',
+              k === propio && motivo && compacto(motivo) !== compacto(final) ? `Motivo: ${motivo}` : '',
+              k === propio && toroAsignado && d.r === TRABAJADA ? `Toro asignado: ${toroAsignado}` : '',
+              varios && k !== propio && d.r === SIN_APLICAR ? 'Vino, pero se trabajó en otro grupo' : '',
+            ].filter(Boolean).join(' · ');
+            nuevo(a, b, cBase, {
+              tipo: 'protocolo', fecha: f0 ?? calc, fechaAprox: !!calc, titulo: `${b.nombre} · Día 0`, resultado: d.r, detalle: det,
+              toro: k === propio ? toroAsignado : '',
+            });
           }
-        }
+          if (k !== propio) return;
+          if (sg.dia8) {
+            const v = cel(a, sg.dia8.i);
+            const x = asistencia(v);
+            if (x.raro) anotarRaro(b, sg.dia8, v);
+            if (x.r) {
+              const calc = !sg.dia8.fecha ? (f0 ? sumarDias(f0, 8) : fIA ? sumarDias(fIA, -2) : null) : null;
+              nuevo(a, b, sg.dia8, {
+                tipo: 'protocolo', fecha: sg.dia8.fecha ?? calc, fechaAprox: !!calc, titulo: `${b.nombre} · Día 8`, resultado: x.r, detalle: varios ? sg.etiqueta : '',
+              });
+            }
+          }
+          if (sg.ia) {
+            const v = cel(a, sg.ia.i);
+            const x = asistencia(v);
+            const calc = !fIA && f0 ? sumarDias(f0, 10) : null;
+            const fecha = fIA ?? calc;
+            if (NO_TRABAJADA.has(x.r)) {
+              // en la columna de la inseminación: no se inseminó (faltó, no aplicaba…)
+              nuevo(a, b, sg.ia, { tipo: 'protocolo', fecha, fechaAprox: !!calc, titulo: `${b.nombre} · Inseminación`, resultado: x.r, detalle: varios ? sg.etiqueta : '' });
+            } else if (s(v)) {
+              const toro = toroNombre(v) || toroAsignado;
+              iServ = nuevo(a, b, sg.ia, {
+                tipo: 'inseminacion', fecha, fechaAprox: !!calc, titulo: `IATF · ${toro ? 'toro ' + toro : 'toro sin anotar'}`, toro, resultado: 'Inseminada',
+                detalle: varios ? sg.etiqueta : '',
+              });
+            }
+          }
+        });
         const dg = rol(b, 'diagnostico');
         if (dg) {
           const v = cel(a, dg.i);
           const d = diagnostico(v);
           if (d.raro) anotarRaro(b, dg, v);
           if (d.r) {
-            const calc = !dg.fecha && fIA ? sumarDias(fIA, 35) : null;
+            const fBase = iServ !== null ? eventos[iServ].fecha : null;
+            const calc = !dg.fecha && fBase ? sumarDias(fBase, 35) : null;
             nuevo(a, b, dg, {
               tipo: 'diagnostico', fecha: dg.fecha ?? calc, fechaAprox: !!calc, titulo: `Diagnóstico: ${d.r.toLowerCase()}`, resultado: d.r,
               vieneDe: iServ, toro: iServ !== null ? eventos[iServ].toro : '',

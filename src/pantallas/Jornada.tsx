@@ -111,7 +111,7 @@ export default function JornadaPantalla({ datos, ir, recargar, vistaInicial = ''
     <div className="subnav">
       <span className="titulo">Jornada de trabajo</span>
       <button className={vista === 'manga' ? 'activo' : ''} onClick={() => setVista(activa ? 'manga' : 'nueva')}>Manga</button>
-      <button className={vista === 'nueva' ? 'activo' : ''} onClick={() => { setInicial(null); setVista('nueva'); }}>+ Nueva jornada</button>
+      <button className={vista === 'nueva' ? 'activo' : ''} onClick={() => { setInicial(null); setVista('nueva'); }}>+ Nueva jornada o campaña</button>
       <button className={vista === 'avance' ? 'activo' : ''} onClick={() => setVista(activa ? 'avance' : 'lista')}>Avance</button>
       <button className={vista === 'lista' ? 'activo' : ''} onClick={() => setVista('lista')}>Jornadas</button>
       <button className={vista === 'campanas' || vista === 'campana' || vista === 'nuevaCampana' ? 'activo' : ''} onClick={() => setVista('campanas')}>Campañas</button>
@@ -196,7 +196,7 @@ export default function JornadaPantalla({ datos, ir, recargar, vistaInicial = ''
             <h1>Jornadas</h1>
             <span className="muted">La manga: se lee cada animal con el bastón y se carga lo de la jornada. Hoy {fmt(hoy)}.</span>
           </div>
-          <button className="boton primario" onClick={() => setVista('nueva')}>+ Nueva jornada</button>
+          <button className="boton primario" onClick={() => setVista('nueva')}>+ Nueva jornada o campaña</button>
         </div>
         {aviso && <div className={'aviso ' + (aviso.ok ? 'ok' : 'error')} onClick={() => setAviso(null)}><span>{aviso.t}</span></div>}
 

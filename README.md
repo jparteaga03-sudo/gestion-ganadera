@@ -3,7 +3,13 @@
 App de escritorio para registrar y trazar el ganado de registro de la Cabaña El Reino (Santa Cruz, Bolivia).
 Funciona sin internet: los datos quedan en una base SQLite en la computadora donde se instala.
 
-**Versión 0.9.7 (prueba piloto):** cada oración, frase o palabra suelta empieza con mayúscula en toda la app y en
+**Versión 0.9.8 (prueba piloto):** gestación estimada al palpar (en la manga, el lápiz y el historial) con el servicio
+que la preñó, el parto esperado y la gestación hoy en la ficha de la manga; el cursor vuelve solo a la casilla de lectura,
+con sonido y animación al leer; últimos leídos en una línea; gráfico grande de asistencia al protocolo; trabajos aislados de
+cualquier tipo; historiales editables desde la manga; jornadas y campañas en un solo formulario con filtros por cada dato;
+AVANCE con asistentes por tropa y por horario; la IATF N.º 8 en tres grupos (tres Día 0) se lee completa.
+
+**Versión 0.9.7:** cada oración, frase o palabra suelta empieza con mayúscula en toda la app y en
 los documentos que genera.
 
 **Versión 0.9.6:** el informe del control lechero suma la producción en cada control (litros del día y promedio por vaca) y

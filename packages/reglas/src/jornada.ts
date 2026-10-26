@@ -10,6 +10,7 @@ import { diasEntre, fmt, sumarDias } from './texto.ts';
 import { aplicaRepro } from './campos.ts';
 import type { TrabajoJornada, VerManga } from './tipoTrabajo.ts';
 import { nombreTrabajo, soloCheck, trabajadaEn, trabajosDe } from './tipoTrabajo.ts';
+import { servicioEstimado, textoGestacion } from './gestacion.ts';
 
 export interface ActividadesJornada {
   /** Calificación para el servicio (Buena, Regular, Refugo o Descarte, estas dos con su motivo). */
@@ -79,8 +80,10 @@ export interface DatosPasada {
   servicio?: { toro: string } | null;
   /** Transferencia: embrión transferido (donante × toro). */
   transferencia?: { embrion: string } | null;
-  /** Diagnóstico de preñez. */
-  diag?: { resultado: 'Preñada' | 'Vacía' } | null;
+  /** Diagnóstico de preñez; si se palpó preñada sin fecha de servicio, la gestación que estimó el veterinario (días). */
+  diag?: { resultado: 'Preñada' | 'Vacía'; dias?: number | null } | null;
+  /** Trabajos aislados de esta pasada (fuera de lo planeado para la jornada): cualquier trabajo del catálogo. */
+  extras?: TrabajoJornada[];
   /** Dividir tropas: tropa a la que va, y cómo se eligió (recomendada por el peso, a mano o antes de empezar con filtros). */
   tropa?: string;
   tropaPor?: 'peso' | 'mano' | 'antes';
@@ -191,6 +194,28 @@ export function pesoRaro(ultimo: PesoAnimal | null, nuevo: number): boolean {
 
 export const identificable = (a: AnimalJornada): Identificable => a;
 
+/** «08:30» o «8.30» o «8» → «08:30»; vacío = sin límite; null si no se entiende. */
+export function leerHora(txt: string): string | null | '' {
+  const x = txt.trim().replace('.', ':').replace(/\s*h(s|rs)?$/i, '');
+  if (!x) return '';
+  const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(x);
+  if (!m) return null;
+  const h = Number(m[1]), mi = Number(m[2] ?? '0');
+  if (h > 23 || mi > 59) return null;
+  return `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`;
+}
+
+/** ¿La hora de la pasada («09:13:05») cae entre `desde` y `hasta` (incluidas; vacías = sin límite)? */
+export function enHorario(hora: string, desde: string, hasta: string): boolean {
+  const h = hora.slice(0, 5);
+  return (!desde || h >= desde) && (!hasta || h <= hasta);
+}
+
+/** Los trabajos de una pasada: los de la jornada y los aislados que se agregaron en la manga para ese animal. */
+export function trabajosDePasada(j: { tipo: string; actividades: Jornada['actividades'] }, d: { extras?: TrabajoJornada[] } | null | undefined): TrabajoJornada[] {
+  return [...trabajosDe(j), ...(d?.extras ?? [])];
+}
+
 /** Lo que queda en la hoja de vida por una pasada (asistencia siempre; peso, CC y calificación si se cargaron). */
 export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
   const d = p.datos;
@@ -216,11 +241,18 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
   if (trabajada && d.toro?.trim()) evs.push({ ...base, tipo: 'toro', valor: null, texto: d.toro.trim(), nota: '', resultado: 'Asignado' });
   if (trabajada && d.servicio?.toro.trim()) evs.push({ ...base, tipo: 'servicio', valor: null, texto: d.servicio.toro.trim(), nota: '', resultado: 'Inseminada', datos: { tipo: 'inseminacion' } });
   if (trabajada && d.transferencia?.embrion.trim()) evs.push({ ...base, tipo: 'servicio', valor: null, texto: d.transferencia.embrion.trim(), nota: '', resultado: 'Transferida', datos: { tipo: 'transferencia' } });
-  if (trabajada && d.diag?.resultado) evs.push({ ...base, tipo: 'diagnostico', valor: null, texto: d.diag.resultado, nota: '', resultado: d.diag.resultado });
+  if (trabajada && d.diag?.resultado) {
+    const dias = d.diag.resultado === 'Preñada' && d.diag.dias ? d.diag.dias : null;
+    evs.push({
+      ...base, tipo: 'diagnostico', valor: dias, texto: d.diag.resultado, resultado: d.diag.resultado,
+      nota: dias ? `Gestación estimada al palpar: ${textoGestacion(dias)}` : '',
+      ...(dias ? { datos: { gestacionDias: dias, servicioEstimado: servicioEstimado(j.fecha, dias) } } : {}),
+    });
+  }
   if (trabajada && d.tropa) evs.push({ ...base, tipo: 'tropa', valor: null, texto: d.tropa, nota: '', resultado: 'Asignada' });
   // los trabajos de solo el check (pre-servicio, día del protocolo, solo asistencia con detalle…)
   if (trabajada) {
-    for (const t of trabajosDe(j).filter((x) => soloCheck(x) && x.clase !== 'asistencia' && (d.hechos ?? []).includes(x.id))) {
+    for (const t of trabajosDePasada(j, d).filter((x) => soloCheck(x) && x.clase !== 'asistencia' && (d.hechos ?? []).includes(x.id))) {
       evs.push({ ...base, tipo: 'trabajo', valor: null, texto: nombreTrabajo(t), nota: '', resultado: 'Trabajado' });
     }
   }
@@ -311,6 +343,14 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
     if (vinieron.has(a.id)) r.vinieron++;
     lotes.set(a.lote, r);
   }
+  // los que vinieron de otras tropas (fuera de lista) también cuentan en su tropa
+  const enLaLista = new Set(lista.map((a) => a.id));
+  for (const a of animales) {
+    if (!vinieron.has(a.id) || enLaLista.has(a.id)) continue;
+    const r = lotes.get(a.lote) ?? { enLista: 0, vinieron: 0 };
+    r.vinieron++;
+    lotes.set(a.lote, r);
+  }
   return {
     enLista: lista.length, vinieron: vinieron.size, trabajadas, noTrabajadas, refugadas, descartes, fueraDeLista,
     faltan: lista.filter((a) => !vinieron.has(a.id)).map((a) => a.id),
@@ -375,8 +415,17 @@ export function cambiosReproDeJornada(
     // lactantes, destetes y machos no llevan estado reproductivo
     if (a.sexo !== undefined && a.categoria !== undefined && !aplicaRepro({ sexo: a.sexo, categoria: a.categoria })) continue;
     const d = p.datos;
-    if (d.diag?.resultado === 'Preñada') {
-      const serv = d.transferencia?.embrion.trim() ? { tipo: 'transferencia' as const, fecha } : d.servicio?.toro.trim() ? { tipo: 'inseminacion' as const, fecha } : ultimoServicio(id);
+    if (d.diag?.resultado === 'Preñada' && d.diag.dias) {
+      // sin fecha de servicio: la gestación que estimó el veterinario al palpar da la fecha de servicio y el parto
+      const fs = servicioEstimado(fecha, d.diag.dias);
+      const prev = ultimoServicio(id);
+      const te = !!prev && prev.tipo === 'transferencia' && Math.abs(diasEntre(prev.fecha, fs)) <= 21;
+      out.push({ animalId: id, estadoRepro: te ? 'Preñada (FIV)' : 'Preñada', fechaServicio: fs, partoProbable: sumarDias(fs, te ? GESTACION_DIAS - EMBRION_DIAS : GESTACION_DIAS), que: 'preñada' });
+    } else if (d.diag?.resultado === 'Preñada') {
+      const prev = ultimoServicio(id);
+      // un servicio de hace más de 300 días no explica esta preñez
+      const reciente = prev && diasEntre(prev.fecha, fecha) <= 300 ? prev : null;
+      const serv = d.transferencia?.embrion.trim() ? { tipo: 'transferencia' as const, fecha } : d.servicio?.toro.trim() ? { tipo: 'inseminacion' as const, fecha } : reciente;
       const fs = serv?.fecha ?? a.fechaServicio;
       const te = serv?.tipo === 'transferencia';
       out.push({ animalId: id, estadoRepro: te ? 'Preñada (FIV)' : 'Preñada (IATF)', fechaServicio: fs, partoProbable: fs ? sumarDias(fs, te ? GESTACION_DIAS - EMBRION_DIAS : GESTACION_DIAS) : null, que: 'preñada' });

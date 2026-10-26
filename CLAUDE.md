@@ -916,3 +916,43 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   ordeñadas mañana/tarde con ⚠ si faltaron en un turno, promedio), una frase con el control anterior (solo las mismas
   vacas y con los dos turnos), un solo gráfico (las 10 que más produjeron, con RGD y raza) y «Para tener en cuenta»
   en frases simples; pág. 2 «Detalle por vaca». «Menos de 6 L» solo se juzga con los dos turnos anotados.
+
+## Pedidos de la prueba piloto del 26/10/2026 (v0.9.8)
+- **IATF en varios grupos** (IATF N.º 8: «DIA 0 19/10/26 GRUPO 1 (ROJO)», su CALIFICACIÓN/REFUGO/DESCARTE, DIA 8, DIA 10;
+  lo mismo para el grupo 2 y 3; al final RESULTADO FINAL, CONFIRMACIÓN DE PREÑEZ, MOTIVO, PESO, CC y TORO ASIGNADO): un solo
+  programa con un Día 0 por grupo (`subgruposIatf` en historial.ts: cada Día 0 después de otro o de una inseminación abre un
+  grupo). El grupo del animal = donde se trabajó o refugó; ASISTENCIA en otro grupo = «vino sin aplicar» (vino ese día y se
+  trabajó en otro grupo). Día 8 = Día 0 + 8 y la IATF = Día 0 + 10 cuando el título no trae fecha (aprox.). Toro asignado va
+  en el Día 0 y es el toro de la inseminación si la celda solo tiene ✔. El refugo del Día 0 cuenta cada animal una vez
+  (`refugoDia0`). PESAJES: las columnas CALIFICACIÓN… toman la fecha del «DIA 0 dd/mm/aa» anterior y el PESO y la CC del Día 0
+  van con la fecha del grupo de cada animal. CALENDARIO: cada Día 0 proyecta su Día 8 y su IATF. Con el Excel real: Día 0
+  19/10 (100 trabajadas), 20/10 (100), 23/10 (43); refugo 40 de 283. **No hace falta dividir el trabajo en el Excel.**
+- **Gestación** (`packages/reglas/src/gestacion.ts`, `src/datos/gestacionAnimal.ts`): `leerGestacion` («5», «5,5», «150 d»),
+  `servicioEstimado` (palpación − días), `prenezActual` (estimada › ficha › servicio con diagnóstico de preñez de los últimos
+  300 días sin parto ni vacía después). En la manga, al marcar PREÑADA aparece «Gestación estimada al palpar» (si no hay
+  fecha de servicio, el cursor va ahí); queda en `diag.dias` de la pasada → evento `diagnostico` con `valor` = días y
+  `datos.gestacionDias`; al terminar la jornada da la fecha de servicio y el parto (Preñada, o Preñada (FIV) si el último
+  servicio fue una transferencia a ±21 días). Un servicio de hace más de 300 días ya no explica una preñez de hoy. También en
+  el lápiz (Reproducción) y en el historial de la manga (Corregir): guardan la ficha y un evento «Manga · Gestación estimada».
+- **Manga**: ficha con «Servicio que la preñó · Parto esperado · Gestación hoy» (`BloqueGestacion`; vacías: último servicio y
+  resultado), gráfico grande del último protocolo con los días que faltan proyectados y la nota al pasar el mouse
+  (`LineaProtocolo`, solo programas con días de protocolo o servicio), últimos leídos en una sola línea abajo (rueda = de
+  lado). El cursor vuelve solo a la casilla de lectura después de tocar un botón o elegir en una lista, y lo que escribe el
+  bastón con el cursor en otro lado va a la casilla (efecto en Manga.tsx; no actúa con historial, ficha, lápiz o trabajo
+  aislado abiertos ni si se escribe en otra casilla). Sonido (🔊 en la barra, `localStorage manga-sonido`): dos tonos que
+  suben = nuevo, dos iguales = ya pasó, uno grave = no aplica / no está; la ficha y la banda destellan.
+- **Trabajo aislado**: `DatosPasada.extras` (TrabajoJornada[] del catálogo) por animal; `trabajosDePasada(j, d)` = los de la
+  jornada + los aislados (eventos, sanidad y lo que se ve en la manga). «+ Trabajo aislado» en «Trabajo de hoy»
+  (`AgregarAislado`), se quita con ×. Los historiales de la manga (Reproducción, Sanidad, Pesos, Leche) anotan en la pasada
+  de hoy, corrigen los datos reproductivos y quitan datos cargados en la app de otros días (`guardar_trabajos` con
+  `anular_ids`; en la auditoría queda como «quitar_de_control» con el motivo).
+- **Jornadas y campañas en un solo formulario** («+ Nueva jornada o campaña»): un día = jornada (si se filtró, la lista son
+  exactamente esos animales: `alcance.animales`; solo tropas = `alcance.lotes`; las tropas de destino van a un DIVIDIR
+  TROPAS), varias fechas = campaña con su plan. Filtros por cada dato en listas desplegables (`FiltrosDatos.tsx` +
+  `packages/reglas/src/filtros.ts` + `src/datos/dimensionesAnimal.ts`: todos los campos de la planilla y lo calculado:
+  gestación en meses, parto esperado, último servicio (método, toro, fecha, trabajo), protocolos, partos, ternero al pie,
+  última calificación, último peso y CC, edad, días sin venir, productos, alertas), con conteos que cuentan con los demás
+  filtros, «(En blanco)», rangos para números y fechas y atajos de gestación (8 meses o más…).
+- **AVANCE**: «La lista por tropa» incluye a los que vinieron de otras tropas (`porLote`). «Asistentes por tropa y por
+  horario»: desde – hasta escritos a mano (`leerHora`, `enHorario`), por su tropa o por la tropa a la que va, filtros por
+  tropa y trabajadas, Excel.

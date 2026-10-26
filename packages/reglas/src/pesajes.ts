@@ -140,13 +140,21 @@ function columna(hoja: string, i: number, titulo: Celda, sugerido: ComoPeso, ext
 export function columnasPesos(titulos: Celda[], hoy: Fecha, hoja = 'INVENTARIO GENERAL'): ColumnaPeso[] {
   const cols: ColumnaPeso[] = [];
   const vistas = new Map<string, number>();
+  // fecha del último «DIA 0 dd/mm/aa» visto: la calificación que le sigue es de ese Día 0 (IATF N.º 8 en tres grupos)
+  let dia0: { fecha: Fecha; corregida: boolean } | null = null;
   for (let i = 0; i < titulos.length; i++) {
     const raw = s(titulos[i]);
     const t = compacto(raw);
     if (!t) continue;
     const ft = fechaEnTitulo(raw, hoy);
     const conFecha = ft ? { fechaTitulo: ft.fecha, anioCorregido: ft.corregida } : {};
-    if (t === 'PESO') {
+    if (/^DIA0/.test(t) && ft) dia0 = ft;
+    else if (/^PRESERV|^DIA\d/.test(t) && !/^DIA(8|10)/.test(t)) dia0 = null;
+    if (/^CALIFICACION/.test(t)) {
+      cols.push(columna(hoja, i, raw, 'CALIF', dia0
+        ? { fechaTitulo: dia0.fecha, anioCorregido: dia0.corregida, trabajoSug: 'Día 0 L.A.' }
+        : { necesitaFecha: true, grupo: GRUPO_DIA0, trabajoSug: 'Día 0 L.A.' }, vistas));
+    } else if (t === 'PESO') {
       cols.push(columna(hoja, i, raw, 'PESO', { necesitaFecha: true, grupo: GRUPO_DIA0, trabajoSug: 'Día 0 L.A.' }, vistas));
     } else if (t === 'CC' || t === 'CONDICIONCORPORAL') {
       cols.push(columna(hoja, i, raw, 'CC', { necesitaFecha: true, grupo: GRUPO_DIA0, trabajoSug: 'Día 0 L.A.' }, vistas));
@@ -194,6 +202,7 @@ function leerCelda(v: Celda, como: ComoPeso): Celdita {
     if (c.startsWith('REGULAR')) return { k: 'calif', t: 'Regular', nota };
     if (c.startsWith('MALA') || c.startsWith('REFUG')) return { k: 'calif', t: 'Refugo', nota: nota || (c.startsWith('MALA') ? '' : raw.replace(/^REFUG\w*\s*/i, '').trim()) };
     if (c.startsWith('PRENADA') || c.startsWith('PREÑADA')) return { k: 'calif', t: 'Preñada', nota };
+    if (c.startsWith('DESCARTE')) return { k: 'calif', t: 'Descarte', nota: nota || raw.replace(/^DESCARTE\w*\s*/i, '').trim() };
     if (/^(ASISTENCIA|ASISTIO|✔|✓|SI|X)$/.test(c)) return { k: 'asist', r: 'Vino sin aplicar' };
     if (c.startsWith('SEPASO')) return { k: 'asist', r: 'Se pasó' };
     if (NO_VINO.test(c)) return { k: 'novino' };
@@ -260,7 +269,19 @@ export function pesosDelExcel(titulos: Celda[], animales: AnimalPesos[], op: Opc
     const el = op.elecciones?.[c.clave];
     if (el?.fecha && !fechaGrupo.get(c.grupo)) fechaGrupo.set(c.grupo, el.fecha);
   }
-  const procesar = (c: ColumnaPeso, como: ComoPeso, fecha: Fecha | null, fechaAprox: boolean, filas: { clave: string | null; v: Celda; nacimiento?: Fecha | null; sinAnimal?: boolean }[], trabajo: string, origenDe: (k: number) => string) => {
+  // Día 0 de cada animal cuando el protocolo tuvo varios grupos con su fecha: el peso y la CC del Día 0 van con la
+  // fecha del grupo en que se calificó (BUENA, REGULAR, REFUGO, DESCARTE; no la ASISTENCIA de otro grupo)
+  const dia0Animal = new Map<string, Fecha>();
+  const califConFecha = columnas.filter((c) => c.sugerido === 'CALIF' && c.fechaTitulo && (op.elecciones?.[c.clave]?.como ?? 'CALIF') === 'CALIF');
+  if (califConFecha.length) {
+    for (const a of animales) {
+      for (const c of califConFecha) {
+        const cel = leerCelda(c.i < a.origen.length ? a.origen[c.i] : null, 'CALIF');
+        if (cel.k === 'calif') dia0Animal.set(a.clave, c.fechaTitulo!);
+      }
+    }
+  }
+  const procesar = (c: ColumnaPeso, como: ComoPeso, fecha: Fecha | null, fechaAprox: boolean, filas: { clave: string | null; v: Celda; nacimiento?: Fecha | null; sinAnimal?: boolean }[], trabajo: string, origenDe: (k: number) => string, porAnimal?: Map<string, Fecha>) => {
     const x = nuevaInfo(c, como);
     info[c.clave] = x;
     const valores: number[] = [];
@@ -274,9 +295,12 @@ export function pesosDelExcel(titulos: Celda[], animales: AnimalPesos[], op: Opc
       if (f.sinAnimal || !f.clave) { x.sinAnimal++; return; }
       if (cel.k === 'novino') { x.sinVenir++; return; }
       if (cel.k === 'raro') { anotarRaro(x, v); return; }
-      const fe = como === 'NAC' ? f.nacimiento ?? null : fecha;
+      const propia = porAnimal?.get(f.clave) ?? null;
+      const fe = como === 'NAC' ? f.nacimiento ?? null : propia ?? fecha;
+      if (!fe && como !== 'NAC' && porAnimal) { x.sinVenir++; return; }
       const aprox = como === 'NAC' ? false : fechaAprox;
-      const base = { animal: f.clave, fecha: fe, fechaAprox: aprox, trabajo, valor: null as number | null, texto: '', nota: '', resultado: '', origen: origenDe(k) };
+      const tr = propia ? nombreTrabajo(c, propia) : trabajo;
+      const base = { animal: f.clave, fecha: fe, fechaAprox: aprox, trabajo: tr, valor: null as number | null, texto: '', nota: '', resultado: '', origen: origenDe(k) };
       if (cel.k === 'asist') {
         x.asistencias++;
         eventos.push({ ...base, tipo: 'asistencia', resultado: cel.r });
@@ -285,7 +309,7 @@ export function pesosDelExcel(titulos: Celda[], animales: AnimalPesos[], op: Opc
       if (cel.k === 'calif') {
         x.guardados++;
         x.calificaciones[cel.t] = (x.calificaciones[cel.t] ?? 0) + 1;
-        const refugo = cel.t === 'Refugo' || cel.t === 'Preñada';
+        const refugo = cel.t === 'Refugo' || cel.t === 'Preñada' || cel.t === 'Descarte';
         eventos.push({ ...base, tipo: 'calificacion', texto: cel.t, nota: cel.nota, resultado: refugo ? 'Refugada' : 'Entra al servicio' });
         return;
       }
@@ -310,13 +334,16 @@ export function pesosDelExcel(titulos: Celda[], animales: AnimalPesos[], op: Opc
       fechaTxt = fecha ? `La que escribiste: ${fmt(fecha)}` : 'El título no trae la fecha: escríbela';
     }
     const trabajo = como === 'NO' ? '' : nombreTrabajo(c, fecha);
+    const porAnimal = c.grupo === GRUPO_DIA0 && (como === 'PESO' || como === 'CC') && dia0Animal.size ? dia0Animal : undefined;
     const x = procesar(
       c, como, fecha, false,
       animales.map((a) => ({ clave: a.clave, v: c.i < a.origen.length ? a.origen[c.i] : null, nacimiento: a.nacimiento })),
-      trabajo, () => `Excel · ${c.hoja} · ${c.titulo} (columna ${c.letra})`,
+      trabajo, () => `Excel · ${c.hoja} · ${c.titulo} (columna ${c.letra})`, porAnimal,
     );
-    x.fechaTxt = como === 'NO' ? 'No se pasa' : fechaTxt;
-    if (como !== 'NO' && como !== 'NAC' && !fecha) {
+    x.fechaTxt = como === 'NO' ? 'No se pasa' : porAnimal
+      ? `La del Día 0 de cada animal (${[...new Set(dia0Animal.values())].sort().map(fmt).join(', ')})` + (fecha ? `; si no se calificó, ${fmt(fecha)}` : '')
+      : fechaTxt;
+    if (como !== 'NO' && como !== 'NAC' && !fecha && !porAnimal) {
       // sin fecha no se guarda nada: se avisa
       for (let k = eventos.length - 1; k >= 0 && eventos[k].origen.endsWith(`(columna ${c.letra})`) && eventos[k].trabajo === trabajo; k--) eventos.splice(k, 1);
       x.guardados = 0;

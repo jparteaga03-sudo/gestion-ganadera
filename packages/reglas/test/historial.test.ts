@@ -234,3 +234,40 @@ test('lo guardado antes como «Faltó» o «Pendiente» se cuenta y se muestra c
   assert.equal(d.noAsistieron, 3);
   assert.equal(d.trabajadas, 1);
 });
+
+test('IATF en varios grupos (Día 0 en tres fechas): cada animal con el Día 0 de su grupo, Día 8 e IATF calculados', () => {
+  const G: string[] = ['', '', ''];
+  const T: string[] = ['EID', 'RGD', 'ESTADO REPRODUCTIVO'];
+  const cols = ['PRE-SERVICIO\nDIA 1\n24/9/26', 'DIA 0 19/10/26 GRUPO 1 (ROJO)', 'CALIFICACIÓN/REFUGO/DESCARTE', 'DIA 8\nRETIRO DE IMPLANTES', 'DIA 10\nINSEMINACIÓN',
+    'DIA 0 20/10/26 GRUPO 2 (AZUL)', 'CALIFICACIÓN/REFUGO/DESCARTE2', 'DIA 8\nRETIRO DE IMPLANTES2', 'DIA 10\nINSEMINACIÓN2',
+    'RESULTADO FINAL DE LOS 3 DIAS', 'CONFIRMACIÓN DE PREÑEZ (3 GRUPOS)', 'MOTIVO U OBSERVACIÓN', 'PESO', 'CONDICIÓN CORPORAL', 'TORO ASIGNADO PARA LA INSEMINACIÓN'];
+  cols.forEach((c, k) => { G.push(k === 0 ? 'IATF N°8 - VACAS Y VAQUILLAS L.A.' : ''); T.push(c); });
+  const fila = (clave: string, v: Record<number, Celda>): AnimalHistorial => {
+    const origen: Celda[] = Array(T.length).fill(null);
+    for (const [k, x] of Object.entries(v)) origen[3 + Number(k)] = x;
+    return { clave, origen, estado: 'Activo', estadoRepro: 'Vacía', fechaServicio: null, partoProbable: null, rgn: '', rgd: '', la: '' };
+  };
+  const B = [
+    fila('a', { 0: '✔', 1: '✔', 2: 'BUENA', 3: '✔', 14: 'JAMBU' }), // grupo 1, con Día 8
+    fila('b', { 0: '✔', 2: 'ASISTENCIA', 5: '✔', 6: 'REGULAR', 14: 'JAMBU' }), // vino el 19 y se trabajó el 20
+    fila('c', { 0: '✔', 6: 'REFUGO', 9: 'DESCARTE', 11: 'UTERO INFANTIL' }), // refugada en el grupo 2
+  ];
+  const r = historialDelExcel({ grupos: G, titulos: T }, B, { hoy: '2026-10-26', inicio: 3, toros: { JAMBU: 'Jambu' } });
+  const ev = (c: string) => ordenarEventos(r.eventos.filter((e) => e.animal === c));
+  const d0a = ev('a').find((e) => e.titulo.endsWith('Día 0'))!;
+  assert.equal(d0a.fecha, '2026-10-19');
+  assert.equal(d0a.toro, 'Jambu');
+  assert.match(d0a.detalle, /Grupo 1 \(rojo\) · Calificación: Buena/);
+  const d8a = ev('a').find((e) => e.titulo.endsWith('Día 8'))!;
+  assert.equal(d8a.fecha, '2026-10-27', 'Día 8 = Día 0 + 8');
+  assert.ok(d8a.fechaAprox);
+  const b = ev('b').filter((e) => e.titulo.endsWith('Día 0'));
+  assert.deepEqual(b.map((e) => [e.fecha, e.resultado]), [['2026-10-19', 'Vino sin aplicar'], ['2026-10-20', 'Trabajada']]);
+  const c = ev('c').find((e) => e.titulo.endsWith('Día 0'))!;
+  assert.equal(c.resultado, 'Refugada');
+  assert.match(c.detalle, /Resultado final: Descarte · Motivo: UTERO INFANTIL/);
+  const p = r.programas[0];
+  assert.deepEqual(p.asistencia.filter((d) => d.etiqueta === 'Día 0').map((d) => [d.fecha, d.trabajadas]), [['2026-10-19', 1], ['2026-10-20', 1]]);
+  assert.deepEqual(p.refugo.dia0, { fecha: '2026-10-19', refugadas: 1, vinieron: 3 }, 'cada animal cuenta una vez');
+  assert.equal(r.sinUsar.length, 0);
+});

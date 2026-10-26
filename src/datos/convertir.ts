@@ -6,17 +6,18 @@ import type { EventoTrabajo as EventoTrabajoExcel } from '../../packages/reglas/
 import type { Jornada, Pasada } from '../../packages/reglas/src/jornada.ts';
 import type { Campana, MiembroCampana } from '../../packages/reglas/src/campanas.ts';
 import type { CriaParto, Parto } from '../../packages/reglas/src/nacimientos.ts';
-import { eventosDePasada } from '../../packages/reglas/src/jornada.ts';
-import { sanidadDePasada, trabajosDe } from '../../packages/reglas/src/tipoTrabajo.ts';
+import { eventosDePasada, trabajosDePasada } from '../../packages/reglas/src/jornada.ts';
+import { sanidadDePasada } from '../../packages/reglas/src/tipoTrabajo.ts';
 import type { EventoSanitario } from '../../packages/reglas/src/sanidad.ts';
-import { numNorm, regNorm } from '../../packages/reglas/src/texto.ts';
+import { fmt as fmtFecha, numNorm, regNorm } from '../../packages/reglas/src/texto.ts';
+import { textoGestacion } from '../../packages/reglas/src/gestacion.ts';
 import { PRODUCTOS_BASE, productoBase } from '../../packages/reglas/src/sanidad.ts';
 import type { AlertaSilenciada, Animal, EventoRepro, EventoSanidad, EventoTrabajo, Importacion, ProductoSanitario, RegistroAsocebuBD, Toro } from './tipos.ts';
 
 type Fila = Record<string, unknown>;
 
 /** Versión de la app que hizo la importación (las de la 0.1 leían columnas fijas). */
-export const VERSION_APP = '0.9.7';
+export const VERSION_APP = '0.9.8';
 
 /** Identificador único (UUID v4) con crypto.getRandomValues. */
 export function nuevoId(): string {
@@ -197,6 +198,29 @@ export function datosTrabajos(eventos: EventoTrabajoExcel[], imp: Importacion, e
     ...(ev.datos ? { datos: JSON.stringify(ev.datos) } : {}),
   }));
   return { cuando, usuario: '', importacion_id: imp.id, eventos: filas, anular_origen: 'Excel', accion: 'pasar_pesos', preferencias };
+}
+
+/**
+ * La gestación que estimó el veterinario al palpar, anotada fuera de la manga (lápiz o historial): un diagnóstico
+ * «Preñada» con los días estimados. Origen «Manga …» para que sobreviva a una importación nueva y siga al animal.
+ */
+export function datosGestacionEstimada(animalId: string, palpacion: string, dias: number, servicio: string, imp: string | null, equipo: Equipo): DatosTrabajos {
+  const cuando = ahoraLocal();
+  const comun = comunDe(equipo, cuando);
+  return {
+    cuando, usuario: '', importacion_id: imp ?? '', anular_origen: '', accion: 'gestacion_estimada',
+    eventos: [{
+      ...comun, id: nuevoId(), animal_id: animalId, importacion_id: imp, fecha: palpacion, fecha_aprox: 0, tipo: 'diagnostico',
+      trabajo: `Palpación · ${fmtFecha(palpacion)}`, valor: dias, texto: 'Preñada', resultado: 'Preñada',
+      nota: `Gestación estimada al palpar: ${textoGestacion(dias)}`, origen: 'Manga · Gestación estimada (anotada a mano)',
+      datos: JSON.stringify({ gestacionDias: dias, servicioEstimado: servicio }),
+    }],
+  };
+}
+
+/** Quitar datos cargados en la app (pesos, condición, leche, diagnósticos de la manga): se anulan con su motivo. */
+export function datosQuitarTrabajos(ids: string[], motivo: string): DatosTrabajos {
+  return { cuando: ahoraLocal(), usuario: '', importacion_id: '', eventos: [], anular_origen: '', accion: 'quitar_dato', anular_ids: ids, motivo };
 }
 
 /** Los controles lecheros de la hoja LECHERÍA → eventos «leche»; reemplazan los pasados antes para esa importación. */
@@ -594,7 +618,7 @@ export function datosPasada(j: Jornada, p: Pasada, equipo: Equipo): DatosPasadaG
     tipo: ev.tipo, trabajo: ev.trabajo, valor: ev.valor, texto: ev.texto, nota: ev.nota, resultado: ev.resultado, origen: ev.origen,
     ...(ev.datos ? { datos: JSON.stringify(ev.datos) } : {}),
   }));
-  const eventos_sanidad: Fila[] = sanidadDePasada(j, p, trabajosDe(j)).map((ev) => ({
+  const eventos_sanidad: Fila[] = sanidadDePasada(j, p, trabajosDePasada(j, p.datos)).map((ev) => ({
     ...comun, id: nuevoId(), animal_id: ev.animal, importacion_id: null, producto_id: ev.productoId, fecha: ev.fecha, fecha_aprox: 0,
     tipo: ev.tipo, producto: ev.producto, trabajo: ev.trabajo, resultado: '', motivo: '', dosis: ev.dosis, detalle: ev.detalle, origen: ev.origen,
   }));

@@ -2,7 +2,10 @@
 // pasada con la opción de anularla. Se baja a Excel.
 import { useMemo, useState } from 'react';
 import type { Jornada } from '../../../packages/reglas/src/jornada.ts';
-import { CALIF_OPCIONES, califConMotivo, enLista, resumirJornada } from '../../../packages/reglas/src/jornada.ts';
+import { CALIF_OPCIONES, califConMotivo, enHorario, enLista, leerHora, resumirJornada } from '../../../packages/reglas/src/jornada.ts';
+import type { Pasada } from '../../../packages/reglas/src/jornada.ts';
+import { pasadaTrabajada } from '../../../packages/reglas/src/campanas.ts';
+import type { Animal } from '../../datos/tipos.ts';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import * as api from '../../datos/api.ts';
@@ -142,9 +145,11 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
         </div>
       )}
 
+      <Asistentes suyas={suyas} porId={porId} j={j} />
+
       <div className="fila" style={{ alignItems: 'stretch' }}>
         <div className="panel" style={{ flex: '1 1 320px' }}>
-          <span className="etiqueta-seccion">Por lote</span>
+          <span className="etiqueta-seccion">La lista por tropa (incluye a los que vinieron de otras tropas)</span>
           <TablaDatos sinCuenta alto="420px" filas={r.porLote} clave={(l) => l.lote} vacio="La lista está vacía." columnas={[
             { titulo: 'Lote', valor: (l) => l.lote || 'Sin lote' },
             { titulo: 'En lista', num: true, valor: (l) => l.enLista, celda: (l) => num(l.enLista) },
@@ -188,6 +193,113 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
           { titulo: '', sinFiltro: true, valor: () => '', celda: (p) => <button className="boton chico" onClick={() => anular(p.id)}>Anular</button> },
         ]} />
       </div>
+    </div>
+  );
+}
+
+/**
+ * Asistentes (v0.9.8): todos los que pasaron, por tropa (su tropa o la tropa a la que van si se dividió), con un horario
+ * libre (desde – hasta, escrito a mano) para saber cuántos se trabajaron en la mañana y cuántos en la tarde, y la lista
+ * filtrable por tropa, trabajadas o no, y por cada columna (▾).
+ */
+function Asistentes({ suyas, porId, j }: { suyas: Pasada[]; porId: Map<string, Animal>; j: { nombre: string; fecha: string } }) {
+  const [desdeTxt, setDesdeTxt] = useState('');
+  const [hastaTxt, setHastaTxt] = useState('');
+  const [agrupar, setAgrupar] = useState<'tropa' | 'destino'>('tropa');
+  const [tropas, setTropas] = useState<string[]>([]);
+  const [soloT, setSoloT] = useState<'' | 'si' | 'no'>('');
+  const desde = leerHora(desdeTxt), hasta = leerHora(hastaTxt);
+  const errorHora = desde === null || hasta === null;
+  // una fila por animal: su última pasada
+  const ultimas = useMemo(() => {
+    const m = new Map<string, Pasada>();
+    for (const p of suyas) m.set(p.animalId, p);
+    return [...m.values()].sort((x, y) => x.hora.localeCompare(y.hora));
+  }, [suyas]);
+  const hayDestino = ultimas.some((p) => !!p.datos.tropa);
+  const grupoDe = (p: Pasada) => (agrupar === 'destino' ? p.datos.tropa || 'Sin tropa asignada' : porId.get(p.animalId)?.lote || 'Sin tropa');
+  const enRango = ultimas.filter((p) => errorHora || enHorario(p.hora, desde || '', hasta || ''));
+  const trab = (p: Pasada) => pasadaTrabajada(p);
+  const porGrupo = useMemo(() => {
+    const m = new Map<string, { vinieron: number; trabajadas: number; primera: string; ultima: string }>();
+    for (const p of enRango) {
+      const k = grupoDe(p);
+      const x = m.get(k) ?? { vinieron: 0, trabajadas: 0, primera: p.hora, ultima: p.hora };
+      x.vinieron++;
+      if (trab(p)) x.trabajadas++;
+      if (p.hora < x.primera) x.primera = p.hora;
+      if (p.hora > x.ultima) x.ultima = p.hora;
+      m.set(k, x);
+    }
+    return [...m.entries()].map(([g, x]) => ({ g, ...x })).sort((a, b) => b.vinieron - a.vinieron);
+  }, [enRango, agrupar]);
+  const lista = enRango.filter((p) => (!tropas.length || tropas.includes(grupoDe(p))) && (!soloT || (soloT === 'si') === trab(p)));
+  const totT = enRango.filter(trab).length;
+  const atajo = (d: string, h: string) => { setDesdeTxt(d); setHastaTxt(h); };
+  return (
+    <div className="panel asistentes">
+      <span className="etiqueta-seccion">Asistentes por tropa y por horario</span>
+      <div className="fila" style={{ gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <label className="campo hora">Desde (hora)<input value={desdeTxt} placeholder="ej. 07:00" onChange={(e) => setDesdeTxt(e.currentTarget.value)} aria-label="Desde la hora" /></label>
+        <label className="campo hora">Hasta (hora)<input value={hastaTxt} placeholder="ej. 12:30" onChange={(e) => setHastaTxt(e.currentTarget.value)} aria-label="Hasta la hora" /></label>
+        <div className="lotes-elegir">
+          <button type="button" className={!desdeTxt && !hastaTxt ? 'on' : ''} onClick={() => atajo('', '')}>Todo el día</button>
+          <button type="button" onClick={() => atajo('', '12:00')}>Hasta las 12:00</button>
+          <button type="button" onClick={() => atajo('12:00', '')}>Desde las 12:00</button>
+        </div>
+        {hayDestino && (
+          <div className="lotes-elegir">
+            <button type="button" className={agrupar === 'tropa' ? 'on' : ''} onClick={() => { setAgrupar('tropa'); setTropas([]); }}>Por su tropa</button>
+            <button type="button" className={agrupar === 'destino' ? 'on' : ''} onClick={() => { setAgrupar('destino'); setTropas([]); }}>Por la tropa a la que va</button>
+          </div>
+        )}
+      </div>
+      {errorHora && <span className="rojo-txt">Escribe la hora como 07:00 o 7 (24 horas).</span>}
+      <div className="rejilla">
+        <div className="tarjeta dato"><span className="etiqueta">Vinieron {desde || hasta ? [desde ? `desde las ${desde}` : '', hasta ? `hasta las ${hasta}` : ''].filter(Boolean).join(' ') : 'en todo el día'}</span><span className="valor">{num(enRango.length)}</span><span className="detalle">de {num(ultimas.length)} que pasaron</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Trabajadas en ese horario</span><span className="valor">{num(totT)}</span><span className="detalle">{num(enRango.length - totT)} vinieron sin trabajarse</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Primera y última</span><span className="valor" style={{ fontSize: 22 }}>{enRango.length ? `${enRango[0].hora.slice(0, 5)} – ${enRango[enRango.length - 1].hora.slice(0, 5)}` : '—'}</span><span className="detalle">hora de la pasada</span></div>
+      </div>
+      <table className="tabla-mini tabla-tropas">
+        <thead><tr><th>{agrupar === 'destino' ? 'Va a' : 'Tropa'}</th><th className="num">Vinieron</th><th className="num">Trabajadas</th><th className="num">Sin trabajar</th><th>Horario</th><th /></tr></thead>
+        <tbody>
+          {porGrupo.map((x) => (
+            <tr key={x.g} className={tropas.includes(x.g) ? 'sel' : ''}>
+              <td><strong>{x.g}</strong></td>
+              <td className="num">{num(x.vinieron)}</td>
+              <td className="num">{num(x.trabajadas)}</td>
+              <td className="num">{num(x.vinieron - x.trabajadas)}</td>
+              <td>{x.primera.slice(0, 5)} – {x.ultima.slice(0, 5)}</td>
+              <td><button type="button" className="boton chico" onClick={() => setTropas((l) => (l.includes(x.g) ? l.filter((y) => y !== x.g) : [...l, x.g]))}>{tropas.includes(x.g) ? 'Quitar del filtro' : 'Ver solo esta'}</button></td>
+            </tr>
+          ))}
+          {!porGrupo.length && <tr><td colSpan={6} className="suave">Nadie en ese horario.</td></tr>}
+        </tbody>
+      </table>
+      <div className="fila" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span className="k">Filtrar la lista:</span>
+        <div className="lotes-elegir">
+          {porGrupo.map((x) => <button key={x.g} type="button" className={tropas.includes(x.g) ? 'on' : ''} onClick={() => setTropas((l) => (l.includes(x.g) ? l.filter((y) => y !== x.g) : [...l, x.g]))}>{x.g} ({num(x.vinieron)})</button>)}
+        </div>
+        <div className="lotes-elegir">
+          <button type="button" className={soloT === '' ? 'on' : ''} onClick={() => setSoloT('')}>Todas</button>
+          <button type="button" className={soloT === 'si' ? 'on' : ''} onClick={() => setSoloT('si')}>Solo trabajadas</button>
+          <button type="button" className={soloT === 'no' ? 'on' : ''} onClick={() => setSoloT('no')}>Solo sin trabajar</button>
+        </div>
+        <BotonExcel texto={`Excel de estos ${num(lista.length)}`} armar={() => ({
+          nombre: nombreArchivo(`${j.nombre} asistentes`, j.fecha),
+          datos: excelLista([{ nombre: 'Asistentes', titulos: ['Hora', 'Tropa', 'Va a', 'Trabajada', 'Qué se cargó'], filas: lista.map((p) => ({ a: porId.get(p.animalId), resto: [p.hora.slice(0, 5), porId.get(p.animalId)?.lote ?? '', p.datos.tropa ?? '', trab(p) ? 'Sí' : 'No', resumenPasada(p.datos)] })) }]),
+        })} />
+      </div>
+      <TablaDatos filas={[...lista].reverse()} clave={(p) => p.id} vacio="Nadie con esos filtros." alto="420px" animal={(p) => porId.get(p.animalId)} columnas={[
+        { titulo: 'Hora', valor: (p) => p.hora.slice(0, 5) },
+        { titulo: 'Animal', valor: (p) => { const a = porId.get(p.animalId); return a ? textoAnimal(a) : ''; }, celda: (p) => { const a = porId.get(p.animalId); return a ? <ChipAnimal a={a} /> : '—'; } },
+        { titulo: 'Tropa', valor: (p) => porId.get(p.animalId)?.lote ?? '' },
+        { titulo: 'Va a', valor: (p) => p.datos.tropa ?? '' },
+        { titulo: 'Trabajada', valor: (p) => (trab(p) ? 'Sí' : 'No'), clase: (p) => (trab(p) ? 'resultado ok' : 'resultado falta') },
+        { titulo: 'Diagnóstico', valor: (p) => p.datos.diag?.resultado ?? '' },
+        { titulo: 'Qué se cargó', valor: (p) => resumenPasada(p.datos) },
+      ]} />
     </div>
   );
 }
