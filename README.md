@@ -3,7 +3,10 @@
 App de escritorio para registrar y trazar el ganado de registro de la Cabaña El Reino (Santa Cruz, Bolivia).
 Funciona sin internet: los datos quedan en una base SQLite en la computadora donde se instala.
 
-**Versión 0.9.6 (prueba piloto):** el informe del control lechero suma la producción en cada control (litros del día y promedio por vaca) y
+**Versión 0.9.7 (prueba piloto):** cada oración, frase o palabra suelta empieza con mayúscula en toda la app y en
+los documentos que genera.
+
+**Versión 0.9.6:** el informe del control lechero suma la producción en cada control (litros del día y promedio por vaca) y
 en la segunda hoja todas las vacas del control, de la más a la menos productiva.
 
 **Versión 0.9.5:** control lechero con turnos de mañana y tarde revisados en Avance, total del día
