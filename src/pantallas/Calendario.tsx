@@ -122,7 +122,7 @@ export default function Calendario({ datos, ir }: Props) {
       const familia = indiceFamilia(datos.animales);
       L.push(...itemsTramites([
         ...agruparServicios(serviciosParaCds(datos.animales, datos.eventos, toros.rgd, hechas), hoy).map((g) => ({ clave: g.clave, tipo: 'CDS' as const, titulo: `${g.metodo} ${g.raza} · ${g.toro}`, vence: g.plazo.vence, n: g.filas.length })),
-        ...agruparNacimientos(nacimientosParaCdn(datos.animales, datos.eventos, familia, toros.rgd, hechas, ya, hoy), hoy).map((g) => ({ clave: g.clave, tipo: 'CDN' as const, titulo: `${NOMBRE_METODO[g.metodo] || g.metodo || 'método por definir'} · ${g.raza}`, vence: g.plazo.vence, n: g.filas.length })),
+        ...agruparNacimientos(nacimientosParaCdn(datos.animales, datos.eventos, familia, toros.rgd, hechas, ya, hoy), hoy).map((g) => ({ clave: g.clave, tipo: 'CDN' as const, titulo: `${NOMBRE_METODO[g.metodo] || g.metodo || 'Método por definir'} · ${g.raza}`, vence: g.plazo.vence, n: g.filas.length })),
       ]));
     }
     L.push(...itemsRecordatorios(recs));
@@ -227,7 +227,7 @@ export default function Calendario({ datos, ir }: Props) {
         <span className="cal-aviso">
           <span>Avisar con</span>
           {[1, 2, 3, 5, 7].map((n) => <button key={n} className={aviso === n ? 'on' : ''} onClick={() => setAviso(n)}>{n}</button>)}
-          <span>días de anticipación</span>
+          <span>Días de anticipación</span>
         </span>
       </section>
       {msg && <div className={'aviso ' + (msg.ok ? 'ok' : 'error')} onClick={() => setMsg(null)}><span>{msg.t}</span></div>}
@@ -260,7 +260,7 @@ export default function Calendario({ datos, ir }: Props) {
               )}
               {[...porDia.entries()].filter(([f]) => f >= hoy).sort((a, b) => a[0].localeCompare(b[0])).map(([f, its]) => (
                 <div key={f} className="grupo">
-                  <span className="dia">{fechaLargaCal(f)}{f === hoy ? ' · hoy' : ''}</span>
+                  <span className="dia">{fechaLargaCal(f)}{f === hoy ? ' · Hoy' : ''}</span>
                   {its.map((it) => chip(it, false))}
                 </div>
               ))}
@@ -301,7 +301,7 @@ export default function Calendario({ datos, ir }: Props) {
                   <div>
                     <span className="etiqueta-seccion" style={{ color: COLOR.get(selItem.capa) }}>{CAPAS_CAL.find((c) => c.k === selItem.capa)?.t}</span>
                     <h3 style={{ margin: 0 }}>{selItem.titulo}</h3>
-                    <span className="suave">{fmt(selItem.fecha)}{selItem.hasta && selItem.hasta !== selItem.fecha ? ` al ${fmt(selItem.hasta)}` : ''}{selItem.hecho ? ' · ✓ hecho' : selItem.fecha < hoy ? ' · pendiente' : ''}</span>
+                    <span className="suave">{fmt(selItem.fecha)}{selItem.hasta && selItem.hasta !== selItem.fecha ? ` al ${fmt(selItem.hasta)}` : ''}{selItem.hecho ? ' · ✓ hecho' : selItem.fecha < hoy ? ' · Pendiente' : ''}</span>
                   </div>
                   <button className="boton chico" onClick={() => setSel(null)} aria-label="Cerrar detalle">✕</button>
                 </div>

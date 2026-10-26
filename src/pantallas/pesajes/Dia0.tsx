@@ -69,7 +69,7 @@ export function PestanaDia0({ datos, ix }: { datos: Datos; ix: IndicePesos }) {
         <div className="fila" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <h2>{t.nombre}</h2>
-            <span className="muted">{rango(t.desde, t.hasta)} · calificación para el servicio</span>
+            <span className="muted">{rango(t.desde, t.hasta)} · Calificación para el servicio</span>
           </div>
           <BotonExcel texto="Descargar Excel del Día 0" armar={() => ({
             nombre: nombreArchivo(t.nombre, datos.hoy),
@@ -92,13 +92,13 @@ export function PestanaDia0({ datos, ix }: { datos: Datos; ix: IndicePesos }) {
           <div className="tarjeta-servicio">
             <span className="etiqueta">Entran al pre-servicio</span>
             <span className="valor-grande">{num(entran)}</span>
-            {nBaja > 0 && <span className="suave">sin contar {num(nBaja)} con baja</span>}
+            {nBaja > 0 && <span className="suave">Sin contar {num(nBaja)} con baja</span>}
             <div className="detalle-servicio">
               <div className="por-toro">
                 {califs.filter(([k]) => k === 'Buena' || k === 'Regular').map(([k, n]) => <span key={k}>{k}: <strong>{num(n)}</strong> ({pct(n, total)})</span>)}
               </div>
-              {t.pesados > 0 && <div>Pesadas ese día: {num(t.pesados)} · promedio <strong>{num(t.promedio ?? 0, 1)} kg</strong></div>}
-              {t.conCc > 0 && <div>Condición corporal: {num(t.conCc)} · promedio <strong>{num(t.promedioCc ?? 0, 1)}</strong></div>}
+              {t.pesados > 0 && <div>Pesadas ese día: {num(t.pesados)} · Promedio <strong>{num(t.promedio ?? 0, 1)} kg</strong></div>}
+              {t.conCc > 0 && <div>Condición corporal: {num(t.conCc)} · Promedio <strong>{num(t.promedioCc ?? 0, 1)}</strong></div>}
             </div>
           </div>
           <div className={'tarjeta-servicio ' + (refugadas ? 'mala' : 'neutra')}>

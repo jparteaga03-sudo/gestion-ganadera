@@ -643,7 +643,7 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
     const d = bajasPor.get(a);
     if (d) {
       a.estadoApp = TIPO_BAJA(d.tipo);
-      a.bajaTxt = `${d.tipo.toLowerCase()} · causa ${d.causa.toLowerCase() || 'sin dato'} · fecha ${d.fecha.toLowerCase() || 'sin dato'}`;
+      a.bajaTxt = `${d.tipo.toLowerCase()} · Causa ${d.causa.toLowerCase() || 'sin dato'} · Fecha ${d.fecha.toLowerCase() || 'sin dato'}`;
       a.bajaDe = d;
       bajasTxt.push(`${ident(a)}: ${a.estadoApp.toLowerCase()} (MUERTES-VENTAS fila ${d.fila})`);
     }
@@ -841,7 +841,7 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
       rgn: reg, rgd: reg, la: '', tipoRegistro: reg ? 'Tradicional' : 'Sin registro', numRegistro: reg, resultadoAsocebu: '', areteA,
       madreEid: '', madreLid: '', madre: '', donante: '', padre: '', estadoRepro: '', fechaServicio: null, partoProbable: null, ultimoTrabajo: null,
       nacimiento: null, nota: '',
-      baja: `${d.tipo.toLowerCase() || 'baja'} · causa ${d.causa.toLowerCase() || 'sin dato'} · fecha ${d.fecha.toLowerCase() || 'sin dato'} (MUERTES-VENTAS fila ${d.fila})`,
+      baja: `${d.tipo.toLowerCase() || 'baja'} · Causa ${d.causa.toLowerCase() || 'sin dato'} · Fecha ${d.fecha.toLowerCase() || 'sin dato'} (MUERTES-VENTAS fila ${d.fila})`,
       bajaFecha: d.fechaIso, bajaFechaAprox: d.aprox, bajaCausa: d.causa,
       bajaDestino: destinoDeCausa(d.causa), bajaComprador: '', bajaPeso: null, bajaPrecio: null,
       pesoNacimiento: null, separadoMadre: false,

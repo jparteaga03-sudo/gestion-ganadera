@@ -27,10 +27,10 @@ export function DiasEnLeche({ animal, datos, fecha }: { animal: Animal; datos: D
   const del = diasEnLeche(v.parto, fecha);
   return (
     <div className="ancho dias-en-leche" data-del={del ?? ''} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', gridColumn: '1 / -1' }}>
-      <span className="pildora azul"><span className="n">{del === null ? '—' : num(del)}</span><span className="t">días en leche</span></span>
+      <span className="pildora azul"><span className="n">{del === null ? '—' : num(del)}</span><span className="t">Días en leche</span></span>
       <span className="suave">
         {v.parto ? `Parió el ${fmt(v.parto)}` : 'Sin parto registrado'}
-        {v.maximoLactancia !== null ? ` · máximo de la lactancia ${litrosTxt(v.maximoLactancia)}` : ''}
+        {v.maximoLactancia !== null ? ` · Máximo de la lactancia ${litrosTxt(v.maximoLactancia)}` : ''}
       </span>
       {del !== null && del >= PICO_DESDE && del <= PICO_HASTA && <span className="pildora ambar"><span className="t">En su pico productivo ({PICO_DESDE}–{PICO_HASTA} días)</span></span>}
       {del !== null && del > LIMITE_ABIERTOS && !v.servicio && <span className="pildora rojo"><span className="t">{num(del)} días abierta (sin servicio)</span></span>}
@@ -51,9 +51,9 @@ export function textoAnterior(x: { fAnt: string | null; ant: ReturnType<typeof r
   if (!x.fAnt) return '—';
   if (!x.ant) return 'nuevo ingreso';
   const d = fmt(x.fAnt).slice(0, 5);
-  if (x.ant.texto !== ESTADO_PRODUCCION) return `anterior ${d}: ${x.ant.texto.toLowerCase()}`;
+  if (x.ant.texto !== ESTADO_PRODUCCION) return `Anterior ${d}: ${x.ant.texto.toLowerCase()}`;
   const v = cual === 'am' ? x.ant.am : cual === 'pm' ? x.ant.pm : x.ant.total;
-  return `anterior ${d}: ${v === null ? '—' : litrosTxt(v)}`;
+  return `Anterior ${d}: ${v === null ? '—' : litrosTxt(v)}`;
 }
 
 /** Control anterior del hato: lo que dio esta vaca (mañana, tarde, total) y la diferencia con hoy; o «nuevo ingreso». */
@@ -78,9 +78,9 @@ export function AnteriorLeche({ animal, datos, fecha, am, pm }: { animal: Animal
     <div className="ancho leche-anterior">
       <span className="k">Control anterior ({fmt(fAnt)})</span>
       {prod
-        ? <span>mañana <b>{litrosTxt(ant.am)}</b> · tarde <b>{litrosTxt(ant.pm)}</b> · total <b>{litrosTxt(ant.total)}</b></span>
+        ? <span>Mañana <b>{litrosTxt(ant.am)}</b> · Tarde <b>{litrosTxt(ant.pm)}</b> · Total <b>{litrosTxt(ant.total)}</b></span>
         : <span><b>{ant.texto}</b></span>}
-      {dif !== null && <span className={'dif ' + (dif >= 0 ? 'sube' : 'baja')}>hoy {litrosTxt(hoy)} ({dif > 0 ? '+' : dif < 0 ? '−' : '±'}{num(Math.abs(dif), 1).replace(',0', '')} L)</span>}
+      {dif !== null && <span className={'dif ' + (dif >= 0 ? 'sube' : 'baja')}>Hoy {litrosTxt(hoy)} ({dif > 0 ? '+' : dif < 0 ? '−' : '±'}{num(Math.abs(dif), 1).replace(',0', '')} L)</span>}
     </div>
   );
 }

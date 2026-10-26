@@ -4,6 +4,7 @@
 import { useContext } from 'react';
 import type { Ident } from '../datos/identidad.ts';
 import { EditorAnimal } from './editorContexto.ts';
+import { frases } from '../../packages/reglas/src/texto.ts';
 import { conBaja, partesChip, registroDe } from '../datos/identidad.ts';
 
 export { coincideAnimal, conBaja, partesChip, puntajeAnimal, registroDe, textoAnimal } from '../datos/identidad.ts';
@@ -18,7 +19,7 @@ export function ChipAnimal({ a, grande = false, sub, sinLapiz = false }: { a: Id
         {x}
         <b>{y}</b>
         {conBaja(a) && (
-          <span className="marca-baja" title={(a.baja ? a.baja + '. ' : '') + 'Ya no está en el hato: queda como historia y no cuenta como animal actual.'}>
+          <span className="marca-baja" title={(a.baja ? frases(a.baja) + '. ' : '') + 'Ya no está en el hato: queda como historia y no cuenta como animal actual.'}>
             {a.estado}
           </span>
         )}
@@ -31,7 +32,7 @@ export function ChipAnimal({ a, grande = false, sub, sinLapiz = false }: { a: Id
           </button>
         )}
       </span>
-      {(r || sub) && <span className="reg-num">{[r, sub].filter(Boolean).join(' · ')}</span>}
+      {(r || sub) && <span className="reg-num">{frases([r, sub].filter(Boolean).join(' · '))}</span>}
     </span>
   );
 }

@@ -117,9 +117,9 @@ export function SubmoduloTipo({ datos, ix, tipo, nombre }: { datos: Datos; ix: I
       </div>
 
       <div className="rejilla">
-        <div className="tarjeta dato"><span className="etiqueta">Trabajos</span><span className="valor">{num(trabajos.length)}</span><span className="detalle">{trabajos[0] ? `el más nuevo: ${trabajos[0].trabajo}` : 'ninguno'}</span></div>
-        <div className="tarjeta dato"><span className="etiqueta">Aplicaciones</span><span className="valor">{num(eventos.length)}</span><span className="detalle">a {cuentaAnimales} animales</span></div>
-        <div className="tarjeta dato"><span className="etiqueta">Refuerzos que ya tocan</span><span className="valor">{num(trabajos.filter((t) => t.toca && t.toca <= hoy).length)}</span><span className="detalle">trabajos con la fecha de refuerzo pasada (detalle en Refuerzos)</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Trabajos</span><span className="valor">{num(trabajos.length)}</span><span className="detalle">{trabajos[0] ? `El más nuevo: ${trabajos[0].trabajo}` : 'Ninguno'}</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Aplicaciones</span><span className="valor">{num(eventos.length)}</span><span className="detalle">A {cuentaAnimales} animales</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Refuerzos que ya tocan</span><span className="valor">{num(trabajos.filter((t) => t.toca && t.toca <= hoy).length)}</span><span className="detalle">Trabajos con la fecha de refuerzo pasada (detalle en Refuerzos)</span></div>
       </div>
 
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

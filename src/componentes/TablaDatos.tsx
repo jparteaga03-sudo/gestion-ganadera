@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { MenuFiltro, VACIAS } from '../planilla/Planilla.tsx';
 import { celdaDato, claseDeTitulo } from './Etiqueta.tsx';
 import { num } from '../util.ts';
+import { frases } from '../../packages/reglas/src/texto.ts';
 import type { ConBaja } from './marcaBaja.ts';
 import { columnaBaja, filaClaseBaja, tieneBaja } from './marcaBaja.ts';
 
@@ -45,10 +46,11 @@ interface Props<T> {
   animal?: (f: T) => ConBaja | null | undefined;
 }
 
-/** Texto de una celda (y de los valores del filtro): las fechas aaaa-mm-dd se ven como dd/mm/aaaa. */
+/** Texto de una celda (y de los valores del filtro): las fechas aaaa-mm-dd se ven como dd/mm/aaaa y cada frase
+ *  empieza con mayúscula (frases). */
 const texto = (v: string | number | null | undefined) => {
   const t = (v === null || v === undefined ? '' : String(v)).trim();
-  return /^\d{4}-\d{2}-\d{2}$/.test(t) ? `${t.slice(8, 10)}/${t.slice(5, 7)}/${t.slice(0, 4)}` : t;
+  return /^\d{4}-\d{2}-\d{2}$/.test(t) ? `${t.slice(8, 10)}/${t.slice(5, 7)}/${t.slice(0, 4)}` : frases(t);
 };
 
 export default function TablaDatos<T>({ filas, columnas, clave, vacio = 'Nada para mostrar.', alto = 'min(70vh, 760px)', compacta = true, porPagina = 300, filaClase, alFila, sinCuenta = false, alFiltrar, animal }: Props<T>) {

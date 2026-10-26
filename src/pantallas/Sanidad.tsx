@@ -54,9 +54,9 @@ export default function Sanidad({ datos, ir, recargar }: Props) {
       const evs = datos.sanidad.filter((e) => tipoDeEvento(ix, e) === tipo);
       const t = new Set(evs.map((e) => e.trabajo || 'Sin trabajo')).size;
       const u = evs.map((e) => e.fecha).filter(Boolean).sort().pop();
-      return evs.length ? `${num(t)} trabajos · ${num(new Set(evs.map((e) => e.animalId)).size)} animales${u ? ` · último ${fmt(u)}` : ''}` : 'ninguno todavía';
+      return evs.length ? `${num(t)} trabajos · ${num(new Set(evs.map((e) => e.animalId)).size)} animales${u ? ` · Último ${fmt(u)}` : ''}` : 'ninguno todavía';
     };
-    linea.historial = `${num(new Set(datos.sanidad.map((e) => e.animalId)).size)} animales con historia sanitaria · busca uno`;
+    linea.historial = `${num(new Set(datos.sanidad.map((e) => e.animalId)).size)} animales con historia sanitaria · Busca uno`;
     linea.vacunas = porTipo('Vacuna');
     linea.desparasitaciones = porTipo('Desparasitación');
     linea.suplementos = porTipo('Vitamina o mineral');
@@ -80,8 +80,8 @@ export default function Sanidad({ datos, ir, recargar }: Props) {
     if (pend.length) { insignia.resultados = num(pend.length); alerta.resultados = true; }
     linea.trabajos = `${num(resumirTrabajosSanidad(ix.resumen).length)} trabajos (todos los tipos)`;
     const sinRetiro = datos.productos.filter((p) => p.tipo !== 'Prueba' && (p.retiroLeche === null || p.retiroCarne === null)).length;
-    linea.productos = `${num(datos.productos.length)} productos${sinRetiro ? ` · faltan ${num(sinRetiro)} retiros` : ''}`;
-    if (sinRetiro) { insignia.productos = `faltan ${num(sinRetiro)}`; alerta.productos = true; }
+    linea.productos = `${num(datos.productos.length)} productos${sinRetiro ? ` · Faltan ${num(sinRetiro)} retiros` : ''}`;
+    if (sinRetiro) { insignia.productos = `Faltan ${num(sinRetiro)}`; alerta.productos = true; }
     linea.resumen = 'Lo que hay que mirar hoy y en los próximos 30 días';
     return { linea, insignia, alerta };
   }, [datos.sanidad, datos.productos, datos.hoy, ix, obligatorias]);
@@ -177,7 +177,7 @@ export default function Sanidad({ datos, ir, recargar }: Props) {
 
   const animales = new Set(datos.sanidad.map((e) => e.animalId)).size;
   const tarjetas: Tarjeta[] = SUBS.map((x) => ({ t: x.t, dibujo: x.dibujo, color: x.color, n: c.linea[x.k] ?? '', insignia: c.insignia[x.k], alerta: c.alerta[x.k], ir: () => { setAviso(null); setVista(x.k); } }));
-  tarjetas.splice(SUBS.findIndex((x) => x.k === 'trabajos'), 0, { t: 'Pasar lo sanitario del Excel', dibujo: 'excel', color: '#4a5868', n: delExcel ? `${num(delExcel)} aplicaciones pasadas · volver a pasar` : 'todavía no se pasó', ir: () => { setAviso(null); setPasar(true); } });
+  tarjetas.splice(SUBS.findIndex((x) => x.k === 'trabajos'), 0, { t: 'Pasar lo sanitario del Excel', dibujo: 'excel', color: '#4a5868', n: delExcel ? `${num(delExcel)} aplicaciones pasadas · Volver a pasar` : 'Todavía no se pasó', ir: () => { setAviso(null); setPasar(true); } });
   return (
     <div className="pagina">
       <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
@@ -235,7 +235,7 @@ function EnTratamiento({ datos, ix }: { datos: Datos; ix: ReturnType<typeof indi
         { titulo: 'Fecha', valor: (e) => e.fecha ?? '', celda: (e) => fmt(e.fecha) },
         { titulo: 'Producto', valor: (e) => ix.nombre(e.productoId, e.producto) },
         { titulo: 'Motivo', valor: (e) => e.motivo },
-        { titulo: 'Retiro hasta', valor: (e) => { const r = filas.find((x) => x.evento === e.id); return r ? [r.leche && `leche ${fmt(r.leche)}`, r.carne && `carne ${fmt(r.carne)}`].filter(Boolean).join(' · ') : ''; }, celda: (e) => { const r = filas.find((x) => x.evento === e.id); return r ? <>{[r.leche && `leche ${fmt(r.leche)}`, r.carne && `carne ${fmt(r.carne)}`].filter(Boolean).join(' · ')} <span className="suave">({relativo(r.leche ?? r.carne, hoy)})</span></> : '—'; } },
+        { titulo: 'Retiro hasta', valor: (e) => { const r = filas.find((x) => x.evento === e.id); return r ? [r.leche && `Leche ${fmt(r.leche)}`, r.carne && `Carne ${fmt(r.carne)}`].filter(Boolean).join(' · ') : ''; }, celda: (e) => { const r = filas.find((x) => x.evento === e.id); return r ? <>{[r.leche && `Leche ${fmt(r.leche)}`, r.carne && `Carne ${fmt(r.carne)}`].filter(Boolean).join(' · ')} <span className="suave">({relativo(r.leche ?? r.carne, hoy)})</span></> : '—'; } },
       ]} />
     </div>
   );

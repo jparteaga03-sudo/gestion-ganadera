@@ -62,7 +62,7 @@ test('pasa cada celda con su fecha y corrige día y mes invertidos', () => {
   const r = sanidadDelExcel(enc, animales, { hoy, inicio: 1 });
   const de = (a: string, p: string) => r.eventos.filter((e) => e.animal === a && e.producto === p);
   // rabia: solo el mes
-  assert.deepEqual(de('a1', 'VAC-RABIA').map((e) => [e.fecha, e.fechaAprox, e.trabajo]), [['2026-05-01', true, 'Vacuna antirrábica · mayo 2026']]);
+  assert.deepEqual(de('a1', 'VAC-RABIA').map((e) => [e.fecha, e.fechaAprox, e.trabajo]), [['2026-05-01', true, 'Vacuna antirrábica · Mayo 2026']]);
   // prueba: fecha de la muestra (invertida en el futuro y lejos del resto) y resultado
   assert.equal(de('a2', CLAVE_PRUEBA_BRUCELOSIS)[0].fecha, '2026-06-12');
   assert.equal(de('a2', CLAVE_PRUEBA_BRUCELOSIS)[0].resultado, 'Positivo');
@@ -71,14 +71,14 @@ test('pasa cada celda con su fecha y corrige día y mes invertidos', () => {
   assert.equal(r.info[r.columnas.find((c) => c.letra === 'D')!.clave].resultados.Negativo, 3);
   // jornada: la FECHA DE TRABAJO de cada animal (la de a3 estaba guardada como 07/08: es 08/07)
   assert.equal(de('a3', 'DESP-IVERMECTINA')[0].fecha, '2026-07-08');
-  assert.equal(de('a1', 'DESP-IVERMECTINA')[0].trabajo, 'Jornada sanitaria · junio 2026');
+  assert.equal(de('a1', 'DESP-IVERMECTINA')[0].trabajo, 'Jornada sanitaria · Junio 2026');
   assert.equal(de('a4', 'DESP-IVERMECTINA').length, 0, 'PENDIENTE no es aplicado');
   // Adaptador: dos productos con una marca
   assert.equal(de('a1', 'VIT-ADAPTADOR-MIN').length, 2, 'la jornada y las donantes');
   assert.equal(de('a1', 'VIT-ADAPTADOR-VIT').length, 2);
   // VIT Y MIN de donantes: la fecha propia de la celda gana a la del título
   assert.ok(de('a3', 'VIT-ADAPTADOR-MIN').some((e) => e.fecha === '2026-07-20'));
-  assert.ok(de('a1', 'VIT-ADAPTADOR-MIN').some((e) => e.fecha === '2026-07-09' && e.trabajo === 'Adaptador Min y Vit · donantes · 09/07/2026'));
+  assert.ok(de('a1', 'VIT-ADAPTADOR-MIN').some((e) => e.fecha === '2026-07-09' && e.trabajo === 'Adaptador Min y Vit · Donantes · 09/07/2026'));
   // tratamiento con fecha en la celda; un ✔ sin fecha queda con la más común de la columna (aprox.)
   assert.equal(de('a1', 'TRAT-FORTBIOTICO')[0].fecha, '2026-08-05');
   assert.equal(de('a1', 'TRAT-FORTBIOTICO')[0].tipo, 'tratamiento');
@@ -99,7 +99,7 @@ test('pasa cada celda con su fecha y corrige día y mes invertidos', () => {
   assert.equal(r.info[r.columnas.find((c) => c.letra === 'F')!.clave].invertidas, 1);
   // volver a pasar: lo contestado después en Refuerzos (guardado en la base) se conserva
   const iver = r.columnas.find((c) => c.letra === 'H')!.clave;
-  const el = eleccionesConLoGuardado(r, {}, new Map([['Jornada sanitaria · junio 2026|DESP-IVERMECTINA', 60]]));
+  const el = eleccionesConLoGuardado(r, {}, new Map([['Jornada sanitaria · Junio 2026|DESP-IVERMECTINA', 60]]));
   assert.deepEqual(el[iver], { como: 'DESP-IVERMECTINA', repetir: 60 });
   assert.equal(Object.keys(el).length, 1);
   assert.equal(r.info[r.columnas.find((c) => c.letra === 'H')!.clave].sinAplicar, 1);
@@ -134,7 +134,7 @@ test('hoja TERNEROS: se une por N.º de ternero y raza, y no repite lo que ya es
   const rab = r.eventos.filter((e) => e.producto === 'VAC-RABIA');
   assert.deepEqual(rab.map((e) => e.animal).sort(), ['t1', 't2']);
   const iver = r.eventos.filter((e) => e.producto === 'DESP-IVERMECTINA');
-  assert.deepEqual(iver.map((e) => [e.animal, e.trabajo]).sort(), [['t1', 'Jornada sanitaria · junio 2026'], ['t4', 'Jornada sanitaria · junio 2026'], ['t9', 'Jornada sanitaria · junio 2026']]);
+  assert.deepEqual(iver.map((e) => [e.animal, e.trabajo]).sort(), [['t1', 'Jornada sanitaria · Junio 2026'], ['t4', 'Jornada sanitaria · Junio 2026'], ['t9', 'Jornada sanitaria · Junio 2026']]);
   assert.equal(iver.find((e) => e.animal === 't1')!.fecha, '2026-06-24', 'se une a la jornada con su fecha más común');
   const ci = r.info[p.columnas[1].clave];
   assert.equal(ci.repetidos, 1);

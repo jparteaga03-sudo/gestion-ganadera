@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import type { Familia } from '../../../packages/reglas/src/familia.ts';
 import { finDeCria } from '../../../packages/reglas/src/produccion.ts';
-import { diasEntre, fmt, toDate } from '../../../packages/reglas/src/texto.ts';
+import { diasEntre, fmt, mayusculaInicial, toDate } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import type { Animal, EventoRepro } from '../../datos/tipos.ts';
 import { num, ordenarConteo } from '../../util.ts';
@@ -89,14 +89,14 @@ export function HistorialPartos({ datos, familia, porId }: { datos: Datos; famil
           <label className="campo-selector"><span>Desde</span><input type="text" value={desdeTxt} onChange={(e) => setDesdeTxt(e.currentTarget.value)} placeholder="dd/mm/aaaa" aria-label="Desde" /></label>
           <label className="campo-selector"><span>Hasta</span><input type="text" value={hastaTxt} onChange={(e) => setHastaTxt(e.currentTarget.value)} placeholder="dd/mm/aaaa" aria-label="Hasta" /></label>
           {(desdeTxt || hastaTxt) && <button className="boton chico" onClick={() => { setDesdeTxt(''); setHastaTxt(''); }}>Quitar fechas</button>}
-          <span className="suave">{num(vis.length)} de {num(todos.length)} partos{porFin.length ? ' · ' + porFin.map(([k, x]) => `${k.toLowerCase()} ${num(x)}`).join(' · ') : ''}</span>
+          <span className="suave">{num(vis.length)} de {num(todos.length)} partos{porFin.length ? ' · ' + porFin.map(([k, x]) => `${mayusculaInicial(k.toLowerCase())} ${num(x)}`).join(' · ') : ''}</span>
         </div>
       </div>
       <div className="rejilla">
         <div className="tarjeta dato"><span className="etiqueta">Partos</span><span className="valor">{num(conCria)}</span><span className="detalle">{num(vis.filter((p) => p.sexo === 'Hembra').length)} hembras · {num(vis.filter((p) => p.sexo === 'Macho').length)} machos</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Mal paridas</span><span className="valor">{num(n('Muerto al nacer') + n('Aborto'))}</span><span className="detalle">{num(n('Aborto'))} abortos · {num(n('Muerto al nacer'))} muertos al nacer</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Muertos antes del destete</span><span className="valor">{num(n('Muerto antes del destete'))}</span><span className="detalle">{pct(n('Muerto antes del destete'), conCria)} de los nacidos</span></div>
-        <div className="tarjeta dato"><span className="etiqueta">Destetados · al pie</span><span className="valor">{num(n('Destetado'))} · {num(n('Al pie'))}</span><span className="detalle">terneros vivos</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Destetados · Al pie</span><span className="valor">{num(n('Destetado'))} · {num(n('Al pie'))}</span><span className="detalle">Terneros vivos</span></div>
       </div>
       <div className="tarjeta">
         <TablaDatos<Parto> filas={vis} clave={(p) => p.clave} vacio="Ningún parto en esas fechas." animal={(p) => porId.get(p.madreId)} columnas={[

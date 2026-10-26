@@ -205,7 +205,7 @@ test('CDN: los 14 terneros de una IATF quedan todos (ninguno se pierde sin aviso
   const p = new Map(n.map((x) => [x.animalId, x.problemas.join(' · ')]));
   assert.equal(p.get('t0'), '', 'madre ambigua por los últimos 4: se resuelve con el servicio');
   assert.equal(p.get('t3'), 'falta el padre');
-  assert.equal(p.get('t5'), 'raza pendiente');
+  assert.equal(p.get('t5'), 'Raza pendiente');
   assert.match(p.get('t9')!, /murió/);
   assert.match(p.get('t12')!, /no se encontró la madre \(chip 982000000000000\)/);
   const g = agruparNacimientos(n, '2026-10-25');

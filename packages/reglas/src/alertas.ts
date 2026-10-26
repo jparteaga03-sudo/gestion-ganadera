@@ -54,7 +54,7 @@ export function alertasDe(a: DatosAlerta, ctx: ContextoAlertas, op: { incluirBaj
   if (t && (ctx.terneros.get(t) ?? 0) > 1) al.push(ALERTA.terneroRepetido);
   if (a.eid.length === 15 && (ctx.chips.get(a.eid) ?? 0) > 1) al.push(ALERTA.chipRepetido);
   if (a.lote === 'DESCONOCIDO' && a.estado === 'Activo') {
-    al.push(ALERTA.paradero + (a.ultimoTrabajo ? ' · último trabajo ' + fmt(a.ultimoTrabajo) : ''));
+    al.push(ALERTA.paradero + (a.ultimoTrabajo ? ' · Último trabajo ' + fmt(a.ultimoTrabajo) : ''));
   }
   if (a.raza === 'Pendiente') al.push(ALERTA.razaPendiente);
   if (estaPrenada(a.estadoRepro) && a.partoProbable && a.partoProbable < ctx.hoy) al.push(ALERTA.partoAtrasado);

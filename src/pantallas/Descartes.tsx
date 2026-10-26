@@ -40,7 +40,7 @@ export default function Descartes({ datos, ir }: Props) {
         </div>
       </div>
       <div className="rejilla">
-        <div className="tarjeta dato"><span className="etiqueta">Candidatas</span><span className="valor" style={{ color: lista.length ? 'var(--rojo)' : undefined }}>{num(lista.length)}</span><span className="detalle">activas, marcadas para descarte</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Candidatas</span><span className="valor" style={{ color: lista.length ? 'var(--rojo)' : undefined }}>{num(lista.length)}</span><span className="detalle">Activas, marcadas para descarte</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Por motivo</span><span className="detalle" style={{ fontSize: 14 }}>{porMotivo.map(([k, n]) => `${k}: ${num(n)}`).join(' · ') || '—'}</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Por tropa</span><span className="detalle" style={{ fontSize: 14 }}>{porTropa.map(([k, n]) => `${k}: ${num(n)}`).join(' · ') || '—'}</span></div>
       </div>

@@ -146,3 +146,15 @@ export function capitalizar(w: string): string {
 export function titulo(w: string): string {
   return w.toLowerCase().replace(/(^|[^\p{L}])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
 }
+
+/** Primera letra en mayúscula (oración, frase o palabra suelta): «nueva» → «Nueva», «¿cuántas?» → «¿Cuántas?».
+ *  No toca lo que empieza con número o símbolo («6 vacas», «…0636», «REI-41»). */
+export function mayusculaInicial(t: string): string {
+  const m = /^([\s¿¡("«'“]*)(\p{Ll})/u.exec(t);
+  return m ? m[1] + m[2].toLocaleUpperCase('es') + t.slice(m[0].length) : t;
+}
+
+/** Cada fragmento separado por « · » es una frase: «mañana 39,7 L · tarde 34,6 L» → «Mañana 39,7 L · Tarde 34,6 L». */
+export function frases(t: string): string {
+  return t.split(' · ').map(mayusculaInicial).join(' · ');
+}

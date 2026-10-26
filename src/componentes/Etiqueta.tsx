@@ -2,6 +2,7 @@
 // se ven como píldoras con el color propio de cada variante (src/colores.ts). TablaDatos y la planilla las ponen solas
 // según el título de la columna; cualquier pantalla puede usar <Etiqueta> o celdaDato().
 import type { CSSProperties, ReactNode } from 'react';
+import { frases } from '../../packages/reglas/src/texto.ts';
 import { COLOR_CATEGORIA, COLOR_ESTADO, COLOR_FUNCION, colorRepro, colorTropa } from '../colores.ts';
 
 let tropas: string[] = [];
@@ -12,7 +13,7 @@ export function fijarTropas(lotes: string[]) {
 export const colorDeTropa = (lote: string) => colorTropa(lote, tropas);
 
 export function Etiqueta({ color, children, titulo }: { color: string; children: ReactNode; titulo?: string }) {
-  return <span className="etq" style={{ '--c': color } as CSSProperties} title={titulo}>{children}</span>;
+  return <span className="etq" style={{ '--c': color } as CSSProperties} title={titulo}>{typeof children === 'string' ? frases(children) : children}</span>;
 }
 
 type Clase = 'tropa' | 'estado' | 'categoria' | 'funciones' | 'repro';

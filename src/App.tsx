@@ -271,7 +271,7 @@ export default function App() {
           <span>{pendientes ? 'Cambios sin guardar en ANIMALES' : 'Todo guardado'}</span>
           <span className="version-firma">
             <span className="chip-version" title={info ? `Equipo ${info.dispositivoId}` : ''}>
-              v{info?.version ?? ''}{api.enEscritorio ? '' : ' · navegador'}
+              Versión {info?.version ?? ''}{api.enEscritorio ? '' : ' · Navegador'}
             </span>
             <span className="firma" title="Creador y responsable del sistema">MVZ. Juan Pablo Arteaga R.</span>
           </span>

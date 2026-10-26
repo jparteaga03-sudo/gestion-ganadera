@@ -2,7 +2,7 @@
 // y productos sin retiro anotado) y lo que toca en los próximos 30 días.
 import { useMemo } from 'react';
 import { refuerzos, resumirTrabajosSanidad, sinRecordatorio, textoRepetir, ultimaPrueba } from '../../../packages/reglas/src/sanidad.ts';
-import { diasEntre, fmt } from '../../../packages/reglas/src/texto.ts';
+import { diasEntre, fmt, frases } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import { num } from '../../util.ts';
 import { rango } from '../repro/comun.tsx';
@@ -40,19 +40,19 @@ export function PestanaPanel({ datos, ix, ir }: { datos: Datos; ix: IndiceSanida
     <button className={'tarjeta dato tile' + (rojo ? ' rojo' : '')} onClick={() => ir(p)}>
       <span className="etiqueta">{et}</span>
       <span className="valor">{v}</span>
-      <span className="detalle">{d}</span>
+      <span className="detalle">{frases(d)}</span>
     </button>
   );
   const proximos = [...c.ya, ...c.pronto];
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="rejilla">
-        <Tile et="Trabajos sanitarios" v={num(c.trabajos.length)} d={ultimo ? `el último: ${ultimo.nombre}` : 'todavía no hay'} p="trabajos" />
+        <Tile et="Trabajos sanitarios" v={num(c.trabajos.length)} d={ultimo ? `El último: ${ultimo.nombre}` : 'Todavía no hay'} p="trabajos" />
         <Tile et="Refuerzos que ya tocan" v={num(c.ya.length)} d={nYa ? `${num(nYa)} aplicaciones pendientes · ${num(c.pronto.length)} más en 30 días` : `${num(c.pronto.length)} en los próximos 30 días`} rojo={c.ya.length > 0} p="refuerzos" />
-        <Tile et="Positivas a brucelosis por salir" v={num(c.porSalir.length)} d={c.porSalir.length ? `${c.fueraDelLote ? num(c.fueraDelLote) + ' fuera del lote aislado · ' : 'todas en el lote aislado · '}${num(c.ordeno)} en ordeño` : 'ninguna'} rojo={c.porSalir.length > 0} p="brucelosis" />
+        <Tile et="Positivas a brucelosis por salir" v={num(c.porSalir.length)} d={c.porSalir.length ? `${c.fueraDelLote ? num(c.fueraDelLote) + ' fuera del lote aislado · ' : 'Todas en el lote aislado · '}${num(c.ordeno)} en ordeño` : 'ninguna'} rojo={c.porSalir.length > 0} p="brucelosis" />
         <Tile et="Terneras de 3 a 8 meses sin cepa 19" v={num(de3a8)} d={`${num(c.terneras.sin.filter((t) => t.edad === 'menos3').length)} menores de 3 meses les tocará`} rojo={de3a8 > 0} p="brucelosis" />
-        <Tile et="Con retiro hoy" v={num(c.leche + c.carne)} d={`leche: ${num(c.leche)} en ordeño · carne: ${num(c.carne)}`} p="retiro" />
-        <Tile et="Productos sin retiro anotado" v={num(c.sinRetiro.length)} d="anótalo en Productos (0 si no tiene)" rojo={c.sinRetiro.length > 0} p="productos" />
+        <Tile et="Con retiro hoy" v={num(c.leche + c.carne)} d={`Leche: ${num(c.leche)} en ordeño · Carne: ${num(c.carne)}`} p="retiro" />
+        <Tile et="Productos sin retiro anotado" v={num(c.sinRetiro.length)} d="Anótalo en Productos (0 si no tiene)" rojo={c.sinRetiro.length > 0} p="productos" />
       </div>
 
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

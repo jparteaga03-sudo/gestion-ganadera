@@ -103,7 +103,7 @@ function ResumenDonantes({ eventos, porId, toros, volverAPasar }: { eventos: Eve
           <span className="etiqueta">Aspiraciones</span>
           <span className="valor-grande">{num(tot.opus)}</span>
           <div className="detalle-servicio">
-            <div>de {num(conAsp)} donantes</div>
+            <div>De {num(conAsp)} donantes</div>
             <div><strong>{num(tot.aspirados)}</strong> ovocitos aspirados · <strong>{num(tot.viables)}</strong> viables ({pct(tot.viables, tot.aspirados)})</div>
             <div>Promedio por aspiración: {num(tot.opus ? tot.aspirados / tot.opus : 0, 1)} aspirados · {num(tot.opus ? tot.viables / tot.opus : 0, 1)} viables</div>
           </div>
@@ -212,11 +212,11 @@ function PasarDonantes({ datos, imp, hayAspiraciones, volver, listo, fallo }: {
         <>
           <div className="rejilla">
             <div className="tarjeta dato"><span className="etiqueta">Aspiraciones (sesiones)</span><span className="valor">{num(leido.p.sesiones.length)}</span>
-              <span className="detalle">hoja «{leido.p.hoja}»</span></div>
+              <span className="detalle">Hoja «{leido.p.hoja}»</span></div>
             <div className="tarjeta dato"><span className="etiqueta">Donantes enlazadas</span><span className="valor">{num(enl.length)} de {num(leido.e.length)}</span>
               <span className="detalle">{num(porComo('chip'))} por chip · {num(porComo('registro'))} por registro{porComo('últimos 4 del chip') ? ` · ${num(porComo('últimos 4 del chip'))} por los últimos 4` : ''}</span></div>
             <div className="tarjeta dato"><span className="etiqueta">Aspiraciones a guardar</span><span className="valor">{num(eventos.filter((x) => x.tipo === 'aspiracion').length)}</span>
-              <span className="detalle">más {num(eventos.filter((x) => x.tipo === 'recomendacion').length)} con toros recomendados</span></div>
+              <span className="detalle">Más {num(eventos.filter((x) => x.tipo === 'recomendacion').length)} con toros recomendados</span></div>
           </div>
           <TablaDatos<{ k: number; fecha: string; empresa: string; n: number; a: number; v: number }>
             filas={leido.p.sesiones.map((se, k) => {
@@ -246,7 +246,7 @@ function PasarDonantes({ datos, imp, hayAspiraciones, volver, listo, fallo }: {
             <details className="aviso info">
               <summary style={{ cursor: 'pointer' }}><strong>{num(avisos.length)} donantes con el chip distinto en la planilla y en tu base</strong> (se enlazaron por el registro)</summary>
               <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-                {avisos.map((x) => <li key={x.donante.fila}>Fila {x.donante.fila}: {x.donante.registro} · chip en la planilla {x.donante.eid} — {x.aviso}</li>)}
+                {avisos.map((x) => <li key={x.donante.fila}>Fila {x.donante.fila}: {x.donante.registro} · Chip en la planilla {x.donante.eid} — {x.aviso}</li>)}
               </ul>
             </details>
           )}

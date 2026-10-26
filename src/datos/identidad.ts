@@ -1,6 +1,7 @@
 // Identificación de un animal en las listas (sin React, para usarla también al exportar a Excel):
 // el chip sin espacios con los últimos 4 números aparte y el registro que tenga (L.A., RGD o RGN).
 import type { Animal } from './tipos.ts';
+import { mayusculaInicial } from '../../packages/reglas/src/texto.ts';
 
 export type Ident = Pick<Animal, 'eid' | 'eid4' | 'ternero' | 'lomo' | 'la' | 'rgd' | 'rgn' | 'identificacion'> & { estado?: string; baja?: string };
 
@@ -19,9 +20,9 @@ export function registroDe(a: Ident): string {
 export function partesChip(a: Ident): [string, string] {
   if (a.eid) return [a.eid.slice(0, -4), a.eid.slice(-4)];
   if (a.eid4) return ['…', a.eid4];
-  if (a.ternero) return ['ternero ', a.ternero];
-  if (a.lomo) return ['lomo ', a.lomo];
-  return ['', a.identificacion || 'sin identificación'];
+  if (a.ternero) return ['Ternero ', a.ternero];
+  if (a.lomo) return ['Lomo ', a.lomo];
+  return ['', mayusculaInicial(a.identificacion || 'sin identificación')];
 }
 
 /** Texto plano para mensajes: «982000411234567 · L.A. AF-1234». */

@@ -55,7 +55,7 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
       <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <h1 style={{ margin: 0 }}>{j.nombre}</h1>
-          <span className="muted">Avance · {fmt(j.fecha)}{j.estado === 'cerrada' ? ' · cerrada' : ''}</span>
+          <span className="muted">Avance · {fmt(j.fecha)}{j.estado === 'cerrada' ? ' · Cerrada' : ''}</span>
         </div>
         <div className="fila" style={{ gap: 8 }}>
           <BotonExcel texto="Descargar Excel de la jornada" armar={() => ({
@@ -80,11 +80,11 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
       {aviso && <div className="aviso error" onClick={() => setAviso('')}><span>{aviso}</span></div>}
       <div className="rejilla">
         <div className="tarjeta dato"><span className="etiqueta">En lista</span><span className="valor">{num(r.enLista)}</span><span className="detalle">{j.alcance.lotes.length ? j.alcance.lotes.join(', ') : 'todos los activos'}</span></div>
-        <div className="tarjeta dato"><span className="etiqueta">Vinieron</span><span className="valor">{num(r.vinieron)}</span><span className="detalle">{pct0} de la lista{r.fueraDeLista ? ` · ${num(r.fueraDeLista)} fuera de lista` : ''}{r.conBaja.length ? ` · sin contar ${num(r.conBaja.length)} con baja` : ''}</span></div>
-        <div className="tarjeta dato"><span className="etiqueta">Faltan</span><span className="valor" style={{ color: r.faltan.length ? 'var(--rojo)' : undefined }}>{num(r.faltan.length)}</span><span className="detalle">en lista y todavía no pasaron</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Vinieron</span><span className="valor">{num(r.vinieron)}</span><span className="detalle">{pct0} de la lista{r.fueraDeLista ? ` · ${num(r.fueraDeLista)} fuera de lista` : ''}{r.conBaja.length ? ` · Sin contar ${num(r.conBaja.length)} con baja` : ''}</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Faltan</span><span className="valor" style={{ color: r.faltan.length ? 'var(--rojo)' : undefined }}>{num(r.faltan.length)}</span><span className="detalle">En lista y todavía no pasaron</span></div>
         {conLeche && <div className="tarjeta dato"><span className="etiqueta">Leche del día</span><span className="valor">{num(r.leche.litros, 1)} L</span><span className="detalle">{num(r.leche.enProduccion)} en producción · {num(r.leche.secas)} secas{r.leche.promedio !== null ? ` · ${num(r.leche.promedio, 1)} L por vaca` : ''}</span></div>}
         <div className="tarjeta dato"><span className="etiqueta">Trabajadas</span><span className="valor">{num(r.trabajadas)}</span><span className="detalle">{num(r.noTrabajadas)} vinieron sin trabajarse</span></div>
-        {j.actividades.calif && <div className="tarjeta dato"><span className="etiqueta">Calificación</span><span className="valor">{num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))}</span><span className="detalle">entran a servicio · {num(r.refugadas)} refugo · {num(r.descartes)} descarte</span></div>}
+        {j.actividades.calif && <div className="tarjeta dato"><span className="etiqueta">Calificación</span><span className="valor">{num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))}</span><span className="detalle">Entran a servicio · {num(r.refugadas)} refugo · {num(r.descartes)} descarte</span></div>}
         {j.actividades.peso && <div className="tarjeta dato"><span className="etiqueta">Pesadas</span><span className="valor">{num(r.pesados)}</span><span className="detalle">{r.promedio !== null ? `promedio ${num(r.promedio, 1)} kg` : ''}</span></div>}
       </div>
 
@@ -92,9 +92,9 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
         <div className="panel turnos-leche">
           <span className="etiqueta-seccion">Turnos del control lechero</span>
           <div className="turnos-cifras">
-            <div><span className="n">{num(turnos.manana)}</span><span className="t">vacas en la mañana</span></div>
-            <div><span className="n">{num(turnos.tarde)}</span><span className="t">vacas en la tarde</span></div>
-            <div><span className="n">{num(turnos.ambos)}</span><span className="t">en los dos turnos{turnos.secas ? ` (${num(turnos.secas)} secas)` : ''}</span></div>
+            <div><span className="n">{num(turnos.manana)}</span><span className="t">Vacas en la mañana</span></div>
+            <div><span className="n">{num(turnos.tarde)}</span><span className="t">Vacas en la tarde</span></div>
+            <div><span className="n">{num(turnos.ambos)}</span><span className="t">En los dos turnos{turnos.secas ? ` (${num(turnos.secas)} secas)` : ''}</span></div>
           </div>
           {turnos.distinto
             ? <div className="aviso atencion"><strong>⚠ No vino la misma cantidad de vacas: {num(turnos.manana)} en la mañana y {num(turnos.tarde)} en la tarde.</strong></div>
@@ -113,7 +113,7 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
             <div>
               <span className="etiqueta-seccion">No vinieron a ningún turno: {num(r.faltan.length + turnos.sinLitros.length)}</span>
               <span className="suave" style={{ display: 'block' }}>{num(r.faltan.length)} de la lista no pasaron por la manga{turnos.sinLitros.length ? ` · ${num(turnos.sinLitros.length)} pasaron sin litros anotados` : ''}. Están en «Faltan».</span>
-              {turnos.sinLitros.length > 0 && <ul>{turnos.sinLitros.map((id) => { const a = porId.get(id); return <li key={id}>{a ? <ChipAnimal a={a} /> : id}<span className="suave"> · pasó sin litros</span></li>; })}</ul>}
+              {turnos.sinLitros.length > 0 && <ul>{turnos.sinLitros.map((id) => { const a = porId.get(id); return <li key={id}>{a ? <ChipAnimal a={a} /> : id}<span className="suave"> · Pasó sin litros</span></li>; })}</ul>}
             </div>
           </div>
         </div>

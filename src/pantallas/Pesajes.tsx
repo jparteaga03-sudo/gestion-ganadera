@@ -136,7 +136,7 @@ export default function Pesajes({ datos, ir, recargar }: Props) {
           ['panel', 'Panel'],
           ['trabajos', 'Pesajes'],
           ['planes', `Planes de pesaje${planesTocan.length ? ` (${planesTocan.length})` : ''}`],
-          ['dia0', 'Día 0 · calificación'],
+          ['dia0', 'Día 0 · Calificación'],
           ['hoja', 'Hoja de pesos'],
         ] as [PestanaPes, string][]).map(([p, t]) => (
           <button key={p} role="tab" aria-selected={pestana === p} className={pestana === p ? 'activa' : ''} onClick={() => setPestana(p)}>{t}</button>

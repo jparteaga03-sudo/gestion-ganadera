@@ -77,7 +77,7 @@ export function tituloSemana(lunes: Fecha): string {
 
 export function fechaLargaCal(f: Fecha): string {
   const [y, m, d] = f.split('-').map(Number);
-  const dia = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'][diaSemana(f)];
+  const dia = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'][diaSemana(f)];
   return `${dia} ${d} de ${MESES_CAL[m - 1]} de ${y}`;
 }
 
@@ -113,8 +113,8 @@ export function atencion(items: ItemCal[], hoy: Fecha, avisoDias: number, capas:
     // las campañas solo avisan al empezar; los atrasos se miran en partos, protocolos, diagnósticos, refuerzos, trámites y recordatorios
     if (it.capa === 'campanas') { if (d >= 0 && d <= avisoDias) r.push({ item: it, nivel: 'info', texto: d === 0 ? 'empieza hoy' : `empieza en ${d} ${d === 1 ? 'día' : 'días'}` }); continue; }
     if (d < 0 && (it.capa === 'manejo' || it.capa === 'sanidad' && it.id.startsWith('ret:'))) continue;
-    if (d < 0 && d >= -180) r.push({ item: it, nivel: 'rojo', texto: `atrasado ${-d} ${d === -1 ? 'día' : 'días'} (${fmt(it.fecha)})` });
-    else if (d >= 0 && d <= avisoDias) r.push({ item: it, nivel: 'ambar', texto: d === 0 ? 'hoy' : `en ${d} ${d === 1 ? 'día' : 'días'} (${fmt(it.fecha)})` });
+    if (d < 0 && d >= -180) r.push({ item: it, nivel: 'rojo', texto: `Atrasado ${-d} ${d === -1 ? 'día' : 'días'} (${fmt(it.fecha)})` });
+    else if (d >= 0 && d <= avisoDias) r.push({ item: it, nivel: 'ambar', texto: d === 0 ? 'Hoy' : `En ${d} ${d === 1 ? 'día' : 'días'} (${fmt(it.fecha)})` });
   }
   return r.sort((a, b) => (a.nivel === b.nivel ? a.item.fecha.localeCompare(b.item.fecha) : a.nivel === 'rojo' ? -1 : b.nivel === 'rojo' ? 1 : a.nivel === 'ambar' ? -1 : 1));
 }
@@ -132,7 +132,7 @@ export function itemsCampanas(
     r.push({ id: 'c:' + c.id, capa: 'campanas', fecha: c.desde, hasta: c.hasta ?? c.desde, titulo: c.nombre, detalle: `${c.tipo} · ${c.animales} animales · ${c.estado === 'cerrada' ? 'terminada' : 'en curso'}`, ir: 'jornada', hecho: c.estado === 'cerrada', ref: c.id });
   }
   for (const j of jornadas) {
-    r.push({ id: 'j:' + j.id, capa: 'campanas', fecha: j.fecha, titulo: 'Jornada · ' + j.tipo, detalle: `${j.nombre} · vinieron ${j.vinieron}${j.estado === 'cerrada' ? ' · terminada' : ' · abierta'}`, ir: 'jornada', hecho: j.estado === 'cerrada', ref: j.id });
+    r.push({ id: 'j:' + j.id, capa: 'campanas', fecha: j.fecha, titulo: 'Jornada · ' + j.tipo, detalle: `${j.nombre} · Vinieron ${j.vinieron}${j.estado === 'cerrada' ? ' · Terminada' : ' · Abierta'}`, ir: 'jornada', hecho: j.estado === 'cerrada', ref: j.id });
   }
   return r;
 }
@@ -228,12 +228,12 @@ export function itemControlLechero(fechas: Fecha[], hoy: Fecha): ItemCal | null 
 export function itemsTramites(plazos: { clave: string; tipo: 'CDS' | 'CDN'; titulo: string; vence: Fecha; n: number }[]): ItemCal[] {
   return plazos.map((p) => ({
     id: 'aso:' + p.clave, capa: 'tramites' as CapaCal, fecha: p.vence, titulo: `${p.tipo === 'CDS' ? 'Comunicar servicio' : 'Comunicar nacimiento'} · ${p.titulo}`,
-    detalle: `${p.n} ${p.tipo === 'CDS' ? (p.n === 1 ? 'servicio' : 'servicios') : (p.n === 1 ? 'ternero' : 'terneros')} · vence el ${fmt(p.vence)}`, ir: 'asocebu',
+    detalle: `${p.n} ${p.tipo === 'CDS' ? (p.n === 1 ? 'servicio' : 'servicios') : (p.n === 1 ? 'ternero' : 'terneros')} · Vence el ${fmt(p.vence)}`, ir: 'asocebu',
   }));
 }
 
 export function itemsRecordatorios(recs: { id: string; fecha: Fecha; texto: string; hecho: boolean }[]): ItemCal[] {
-  return recs.map((x) => ({ id: 'rec:' + x.id, capa: 'record' as CapaCal, fecha: x.fecha, titulo: x.texto, detalle: x.hecho ? 'Recordatorio · hecho' : 'Recordatorio', ir: 'calendario', hecho: x.hecho, ref: x.id }));
+  return recs.map((x) => ({ id: 'rec:' + x.id, capa: 'record' as CapaCal, fecha: x.fecha, titulo: x.texto, detalle: x.hecho ? 'Recordatorio · Hecho' : 'Recordatorio', ir: 'calendario', hecho: x.hecho, ref: x.id }));
 }
 
 // ---------------------------------------------------------------- lo que ya se hizo (hecho = true)
@@ -260,7 +260,7 @@ export function itemsSanidadHecha(eventos: { animalId: string; fecha: Fecha | nu
     const que = l.every((e) => e.tipo === 'prueba') ? 'Prueba' : l.every((e) => e.tipo === 'tratamiento') ? 'Tratamiento' : 'Aplicación';
     return {
       id: `sh:${k}`, capa: 'sanidad' as CapaCal, fecha, titulo: `${que} · ${nombre || 'sanidad'}`, ir: 'sanidad', hecho: true,
-      detalle: `${plural(n, 'animal', 'animales')}${productos.length ? ' · ' + productos.slice(0, 4).join(', ') + (productos.length > 4 ? '…' : '') : ''}${l.some((e) => e.fechaAprox) ? ' · fecha aprox.' : ''}`,
+      detalle: `${plural(n, 'animal', 'animales')}${productos.length ? ' · ' + productos.slice(0, 4).join(', ') + (productos.length > 4 ? '…' : '') : ''}${l.some((e) => e.fechaAprox) ? ' · Fecha aprox.' : ''}`,
     };
   });
 }
@@ -277,7 +277,7 @@ export function itemsPesajesHechos(eventos: { animalId: string; fecha: Fecha | n
     return {
       id: `ph:${k}`, capa: 'pesajes' as CapaCal, fecha, ir: 'pesajes', hecho: true,
       titulo: /^(pes|d[ií]a 0|calif|condici)/i.test(trabajo) ? trabajo : `${pesos ? 'Pesaje' : cal ? 'Calificación' : 'Condición corporal'} · ${trabajo || 'sin nombre'}`,
-      detalle: partes.join(' · ') + (g.some((e) => e.fechaAprox) ? ' · fecha aprox.' : ''),
+      detalle: partes.join(' · ') + (g.some((e) => e.fechaAprox) ? ' · Fecha aprox.' : ''),
     };
   });
 }
@@ -287,7 +287,7 @@ export function itemsReproHecha(eventos: { animalId: string; fecha: Fecha | null
   return [...agrupar(eventos, (e) => (e.fecha ? `${e.fecha}|${e.programa}|${e.etapa}` : null))].map(([k, g]) => {
     const [fecha, programa, etapa] = k.split('|');
     const n = new Set(g.map((e) => e.animalId)).size;
-    return { id: `rh:${k}`, capa: 'protocolos' as CapaCal, fecha, titulo: `${etapa || 'Reproducción'} · ${programa || 'sin trabajo'}`, detalle: plural(n, 'animal', 'animales'), ir: 'reproduccion', hecho: true };
+    return { id: `rh:${k}`, capa: 'protocolos' as CapaCal, fecha, titulo: `${etapa || 'Reproducción'} · ${programa || 'Sin trabajo'}`, detalle: plural(n, 'animal', 'animales'), ir: 'reproduccion', hecho: true };
   });
 }
 
@@ -312,7 +312,7 @@ export function itemsAsocebuHechos(docs: { id: string; tipo: string; numero: num
   return docs.filter((d) => d.fecha || d.creadoEn).map((d) => ({
     id: `ah:${d.id}`, capa: 'tramites' as CapaCal, fecha: (d.fecha || d.creadoEn).slice(0, 10), ir: 'asocebu', hecho: true,
     titulo: `${d.tipo === 'CDS' ? 'Comunicación de servicio' : 'Comunicación de nacimiento'}${d.numero !== null ? ' N.º ' + d.numero : ''}`,
-    detalle: `${d.titulo}${d.filas ? ' · ' + plural(d.filas, d.tipo === 'CDS' ? 'servicio' : 'ternero', d.tipo === 'CDS' ? 'servicios' : 'terneros') : ''} · creada`,
+    detalle: `${d.titulo}${d.filas ? ' · ' + plural(d.filas, d.tipo === 'CDS' ? 'servicio' : 'ternero', d.tipo === 'CDS' ? 'servicios' : 'terneros') : ''} · Creada`,
   }));
 }
 
@@ -326,7 +326,7 @@ export function itemsPlanes(planes: { id: string; nombre: string; frecuencia: nu
     }
     for (const f of p.tocan) {
       r.push({ id: `pl:${p.id}:${f}`, capa: 'pesajes', fecha: f, titulo: `Pesar · ${p.nombre}`, ir: 'pesajes', ref: p.id,
-        detalle: `Plan de pesaje: ${p.animales} animales · cada ${p.frecuencia} días` });
+        detalle: `Plan de pesaje: ${p.animales} animales · Cada ${p.frecuencia} días` });
     }
   }
   return r;

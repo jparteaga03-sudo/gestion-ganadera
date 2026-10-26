@@ -700,7 +700,7 @@ export function historialDelExcel(
           const calc = !fD && fTr ? sumarDias(fTr, 35) : null;
           nuevo(a, b, cDiag, {
             tipo: 'diagnostico', fecha: fD ?? calc, fechaAprox: !!calc,
-            titulo: `Diagnóstico: ${d.r.toLowerCase()}${sexo ? ' · ' + sexo.toLowerCase() : ''}`, resultado: d.r, sexoFeto: sexo,
+            titulo: `Diagnóstico: ${d.r.toLowerCase()}${sexo ? ' · ' + capitalizar(sexo) : ''}`, resultado: d.r, sexoFeto: sexo,
             vieneDe: iServ, toro, donante, donanteAnimal: eventos[iServ].donanteAnimal,
           });
         }

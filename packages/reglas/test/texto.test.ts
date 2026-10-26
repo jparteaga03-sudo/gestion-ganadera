@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { s, eidNorm, lomoNorm, numNorm, regNorm, toDate, fmt, fechaDe, fechaDeTitulo, diasEntre, sumarDias, titulo, capitalizar } from '../src/texto.ts';
+import { s, eidNorm, lomoNorm, numNorm, regNorm, toDate, fmt, fechaDe, fechaDeTitulo, diasEntre, sumarDias, titulo, capitalizar, mayusculaInicial, frases } from '../src/texto.ts';
 
 test('s: texto de celda, números enteros sin decimales y HOLANDO = Holstein', () => {
   assert.equal(s(null), '');
@@ -50,4 +50,17 @@ test('mayúsculas como en Python', () => {
   assert.equal(titulo('GIROLANDO'), 'Girolando');
   assert.equal(titulo('CRIOLLA DE GYR'), 'Criolla De Gyr');
   assert.equal(capitalizar('MAGNUS'), 'Magnus');
+});
+
+test('mayúscula al iniciar cada frase o palabra suelta', () => {
+  assert.equal(mayusculaInicial('nueva'), 'Nueva');
+  assert.equal(mayusculaInicial('ñandú'), 'Ñandú');
+  assert.equal(mayusculaInicial('¿cuántas?'), '¿Cuántas?');
+  assert.equal(mayusculaInicial('6 vacas'), '6 vacas');
+  assert.equal(mayusculaInicial('…0636'), '…0636');
+  assert.equal(mayusculaInicial('REI-41'), 'REI-41');
+  assert.equal(mayusculaInicial(''), '');
+  assert.equal(frases('mañana 39,7 L · tarde 34,6 L'), 'Mañana 39,7 L · Tarde 34,6 L');
+  assert.equal(frases('sin registro · Girolando'), 'Sin registro · Girolando');
+  assert.equal(frases('REI-41 · 12 L · 3 días'), 'REI-41 · 12 L · 3 días');
 });

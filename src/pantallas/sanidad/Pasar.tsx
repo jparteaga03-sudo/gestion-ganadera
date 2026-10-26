@@ -134,15 +134,15 @@ export function PasarSanidad({ datos, imp, hayEventos, volver, listo, fallo }: P
         <>
           <div className="rejilla">
             <div className="tarjeta dato"><span className="etiqueta">Aplicaciones, tratamientos y pruebas</span><span className="valor">{num(r.eventos.length)}</span>
-              <span className="detalle">cada ✔ de Adaptador Min y Vit son dos productos</span></div>
+              <span className="detalle">Cada ✔ de Adaptador Min y Vit son dos productos</span></div>
             <div className="tarjeta dato"><span className="etiqueta">Animales</span><span className="valor">{num(animalesCon)}</span>
-              <span className="detalle">de {num(datos.animales.length)}</span></div>
+              <span className="detalle">De {num(datos.animales.length)}</span></div>
             <div className="tarjeta dato"><span className="etiqueta">Trabajos sanitarios</span><span className="valor">{num(trabajos.length)}</span>
-              <span className="detalle">jornadas, muestreo, tratamientos…</span></div>
+              <span className="detalle">Jornadas, muestreo, tratamientos…</span></div>
             <div className="tarjeta dato"><span className="etiqueta">Fechas corregidas</span><span className="valor">{num(suma('invertidas'))}</span>
-              <span className="detalle">día y mes invertidos por Excel</span></div>
+              <span className="detalle">Día y mes invertidos por Excel</span></div>
             <div className="tarjeta dato"><span className="etiqueta">Fechas aproximadas</span><span className="valor">{num(suma('aprox'))}</span>
-              <span className="detalle">el título solo dice el mes o faltaba la fecha</span></div>
+              <span className="detalle">El título solo dice el mes o faltaba la fecha</span></div>
           </div>
 
           <div className="caja-formulario">
@@ -193,7 +193,7 @@ export function PasarSanidad({ datos, imp, hayEventos, volver, listo, fallo }: P
                 filaClase={(f) => (!f.fija && !f.pasa && f.x.n > 0 && f.x.como === COMO_NO ? 'fila-no-pasa' : '')}
                 columnas={[
                   { titulo: 'Columna', valor: (f) => (f.c.hoja === 'TERNEROS' ? 'TERNEROS · ' : '') + f.c.letra, clase: () => 'ident' },
-                  { titulo: 'Título en tu Excel', valor: (f) => f.c.titulo, celda: (f) => <>{f.c.titulo}{f.x.ejemplos.length > 0 && <div className="suave">ej.: {f.x.ejemplos.join(' · ')}</div>}</> },
+                  { titulo: 'Título en tu Excel', valor: (f) => f.c.titulo, celda: (f) => <>{f.c.titulo}{f.x.ejemplos.length > 0 && <div className="suave">Ej.: {f.x.ejemplos.join(' · ')}</div>}</> },
                   {
                     titulo: 'Se guarda como', valor: (f) => (f.fija ? textoComo(f.c.sugerido) : f.x.como === COMO_NO ? 'No pasar' : f.x.como === COMO_ADAPTADOR ? 'Adaptador Min + Adaptador Vit' : (porClave.get(f.x.como)?.nombre ?? f.x.como)),
                     celda: (f) => (f.fija ? <span className="suave">{textoComo(f.c.sugerido)}</span> : (
@@ -217,7 +217,7 @@ export function PasarSanidad({ datos, imp, hayEventos, volver, listo, fallo }: P
                   },
                   {
                     titulo: 'Animales', num: true, valor: (f) => (f.fija ? f.x.n : f.x.aplicados),
-                    celda: (f) => <>{f.fija ? num(f.x.n) : <strong>{num(f.x.aplicados)}</strong>}{!f.fija && f.x.n !== f.x.aplicados && <div className="suave">de {num(f.x.n)} celdas</div>}</>,
+                    celda: (f) => <>{f.fija ? num(f.x.n) : <strong>{num(f.x.aplicados)}</strong>}{!f.fija && f.x.n !== f.x.aplicados && <div className="suave">De {num(f.x.n)} celdas</div>}</>,
                   },
                   {
                     titulo: 'Fecha y qué revisar', valor: (f) => [f.x.fechaTxt, ...f.revisar].join(' · '), clase: () => 'revisar',

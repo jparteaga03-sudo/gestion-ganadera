@@ -70,7 +70,7 @@ export function lineaVacunas(rs: ResultadoRegla<Animal>[]): { linea: string; ya:
   const ya = rs.reduce((s, r) => s + r.ya.length, 0);
   const pronto = rs.reduce((s, r) => s + r.pronto.length, 0);
   if (!rs.length) return { linea: 'sin reglas: agrega las vacunas del calendario', ya: 0 };
-  if (!venc && !ya) return { linea: `${num(rs.length)} vacunas · todos al día${pronto ? ` · ${num(pronto)} en 30 días` : ''}`, ya: 0 };
+  if (!venc && !ya) return { linea: `${num(rs.length)} vacunas · Todos al día${pronto ? ` · ${num(pronto)} en 30 días` : ''}`, ya: 0 };
   return { linea: `${num(venc)} vencidas · ${num(ya)} ya se pueden aplicar · ${num(pronto)} en 30 días`, ya: venc + ya };
 }
 
@@ -105,7 +105,7 @@ export function AlertasVacunasInicio({ datos, ir }: { datos: Datos; ir: (p: Pant
       {lineas.slice(0, 3).map((l) => (
         <button key={l.regla.id + l.nivel + l.texto} className={'linea ' + l.nivel} onClick={() => abrir(l.regla.id)}>{l.nivel === 'vencida' ? '⚠ ' : '● '}{l.texto}</button>
       ))}
-      {lineas.length > 3 && <button className="mas" onClick={() => abrir(lineas[3].regla.id)}>y {num(lineas.length - 3)} {lineas.length - 3 === 1 ? 'alerta más' : 'alertas más'} · ver todas ›</button>}
+      {lineas.length > 3 && <button className="mas" onClick={() => abrir(lineas[3].regla.id)}>Y {num(lineas.length - 3)} {lineas.length - 3 === 1 ? 'alerta más' : 'alertas más'} · Ver todas ›</button>}
     </section>
   );
 }
@@ -278,7 +278,7 @@ function ListaRegla({ r, datos, pestana, setPestana, recargar, avisar }: {
         { titulo: 'Sexo', valor: (x) => x.a.sexo },
         { titulo: 'Categoría', valor: (x) => x.a.categoria },
         { titulo: 'Tropa', valor: (x) => x.a.lote },
-        { titulo: 'Nacimiento', valor: (x) => x.a.nacimiento, celda: (x) => (x.a.nacimiento ? fmt(x.a.nacimiento) : <span className="suave">sin fecha</span>) },
+        { titulo: 'Nacimiento', valor: (x) => x.a.nacimiento, celda: (x) => (x.a.nacimiento ? fmt(x.a.nacimiento) : <span className="suave">Sin fecha</span>) },
         { titulo: 'Edad (meses)', num: true, valor: (x) => x.meses, celda: (x) => (x.meses === null ? '' : num(x.meses)) },
         { titulo: 'Le toca', valor: (x) => x.dosisTxt },
         { titulo: 'Ventana', valor: (x) => x.desde ?? '', celda: (x) => <>{ventana(x)}{x.estado === 'pronto' && x.desde ? <span className="suave"> ({relativo(x.desde, hoy)})</span> : null}</> },

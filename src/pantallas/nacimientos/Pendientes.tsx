@@ -176,7 +176,7 @@ export default function PartosPendientes({ datos, dias, setDias, registrar }: { 
         </div>
         {rango && (
           <div className="desplegable">
-            <span className="etiqueta-seccion">Desde · hasta</span>
+            <span className="etiqueta-seccion">Desde · Hasta</span>
             <span className="fila" style={{ gap: 6 }}>
               <input type="text" value={desdeTxt} onChange={(e) => setDesdeTxt(e.currentTarget.value)} placeholder="dd/mm/aaaa" aria-label="Desde" style={{ width: 110 }} />
               <input type="text" value={hastaTxt} onChange={(e) => setHastaTxt(e.currentTarget.value)} placeholder="dd/mm/aaaa" aria-label="Hasta" style={{ width: 110 }} />
@@ -212,8 +212,8 @@ export default function PartosPendientes({ datos, dias, setDias, registrar }: { 
         <BotonExcel texto="Planilla en Excel" armar={() => ({ nombre: nombreArchivo('Planilla de partos', hoy), datos: excelPlanillaPartos(visibles, textoFiltros(), hoy) })} />
       </div>
       <TablaDatos filas={filas} clave={(x) => x.a.id} alFiltrar={setVisibles} vacio="Ninguna preñada con estos filtros." filaClase={(x) => (x.metodo === 'FIV' ? 'fila-fiv' : '')} columnas={[
-        { titulo: 'Parto probable', valor: (x) => x.fecha ?? '', celda: (x) => (x.fecha ? <strong>{fmt(x.fecha)}</strong> : <span className="resultado falta">sin fecha</span>) },
-        { titulo: 'Faltan', num: true, valor: (x) => x.faltan, celda: (x) => (x.faltan === null ? '' : x.faltan < 0 ? `pasó hace ${num(-x.faltan)} días` : x.faltan === 0 ? 'hoy' : `${num(x.faltan)} días`), clase: (x) => (x.faltan === null ? '' : x.faltan < 0 ? 'resultado mal' : x.faltan <= 7 ? 'resultado falta' : '') },
+        { titulo: 'Parto probable', valor: (x) => x.fecha ?? '', celda: (x) => (x.fecha ? <strong>{fmt(x.fecha)}</strong> : <span className="resultado falta">Sin fecha</span>) },
+        { titulo: 'Faltan', num: true, valor: (x) => x.faltan, celda: (x) => (x.faltan === null ? '' : x.faltan < 0 ? `Pasó hace ${num(-x.faltan)} días` : x.faltan === 0 ? 'Hoy' : `${num(x.faltan)} días`), clase: (x) => (x.faltan === null ? '' : x.faltan < 0 ? 'resultado mal' : x.faltan <= 7 ? 'resultado falta' : '') },
         { titulo: 'Madre (chip)', valor: (x) => x.a.eid || textoAnimal(x.a), celda: (x) => <ChipAnimal a={x.a} /> },
         { titulo: 'Registro', valor: (x) => registroDe(x.a) || x.registroMadre },
         { titulo: 'Tropa', valor: (x) => x.a.lote },

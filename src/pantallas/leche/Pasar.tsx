@@ -54,8 +54,8 @@ export function PasarLeche({ datos, volver, guardar, quitados = new Set() }: { d
           <div className="rejilla">
             <div className="tarjeta dato"><span className="etiqueta">Controles</span><span className="valor">{num(p.controles.length)}</span><span className="detalle">{p.controles.map((c) => fmt(c.fecha)).join(' · ')}</span></div>
             <div className="tarjeta dato"><span className="etiqueta">Vacas en la hoja</span><span className="valor">{num(p.filas.length)}</span><span className="detalle">{num(enlazadas.length - sin.length)} encontradas: {num(como('chip'))} por chip, {num(como('chip con un número de menos'))} por el chip con un número de menos, {num(como('lomo'))} por lomo, {num(como('últimos 4 del chip'))} por los últimos 4</span></div>
-            <div className="tarjeta dato"><span className="etiqueta">Sin encontrar</span><span className="valor" style={{ color: sin.length ? 'var(--rojo)' : undefined }}>{num(sin.length)}</span><span className="detalle">no se guardan (revisa el chip o el lomo)</span></div>
-            <div className="tarjeta dato"><span className="etiqueta">Litros escritos como texto</span><span className="valor">{num(p.textosComoNumero)}</span><span className="detalle">se leen igual (en tu Excel, SUMA no los cuenta)</span></div>
+            <div className="tarjeta dato"><span className="etiqueta">Sin encontrar</span><span className="valor" style={{ color: sin.length ? 'var(--rojo)' : undefined }}>{num(sin.length)}</span><span className="detalle">No se guardan (revisa el chip o el lomo)</span></div>
+            <div className="tarjeta dato"><span className="etiqueta">Litros escritos como texto</span><span className="valor">{num(p.textosComoNumero)}</span><span className="detalle">Se leen igual (en tu Excel, SUMA no los cuenta)</span></div>
           </div>
           <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <h2>Así queda cada control</h2>

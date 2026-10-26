@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { bajasEnRango, causaCorta, indiceMortalidad, muertesPorMes, murioEnPeriodo } from '../../packages/reglas/src/bajas.ts';
-import { fmt, toDate } from '../../packages/reglas/src/texto.ts';
+import { fmt, frases, toDate } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import { excelLista, nombreArchivo } from '../datos/exportarSanidad.ts';
 import type { Animal } from '../datos/tipos.ts';
@@ -24,8 +24,8 @@ interface Props {
   ir: (p: Pantalla, alerta?: string) => void;
 }
 
-const MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-const MES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+const MES_CORTO = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const TIPO_TXT: Record<string, string> = { Muerto: 'Muerte', Vendido: 'Venta', Descarte: 'Descarte' };
 
 type Vista = 'hub' | 'muertes' | 'descartes' | 'ventas' | 'mortalidad' | 'excel';
@@ -39,7 +39,7 @@ const SUBS: { k: Exclude<Vista, 'hub'>; t: string; dibujo: NombreDibujo; color: 
 ];
 
 const mesTxt = (k: string) => (k === 'sin fecha' ? 'Sin fecha' : `${MES[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`);
-const fechaBaja = (a: Animal) => (a.bajaFecha ? fmt(a.bajaFecha) + (a.bajaFechaAprox ? ' aprox.' : '') : <span className="suave">sin fecha</span>);
+const fechaBaja = (a: Animal) => (a.bajaFecha ? fmt(a.bajaFecha) + (a.bajaFechaAprox ? ' aprox.' : '') : <span className="suave">Sin fecha</span>);
 const destinoTxt = (a: Animal) => (a.estado === 'Muerto' ? '' : a.bajaDestino || 'Sin especificar');
 const contar = (l: Animal[], k: (a: Animal) => string) => ordenarConteo(l.reduce((m, a) => { const x = k(a); m[x] = (m[x] ?? 0) + 1; return m; }, {} as Record<string, number>));
 
@@ -66,10 +66,10 @@ export default function Bajas({ datos, ir }: Props) {
     const ind = indiceMortalidad(datos.animales, 'categoria', `${anio}-01-01`, hoy).total;
     const causa = contar(m, (a) => causaCorta(a.bajaCausa)).find(([k]) => k !== 'Desconocida');
     return {
-      muertes: `${num(m.length)} muertes · ${num(enAnio(m))} en ${anio}${causa ? ` · causa principal: ${causa[0].toLowerCase()}` : ''}`,
-      descartes: `${num(d.length)} descartes · ${num(enAnio(d))} en ${anio} · ${contar(d, destinoTxt).map(([k, n]) => `${k.toLowerCase()} ${num(n)}`).join(', ') || 'ninguno'}`,
+      muertes: `${num(m.length)} muertes · ${num(enAnio(m))} en ${anio}${causa ? ` · Causa principal: ${causa[0].toLowerCase()}` : ''}`,
+      descartes: frases(`${num(d.length)} descartes · ${num(enAnio(d))} en ${anio} · ${contar(d, destinoTxt).map(([k, n]) => `${k.toLowerCase()} ${num(n)}`).join(', ') || 'ninguno'}`),
       ventas: `${num(v.length)} ventas · ${num(enAnio(v))} en ${anio}${v.some((a) => a.bajaPrecio !== null) ? ` · ${num(v.reduce((s, a) => s + (a.bajaPrecio ?? 0), 0))} Bs` : ''}`,
-      mortalidad: ind.indice === null ? 'por categoría y por tropa' : `${num(ind.indice, 1)} % en ${anio} (${num(ind.muertos)} de ${num(ind.expuestos)}) · por categoría y por tropa`,
+      mortalidad: ind.indice === null ? 'por categoría y por tropa' : `${num(ind.indice, 1)} % en ${anio} (${num(ind.muertos)} de ${num(ind.expuestos)}) · Por categoría y por tropa`,
       excel: `${num(bajas.length)} bajas con su causa, destino, comprador, peso y precio`,
       alertaMuertes: enAnio(m) > 0,
       nMuertesAnio: enAnio(m),
@@ -142,7 +142,7 @@ function usePeriodo(hoy: string, inicial: 'anio' | 'todo') {
   const desde = libre ? dT : anio ? `${anio}-01-01` : null;
   const hasta = libre ? hT : anio ? (anio === hoy.slice(0, 4) ? hoy : `${anio}-12-31`) : null;
   const error = (desdeTxt.trim() && !dT) || (hastaTxt.trim() && !hT);
-  const texto = desde || hasta ? (desde && hasta ? `del ${fmt(desde)} al ${fmt(hasta)}` : desde ? `desde el ${fmt(desde)}` : `hasta el ${fmt(hasta)}`) : 'todas las fechas';
+  const texto = desde || hasta ? (desde && hasta ? `Del ${fmt(desde)} al ${fmt(hasta)}` : desde ? `Desde el ${fmt(desde)}` : `Hasta el ${fmt(hasta)}`) : 'Todas las fechas';
   return { anio, setAnio, desdeTxt, setDesdeTxt, hastaTxt, setHastaTxt, desde, hasta, error, texto, libre };
 }
 
@@ -221,7 +221,7 @@ function SubTipo({ datos, bajas, estado, nombre }: { datos: Datos; bajas: Animal
     { titulo: 'Categoría', valor: (a) => a.categoria },
     { titulo: 'Tropa', valor: (a) => a.lote },
     { titulo: 'Fecha', valor: (a) => a.bajaFecha, celda: fechaBaja },
-    { titulo: 'Causa', valor: (a) => a.bajaCausa, celda: (a) => a.bajaCausa || <span className="suave">sin dato</span> },
+    { titulo: 'Causa', valor: (a) => a.bajaCausa, celda: (a) => a.bajaCausa || <span className="suave">Sin dato</span> },
     { titulo: 'Causa resumida', valor: (a) => causaCorta(a.bajaCausa) },
     ...(esMuerte ? [] : [
       { titulo: 'Destino', valor: destinoTxt, clase: (a: Animal) => (!a.bajaDestino ? 'resultado falta' : '') },
@@ -236,15 +236,15 @@ function SubTipo({ datos, bajas, estado, nombre }: { datos: Datos; bajas: Animal
       <div className="rejilla">
         <div className="tarjeta dato"><span className="etiqueta">{nombre} en el período</span><span className="valor" style={{ color: esMuerte && l.length ? 'var(--rojo)' : undefined }}>{num(l.length)}</span>
           <span className="detalle">{p.texto}</span></div>
-        {esMuerte && <div className="tarjeta dato"><span className="etiqueta">Terneros</span><span className="valor">{num(c.terneros)}</span><span className="detalle">lactantes y destetes ({pct(c.terneros, l.length)})</span></div>}
+        {esMuerte && <div className="tarjeta dato"><span className="etiqueta">Terneros</span><span className="valor">{num(c.terneros)}</span><span className="detalle">Lactantes y destetes ({pct(c.terneros, l.length)})</span></div>}
         <div className="tarjeta dato"><span className="etiqueta">Causa principal</span><span className="valor" style={{ fontSize: 20 }}>{c.porCausa.find(([k]) => k !== 'Desconocida')?.[0] ?? '—'}</span>
           <span className="detalle">{(() => { const x = c.porCausa.find(([k]) => k !== 'Desconocida'); return x ? `${num(x[1])} (${pct(x[1], l.length)})` : ''; })()}</span></div>
         {!esMuerte && <div className="tarjeta dato"><span className="etiqueta">Por destino</span><span className="valor" style={{ fontSize: 20 }}>{c.porDestino[0]?.[0] ?? '—'}</span>
-          <span className="detalle">{c.porDestino.map(([k, n]) => `${k}: ${num(n)}`).join(' · ') || 'ninguno'}</span></div>}
+          <span className="detalle">{c.porDestino.map(([k, n]) => `${k}: ${num(n)}`).join(' · ') || 'Ninguno'}</span></div>}
         {!esMuerte && <div className="tarjeta dato"><span className="etiqueta">Peso y precio</span><span className="valor" style={{ fontSize: 20 }}>{num(c.kg)} kg · {num(c.bs)} Bs</span>
-          <span className="detalle">{num(c.conPeso)} con peso · {num(c.conPrecio)} con precio{c.conPeso ? ` · promedio ${num(c.kg / c.conPeso, 1)} kg` : ''}</span></div>}
+          <span className="detalle">{num(c.conPeso)} con peso · {num(c.conPrecio)} con precio{c.conPeso ? ` · Promedio ${num(c.kg / c.conPeso, 1)} kg` : ''}</span></div>}
         <div className="tarjeta dato"><span className="etiqueta">Sin fecha</span><span className="valor">{num(c.sinFecha)}</span>
-          <span className="detalle">{p.desde || p.hasta ? 'no entran en un período: complétalas con el lápiz ✎' : 'complétalas con el lápiz ✎'}</span></div>
+          <span className="detalle">{p.desde || p.hasta ? 'No entran en un período: complétalas con el lápiz ✎' : 'Complétalas con el lápiz ✎'}</span></div>
       </div>
       <div className="fila" style={{ alignItems: 'stretch' }}>
         {tabla('Por causa', c.porCausa, 'Causa')}
@@ -322,9 +322,9 @@ function Mortalidad({ datos }: { datos: Datos }) {
         <div className="tarjeta dato"><span className="etiqueta">{grupoTxt} con más mortalidad</span>
           {(() => { const x = [...r.filas].filter((f) => f.muertos > 0).sort((a, b) => (b.indice ?? 0) - (a.indice ?? 0))[0]; return x
             ? <><span className="valor" style={{ fontSize: 20 }}>{x.grupo}</span><span className="detalle">{num(x.indice ?? 0, 1)} % ({num(x.muertos)} de {num(x.expuestos)})</span></>
-            : <><span className="valor">—</span><span className="detalle">sin muertes en el período</span></>; })()}</div>
+            : <><span className="valor">—</span><span className="detalle">Sin muertes en el período</span></>; })()}</div>
         <div className="tarjeta dato"><span className="etiqueta">Muertes sin fecha</span><span className="valor">{num(r.muertesSinFecha)}</span>
-          <span className="detalle">{r.muertesSinFecha ? 'no entran en un período: completa la fecha con el lápiz ✎' : 'todas tienen fecha'}</span></div>
+          <span className="detalle">{r.muertesSinFecha ? 'No entran en un período: completa la fecha con el lápiz ✎' : 'Todas tienen fecha'}</span></div>
       </div>
       <div className="fila" style={{ alignItems: 'stretch' }}>
         <div className="tarjeta" style={{ flex: '1 1 460px', display: 'flex', flexDirection: 'column', gap: 8 }}>

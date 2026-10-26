@@ -158,7 +158,7 @@ export function NuevaCampana({ datos, creada, cancelar, cabecera }: { datos: Dat
           </label>}
           {dias.length > 0 && <span className="muted" style={{ alignSelf: 'end', fontSize: 14 }}>Del {fmt(desde)}{hasta ? ` al ${fmt(hasta)}` : ''} ({num(dias.length)} {dias.length === 1 ? 'fecha' : 'fechas'}).</span>}
           <label className="campo" style={{ gridColumn: '1 / -1' }}>Nota
-            <input type="text" value={nota} onChange={(e) => setNota(e.currentTarget.value)} placeholder="opcional" aria-label="Nota de la campaña" style={{ maxWidth: 'none' }} />
+            <input type="text" value={nota} onChange={(e) => setNota(e.currentTarget.value)} placeholder="Opcional" aria-label="Nota de la campaña" style={{ maxWidth: 'none' }} />
           </label>
         </div>
 
@@ -306,7 +306,7 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
       <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <h1 style={{ margin: 0 }}>{c.nombre}</h1>
-          <span className="muted">{c.tipo} · {fmt(c.desde)}{c.hasta ? ` al ${fmt(c.hasta)}` : ''} · {c.estado === 'abierta' ? 'en curso' : 'terminada'}{c.seleccion ? ` · ${c.seleccion}` : ''}</span>
+          <span className="muted">{c.tipo} · {fmt(c.desde)}{c.hasta ? ` al ${fmt(c.hasta)}` : ''} · {c.estado === 'abierta' ? 'En curso' : 'Terminada'}{c.seleccion ? ` · ${c.seleccion}` : ''}</span>
         </div>
         <div className="fila" style={{ gap: 8 }}>
           <BotonExcel texto="Descargar Excel" armar={() => ({
@@ -374,7 +374,7 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
         </div>
         <span className="suave">Para separar por toro antes de empezar: filtra por «Toro asignado» (▾) y baja el Excel de ese grupo; en la manga, el toro de cada vaca ya aparece escrito.</span>
         <TablaDatos filas={miembros} clave={(m) => m.id} columnas={columnas} alFiltrar={setVisibles} alto="520px" animal={(m) => m.a} />
-        <span className="suave">✓ = trabajado ese día · «·» = vino sin trabajarse · vacío = no vino.</span>
+        <span className="suave">✓ = trabajado ese día · «·» = vino sin trabajarse · Vacío = no vino.</span>
       </div>
     </div>
   );

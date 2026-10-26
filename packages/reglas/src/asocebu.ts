@@ -434,7 +434,7 @@ export function nacimientosParaCdn(
       const pendiente = !a.raza.trim() || /pendiente|por definir/i.test(a.raza);
       if (!pendiente) { fuera?.(a.id, `raza ${a.raza} (ASOCEBÚ no la registra)`); continue; }
       raza = genetica ? razaAsocebu(genetica.raza) : '';
-      problemas.push('raza pendiente');
+      problemas.push('Raza pendiente');
     }
     if (!a.padre.trim()) problemas.push('falta el padre');
     const servs = madreId ? servPor.get(madreId) ?? [] : [];
@@ -447,7 +447,7 @@ export function nacimientosParaCdn(
     const ultimo = [...servs].filter((e) => e.fecha! < a.nacimiento!).sort((x, y) => x.fecha!.localeCompare(y.fecha!)).pop();
     if (!metodo && ultimo) metodo = ultimo.tipo === 'transferencia' ? 'TE' : 'IA';
     if (/MONTA|\bMN\b/i.test((serv ?? ultimo)?.programa ?? '') && !esFiv) metodo = 'MN';
-    if (!metodo) problemas.push('método por definir');
+    if (!metodo) problemas.push('Método por definir');
     const trabajo = serv?.programa || ultimo?.programa || '';
     const muerto = a.estado === 'Muerto';
     if (muerto) problemas.push(a.bajaFecha ? `murió el ${fmt(a.bajaFecha)}` : 'murió');

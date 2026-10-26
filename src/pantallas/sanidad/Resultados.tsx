@@ -110,7 +110,7 @@ export function ResultadosPruebas({ datos, ix, recargar }: { datos: Datos; ix: I
         </div>
         <select value={trabajo} onChange={(e) => setTrabajo(e.currentTarget.value)} aria-label="Trabajo de la prueba" style={{ maxWidth: 420 }}>
           <option value="">Todos los trabajos</option>
-          {trabajos.map((t) => <option key={t.trabajo} value={t.trabajo}>{t.trabajo}{t.fecha ? ` · ${fechaTxt(t.fecha, false)}` : ''} · {t.pend ? `${num(t.pend)} sin resultado` : 'completo'}</option>)}
+          {trabajos.map((t) => <option key={t.trabajo} value={t.trabajo}>{t.trabajo}{t.fecha ? ` · ${fechaTxt(t.fecha, false)}` : ''} · {t.pend ? `${num(t.pend)} sin resultado` : 'Completo'}</option>)}
         </select>
       </div>
       <div className="fila" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>

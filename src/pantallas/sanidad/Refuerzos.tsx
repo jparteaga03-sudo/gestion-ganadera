@@ -85,7 +85,7 @@ export function PestanaRefuerzos({ datos, ix, recargar }: { datos: Datos; ix: In
             filas={pendientes} clave={claveG} alto="50vh" alFila={(g) => setAbierto(abierto === claveG(g) ? '' : claveG(g))} filaClase={(g) => (claveG(g) === abierto ? 'sel' : '')}
             columnas={[
               { titulo: 'Producto', valor: (g) => ix.nombre(g.producto), celda: (g) => <strong>{ix.nombre(g.producto)}</strong> },
-              { titulo: 'Trabajo', valor: (g) => g.trabajo, celda: (g) => <>{g.trabajo}<div className="suave">aplicado {rango(g.desde, g.hasta)}</div></> },
+              { titulo: 'Trabajo', valor: (g) => g.trabajo, celda: (g) => <>{g.trabajo}<div className="suave">Aplicado {rango(g.desde, g.hasta)}</div></> },
               {
                 titulo: '¿Cuándo volver a aplicar?', valor: (g) => textoRepetir(g.dias), sinFiltro: true,
                 celda: (g) => <span onClick={(e) => e.stopPropagation()}><ElegirRepetir key={claveG(g) + g.dias} valor={g.dias} cambiar={(v) => guardar(g.trabajo, g.producto, v)} /></span>,

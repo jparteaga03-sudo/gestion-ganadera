@@ -40,7 +40,7 @@ export function PestanaPlantillas({ ctx }: { ctx: Ctx }) {
               return (
                 <tr key={p.clave}>
                   <td><strong>{p.t}</strong></td>
-                  <td>{c ? <>{c.nombreArchivo} <span className="suave">· {fmt(c.creadoEn.slice(0, 10))}</span></> : <span className="pill ambar">falta</span>}</td>
+                  <td>{c ? <>{c.nombreArchivo} <span className="suave">· {fmt(c.creadoEn.slice(0, 10))}</span></> : <span className="pill ambar">Falta</span>}</td>
                   <td><label className="boton chico" style={{ cursor: 'pointer' }}>{c ? 'Cambiar…' : 'Cargar…'}<input type="file" accept=".xlsx" style={{ display: 'none' }} aria-label={'Plantilla ' + p.clave} onChange={(e) => void cargar(p.clave, p.etiquetas, e.currentTarget.files?.[0])} /></label></td>
                 </tr>
               );
@@ -52,7 +52,7 @@ export function PestanaPlantillas({ ctx }: { ctx: Ctx }) {
         <h2>Datos fijos de cada formulario</h2>
         <span>Criador: <strong>{CRIADOR.nombre}</strong> · Cabaña: <strong>{CRIADOR.cabana}</strong> · Departamento: <strong>{CRIADOR.departamento}</strong> · Provincia: <strong>{CRIADOR.provincia}</strong></span>
         <span>Código por raza: {Object.entries(CODIGO_RAZA).map(([r, c]) => `${r} ${c}`).join(' · ')} · Categoría: <strong>{CRIADOR.categoria}</strong></span>
-        <span>Plazos: comunicación de servicio <strong>{PLAZO_DIAS.CDS} días</strong> desde el servicio (en FIV, desde la transferencia) · comunicación de nacimiento <strong>{PLAZO_DIAS.CDN} días</strong> desde el primer ternero de la camada.</span>
+        <span>Plazos: comunicación de servicio <strong>{PLAZO_DIAS.CDS} días</strong> desde el servicio (en FIV, desde la transferencia) · Comunicación de nacimiento <strong>{PLAZO_DIAS.CDN} días</strong> desde el primer ternero de la camada.</span>
         <span>Servicio con dos toros juntos: si uno es Carcaza, va Carcaza; en otros casos eliges el toro en la lista.</span>
         <span className="suave">«Control Asocebu» y el color van vacíos; la columna «OR» no se llena.</span>
       </div>

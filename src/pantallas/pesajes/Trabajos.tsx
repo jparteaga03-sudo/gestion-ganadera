@@ -32,7 +32,7 @@ export function PestanaTrabajos({ datos, ix }: { datos: Datos; ix: IndicePesos }
             {trabajos.map((x) => <option key={x.nombre} value={x.nombre}>{x.nombre} — {rango(x.desde, x.hasta)} · {num(x.animales)} animales</option>)}
           </select>
         </label>
-        <span className="suave" style={{ alignSelf: 'flex-end' }}>{num(trabajos.length)} trabajos · pasados de tu Excel</span>
+        <span className="suave" style={{ alignSelf: 'flex-end' }}>{num(trabajos.length)} trabajos · Pasados de tu Excel</span>
       </div>
       <TrabajoPesos key={t.nombre} t={t} datos={datos} ix={ix} />
     </div>
@@ -101,7 +101,7 @@ function TrabajoPesos({ t, datos, ix }: { t: ResumenTrabajoPesos; datos: Datos; 
         <div className="tarjeta-servicio">
           <span className="etiqueta">{hayPeso ? 'Pesados' : califs.length ? 'Calificados' : 'Animales trabajados'}</span>
           <span className="valor-grande">{num(hayPeso ? pz.pesados : califs.length ? totalCalif : ids.length - nBaja)}</span>
-          {nBaja > 0 && <span className="suave">sin contar {num(nBaja)} con baja</span>}
+          {nBaja > 0 && <span className="suave">Sin contar {num(nBaja)} con baja</span>}
           <div className="detalle-servicio">
             {hayPeso && (
               <div className="por-toro">
@@ -110,7 +110,7 @@ function TrabajoPesos({ t, datos, ix }: { t: ResumenTrabajoPesos; datos: Datos; 
                 <span>Máximo: <strong>{num(pz.max ?? 0, 1).replace(',0', '')} kg</strong></span>
               </div>
             )}
-            {hayCc && <div>Condición corporal: {num(t.conCc)} animales · promedio <strong>{num(t.promedioCc ?? 0, 1)}</strong></div>}
+            {hayCc && <div>Condición corporal: {num(t.conCc)} animales · Promedio <strong>{num(t.promedioCc ?? 0, 1)}</strong></div>}
             {califs.length > 0 && (
               <div className="por-toro">
                 {califs.map(([k, n]) => <span key={k}>{k}: <strong>{num(n)}</strong> ({pct(n, totalCalif)})</span>)}

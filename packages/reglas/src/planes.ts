@@ -100,13 +100,13 @@ export function estadoPlan(plan: PlanPesaje, sesiones: SesionPlan[], hoy: Fecha,
   if (plan.hasta && proxima > plan.hasta) proxima = null;
   const base = { proxima, ultima, sesiones: sesiones.length };
   if (plan.estado === 'terminado' || (plan.hasta && plan.hasta < hoy) || !proxima) {
-    return { ...base, proxima: plan.estado === 'terminado' ? null : proxima, nivel: 'terminado', dias: null, texto: 'etapa terminada' };
+    return { ...base, proxima: plan.estado === 'terminado' ? null : proxima, nivel: 'terminado', dias: null, texto: 'Etapa terminada' };
   }
   const d = diasEntre(hoy, proxima);
-  if (d < 0) return { ...base, nivel: 'atrasado', dias: d, texto: `atrasado ${-d} ${d === -1 ? 'día' : 'días'} (tocaba el ${fmt(proxima)})` };
-  if (d === 0) return { ...base, nivel: 'hoy', dias: 0, texto: ultima ? 'toca hoy' : 'toca hoy (todavía no se pesó el grupo)' };
-  if (d <= avisoDias) return { ...base, nivel: 'pronto', dias: d, texto: `toca en ${d} ${d === 1 ? 'día' : 'días'} (${fmt(proxima)})` };
-  return { ...base, nivel: 'al-dia', dias: d, texto: `próximo el ${fmt(proxima)}` };
+  if (d < 0) return { ...base, nivel: 'atrasado', dias: d, texto: `Atrasado ${-d} ${d === -1 ? 'día' : 'días'} (tocaba el ${fmt(proxima)})` };
+  if (d === 0) return { ...base, nivel: 'hoy', dias: 0, texto: ultima ? 'Toca hoy' : 'Toca hoy (todavía no se pesó el grupo)' };
+  if (d <= avisoDias) return { ...base, nivel: 'pronto', dias: d, texto: `Toca en ${d} ${d === 1 ? 'día' : 'días'} (${fmt(proxima)})` };
+  return { ...base, nivel: 'al-dia', dias: d, texto: `Próximo el ${fmt(proxima)}` };
 }
 
 /**

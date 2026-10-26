@@ -41,7 +41,7 @@ test('próxima fecha, atrasado y aviso', () => {
   const e = estadoPlan(plan(), s, '2026-10-25');
   assert.equal(e.proxima, '2026-10-16');
   assert.equal(e.nivel, 'atrasado');
-  assert.match(e.texto, /atrasado 9 días/);
+  assert.match(e.texto, /Atrasado 9 días/);
   assert.equal(estadoPlan(plan(), s, '2026-10-14').nivel, 'pronto');
   assert.equal(estadoPlan(plan(), s, '2026-10-16').nivel, 'hoy');
   assert.equal(estadoPlan(plan(), s, '2026-10-02').nivel, 'al-dia');

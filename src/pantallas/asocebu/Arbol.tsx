@@ -14,15 +14,15 @@ import type { Ctx } from './comun.tsx';
 const GEN = ['', 'Padres', 'Abuelos', 'Bisabuelos'];
 
 function Caja({ n, ir }: { n: NodoArbol | null; ir: (id: string) => void }) {
-  if (!n) return <div className="arbol-caja vacia">sin dato</div>;
+  if (!n) return <div className="arbol-caja vacia">Sin dato</div>;
   const rol = n.rol === 'padre' ? 'Padre' : n.rol === 'madre' ? 'Madre' : '';
   return (
     <button type="button" className={'arbol-caja' + (n.registrado ? ' registrado' : '') + (n.id ? '' : ' externo')} disabled={!n.id} onClick={() => n.id && ir(n.id)}
       title={n.id ? 'Ver su árbol' : 'No está en el hato (toro de inseminación o donante de afuera)'}>
       {rol && <span className="rol">{rol}</span>}
       <span className="t">{n.texto}</span>
-      <span className="d">{[n.registro && n.registro !== n.texto ? n.registro : '', n.raza, n.sexo].filter(Boolean).join(' · ') || (n.registrado ? 'registrado' : 'sin registro')}</span>
-      {n.receptora && <span className="d">gestado por la receptora {n.receptora}</span>}
+      <span className="d">{[n.registro && n.registro !== n.texto ? n.registro : '', n.raza, n.sexo].filter(Boolean).join(' · ') || (n.registrado ? 'Registrado' : 'Sin registro')}</span>
+      {n.receptora && <span className="d">Gestado por la receptora {n.receptora}</span>}
     </button>
   );
 }
@@ -70,7 +70,7 @@ export function ArbolGenealogico({ ctx }: { ctx: Ctx }) {
         {a && (
           <div style={{ flex: '2 1 360px', display: 'flex', flexDirection: 'column', gap: 4 }}>
             <strong>{textoAnimal(a)}</strong>
-            <span className="muted">{a.raza} · {a.sexo} · {a.categoria}{a.nacimiento ? ` · nació el ${fmt(a.nacimiento)}` : ''}{conBaja(a) ? ` · ${a.estado}` : ''}</span>
+            <span className="muted">{a.raza} · {a.sexo} · {a.categoria}{a.nacimiento ? ` · Nació el ${fmt(a.nacimiento)}` : ''}{conBaja(a) ? ` · ${a.estado}` : ''}</span>
             <span className="suave">{comp.some((n) => n > 0) ? `Se conocen ${comp.map((n, i) => `${num(n)} de ${num(2 ** (i + 1))} ${GEN[i + 1].toLowerCase()}`).join(', ')}` : 'No se conocen sus ancestros'} · {num(hijos.length)} hijos ({num(hijos.filter((h) => h.estado === 'Activo').length)} vivos, {num(hijos.filter((h) => h.estado === 'Muerto').length)} muertos) · {num(nietos.length)} nietos</span>
           </div>
         )}

@@ -5,7 +5,7 @@ import { textoCuenta, tieneBaja } from '../../componentes/marcaBaja.ts';
 import { useMemo, useState } from 'react';
 import type { DiaAsistencia, Refugo, ResumenPrograma } from '../../../packages/reglas/src/historial.ts';
 import { REFUGADA, SE_PASO, SIN_APLICAR, esServicio, etiquetaDia, ordenarEventos, resumirProgramas, textoResultado } from '../../../packages/reglas/src/historial.ts';
-import { fmt } from '../../../packages/reglas/src/texto.ts';
+import { fmt, frases, mayusculaInicial } from '../../../packages/reglas/src/texto.ts';
 import * as api from '../../datos/api.ts';
 import { excelDelTrabajo, nombreExcel } from '../../datos/exportar.ts';
 import type { IndiceToros } from '../../datos/toros.ts';
@@ -46,7 +46,7 @@ export function PestanaProgramas({ eventos, porId, hoy, toros }: { eventos: Even
             {tipos.filter((t) => !tipo || t === tipo).map((t) => (
               <optgroup key={t} label={t}>
                 {lista.filter((x) => x.tipo === t).map((x) => (
-                  <option key={x.nombre} value={x.nombre}>{x.nombre} — {estadoDe(x)} · {rango(x.desde, x.hasta)}</option>
+                  <option key={x.nombre} value={x.nombre}>{frases(x.nombre)} — {estadoDe(x)} · {rango(x.desde, x.hasta)}</option>
                 ))}
               </optgroup>
             ))}
@@ -84,7 +84,7 @@ function TablaTrabajos({ programas, eventos, porId, elegir }: { programas: Resum
       <TablaDatos<F>
         filas={filas} clave={(f) => f.p.nombre} alFila={(f) => elegir(f.p.nombre)}
         columnas={[
-          { titulo: 'Trabajo', valor: (f) => f.p.nombre, celda: (f) => <><span className="pill">{f.p.tipo}</span> <strong>{f.p.nombre}</strong></> },
+          { titulo: 'Trabajo', valor: (f) => f.p.nombre, celda: (f) => <><span className="pill">{f.p.tipo}</span> <strong>{frases(f.p.nombre)}</strong></> },
           { titulo: 'Tipo', valor: (f) => f.p.tipo },
           { titulo: 'Estado', valor: (f) => estadoDe(f.p), celda: (f) => (f.p.enCurso ? <span className="pill en-curso">En curso</span> : 'Terminado') },
           { titulo: 'Fechas', valor: (f) => f.p.desde ?? '', celda: (f) => rango(f.p.desde, f.p.hasta) },
@@ -135,7 +135,7 @@ export function Trabajo({ p, eventos, porId, hoy, toros }: { p: ResumenPrograma;
       <div className="fila" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <h2 style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span className="pill">{p.tipo}</span> {p.nombre}
+            <span className="pill">{p.tipo}</span> {frases(p.nombre)}
             {p.enCurso ? <span className="pill en-curso">En curso</span> : <span className="pill">Terminado</span>}
           </h2>
           <span className="muted">{rango(p.desde, p.hasta)}{p.descripcion && p.descripcion !== p.nombre ? ' · ' + p.descripcion : ''}</span>
@@ -173,7 +173,7 @@ function ResumenArriba({ p, eventos, toros }: { p: ResumenPrograma; eventos: Eve
           <span className="etiqueta">{sv.plural}{fechasServicio.length ? ' · ' + fechasServicio.map(fmt).join(', ') : ''}</span>
           {p.servidas ? <span className="valor-grande">{num(p.servidas)}</span> : <span className="valor-grande pendiente">Todavía no</span>}
           <div className="detalle-servicio">
-            {p.tipo !== 'Aspiración' && dia0 && p.servidas > 0 && <div>de {num(dia0.trabajadas)} que entraron al Día 0 ({fmt(dia0.fecha)})</div>}
+            {p.tipo !== 'Aspiración' && dia0 && p.servidas > 0 && <div>De {num(dia0.trabajadas)} que entraron al Día 0 ({fmt(dia0.fecha)})</div>}
             {p.tipo === 'Aspiración' && p.ovocitos && (
               <>
                 <div><strong>{num(p.ovocitos.aspirados)}</strong> ovocitos aspirados · <strong>{num(p.ovocitos.viables)}</strong> viables ({pct(p.ovocitos.viables, p.ovocitos.aspirados)})</div>
@@ -182,8 +182,8 @@ function ResumenArriba({ p, eventos, toros }: { p: ResumenPrograma; eventos: Eve
             )}
             {p.tipo !== 'Aspiración' && base > 0 && (
               <div>
-                Preñadas <strong>{num(p.prenadas)}</strong> ({pct(p.prenadas, base)}) · vacías {num(p.vacias)}
-                {p.sinDiagnostico ? ` · sin diagnóstico ${num(p.sinDiagnostico)}` : ''}
+                Preñadas <strong>{num(p.prenadas)}</strong> ({pct(p.prenadas, base)}) · Vacías {num(p.vacias)}
+                {p.sinDiagnostico ? ` · Sin diagnóstico ${num(p.sinDiagnostico)}` : ''}
               </div>
             )}
             {p.porToro.length > 0 && (
@@ -197,7 +197,7 @@ function ResumenArriba({ p, eventos, toros }: { p: ResumenPrograma; eventos: Eve
               <details>
                 <summary>Por donante ({num(p.porDonante.length)})</summary>
                 <div className="por-toro">
-                  {p.porDonante.map((d) => <span key={d.nombre}>{d.nombre}: {num(d.servidas)}{d.prenadas ? ` · ${num(d.prenadas)} preñadas` : ''}</span>)}
+                  {p.porDonante.map((d) => <span key={d.nombre}>{mayusculaInicial(d.nombre)}: {num(d.servidas)}{d.prenadas ? ` · ${num(d.prenadas)} preñadas` : ''}</span>)}
                 </div>
               </details>
             )}
@@ -210,7 +210,7 @@ function ResumenArriba({ p, eventos, toros }: { p: ResumenPrograma; eventos: Eve
         <div className="tarjeta-servicio neutra">
           <span className="etiqueta">Diagnosticadas</span>
           <span className="valor-grande">{num(base)}</span>
-          <div className="detalle-servicio"><div>Preñadas <strong>{num(p.prenadas)}</strong> ({pct(p.prenadas, base)}) · vacías {num(p.vacias)}</div></div>
+          <div className="detalle-servicio"><div>Preñadas <strong>{num(p.prenadas)}</strong> ({pct(p.prenadas, base)}) · Vacías {num(p.vacias)}</div></div>
         </div>
       )}
       {([['Refugo en el Día 0', p.refugo.dia0], ['Refugo en la transferencia', p.refugo.transferencia]] as [string, Refugo | null][])
@@ -327,9 +327,9 @@ function ResultadosPrograma({ p, eventos, porId, toros }: { p: ResumenPrograma; 
         }
         const d = diagDe.get(sv.id);
         const trabajo = sv.tipo === 'transferencia'
-          ? [sv.donante && `donante ${sv.donante}`, sv.toro && `toro ${toros.texto(sv.toro)}`].filter(Boolean).join(' × ') || 'acasalamiento sin anotar'
-          : sv.toro ? `toro ${toros.texto(sv.toro)}` : 'toro sin anotar';
-        const resultado = d ? d.resultado + (d.sexoFeto ? ` · ${d.sexoFeto.toLowerCase()}` : '') : 'Sin diagnóstico';
+          ? [sv.donante && `Donante ${sv.donante}`, sv.toro && `toro ${toros.texto(sv.toro)}`].filter(Boolean).join(' × ').replace(/^toro/, 'Toro') || 'Acasalamiento sin anotar'
+          : sv.toro ? `Toro ${toros.texto(sv.toro)}` : 'Toro sin anotar';
+        const resultado = d ? d.resultado + (d.sexoFeto ? ` · ${mayusculaInicial(d.sexoFeto.toLowerCase())}` : '') : 'Sin diagnóstico';
         return { id: sv.id, animal: porId.get(sv.animalId), fecha: sv.fecha, trabajo, resultado, clase: d ? clase(d.resultado) : '' };
       });
     }

@@ -54,7 +54,7 @@ test('Excel de un trabajo: resumen con refugo y animales con cada día, como en 
   assert.deepEqual(a1.slice(8, 16), ['✔', '✔', 'Mayo', '', '10/08/2026', 'Preñada', '14/09/2026', '']);
   assert.deepEqual(An.find((r) => r[0] === '982000411110002')!.slice(8, 10), ['ASISTENCIA', '']);
   const a3 = An.find((r) => r[0] === '982000411110003')!;
-  assert.equal(a3[7], 'Muerto · muerte 01/10/2026', 'el animal con baja se ve, con su estado');
+  assert.equal(a3[7], 'Muerto · Muerte 01/10/2026', 'el animal con baja se ve, con su estado');
   assert.deepEqual(a3.slice(8, 10), ['✔', 'SE PASÓ']);
   // el chip queda como texto (no 9,82E+14)
   assert.equal(libro.Sheets.Animales.A2.t, 's');

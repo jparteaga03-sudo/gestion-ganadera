@@ -8,6 +8,7 @@ No programa: Claude diseña y programa; él juzga con prototipos y versiones de 
 - Textos de la interfaz claros y cortos, sin jerga técnica.
 
 ## Reglas que no se rompen
+- **Textos: la primera letra de cada oración, frase o palabra suelta va SIEMPRE en mayúscula (también cada fragmento separado por « · »). Usar mayusculaInicial/frases** (`packages/reglas/src/texto.ts`). No se tocan códigos y registros (REI-41, …0636), unidades tras un número («12 L»), palabras en medio de una oración ni los nombres que vienen del Excel del dueño. TablaDatos, la planilla y las píldoras (Etiqueta) ya aplican `frases` al mostrar.
 - **Nunca subir datos del hato** (Excel reales, bases `.db`, JSON exportados). Solo código y datos inventados.
   `.gitignore` bloquea `*.xlsx` salvo `test/fixtures/*-prueba.xlsx`.
 - Nada se borra: se anula (`anulado = 1`). Toda acción queda en `auditoria`.

@@ -249,7 +249,7 @@ function Revision({ res, guardando, guardar, cancelar }: {
         <div className="tarjeta dato">
           <span className="etiqueta">Identificación</span>
           <span className="valor">{num(r.conChip)}</span>
-          <span className="detalle">con chip · {num(r.chipPerdido)} con chip perdido · {num(r.sinChip)} sin chip</span>
+          <span className="detalle">Con chip · {num(r.chipPerdido)} con chip perdido · {num(r.sinChip)} sin chip</span>
         </div>
         <div className="tarjeta dato">
           <span className="etiqueta">Madres enlazadas</span>
@@ -259,7 +259,7 @@ function Revision({ res, guardando, guardar, cancelar }: {
         <div className="tarjeta dato">
           <span className="etiqueta">ASOCEBÚ</span>
           <span className="valor">{num(r.asocebu.conAnimal)}</span>
-          <span className="detalle">enlazados · {num(r.asocebu.cambios)} cambios · {num(r.asocebu.sinAnimal)} sin animal</span>
+          <span className="detalle">Enlazados · {num(r.asocebu.cambios)} cambios · {num(r.asocebu.sinAnimal)} sin animal</span>
         </div>
       </div>
 

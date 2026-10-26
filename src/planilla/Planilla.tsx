@@ -5,6 +5,7 @@ import type { CSSProperties } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ClipboardEvent as EventoPortapapeles, KeyboardEvent as EventoTecla, ReactNode } from 'react';
 import { escribirTSV, leerTSV } from '../../packages/reglas/src/tsv.ts';
+import { frases } from '../../packages/reglas/src/texto.ts';
 import type { ColumnaPlanilla, Operacion, ResumenEscritura, Revision } from './edicion.ts';
 import { num } from '../util.ts';
 import { celdaDato, claseDeTitulo } from '../componentes/Etiqueta.tsx';
@@ -388,8 +389,8 @@ export default function Planilla<F extends { id: string }>(p: PropsPlanilla<F>) 
         >
           {t && col.resaltarFinal && inval === undefined && t.length > col.resaltarFinal
             ? <>{t.slice(0, -col.resaltarFinal)}<b>{t.slice(-col.resaltarFinal)}</b></>
-            : t && conColor[c] && inval === undefined && !rev?.error ? celdaDato(col.titulo, t) ?? t
-            : t || (sug ? <span className="sugerencia">{sug}</span> : '')}
+            : t && conColor[c] && inval === undefined && !rev?.error ? celdaDato(col.titulo, t) ?? frases(t)
+            : t ? (inval === undefined ? frases(t) : t) : (sug ? <span className="sugerencia">{sug}</span> : '')}
         </div>,
       );
     });
@@ -526,7 +527,7 @@ export default function Planilla<F extends { id: string }>(p: PropsPlanilla<F>) 
         {(r2 > r1 || c2 > c1) && <span>Selección: {num(r2 - r1 + 1)} × {num(c2 - c1 + 1)}</span>}
         {hayFiltros && <span className="suave">Con filtros: al pegar, se escribe en las filas que se ven, en este orden.</span>}
         <span className="espacio" />
-        <span className="suave">Ctrl+C copiar · Ctrl+V pegar · Supr borrar · Ctrl+Z deshacer · doble clic en el N.º: ficha</span>
+        <span className="suave">Ctrl+C copiar · Ctrl+V pegar · Supr borrar · Ctrl+Z deshacer · Doble clic en el N.º: ficha</span>
       </div>
       {mensaje && <div className={'toast ' + mensaje.tipo} onClick={() => setMensaje(null)}>{mensaje.texto}</div>}
       {menu && (
@@ -644,7 +645,7 @@ export function MenuFiltro<F>({ col, filas, x, y, seleccion, orden, cerrar, orde
                   setActuales(m);
                 }}
               />
-              <span className={v === VACIAS ? 'suave' : ''}>{v}</span>
+              <span className={v === VACIAS ? 'suave' : ''}>{frases(v)}</span>
               <span className="suave">{num(n)}</span>
             </label>
           ))}

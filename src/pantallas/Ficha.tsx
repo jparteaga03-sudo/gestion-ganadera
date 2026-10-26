@@ -122,7 +122,7 @@ export default function Ficha({ animal: a, alertas, asocebu, importaciones, madr
         <div>
           <span className={'etiqueta-estado ' + (a.estado === 'Activo' ? 'activo' : 'baja')}>{a.estado}</span>{' '}
           {a.funciones.map((f) => <span key={f} className="pill">{f}</span>)}
-          {pendiente && <span className="pill" style={{ background: '#fff6d6', color: '#6b4705' }}>cambios sin guardar</span>}
+          {pendiente && <span className="pill" style={{ background: '#fff6d6', color: '#6b4705' }}>Cambios sin guardar</span>}
         </div>
       </div>
       <div className="cuerpo">

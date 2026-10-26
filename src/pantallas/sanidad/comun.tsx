@@ -74,7 +74,7 @@ export function HojaSanitaria({ eventos, nombre }: { eventos: EventoSanidad[]; n
               {e.resultado && <> · <strong>{e.resultado}</strong></>}
               {e.motivo && <> · {e.motivo}</>}
             </div>
-            {e.trabajo && <div className="suave">{e.trabajo}{e.repetirDias !== null ? ` · volver a aplicar: ${textoRepetir(e.repetirDias).toLowerCase()}` : ''}</div>}
+            {e.trabajo && <div className="suave">{e.trabajo}{e.repetirDias !== null ? ` · Volver a aplicar: ${textoRepetir(e.repetirDias).toLowerCase()}` : ''}</div>}
             {e.detalle && <div className="muted">{e.detalle}</div>}
             <div className="lt-origen">{e.origen}</div>
           </div>

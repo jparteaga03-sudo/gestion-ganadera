@@ -119,7 +119,7 @@ export function PasarPesos({ datos, imp, hayDatos, volver, listo, fallo }: Props
       x.sinVenir ? `${num(x.sinVenir)} «PENDIENTE», «FALTÓ» o «-»: no vinieron, no se guarda nada` : '',
       x.sinAnimal ? `${num(x.sinAnimal)} terneros no se encontraron en la base` : '',
       ...x.raros.map((y) => `«${y.valor}» (${num(y.n)}): fuera de rango o no se entiende, no se pasa`),
-      x.min !== null ? `De ${num(x.min, 1).replace(',0', '')} a ${num(x.max ?? 0, 1).replace(',0', '')} · promedio ${num(x.promedio ?? 0, 1)}` : '',
+      x.min !== null ? `De ${num(x.min, 1).replace(',0', '')} a ${num(x.max ?? 0, 1).replace(',0', '')} · Promedio ${num(x.promedio ?? 0, 1)}` : '',
       Object.keys(x.calificaciones).length ? Object.entries(x.calificaciones).map(([k, n]) => `${k}: ${num(n)}`).join(' · ') : '',
     ].filter(Boolean);
   };
@@ -146,11 +146,11 @@ export function PasarPesos({ datos, imp, hayDatos, volver, listo, fallo }: Props
         <>
           <div className="rejilla">
             <div className="tarjeta dato"><span className="etiqueta">Pesos</span><span className="valor">{num(nPesos)}</span>
-              <span className="detalle">de {num(animalesCon)} animales</span></div>
+              <span className="detalle">De {num(animalesCon)} animales</span></div>
             <div className="tarjeta dato"><span className="etiqueta">Calificaciones del Día 0</span><span className="valor">{num(nCalif)}</span>
               <span className="detalle">Buena, Regular, Refugo o Preñada</span></div>
             <div className="tarjeta dato"><span className="etiqueta">Trabajos</span><span className="valor">{num(trabajos.length)}</span>
-              <span className="detalle">pesajes, Día 0, destetes…</span></div>
+              <span className="detalle">Pesajes, Día 0, destetes…</span></div>
             <div className="tarjeta dato"><span className="etiqueta">Columnas sin fecha</span><span className="valor">{num(faltanFechas)}</span>
               <span className="detalle">{faltanFechas ? 'escribe la fecha para pasarlas' : 'todas tienen fecha'}</span></div>
           </div>
@@ -182,7 +182,7 @@ export function PasarPesos({ datos, imp, hayDatos, volver, listo, fallo }: Props
               filaClase={(c) => { const x = info[c.clave]; return x.guardados + x.asistencias === 0 && x.n > 0 && x.como === 'NO' ? 'fila-no-pasa' : ''; }}
               columnas={[
                 { titulo: 'Columna', valor: (c) => (c.hoja !== 'INVENTARIO GENERAL' ? 'DESTETES · ' : '') + c.letra, clase: () => 'ident' },
-                { titulo: 'Título en tu Excel', valor: (c) => c.titulo, celda: (c) => <>{c.titulo}{info[c.clave].ejemplos.length > 0 && <div className="suave">ej.: {info[c.clave].ejemplos.join(' · ')}</div>}</> },
+                { titulo: 'Título en tu Excel', valor: (c) => c.titulo, celda: (c) => <>{c.titulo}{info[c.clave].ejemplos.length > 0 && <div className="suave">Ej.: {info[c.clave].ejemplos.join(' · ')}</div>}</> },
                 {
                   titulo: 'Se guarda como', valor: (c) => TEXTO_COMO[info[c.clave].como], celda: (c) => {
                     const x = info[c.clave];
@@ -210,7 +210,7 @@ export function PasarPesos({ datos, imp, hayDatos, volver, listo, fallo }: Props
                 {
                   titulo: 'Animales', num: true, valor: (c) => info[c.clave].guardados + info[c.clave].asistencias, celda: (c) => {
                     const x = info[c.clave];
-                    return <><strong>{num(x.guardados + x.asistencias)}</strong>{x.n !== x.guardados + x.asistencias && <div className="suave">de {num(x.n)} celdas</div>}</>;
+                    return <><strong>{num(x.guardados + x.asistencias)}</strong>{x.n !== x.guardados + x.asistencias && <div className="suave">De {num(x.n)} celdas</div>}</>;
                   },
                 },
                 {

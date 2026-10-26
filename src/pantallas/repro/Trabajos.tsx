@@ -8,7 +8,7 @@ import type { ResumenPrograma } from '../../../packages/reglas/src/historial.ts'
 import { resumirProgramas } from '../../../packages/reglas/src/historial.ts';
 import type { CriaProd, Produccion } from '../../../packages/reglas/src/produccion.ts';
 import { enRango, produccionPorTrabajo } from '../../../packages/reglas/src/produccion.ts';
-import { toDate } from '../../../packages/reglas/src/texto.ts';
+import { frases, toDate } from '../../../packages/reglas/src/texto.ts';
 import type { IndiceToros } from '../../datos/toros.ts';
 import type { Animal, EventoRepro } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
@@ -65,7 +65,7 @@ export function SubTrabajos({ eventos, porId, hoy, toros, tipos, clase, familia,
           {enFechas.map((x) => (
             <label key={x.nombre} className={elegidos.has(x.nombre) ? 'on' : ''}>
               <input type="checkbox" checked={elegidos.has(x.nombre)} onChange={() => tog(x.nombre)} aria-label={'Elegir ' + x.nombre} />
-              <span className="n">{x.nombre}{x.enCurso ? ' · en curso' : ''}</span>
+              <span className="n">{frases(x.nombre)}{x.enCurso ? ' · En curso' : ''}</span>
               <span className="m">{rango(x.desde, x.hasta)} · {num(x.animales)} animales{x.servidas ? ` · ${num(x.servidas)} ${clase === 'aspiracion' ? 'aspiradas' : 'servidas'}` : ''}</span>
             </label>
           ))}
@@ -76,7 +76,7 @@ export function SubTrabajos({ eventos, porId, hoy, toros, tipos, clase, familia,
 
       {clase === 'servicio' && vis.length > 0 && (
         <div className="rejilla">
-          <div className="tarjeta dato"><span className="etiqueta">Servidas</span><span className="valor">{num(total('servidas'))}</span><span className="detalle">en {num(vis.length)} {vis.length === 1 ? 'trabajo' : 'trabajos'}</span></div>
+          <div className="tarjeta dato"><span className="etiqueta">Servidas</span><span className="valor">{num(total('servidas'))}</span><span className="detalle">En {num(vis.length)} {vis.length === 1 ? 'trabajo' : 'trabajos'}</span></div>
           <div className="tarjeta dato"><span className="etiqueta">Preñadas</span><span className="valor">{num(total('prenadas'))}</span><span className="detalle">{pct(total('prenadas'), total('servidas'))} de las servidas</span></div>
           <div className="tarjeta dato"><span className="etiqueta">Paridas</span><span className="valor">{num(total('paridas'))}</span><span className="detalle">{pct(total('paridas'), total('prenadas'))} de las preñadas · {num(total('malParidas'))} mal paridas</span></div>
           <div className="tarjeta dato"><span className="etiqueta">Destetaron</span><span className="valor">{num(total('destetaron'))}</span><span className="detalle">{num(total('noDestetaron'))} terneros muertos antes del destete · {num(total('lactando'))} al pie</span></div>
@@ -90,7 +90,7 @@ export function SubTrabajos({ eventos, porId, hoy, toros, tipos, clase, familia,
           <label className="campo-selector" style={{ flex: '1 1 520px' }}>
             <span>Ver el detalle de</span>
             <select value={p?.nombre ?? ''} onChange={(e) => setSel(e.currentTarget.value)} aria-label="Trabajo">
-              {vis.map((x) => <option key={x.nombre} value={x.nombre}>{x.nombre} — {rango(x.desde, x.hasta)}</option>)}
+              {vis.map((x) => <option key={x.nombre} value={x.nombre}>{frases(x.nombre)} — {rango(x.desde, x.hasta)}</option>)}
             </select>
           </label>
         </div>
@@ -106,7 +106,7 @@ function Comparacion({ clase, programas, produccion, elegir }: { clase: ClaseTra
   const filas: F[] = programas.map((p) => ({ p, r: produccion.get(p.nombre) }));
   const n = (f: F, k: keyof Produccion) => (f.r?.[k] as number) ?? 0;
   const base: ColumnaTabla<F>[] = [
-    { titulo: 'Trabajo', valor: (f) => f.p.nombre, celda: (f) => <strong>{f.p.nombre}</strong> },
+    { titulo: 'Trabajo', valor: (f) => f.p.nombre, celda: (f) => <strong>{frases(f.p.nombre)}</strong> },
     { titulo: 'Fechas', valor: (f) => f.p.desde ?? '', celda: (f) => rango(f.p.desde, f.p.hasta) },
   ];
   let cols: ColumnaTabla<F>[];

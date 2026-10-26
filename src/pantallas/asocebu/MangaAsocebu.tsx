@@ -91,8 +91,8 @@ export function PanelAsocebu({ animal: a, estados, equipo, hoy, origen, alGuarda
             </div>
           );
         })}
-        <div className={'aso-etapa ' + (s.adn === 'Sí' ? 'bien' : s.adn ? 'falta' : '')}><span className="k">ADN</span><span className="v">{s.adn === 'Sí' ? 'Tomada' : s.adn === 'No' ? 'Sin muestra' : s.adn || '—'}</span><span className="d">muestra</span></div>
-        <div className={'aso-etapa ' + (s.marca ? 'bien' : '')}><span className="k">Marca</span><span className="v">{s.marca ? 'Hecha' : '—'}</span><span className="d">de fuego</span></div>
+        <div className={'aso-etapa ' + (s.adn === 'Sí' ? 'bien' : s.adn ? 'falta' : '')}><span className="k">ADN</span><span className="v">{s.adn === 'Sí' ? 'Tomada' : s.adn === 'No' ? 'Sin muestra' : s.adn || '—'}</span><span className="d">Muestra</span></div>
+        <div className={'aso-etapa ' + (s.marca ? 'bien' : '')}><span className="k">Marca</span><span className="v">{s.marca ? 'Hecha' : '—'}</span><span className="d">De fuego</span></div>
         {giro && <div className={'aso-etapa ' + (s.arete || a.areteA ? 'bien' : 'falta')}><span className="k">Arete</span><span className="v">{s.arete || a.areteA || 'Falta'}</span><span className="d">ASOCEBÚ</span></div>}
       </div>
       {s.pendientes.length > 0
@@ -175,9 +175,9 @@ export function VistaMangaAsocebu({ ctx, irJornada }: { ctx: Ctx; irJornada: () 
         <div><button className="boton primario chico" onClick={irJornada}>Ir a JORNADA DE TRABAJO</button></div>
       </div>
       <div className="rejilla">
-        <div className="tarjeta dato"><span className="etiqueta">Con algo pendiente</span><span className="valor">{num(filas.length)}</span><span className="detalle">animales activos</span></div>
-        <div className="tarjeta dato"><span className="etiqueta">Inspección</span><span className="valor">{num(cuenta('RGN', 'RGD', 'LA', 'INSPECCION'))}</span><span className="detalle">pendientes o que les toca RGD</span></div>
-        <div className="tarjeta dato"><span className="etiqueta">ADN</span><span className="valor">{num(cuenta('ADN'))}</span><span className="detalle">sin muestra</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Con algo pendiente</span><span className="valor">{num(filas.length)}</span><span className="detalle">Animales activos</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Inspección</span><span className="valor">{num(cuenta('RGN', 'RGD', 'LA', 'INSPECCION'))}</span><span className="detalle">Pendientes o que les toca RGD</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">ADN</span><span className="valor">{num(cuenta('ADN'))}</span><span className="detalle">Sin muestra</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Marca y arete</span><span className="valor">{num(cuenta('MARCA', 'ARETE'))}</span><span className="detalle">{num(cuenta('MARCA'))} sin marca de fuego · {num(cuenta('ARETE'))} Girolando sin arete</span></div>
       </div>
       <div className="manga-aso-vista">
@@ -194,7 +194,7 @@ export function VistaMangaAsocebu({ ctx, irJornada }: { ctx: Ctx; irJornada: () 
         {a && (
           <div className="manga-aso-marco">
             <div className="marco-cabeza">
-              <span className="etiqueta-seccion">Manga · pasa ahora</span>
+              <span className="etiqueta-seccion">Manga · Pasa ahora</span>
               <ChipAnimal a={a} grande />
               <span className="muted">{[a.raza, a.categoria, a.lote].filter(Boolean).join(' · ')}</span>
             </div>

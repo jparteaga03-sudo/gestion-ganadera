@@ -29,7 +29,7 @@ export function PestanaTrabajos({ datos, ix }: { datos: Datos; ix: IndiceSanidad
             {trabajos.map((x) => <option key={x.nombre} value={x.nombre}>{x.nombre} — {rango(x.desde, x.hasta)} · {num(x.animales)} animales</option>)}
           </select>
         </label>
-        <span className="suave" style={{ alignSelf: 'flex-end' }}>{num(trabajos.length)} trabajos · pasados de tu Excel</span>
+        <span className="suave" style={{ alignSelf: 'flex-end' }}>{num(trabajos.length)} trabajos · Pasados de tu Excel</span>
       </div>
       <TrabajoSanitario key={t.nombre} t={t} datos={datos} ix={ix} />
     </div>
@@ -79,7 +79,7 @@ export function TrabajoSanitario({ t, datos, ix }: { t: ResumenTrabajoSanidad; d
         <div className="tarjeta-servicio">
           <span className="etiqueta">{esMuestreo ? 'Muestras con resultado' : 'Animales trabajados'}</span>
           <span className="valor-grande">{num(esMuestreo ? total : ids.length - nBaja)}</span>
-          {!esMuestreo && nBaja > 0 && <span className="suave">sin contar {num(nBaja)} con baja</span>}
+          {!esMuestreo && nBaja > 0 && <span className="suave">Sin contar {num(nBaja)} con baja</span>}
           <div className="detalle-servicio">
             {esMuestreo && t.pruebas && (
               <div className="por-toro">
@@ -89,7 +89,7 @@ export function TrabajoSanitario({ t, datos, ix }: { t: ResumenTrabajoSanidad; d
             {!esMuestreo && (
               <div className="por-toro">
                 {productos.map((p) => (
-                  <span key={p}>{ix.nombre(p)}: <strong>{num(porProductoHoy(p))}</strong> <span className="suave">· {repetir(p).toLowerCase()}</span></span>
+                  <span key={p}>{ix.nombre(p)}: <strong>{num(porProductoHoy(p))}</strong> <span className="suave">· {repetir(p)}</span></span>
                 ))}
               </div>
             )}
@@ -115,7 +115,7 @@ export function TrabajoSanitario({ t, datos, ix }: { t: ResumenTrabajoSanidad; d
         filaClase={(id) => filaClaseBaja(ix.porId.get(id))}
         columnas={[
           { titulo: 'Animal', valor: (id) => { const a = ix.porId.get(id); return a ? textoAnimal(a) : ''; }, celda: (id) => { const a = ix.porId.get(id); return a ? <ChipAnimal a={a} /> : '—'; } },
-          { titulo: 'Categoría · lote', valor: (id) => { const a = ix.porId.get(id); return a ? [a.categoria, a.lote].filter(Boolean).join(' · ') : ''; } },
+          { titulo: 'Categoría · Lote', valor: (id) => { const a = ix.porId.get(id); return a ? [a.categoria, a.lote].filter(Boolean).join(' · ') : ''; } },
           {
             titulo: 'Fecha',
             valor: (id) => (porAnimal.get(id) ?? []).map((e) => e.fecha).filter(Boolean).sort()[0] ?? '',

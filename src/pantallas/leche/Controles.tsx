@@ -132,9 +132,9 @@ export function HojaVaca({ datos, filas, leche, ctx, elegido, setSel, quitar }: 
               <div className="cuadros-dato hoja-lactancia">
                 <div className="cuadro"><span className="k">Estado</span><span className="v">{ESTADOS[v.estado]}</span><span className="d">{v.ultimo ? `último control ${fmt(v.ultimo.fecha)}` : ''}</span></div>
                 <div className="cuadro"><span className="k">Días en leche</span><span className="v">{v.del === null ? '—' : num(v.del)}</span><span className="d">{v.parto ? `parió el ${fmt(v.parto)}` : 'sin parto registrado'}</span></div>
-                <div className="cuadro"><span className="k">Pico productivo</span><span className="v">{textoPico(v) || 'No'}</span><span className="d">máximo de la lactancia {litrosTxt(v.maximoLactancia)}</span></div>
+                <div className="cuadro"><span className="k">Pico productivo</span><span className="v">{textoPico(v) || 'No'}</span><span className="d">Máximo de la lactancia {litrosTxt(v.maximoLactancia)}</span></div>
                 <div className="cuadro"><span className="k">Días abiertos</span><span className="v" style={{ color: v.abiertaMas90 ? 'var(--rojo)' : undefined }}>{v.diasAbiertos === null ? '—' : num(v.diasAbiertos)}</span><span className="d">{textoAbiertos(v) || '—'}</span></div>
-                <div className="cuadro"><span className="k">Parto probable</span><span className="v">{fmt(v.partoProbable) || '—'}</span><span className="d">{v.diasAlParto === null ? '' : v.diasAlParto < 0 ? `pasó hace ${num(-v.diasAlParto)} días` : `faltan ${num(v.diasAlParto)} días`}</span></div>
+                <div className="cuadro"><span className="k">Parto probable</span><span className="v">{fmt(v.partoProbable) || '—'}</span><span className="d">{v.diasAlParto === null ? '' : v.diasAlParto < 0 ? `Pasó hace ${num(-v.diasAlParto)} días` : `Faltan ${num(v.diasAlParto)} días`}</span></div>
               </div>
             )}
             <LecheDeVaca eventos={porVaca.get(a.id) ?? []} partos={ctx.get(a.id)?.partos ?? []} quitar={(e) => setAQuitar([e])} />

@@ -20,7 +20,7 @@ export function excelTrabajoSanitario(
   const nBaja = ids.filter((id) => conBaja(porId.get(id))).length;
   const R: Celda[][] = [
     ['Trabajo sanitario', t.nombre],
-    ['Fechas', t.desde ? (t.hasta && t.hasta !== t.desde ? `${fmt(t.desde)} al ${fmt(t.hasta)}` : fmt(t.desde)) : 'sin fecha'],
+    ['Fechas', t.desde ? (t.hasta && t.hasta !== t.desde ? `${fmt(t.desde)} al ${fmt(t.hasta)}` : fmt(t.desde)) : 'Sin fecha'],
     ['Animales', t.animales],
   ];
   if (nBaja) R.push(['De ellos, hoy con baja (muertos, vendidos o descarte)', nBaja, 'Se ven en la hoja Animales; no cuentan como animales actuales']);

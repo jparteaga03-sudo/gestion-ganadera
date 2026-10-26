@@ -62,7 +62,7 @@ export function PestanaHoja({ datos, ix }: { datos: Datos; ix: IndiceSanidad }) 
               {estado.prueba && (
                 <span className={'pill ' + (estado.prueba.resultado === 'Positivo' ? 'rojo' : '')}>
                   Brucelosis: {estado.prueba.resultado.toLowerCase()} ({fmt(estado.prueba.fecha)})
-                  {estado.prueba.resultado === 'Positivo' && (esLoteAislado(elegido.lote) ? ' · en el lote aislado' : ' · ¡fuera del lote aislado!')}
+                  {estado.prueba.resultado === 'Positivo' && (esLoteAislado(elegido.lote) ? ' · En el lote aislado' : ' · ¡fuera del lote aislado!')}
                 </span>
               )}
               {estado.ternera && (

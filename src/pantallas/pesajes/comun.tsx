@@ -39,7 +39,7 @@ export const fechaTxt = (f: string | null, aprox: boolean) => (f ? fmt(f) + (apr
 export function valorTxt(e: Pick<EventoTrabajo, 'tipo' | 'valor' | 'texto' | 'resultado'>): string {
   if (e.tipo === 'peso') return e.valor === null ? '' : `${num(e.valor, 1).replace(',0', '')} kg`;
   if (e.tipo === 'cc') return e.valor === null ? '' : num(e.valor, 1).replace(',0', '');
-  if (e.tipo === 'calificacion') return e.texto + (e.resultado === 'Refugada' ? ' · refugada' : e.resultado === 'Descarte' ? ' · candidata a descarte' : '');
+  if (e.tipo === 'calificacion') return e.texto + (e.resultado === 'Refugada' ? ' · Refugada' : e.resultado === 'Descarte' ? ' · Candidata a descarte' : '');
   return e.resultado || 'Vino';
 }
 

@@ -39,10 +39,10 @@ export function InseminacionAislada({ animal, imp, hoy, toros, indice, equipo, l
     if (!rgd) return setError('Escribe el RGD del toro: los toros llevan su RGD en todos lados.');
     const toro = f.toro.trim();
     const ev: EventoExcel = {
-      animal: animal.id, fecha, fechaAprox: false, tipo: 'inseminacion', titulo: `Inseminación aislada · toro ${toro}`, resultado: 'Inseminada',
+      animal: animal.id, fecha, fechaAprox: false, tipo: 'inseminacion', titulo: `Inseminación aislada · Toro ${toro}`, resultado: 'Inseminada',
       toro, donante: '', donanteAnimal: '', sexoFeto: '', programa: '',
       detalle: [`RGD del toro: ${rgd}`, f.procedencia.trim() && `Llegó preñada de ${f.procedencia.trim()}`, f.nota.trim()].filter(Boolean).join(' · '),
-      origen: 'Anotado a mano · inseminación aislada', vieneDe: null, datos: { rgdToro: rgd },
+      origen: 'Anotado a mano · Inseminación aislada', vieneDe: null, datos: { rgdToro: rgd },
     };
     setGuardando(true);
     try {

@@ -83,7 +83,7 @@ test('vacuna reproductiva: antes del servicio programado o a la edad de servicio
 
 test('textos, validación y filas de la base', () => {
   assert.equal(textoRegla(R('regla-brucelosis-c19')), 'Solo hembras (no vacunar machos) · Dosis única: 3 a 8 meses');
-  assert.equal(textoRegla(R('regla-rabia')), 'Machos y hembras · 1.ª dosis: 3 a 4 meses; Refuerzo: 30 a 45 días después · luego cada año');
+  assert.equal(textoRegla(R('regla-rabia')), 'Machos y hembras · 1.ª dosis: 3 a 4 meses; Refuerzo: 30 a 45 días después · Luego cada año');
   for (const r of REGLAS_BASE) {
     assert.deepEqual(validarRegla(r), [], r.id);
     assert.deepEqual(reglaDeFila({ id: r.id, ...reglaAFila(r) }), r, r.id);

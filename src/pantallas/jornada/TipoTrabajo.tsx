@@ -88,7 +88,7 @@ function TarjetaTrabajo({ datos, t, cambiar, quitar, tropasCampana }: { datos: D
       )}
       {t.clase !== 'sanitario' && t.clase !== 'dividir' && (
         <label className="detalle">Detalle (opcional)
-          <input type="text" aria-label="Detalle del trabajo" value={t.detalle ?? ''} placeholder={t.sub === 'preservicio' ? 'ej. Día 8, retiro del implante' : 'qué se hace, para recordarlo'} onChange={(e) => cambiar({ ...t, detalle: e.currentTarget.value })} />
+          <input type="text" aria-label="Detalle del trabajo" value={t.detalle ?? ''} placeholder={t.sub === 'preservicio' ? 'Ej. Día 8, retiro del implante' : 'Qué se hace, para recordarlo'} onChange={(e) => cambiar({ ...t, detalle: e.currentTarget.value })} />
         </label>
       )}
       {t.clase === 'alta' && (
@@ -144,7 +144,7 @@ function EditorDividir({ datos, t, cambiar, tropasCampana = [] }: { datos: Datos
       <span className="k">Por rangos de peso (en la manga se recomienda la tropa al escribir el peso)</span>
       {rangos.map((r, i) => (
         <div key={i} className="fila rango" style={{ gap: 6, alignItems: 'center' }}>
-          <span>desde</span>
+          <span>Desde</span>
           <input type="text" inputMode="decimal" aria-label={`Rango ${i + 1} desde`} value={r.desde ?? ''} placeholder="sin mínimo" onChange={(e) => setRango(i, { desde: nKg(e.currentTarget.value) })} />
           <span>hasta</span>
           <input type="text" inputMode="decimal" aria-label={`Rango ${i + 1} hasta`} value={r.hasta ?? ''} placeholder="sin máximo" onChange={(e) => setRango(i, { hasta: nKg(e.currentTarget.value) })} />
@@ -362,7 +362,7 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
                 {!fecha && <span className="suave" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400, color: 'var(--rojo)' }}>Escribe la fecha como dd/mm/aaaa.</span>}
               </label>
               <label className="campo" style={{ gridColumn: 'span 2' }}>Nota
-                <input type="text" value={nota} onChange={(e) => setNota(e.currentTarget.value)} placeholder="opcional" aria-label="Nota" style={{ maxWidth: 'none' }} />
+                <input type="text" value={nota} onChange={(e) => setNota(e.currentTarget.value)} placeholder="Opcional" aria-label="Nota" style={{ maxWidth: 'none' }} />
               </label>
             </div>
 

@@ -7,8 +7,8 @@ import type { Encabezado, Tabla, Valor } from './plantillaAsocebu.ts';
 
 export type ClavePlantilla = 'CDS-IA' | 'CDS-MN' | 'CDS-FIV' | 'CDN' | 'CDN-Girolando';
 export const PLANTILLAS: { clave: ClavePlantilla; t: string; etiquetas: string[] }[] = [
-  { clave: 'CDS-IA', t: 'Comunicación de servicio · inseminación artificial', etiquetas: ['CDS Nro', 'RAZA:', 'Nº', 'RGN'] },
-  { clave: 'CDS-MN', t: 'Comunicación de servicio · monta natural', etiquetas: ['CDS Nro', 'RAZA:', 'Nº', 'RGN'] },
+  { clave: 'CDS-IA', t: 'Comunicación de servicio · Inseminación artificial', etiquetas: ['CDS Nro', 'RAZA:', 'Nº', 'RGN'] },
+  { clave: 'CDS-MN', t: 'Comunicación de servicio · Monta natural', etiquetas: ['CDS Nro', 'RAZA:', 'Nº', 'RGN'] },
   { clave: 'CDS-FIV', t: 'Comunicación de servicio · FIV', etiquetas: ['RAZA:', 'AC', 'RECEPTORA'] },
   { clave: 'CDN', t: 'Comunicación de nacimiento (Nelore y Gyr)', etiquetas: ['CDN Nº', 'RAZA:', 'Nº', 'Sexo'] },
   { clave: 'CDN-Girolando', t: 'Comunicación de nacimiento · Girolando (con arete)', etiquetas: ['CDN Nº', 'RAZA:', 'ARETE', 'Sexo'] },

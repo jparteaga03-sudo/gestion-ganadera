@@ -29,9 +29,9 @@ const colVaca: ColumnaTabla<FilaVaca>[] = [
 export function columnasOrdeno(): ColumnaTabla<FilaVaca>[] {
   return [
     ...colVaca,
-    { titulo: 'Días en leche', num: true, valor: (x) => x.v.del, celda: (x) => (x.v.del === null ? <span className="suave">sin parto</span> : <strong>{num(x.v.del)}</strong>), clase: (x) => (x.v.pico === 'dias' ? 'resultado ok' : '') },
+    { titulo: 'Días en leche', num: true, valor: (x) => x.v.del, celda: (x) => (x.v.del === null ? <span className="suave">Sin parto</span> : <strong>{num(x.v.del)}</strong>), clase: (x) => (x.v.pico === 'dias' ? 'resultado ok' : '') },
     { titulo: 'Último parto', valor: (x) => x.v.parto ?? '', celda: (x) => fmt(x.v.parto) },
-    { titulo: 'Último control', valor: (x) => x.v.ultimo?.fecha ?? '', celda: (x) => (x.v.estado === 'parida' ? <span className="suave">parió después</span> : fmt(x.v.ultimo?.fecha)) },
+    { titulo: 'Último control', valor: (x) => x.v.ultimo?.fecha ?? '', celda: (x) => (x.v.estado === 'parida' ? <span className="suave">Parió después</span> : fmt(x.v.ultimo?.fecha)) },
     { titulo: 'Litros (último)', num: true, valor: (x) => (x.v.estado === 'produccion' ? x.v.ultimo?.valor ?? null : null), celda: (x) => (x.v.estado === 'produccion' ? litrosTxt(x.v.ultimo?.valor) : '—') },
     { titulo: 'Máximo de la lactancia', num: true, valor: (x) => x.v.maximoLactancia, celda: (x) => litrosTxt(x.v.maximoLactancia) },
     { titulo: 'Promedio de la lactancia', num: true, valor: (x) => x.v.promedioLactancia, celda: (x) => litrosTxt(x.v.promedioLactancia) },
@@ -56,8 +56,8 @@ export function VacasProduccion({ filas, abrir }: { filas: FilaVaca[]; abrir: (i
       <div className="rejilla">
         <div className="tarjeta dato"><span className="etiqueta">Vacas en producción</span><span className="valor">{num(ordeno.length)}</span><span className="detalle">{(() => { const k = ordeno.filter((x) => x.v.estado === 'parida').length; return `${num(k)} ${k === 1 ? 'parida' : 'paridas'} después de su último control`; })()}</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Días en leche (promedio)</span><span className="valor">{promedio(dels) === null ? '—' : num(promedio(dels)!)}</span><span className="detalle">{num(ordeno.length - dels.length)} sin parto registrado</span></div>
-        <button className="tarjeta dato" style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit' }} onClick={() => setSolo(solo === 'pico' ? 'todas' : 'pico')}><span className="etiqueta">En su pico productivo</span><span className="valor" style={{ color: 'var(--primario)' }}>{num(pico.length)}</span><span className="detalle">{PICO_DESDE} a {PICO_HASTA} días en leche o su máximo · toca para ver</span></button>
-        <button className="tarjeta dato" style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit' }} onClick={() => setSolo(solo === 'abiertas' ? 'todas' : 'abiertas')}><span className="etiqueta">Más de {LIMITE_ABIERTOS} días abiertas</span><span className="valor" style={{ color: abiertas.length ? 'var(--rojo)' : undefined }}>{num(abiertas.length)}</span><span className="detalle">sin servicio ni preñez desde el parto · toca para ver</span></button>
+        <button className="tarjeta dato" style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit' }} onClick={() => setSolo(solo === 'pico' ? 'todas' : 'pico')}><span className="etiqueta">En su pico productivo</span><span className="valor" style={{ color: 'var(--primario)' }}>{num(pico.length)}</span><span className="detalle">{PICO_DESDE} a {PICO_HASTA} días en leche o su máximo · Toca para ver</span></button>
+        <button className="tarjeta dato" style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit' }} onClick={() => setSolo(solo === 'abiertas' ? 'todas' : 'abiertas')}><span className="etiqueta">Más de {LIMITE_ABIERTOS} días abiertas</span><span className="valor" style={{ color: abiertas.length ? 'var(--rojo)' : undefined }}>{num(abiertas.length)}</span><span className="detalle">Sin servicio ni preñez desde el parto · Toca para ver</span></button>
       </div>
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div className="fila" style={{ gap: 6, alignItems: 'center' }}>
@@ -84,9 +84,9 @@ export function VacasSecas({ filas, hoy, abrir }: { filas: FilaVaca[]; hoy: Fech
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div className="rejilla">
-        <div className="tarjeta dato"><span className="etiqueta">Vacas secas</span><span className="valor">{num(secas.length)}</span><span className="detalle">su último control fue «Seca»</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Vacas secas</span><span className="valor">{num(secas.length)}</span><span className="detalle">Su último control fue «Seca»</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Paren en 30 días</span><span className="valor" style={{ color: en(30) ? 'var(--ambar)' : undefined }}>{num(en(30))}</span><span className="detalle">{num(en(60))} en 60 días · {num(atrasadas)} con el parto pasado</span></div>
-        <div className="tarjeta dato"><span className="etiqueta">Sin parto probable</span><span className="valor">{num(sinPP)}</span><span className="detalle">no figuran preñadas (revisa su diagnóstico)</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Sin parto probable</span><span className="valor">{num(sinPP)}</span><span className="detalle">No figuran preñadas (revisa su diagnóstico)</span></div>
       </div>
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <TablaDatos filas={secas} clave={(x) => x.id} alFila={(x) => abrir(x.id)} vacio="Ninguna vaca seca en el filtro." columnas={[
@@ -96,7 +96,7 @@ export function VacasSecas({ filas, hoy, abrir }: { filas: FilaVaca[]; hoy: Fech
           { titulo: 'Último parto', valor: (x) => x.v.parto ?? '', celda: (x) => fmt(x.v.parto) },
           { titulo: 'Estado reproductivo', valor: (x) => x.a.estadoRepro },
           { titulo: 'Parto probable', valor: (x) => x.v.partoProbable ?? '', celda: (x) => <strong>{fmt(x.v.partoProbable)}</strong> },
-          { titulo: 'Días al parto', num: true, valor: (x) => x.v.diasAlParto, celda: (x) => (x.v.diasAlParto === null ? '—' : x.v.diasAlParto < 0 ? `pasó hace ${num(-x.v.diasAlParto)}` : num(x.v.diasAlParto)), clase: (x) => (x.v.diasAlParto === null ? '' : x.v.diasAlParto < 0 ? 'resultado mal' : x.v.diasAlParto <= 30 ? 'resultado falta' : '') },
+          { titulo: 'Días al parto', num: true, valor: (x) => x.v.diasAlParto, celda: (x) => (x.v.diasAlParto === null ? '—' : x.v.diasAlParto < 0 ? `Pasó hace ${num(-x.v.diasAlParto)}` : num(x.v.diasAlParto)), clase: (x) => (x.v.diasAlParto === null ? '' : x.v.diasAlParto < 0 ? 'resultado mal' : x.v.diasAlParto <= 30 ? 'resultado falta' : '') },
         ]} />
         <span className="suave">Ordenadas de la más próxima al parto a la más lejana. Parto probable: el de su ficha o, si está preñada, 283 días después del servicio.</span>
       </div>

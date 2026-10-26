@@ -90,7 +90,7 @@ export default function Preguntar({ datos, ir, compacto = false }: { datos: Dato
                 : r!.lista.slice(0, 8).map((a) => (
                   <div key={a.id} className="linea-preg"><strong>{textoAnimal(a)}</strong><span>{detalle(a)}</span></div>
                 ))}
-              {it.tipo === 'animales' && n > 8 && <span className="suave">y {num(n - 8)} más. «Ver en Animales» abre la lista completa con este filtro; «Exportar a Excel» la descarga.</span>}
+              {it.tipo === 'animales' && n > 8 && <span className="suave">Y {num(n - 8)} más. «Ver en Animales» abre la lista completa con este filtro; «Exportar a Excel» la descarga.</span>}
             </div>
           </div>
         ) : <div className="aviso atencion">{it.entendi}</div>

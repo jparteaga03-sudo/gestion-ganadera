@@ -6,7 +6,7 @@ import type { CSSProperties } from 'react';
 import { tipoAlerta } from '../../packages/reglas/src/alertas.ts';
 import { refuerzos } from '../../packages/reglas/src/sanidad.ts';
 import { resumirJornada } from '../../packages/reglas/src/jornada.ts';
-import { fmt, sumarDias } from '../../packages/reglas/src/texto.ts';
+import { fmt, mayusculaInicial, sumarDias } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import { fechaLarga } from '../App.tsx';
 import * as api from '../datos/api.ts';
@@ -91,7 +91,7 @@ export default function Inicio({ datos, ir, recargar }: Props) {
     const parirGrupos = [...parirPorLote.entries()].sort((x, y) => y[1].length - x[1].length).map(([lote, l]) => {
       const atr = l.filter((a) => a.partoProbable! < hoy).length;
       const fs = l.map((a) => a.partoProbable!).sort();
-      return { lote, n: l.length, atr, d: (atr ? `${num(atr)} ${atr === 1 ? 'atrasado' : 'atrasados'} · ` : '') + (fs.length === 1 ? 'el ' + fmt(fs[0]) : `del ${fmt(fs[0])} al ${fmt(fs[fs.length - 1])}`) };
+      return { lote, n: l.length, atr, d: (atr ? `${num(atr)} ${atr === 1 ? 'atrasado' : 'atrasados'} · ` : '') + (fs.length === 1 ? 'El ' + fmt(fs[0]) : `Del ${fmt(fs[0])} al ${fmt(fs[fs.length - 1])}`) };
     });
     // registros por raza
     const razas = ordenarConteo(activos.reduce((m, a) => { m[a.raza || 'Pendiente'] = (m[a.raza || 'Pendiente'] ?? 0) + 1; return m; }, {} as Record<string, number>)).slice(0, 5);
@@ -131,15 +131,15 @@ export default function Inicio({ datos, ir, recargar }: Props) {
     { t: 'ASOCEBÚ', dibujo: 'asocebu', n: datos.asocebu.length ? `${num(c.asoPend)} pendientes · ${num(c.asoRech)} rechazados (en la ficha)` : 'Registro de terneros y decisiones', color: '#C98A12', ir: () => ir('asocebu'), ...listo },
     { t: 'Muertes, descartes y ventas', dibujo: 'baja', n: `${num(c.bajasAnio)} bajas en ${hoy.slice(0, 4)}`, color: '#4a5868', ir: () => ir('bajas'), ...listo },
     { t: 'Pesajes', dibujo: 'balanza', n: `${num(c.pes30)} pesados en 30 días`, color: '#6B4FBB', ir: () => ir('pesajes'), ...listo },
-    { t: 'Importar el Excel', dibujo: 'excel', n: ult ? `última: ${fechaHora(ult.creadoEn)}` : 'todavía no', color: '#4a5868', ir: () => ir('importar'), ...listo },
+    { t: 'Importar el Excel', dibujo: 'excel', n: ult ? `Última: ${fechaHora(ult.creadoEn)}` : 'Todavía no', color: '#4a5868', ir: () => ir('importar'), ...listo },
   ];
   // planes de pesaje: lo que toca en 30 días (y lo atrasado)
   const planes = estadosPlanes(datos).filter((x) => x.estado.nivel !== 'terminado' && x.estado.proxima && x.estado.proxima <= en30);
   const abrirPlan = (id: string) => { pedirAbrirPlan(id); ir('pesajes'); };
   const diaCorto = (f: string) => ({ dia: f.slice(8, 10), mes: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][Number(f.slice(5, 7)) - 1] });
   const proximas: { fecha: string; t: string; d: string; ir: () => void; nivel: 'hoy' | 'atrasado' | 'normal' }[] = [
-    ...c.abiertas.map((j) => ({ fecha: j.fecha, t: j.nombre, d: `jornada abierta · ${j.actividades.calif ? 'Día 0' : j.tipo}`, ir: () => ir('jornada'), nivel: (j.fecha === hoy ? 'hoy' : j.fecha < hoy ? 'atrasado' : 'normal') as 'hoy' | 'atrasado' | 'normal' })),
-    ...planes.map((x) => ({ fecha: x.estado.proxima!, t: `Pesar · ${x.plan.nombre}`, d: `plan de pesaje · ${num(x.plan.animales.length)} animales · ${x.estado.texto}`, ir: () => abrirPlan(x.plan.id), nivel: (x.estado.nivel === 'hoy' ? 'hoy' : x.estado.nivel === 'atrasado' ? 'atrasado' : 'normal') as 'hoy' | 'atrasado' | 'normal' })),
+    ...c.abiertas.map((j) => ({ fecha: j.fecha, t: j.nombre, d: `Jornada abierta · ${j.actividades.calif ? 'Día 0' : j.tipo}`, ir: () => ir('jornada'), nivel: (j.fecha === hoy ? 'hoy' : j.fecha < hoy ? 'atrasado' : 'normal') as 'hoy' | 'atrasado' | 'normal' })),
+    ...planes.map((x) => ({ fecha: x.estado.proxima!, t: `Pesar · ${x.plan.nombre}`, d: `Plan de pesaje · ${num(x.plan.animales.length)} animales · ${x.estado.texto}`, ir: () => abrirPlan(x.plan.id), nivel: (x.estado.nivel === 'hoy' ? 'hoy' : x.estado.nivel === 'atrasado' ? 'atrasado' : 'normal') as 'hoy' | 'atrasado' | 'normal' })),
     ...c.ref.slice(0, 6).map((g) => ({ fecha: g.toca!, t: `Volver a aplicar ${g.producto}`, d: `${num(g.pendientes.length)} animales · ${g.trabajo}`, ir: () => ir('sanidad'), nivel: (g.toca === hoy ? 'hoy' : g.toca! < hoy ? 'atrasado' : 'normal') as 'hoy' | 'atrasado' | 'normal' })),
   ].sort((x, y) => x.fecha.localeCompare(y.fecha)).slice(0, 8);
   const colorFecha = (n: 'hoy' | 'atrasado' | 'normal') => (n === 'atrasado' ? { background: '#FAD4D1', color: '#7A1A12', borderColor: '#B42318' } : n === 'hoy' ? { background: '#FCE7B2', color: '#5C3B00', borderColor: '#C98A12' } : { background: '#E2E8F5', color: '#1E3A5F', borderColor: '#7A97C9' });
@@ -198,13 +198,13 @@ export default function Inicio({ datos, ir, recargar }: Props) {
 
       <section className="inicio-titulo">
         <h1>Cabaña El Reino</h1>
-        <span className="lugar">Santa Cruz, Bolivia · {fechaLarga(hoy)} · {num(activos.length)} animales activos</span>
+        <span className="lugar">Santa Cruz, Bolivia · {mayusculaInicial(fechaLarga(hoy))} · {num(activos.length)} animales activos</span>
         <span style={{ marginLeft: 'auto' }}><BotonResumenHato datos={datos} /></span>
       </section>
 
       {/* la franja de jornada: acceso directo a la manga */}
       <section className="franja-jornada" role="button" tabIndex={0} title="Abrir la manga" onClick={() => ir('jornada', 'manga')} onKeyDown={(e) => { if (e.key === 'Enter') ir('jornada', 'manga'); }}>
-        <span className="titulo">Jornada de trabajo <span className="sub">{c.abiertas.length ? `${num(c.abiertas.length)} ${c.abiertas.length === 1 ? 'abierta' : 'abiertas'}` : 'ninguna abierta'}</span></span>
+        <span className="titulo">Jornada de trabajo <span className="sub">{c.abiertas.length ? `${num(c.abiertas.length)} ${c.abiertas.length === 1 ? 'abierta' : 'abiertas'}` : 'Ninguna abierta'}</span></span>
         {c.resJor.slice(0, 4).map(({ j, r }) => (
           <span key={j.id} className="chip"><span className="punto" />{j.nombre} · {num(r.vinieron)} de {num(r.enLista)}</span>
         ))}
@@ -225,7 +225,7 @@ export default function Inicio({ datos, ir, recargar }: Props) {
           </div>
         </section>
         <section className="panel c5">
-          <div className="cabeza"><span className="etiqueta-seccion">Por tropa</span><span className="sub">toca una tropa para verla en Animales</span></div>
+          <div className="cabeza"><span className="etiqueta-seccion">Por tropa</span><span className="sub">Toca una tropa para verla en Animales</span></div>
           <div className="barras-tropa">
             {c.lotes.slice(0, 14).map(([l, n]) => (
               <button key={l} onClick={() => ir('animales', PREFIJO_TROPA + l)} title="Ver esta tropa en Animales">
@@ -238,9 +238,9 @@ export default function Inicio({ datos, ir, recargar }: Props) {
           </div>
         </section>
         <section className="panel c4">
-          <div className="cabeza"><span className="etiqueta-seccion">Registros · por raza</span><span style={{ fontSize: 13 }}><strong>{num(c.conRegistro)}</strong> con registro</span></div>
+          <div className="cabeza"><span className="etiqueta-seccion">Registros · Por raza</span><span style={{ fontSize: 13 }}><strong>{num(c.conRegistro)}</strong> con registro</span></div>
           <div className="leyenda">
-            <span><i style={{ background: COLR.L }} />L.A.</span><span><i style={{ background: COLR.A }} />Tradicional · aceptado</span><span><i style={{ background: COLR.P }} />pendiente</span><span><i style={{ background: COLR.R }} />rechazado</span><span><i style={{ background: COLR.S }} />sin registro</span>
+            <span><i style={{ background: COLR.L }} />L.A.</span><span><i style={{ background: COLR.A }} />Tradicional · Aceptado</span><span><i style={{ background: COLR.P }} />Pendiente</span><span><i style={{ background: COLR.R }} />Rechazado</span><span><i style={{ background: COLR.S }} />Sin registro</span>
           </div>
           <div className="lista-lineas">
             {c.reg.map((r) => {
@@ -273,7 +273,7 @@ export default function Inicio({ datos, ir, recargar }: Props) {
           </div>
         </section>
         <section className="panel raya c6" style={{ '--color': '#1c5d7a' } as CSSProperties}>
-          <div className="cabeza"><span className="etiqueta-seccion">Próximas fechas de trabajo</span><span className="sub">jornadas, pesajes y refuerzos · 30 días</span></div>
+          <div className="cabeza"><span className="etiqueta-seccion">Próximas fechas de trabajo</span><span className="sub">Jornadas, pesajes y refuerzos · 30 días</span></div>
           <div className="lista-lineas">
             {proximas.map((x, i) => (
               <button key={i} className="fila-fecha" onClick={x.ir}>
@@ -298,7 +298,7 @@ export default function Inicio({ datos, ir, recargar }: Props) {
           </button>
         ))}
         <section className="panel raya alertas-animales" style={{ '--color': '#B42318' } as CSSProperties}>
-          <div className="cabeza"><span className="etiqueta-seccion">Alertas</span><span className="sub">{num(conAlertas)} animales · toca una para verlos</span></div>
+          <div className="cabeza"><span className="etiqueta-seccion">Alertas</span><span className="sub">{num(conAlertas)} animales · Toca una para verlos</span></div>
           <div className="lista-lineas">
             {porTipo.map(([t, n]) => (
               <button key={t} className="fila-alerta" onClick={() => ir('animales', t)}>

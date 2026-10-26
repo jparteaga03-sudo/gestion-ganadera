@@ -26,10 +26,10 @@ test('pendiente de confirmación: servida sin diagnóstico, con fecha y días', 
   const ev = [{ tipo: 'inseminacion', fecha: '2026-10-03', resultado: 'Inseminada', toro: 'Amoled' }];
   const p = pendienteConfirmacion(ev, '2026-10-25')!;
   assert.deepEqual(p, { tipo: 'inseminacion', fecha: '2026-10-03', dias: 22, toro: 'Amoled' });
-  assert.equal(textoPendiente(p), 'PENDIENTE DE CONFIRMACIÓN · inseminada el 03/10/2026 · hace 22 días');
+  assert.equal(textoPendiente(p), 'PENDIENTE DE CONFIRMACIÓN · Inseminada el 03/10/2026 · Hace 22 días');
   assert.equal(pendienteConfirmacion([...ev, { tipo: 'diagnostico', fecha: '2026-11-10', resultado: 'Preñada', toro: '' }], '2026-11-12'), null);
   assert.equal(pendienteConfirmacion(ev, '2027-08-01'), null, 'muy viejo');
   assert.equal(pendienteConfirmacion(ev, '2026-10-25', '2026-10-20'), null, 'parió después del servicio');
   assert.equal(pendienteConfirmacion([], '2026-10-25'), null);
-  assert.equal(detallePendiente({ estadoRepro: 'Pendiente de confirmación', fechaServicio: '2026-10-03' }, '2026-10-25'), 'servida el 03/10/2026 · hace 22 días');
+  assert.equal(detallePendiente({ estadoRepro: 'Pendiente de confirmación', fechaServicio: '2026-10-03' }, '2026-10-25'), 'Servida el 03/10/2026 · Hace 22 días');
 });

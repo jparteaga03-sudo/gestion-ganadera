@@ -196,7 +196,7 @@ export function eventosDeDonantes(p: PlanillaDonantes, enlazadas: DonanteEnlazad
       const nums = a.aspirados !== null || a.viables !== null;
       ev.push({
         ...base, animal: e.animal, fecha: se.fecha, tipo: 'aspiracion',
-        titulo: nums ? `Aspiración (OPU) · ${a.aspirados ?? '¿?'} ovocitos, ${a.viables ?? '¿?'} viables` : 'Aspiración (OPU) · sin ovocitos anotados',
+        titulo: nums ? `Aspiración (OPU) · ${a.aspirados ?? '¿?'} ovocitos, ${a.viables ?? '¿?'} viables` : 'Aspiración (OPU) · Sin ovocitos anotados',
         resultado: nums ? `${a.viables ?? 0} viables de ${a.aspirados ?? 0}` : 'Aspirada',
         programa: se.nombre, empresa: se.empresa, detalle: se.empresa ? `Empresa: ${capitalizar(se.empresa)}` : '',
         datos: { ...(a.aspirados !== null ? { aspirados: a.aspirados } : {}), ...(a.viables !== null ? { viables: a.viables } : {}) },
@@ -208,7 +208,7 @@ export function eventosDeDonantes(p: PlanillaDonantes, enlazadas: DonanteEnlazad
         ...base, animal: e.animal, fecha: hoy, tipo: 'recomendacion', titulo: 'Toros recomendados para el acasalamiento',
         resultado: d.recomendados.map(toroBonito).join(' · '), programa: '',
         detalle: [d.recomendados.map((t, i) => `${i + 1}.º ${toroBonito(t)}`).join(' · '), d.nota && `Nota en la planilla: ${d.nota}`].filter(Boolean).join(' · '),
-        origen: `Planilla de donantes · ${p.hoja} · fila ${d.fila}`,
+        origen: `Planilla de donantes · ${p.hoja} · Fila ${d.fila}`,
       });
     }
   }

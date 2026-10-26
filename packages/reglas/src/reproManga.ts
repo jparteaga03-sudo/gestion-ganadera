@@ -104,12 +104,12 @@ export const ESTADO_PENDIENTE = 'Pendiente de confirmación';
 
 /** «PENDIENTE DE CONFIRMACIÓN · inseminada el 03/10/2026 · hace 22 días». */
 export function textoPendiente(p: PendienteConfirmacion): string {
-  return `${ESTADO_PENDIENTE.toUpperCase()} · ${p.tipo === 'transferencia' ? 'transferida' : 'inseminada'} el ${fmt(p.fecha)} · hace ${p.dias} ${p.dias === 1 ? 'día' : 'días'}`;
+  return `${ESTADO_PENDIENTE.toUpperCase()} · ${p.tipo === 'transferencia' ? 'Transferida' : 'Inseminada'} el ${fmt(p.fecha)} · Hace ${p.dias} ${p.dias === 1 ? 'día' : 'días'}`;
 }
 
-/** Para mostrar junto al estado: «servida el 03/10/2026 · hace 22 días» (vacío si no está pendiente de confirmación). */
+/** Para mostrar junto al estado: «Servida el 03/10/2026 · Hace 22 días» (vacío si no está pendiente de confirmación). */
 export function detallePendiente(a: { estadoRepro: string; fechaServicio: Fecha | null }, hoy: Fecha): string {
   if (a.estadoRepro !== ESTADO_PENDIENTE || !a.fechaServicio) return '';
   const d = diasEntre(a.fechaServicio, hoy);
-  return `servida el ${fmt(a.fechaServicio)} · hace ${d} ${d === 1 ? 'día' : 'días'}`;
+  return `Servida el ${fmt(a.fechaServicio)} · Hace ${d} ${d === 1 ? 'día' : 'días'}`;
 }

@@ -12,7 +12,7 @@ import {
   ultimoPesoAntes,
 } from '../../../packages/reglas/src/jornada.ts';
 import { ultimaPrueba } from '../../../packages/reglas/src/sanidad.ts';
-import { fmt } from '../../../packages/reglas/src/texto.ts';
+import { fmt, mayusculaInicial } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import * as api from '../../datos/api.ts';
 import { datosCampanaCambio, datosPasada, nuevoId } from '../../datos/convertir.ts';
@@ -59,9 +59,9 @@ const datosVacios = (leido: string, por: string, fueraDeLista: boolean): DatosPa
 /** Resumen de una pasada en una línea: «Buena · 412 kg · CC 3,5» o «No se trabajó: enferma». */
 export function resumenPasada(d: DatosPasada): string {
   if (d.noTrab && !d.noTrab.refugo) return (d.noTrab.escapo ? 'Se escapó' : 'No se trabajó: ' + d.noTrab.motivo.toLowerCase());
-  const p = [d.calif ? (califConMotivo(d.calif) || d.calif === 'Preñada' ? `${d.calif}${d.noTrab?.motivo ? ' (' + d.noTrab.motivo.toLowerCase() + ')' : ''}` : d.calif) : '', d.peso !== null ? fmtN(d.peso) + ' kg' : '', d.cc !== null ? 'CC ' + fmtN(d.cc) : '', d.leche?.seca ? 'seca' : d.leche && (d.leche.am !== null || d.leche.pm !== null) ? `${fmtN(Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 10) / 10)} L` : '', d.toro ? `toro ${d.toro}` : '', d.opu && d.opu.aspirados !== null ? `${fmtN(d.opu.aspirados)} ovocitos (${fmtN(d.opu.viables)} viables)` : '',
+  const p = [d.calif ? (califConMotivo(d.calif) || d.calif === 'Preñada' ? `${d.calif}${d.noTrab?.motivo ? ' (' + d.noTrab.motivo.toLowerCase() + ')' : ''}` : d.calif) : '', d.peso !== null ? fmtN(d.peso) + ' kg' : '', d.cc !== null ? 'CC ' + fmtN(d.cc) : '', d.leche?.seca ? 'Seca' : d.leche && (d.leche.am !== null || d.leche.pm !== null) ? `${fmtN(Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 10) / 10)} L` : '', d.toro ? `Toro ${d.toro}` : '', d.opu && d.opu.aspirados !== null ? `${fmtN(d.opu.aspirados)} ovocitos (${fmtN(d.opu.viables)} viables)` : '',
     d.servicio?.toro ? `IA ${d.servicio.toro}` : '', d.transferencia?.embrion ? `TE ${d.transferencia.embrion}` : '', d.diag?.resultado ?? '', d.tropa ? `→ ${d.tropa}` : '',
-    d.baja ? `baja: ${d.baja.toLowerCase()}` : '', d.alta ? 'alta' : '', d.hechos?.length ? `${d.hechos.length} ✓` : ''].filter(Boolean);
+    d.baja ? `Baja: ${d.baja.toLowerCase()}` : '', d.alta ? 'Alta' : '', d.hechos?.length ? `${d.hechos.length} ✓` : ''].filter(Boolean);
   return p.join(' · ') || 'Vino';
 }
 
@@ -203,14 +203,14 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         setNotaTxt(nota);
         setActual(ya);
         cambiar(ya, { noTrab: null, nota });
-        setBanda({ n: 'rojo', t: `¡Cuidado! Se escapó hoy a las ${ya.hora.slice(0, 5)} y volvió`, d: `N.º ${num(ya.orden)} de hoy · ahora sí se puede trabajar` });
+        setBanda({ n: 'rojo', t: `¡Cuidado! Se escapó hoy a las ${ya.hora.slice(0, 5)} y volvió`, d: `N.º ${num(ya.orden)} de hoy · Ahora sí se puede trabajar` });
       } else {
         setNotaTxt(ya.datos.nota);
         setActual(ya);
         // control lechero, segundo turno: ya tiene la mañana y le falta la tarde → va directo a la tarde
         const turnoTarde = act.leche && !ya.datos.leche?.seca && ya.datos.leche?.am != null && ya.datos.leche?.pm == null;
         setBanda(turnoTarde
-          ? { n: 'verde' as const, t: 'Turno de la tarde: anota la leche de la tarde', d: `Mañana ${fmtN(ya.datos.leche!.am)} L · pasó a las ${ya.hora.slice(0, 5)}` }
+          ? { n: 'verde' as const, t: 'Turno de la tarde: anota la leche de la tarde', d: `Mañana ${fmtN(ya.datos.leche!.am)} L · Pasó a las ${ya.hora.slice(0, 5)}` }
           : { n: 'ambar' as const, t: 'Ya pasó hoy: estás corrigiendo esa pasada', d: `N.º ${num(ya.orden)} de hoy · ${ya.hora.slice(0, 5)}` });
         if (turnoTarde) { setTimeout(() => pmRef.current?.select(), 0); return; }
       }
@@ -450,9 +450,9 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
 
   const avisosAnimal = (a: Animal): { t: string; n: 'rojo' | 'ambar' }[] => {
     const L: { t: string; n: 'rojo' | 'ambar' }[] = [];
-    if (conBaja(a)) L.push({ t: `Tiene baja: ${a.estado}${a.bajaFecha ? ' el ' + fmt(a.bajaFecha) : ''}${a.bajaCausa ? ' · ' + a.bajaCausa.toLowerCase() : ''}`, n: 'rojo' });
+    if (conBaja(a)) L.push({ t: `Tiene baja: ${a.estado}${a.bajaFecha ? ' el ' + fmt(a.bajaFecha) : ''}${a.bajaCausa ? ' · ' + mayusculaInicial(a.bajaCausa.toLowerCase()) : ''}`, n: 'rojo' });
     const pos = positivas.get(a.id);
-    if (pos && pos.resultado === 'Positivo') L.push({ t: `Positiva a brucelosis (${fmt(pos.fecha)})${esLoteAislado(a.lote) ? '' : ' · no está en el lote aislado'}`, n: 'rojo' });
+    if (pos && pos.resultado === 'Positivo') L.push({ t: `Positiva a brucelosis (${fmt(pos.fecha)})${esLoteAislado(a.lote) ? '' : ' · No está en el lote aislado'}`, n: 'rojo' });
     for (const r of retiros.filter((x) => x.animal === a.id)) L.push({ t: `Retiro por ${ixSan.nombre(r.producto)}: ${[r.leche && `leche hasta ${fmt(r.leche)}`, r.carne && `carne hasta ${fmt(r.carne)}`].filter(Boolean).join(' · ')}`, n: 'rojo' });
     for (const t of datos.alertas.get(a.id) ?? []) L.push({ t, n: 'ambar' });
     return L;
@@ -477,8 +477,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const d = actual?.datos;
   const noTrabajada = !!d?.noTrab && !d.noTrab.refugo;
   const estadoTrabajo = (t: TrabajoJornada, x: DatosPasada): string => {
-    if (t.clase === 'sanitario') return (x.hechos ?? []).includes(t.id) ? `Hecho: ${t.producto?.dosis || 'aplicado'}` : 'Pendiente · no se aplicó';
-    if (soloCheck(t)) return (x.hechos ?? []).includes(t.id) ? 'Hecho' : 'Pendiente · toca si se trabajó';
+    if (t.clase === 'sanitario') return (x.hechos ?? []).includes(t.id) ? `Hecho: ${t.producto?.dosis || 'aplicado'}` : 'Pendiente · No se aplicó';
+    if (soloCheck(t)) return (x.hechos ?? []).includes(t.id) ? 'Hecho' : 'Pendiente · Toca si se trabajó';
     const v = t.datos.map((k) => k === 'calif' ? x.calif ?? '' : k === 'peso' ? (x.peso !== null ? `${fmtN(x.peso)} kg` : '') : k === 'cc' ? (x.cc !== null ? `CC ${fmtN(x.cc)}` : '')
       : k === 'toro' ? (x.toro ?? '') : k === 'leche' ? (x.leche?.seca ? 'seca' : x.leche && (x.leche.am !== null || x.leche.pm !== null) ? `${fmtN(Math.round(((x.leche.am ?? 0) + (x.leche.pm ?? 0)) * 10) / 10)} L` : '')
         : k === 'opu' ? (x.opu && x.opu.aspirados !== null ? `${fmtN(x.opu.aspirados)} ovocitos` : '') : k === 'servicio' ? (x.servicio?.toro ?? '') : k === 'transferencia' ? (x.transferencia?.embrion ?? '')
@@ -516,15 +516,15 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
             ? j.alcance.lotes.map((l) => <span key={l} className="tropa" style={{ '--c': colorTropa(l, lotesTodos) } as CSSProperties}>{l}</span>)
             : <span className="sub">{j.alcance.animales.length ? `${num(j.alcance.animales.length)} animales elegidos` : 'todos los activos'}</span>}
         </span>
-        <span className="pildora ok"><span className="n">{num(resumen.vinieron)}</span><span className="t">vinieron</span></span>
-        <span className={'pildora ' + (faltanN ? 'ambar' : 'ok')}><span className="n">{num(faltanN)}</span><span className="t">faltan</span></span>
-        <span className="pildora"><span className="n">{num(resumen.trabajadas)}</span><span className="t">trab.</span></span>
-        {resumen.noTrabajadas > 0 && <span className="pildora ambar"><span className="n">{num(resumen.noTrabajadas)}</span><span className="t">sin trabajar</span></span>}
-        {act.calif && <span className="pildora ok"><span className="n">{num((resumen.porCalif.Buena ?? 0) + (resumen.porCalif.Regular ?? 0))}</span><span className="t">entran</span></span>}
-        {act.calif && <span className={'pildora ' + (resumen.refugadas ? 'rojo' : '')}><span className="n">{num(resumen.refugadas)}</span><span className="t">refugo</span></span>}
+        <span className="pildora ok"><span className="n">{num(resumen.vinieron)}</span><span className="t">Vinieron</span></span>
+        <span className={'pildora ' + (faltanN ? 'ambar' : 'ok')}><span className="n">{num(faltanN)}</span><span className="t">Faltan</span></span>
+        <span className="pildora"><span className="n">{num(resumen.trabajadas)}</span><span className="t">Trab.</span></span>
+        {resumen.noTrabajadas > 0 && <span className="pildora ambar"><span className="n">{num(resumen.noTrabajadas)}</span><span className="t">Sin trabajar</span></span>}
+        {act.calif && <span className="pildora ok"><span className="n">{num((resumen.porCalif.Buena ?? 0) + (resumen.porCalif.Regular ?? 0))}</span><span className="t">Entran</span></span>}
+        {act.calif && <span className={'pildora ' + (resumen.refugadas ? 'rojo' : '')}><span className="n">{num(resumen.refugadas)}</span><span className="t">Refugo</span></span>}
         {act.peso && resumen.promedio !== null && <span className="pildora azul"><span className="n">{fmtN(resumen.promedio)}</span><span className="t">kg prom.</span></span>}
         {act.leche && <span className="pildora azul"><span className="n">{fmtN(resumen.leche.litros)}</span><span className="t">L · {num(resumen.leche.enProduccion)} vacas</span></span>}
-        {resumen.fueraDeLista > 0 && <span className="pildora rojo"><span className="n">{num(resumen.fueraDeLista)}</span><span className="t">otra tropa</span></span>}
+        {resumen.fueraDeLista > 0 && <span className="pildora rojo"><span className="n">{num(resumen.fueraDeLista)}</span><span className="t">Otra tropa</span></span>}
         <span className="progreso">
           <span className="pista"><span style={{ width: `${pct}%` }} /></span>
           <span style={{ fontSize: 13, fontWeight: 700 }}>{pct} %</span>
@@ -611,7 +611,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                       </div>
                     )}
                     <span style={{ fontSize: 14, color: 'var(--texto-2)' }}>
-                      {[animal.raza + (animal.grado ? ` ${animal.grado}` : ''), animal.sexo || 'sexo sin dato', carimboDe(animal) ? `carimbo ${carimboDe(animal)}` : 'sin carimbo', animal.nacimiento ? `nació el ${fmt(animal.nacimiento)}` : 'sin fecha de nacimiento'].join(' · ')}
+                      {[animal.raza + (animal.grado ? ` ${animal.grado}` : ''), animal.sexo || 'Sexo sin dato', carimboDe(animal) ? `Carimbo ${carimboDe(animal)}` : 'Sin carimbo', animal.nacimiento ? `Nació el ${fmt(animal.nacimiento)}` : 'Sin fecha de nacimiento'].join(' · ')}
                     </span>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
@@ -667,7 +667,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
             <>
               <div className="tareas compactas">
                 {tareas.map((t, i) => (
-                  <div key={t.k} className={'tarea' + (t.hecha ? ' hecha' : '')} title={t.modulo}>
+                  <div key={t.k} className={'tarea' + (t.hecha ? ' hecha' : '')} title={mayusculaInicial(t.modulo)}>
                     <span className="ico">{t.hecha ? '✓' : i + 1}</span>
                     <span className="label">{t.label}</span>
                     <span className="estado">{t.estado.replace(/^Hecho: /, '').replace(/^Pendiente · /, '')}</span>
@@ -747,13 +747,13 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   {animal && <DiasEnLeche animal={animal} datos={datos} fecha={j.fecha} />}
                   <div className="ancho leche-tres">
                   <label>Mañana (L)
-                    <input ref={amRef} value={amTxt} inputMode="decimal" aria-label="Leche mañana" placeholder="litros" disabled={!!d.leche?.seca}
+                    <input ref={amRef} value={amTxt} inputMode="decimal" aria-label="Leche mañana" placeholder="Litros" disabled={!!d.leche?.seca}
                       onChange={(e) => setAmTxt(e.currentTarget.value)} onBlur={() => commitLeche('am', false)}
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitLeche('am', true); } else if (e.key === 'Escape') enfocarScan(); }} />
                     <span className="ant">{textoAnterior(lecheAnt, 'am')}</span>
                   </label>
                   <label>Tarde (L)
-                    <input ref={pmRef} value={pmTxt} inputMode="decimal" aria-label="Leche tarde" placeholder="litros" disabled={!!d.leche?.seca}
+                    <input ref={pmRef} value={pmTxt} inputMode="decimal" aria-label="Leche tarde" placeholder="Litros" disabled={!!d.leche?.seca}
                       onChange={(e) => setPmTxt(e.currentTarget.value)} onBlur={() => commitLeche('pm', false)}
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitLeche('pm', true); } else if (e.key === 'Escape') enfocarScan(); }} />
                     <span className="ant">{textoAnterior(lecheAnt, 'pm')}</span>
@@ -845,13 +845,13 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
           const notr = !!p.datos.noTrab && !p.datos.noTrab.refugo;
           return (
             <button key={p.id} className={'ult' + (actual?.id === p.id ? ' sel' : '') + (mal ? ' mal' : notr ? ' ambar' : '')} style={{ '--c': a ? colorTropa(a.lote, lotesTodos) : '#64748B' } as CSSProperties}
-              title={`${a?.lote ?? ''}${otra ? ' · otra tropa' : ''} · ${resumenPasada(p.datos)} · toca para ver o corregir`}
+              title={`${a?.lote ?? ''}${otra ? ' · Otra tropa' : ''} · ${resumenPasada(p.datos)} · Toca para ver o corregir`}
               onClick={() => { if (a) registrar(a, p.datos.leido, p.datos.por); }}>
               <span className="h">{p.hora.slice(0, 5)}</span>
               <span className="id">…{a ? partesChip(a)[1] : '?'}</span>
               <span className="r">{resumenPasada(p.datos)}</span>
-              {otra && <span className="otra">otra tropa</span>}
-              {p.datos.noTrab?.escapo && <span className="otra">se escapó</span>}
+              {otra && <span className="otra">Otra tropa</span>}
+              {p.datos.noTrab?.escapo && <span className="otra">Se escapó</span>}
             </button>
           );
         })}
@@ -874,7 +874,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                 const p = cajon.tab === 'pasaron' ? suyas.filter((x) => x.animalId === a.id).pop() : undefined;
                 const txt = [registroDe(a), a.categoria, a.lote].filter(Boolean).join(' · ');
                 return p
-                  ? <button key={a.id} onClick={() => { setCajon(null); registrar(a, p.datos.leido, p.datos.por); }}><span className="a">{partesChip(a).join('')}</span><span className="b">{txt} · {p.hora.slice(0, 5)} · {resumenPasada(p.datos)} · toca para ver o corregir</span></button>
+                  ? <button key={a.id} onClick={() => { setCajon(null); registrar(a, p.datos.leido, p.datos.por); }}><span className="a">{partesChip(a).join('')}</span><span className="b">{txt} · {p.hora.slice(0, 5)} · {resumenPasada(p.datos)} · Toca para ver o corregir</span></button>
                   : <div key={a.id} className="item"><span className="a">{partesChip(a).join('')}</span><span className="b">{txt}</span></div>;
               })}
               {!filtCajon.length && <div style={{ padding: '14px 2px', fontSize: 16, color: 'var(--texto-2)' }}>Nadie en esta lista.</div>}

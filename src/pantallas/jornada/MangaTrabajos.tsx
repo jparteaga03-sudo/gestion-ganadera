@@ -121,7 +121,7 @@ export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, reco
                 onClick={() => cambiar({ tropa: d.tropa === t ? '' : t, tropaPor: 'mano' })}>{t}{recomendada?.tropa === t ? ' ★' : ''}</button>
             ))}
           </div>
-          {recomendada && <span className="suave">★ Recomendada: {recomendada.tropa} ({recomendada.por}){d.tropa && d.tropa !== recomendada.tropa ? ` · se eligió ${d.tropa}` : ''}{animal.lote === recomendada.tropa ? ' · ya está en esa tropa' : ''}</span>}
+          {recomendada && <span className="suave">★ Recomendada: {recomendada.tropa} ({recomendada.por}){d.tropa && d.tropa !== recomendada.tropa ? ` · Se eligió ${d.tropa}` : ''}{animal.lote === recomendada.tropa ? ' · Ya está en esa tropa' : ''}</span>}
           {!recomendada && d.tropa && d.tropaPor === 'antes' && <span className="suave">Elegida antes de empezar (con filtros).</span>}
         </div>
       )}

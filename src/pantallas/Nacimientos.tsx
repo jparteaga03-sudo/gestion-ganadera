@@ -32,7 +32,7 @@ interface Props {
 }
 
 type Pestana = 'esperados' | 'registrar' | 'historial' | 'resumen';
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const mesTxt = (k: string) => `${MESES[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`;
 const kg = (v: number | null | undefined) => (v === null || v === undefined ? '' : `${num(v, 1).replace(',0', '')} kg`);
 const criaVacia = (raza: string, viva = true): CriaForm => ({ ternero: '', eid: '', sexo: '', peso: '', viva, raza });
@@ -83,9 +83,9 @@ export default function Nacimientos({ datos, ir, recargar }: Props) {
 
       <div className="rejilla">
         <button className="tarjeta dato tile" onClick={() => { setPlazo(30); setPestana('esperados'); }}><span className="etiqueta">Partos en 30 días</span><span className="valor">{num(esp30)}</span><span className="detalle">{atrasados ? `${num(atrasados)} con la fecha ya pasada (sin registrar)` : 'según la fecha probable de parto'}</span></button>
-        <button className="tarjeta dato tile" onClick={() => { setPlazo(60); setPestana('esperados'); }}><span className="etiqueta">Partos en 60 días</span><span className="valor">{num(esp60)}</span><span className="detalle">preñadas con parto probable</span></button>
+        <button className="tarjeta dato tile" onClick={() => { setPlazo(60); setPestana('esperados'); }}><span className="etiqueta">Partos en 60 días</span><span className="valor">{num(esp60)}</span><span className="detalle">Preñadas con parto probable</span></button>
         <button className="tarjeta dato tile" onClick={() => setPestana('historial')}><span className="etiqueta">Partos registrados en {anio}</span><span className="valor">{num(partosAnio.length)}</span><span className="detalle">{num(partosAnio.reduce((x, p) => x + p.crias.filter((c) => c.viva).length, 0))} crías vivas · {num(partosAnio.reduce((x, p) => x + p.crias.filter((c) => !c.viva).length, 0))} muertas</span></button>
-        <button className="tarjeta dato tile" onClick={() => setPestana('resumen')}><span className="etiqueta">Peso al nacer</span><span className="valor">{pesoProm === null ? '—' : kg(Math.round(pesoProm * 10) / 10)}</span><span className="detalle">promedio de {num(conPeso.length)} animales con peso al nacer</span></button>
+        <button className="tarjeta dato tile" onClick={() => setPestana('resumen')}><span className="etiqueta">Peso al nacer</span><span className="valor">{pesoProm === null ? '—' : kg(Math.round(pesoProm * 10) / 10)}</span><span className="detalle">Promedio de {num(conPeso.length)} animales con peso al nacer</span></button>
       </div>
 
       <div className="pestanas" role="tablist">
@@ -120,13 +120,13 @@ function ElegirMadre({ datos, elegir }: { datos: Datos; elegir: (id: string) => 
   return (
     <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 760 }}>
       <h2>¿Qué vaca parió?</h2>
-      <Buscador q={q} setQ={setQ} autoFocus placeholder="Busca a la madre: chip, últimos 4, lomo, registro o N.º de ternero · o lee el chip con el bastón" />
+      <Buscador q={q} setQ={setQ} autoFocus placeholder="Busca a la madre: chip, últimos 4, lomo, registro o N.º de ternero · O lee el chip con el bastón" />
       {q.trim() && !lista.length && <p className="muted" style={{ margin: 0 }}>Ninguna hembra activa coincide con «{q.trim()}».</p>}
       <div className="lista-animales">
         {lista.map((a) => (
           <button key={a.id} onClick={() => elegir(a.id)}>
             <ChipAnimal a={a} sinLapiz />
-            <span className="suave" style={{ textAlign: 'right' }}>{a.raza} · {a.categoria}<br />{a.estadoRepro || 'sin estado'}{a.partoProbable ? ` · parto ${fmt(a.partoProbable)}` : ''}</span>
+            <span className="suave" style={{ textAlign: 'right' }}>{a.raza} · {a.categoria}<br />{a.estadoRepro || 'sin estado'}{a.partoProbable ? ` · Parto ${fmt(a.partoProbable)}` : ''}</span>
           </button>
         ))}
       </div>
@@ -193,7 +193,7 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
         rgn: '', rgd: '', la: '', tipoRegistro: '', numRegistro: '', resultadoAsocebu: '', areteA: '',
         madreEid: madre.eid, madreLid: madre.lomo, madre: `${identificacionDe(madre)}${registroDe(madre) ? ' · ' + registroDe(madre) : ''}`,
         donante: metodo === 'FIV' ? donante : '', padre, estadoRepro: '', fechaServicio: null, partoProbable: null, ultimoTrabajo: null,
-        nacimiento: fechaP, nota: `Nacido el ${fmt(fechaP)} · parto ${tipo.toLowerCase()}${crias.length > 1 ? ' · mellizo' : ''}${queda ? '' : ' · separado de la madre'}`,
+        nacimiento: fechaP, nota: `Nacido el ${fmt(fechaP)} · Parto ${tipo.toLowerCase()}${crias.length > 1 ? ' · Mellizo' : ''}${queda ? '' : ' · Separado de la madre'}`,
         baja: '', bajaFecha: c.viva ? null : fechaP, bajaFechaAprox: false, bajaCausa: c.viva ? '' : tipo === 'Aborto' ? 'ABORTO' : 'NACIÓ MUERTO',
         bajaDestino: '', bajaComprador: '', bajaPeso: null, bajaPrecio: null, pesoNacimiento: pesoOk, separadoMadre: !queda, carimbo: Number(fechaP.slice(0, 4)),
         alertasImportacion: [], origen: [],
@@ -301,7 +301,7 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
         <span className="suave">La madre deja de mostrarse «con ternero al pie» cuando su ternero pasa de LACTANTE a DESTETE.</span>
       </div>
 
-      <label className="campo-editar ancho"><span className="k">Nota</span><input value={nota} onChange={(e) => setNota(e.currentTarget.value)} aria-label="Nota del parto" placeholder="opcional" /></label>
+      <label className="campo-editar ancho"><span className="k">Nota</span><input value={nota} onChange={(e) => setNota(e.currentTarget.value)} aria-label="Nota del parto" placeholder="Opcional" /></label>
       {errores.length > 0 && <div className="aviso error" role="alert"><span>{errores.join(' ')}</span></div>}
       <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
         <button className="boton primario" disabled={guardando} onClick={() => void guardar()}>{guardando ? 'Guardando…' : 'Guardar el parto'}</button>

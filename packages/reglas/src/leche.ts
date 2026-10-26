@@ -216,7 +216,7 @@ export function eventosDeLeche(p: PlanillaLeche, enlazadas: FilaEnlazada[]): Eve
       evs.push({
         animal: f.animalId, fecha: v.fecha, fechaAprox: false, tipo: 'leche', trabajo: trabajoControl(v.fecha),
         valor: v.total, texto: v.estado, nota: '', resultado: '',
-        origen: `Leche · Excel · ${p.hoja} · fila ${f.fila}`, datos: { am: v.am, pm: v.pm },
+        origen: `Leche · Excel · ${p.hoja} · Fila ${f.fila}`, datos: { am: v.am, pm: v.pm },
       });
     }
   }

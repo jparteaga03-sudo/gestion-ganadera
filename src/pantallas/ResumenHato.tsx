@@ -8,7 +8,7 @@ import { leerFecha } from '../../packages/reglas/src/campos.ts';
 import { indiceFamilia } from '../../packages/reglas/src/familia.ts';
 import type { ClaseRepro, ResumenHato as Resumen } from '../../packages/reglas/src/resumenHato.ts';
 import { pct, resumirHato } from '../../packages/reglas/src/resumenHato.ts';
-import { fmt } from '../../packages/reglas/src/texto.ts';
+import { fmt, mayusculaInicial } from '../../packages/reglas/src/texto.ts';
 import type { Datos } from '../App.tsx';
 import * as api from '../datos/api.ts';
 import { imprimirHtml } from '../datos/imprimir.ts';
@@ -49,9 +49,9 @@ function oracion(t: string): string {
   return t.trim().split(/\s+/).map((p, i) => (SIGLAS.test(p) ? p.toUpperCase() : i === 0 ? p.charAt(0).toUpperCase() + p.slice(1).toLowerCase() : p.toLowerCase())).join(' ');
 }
 const lista = (l: [string, number][], n = 4) => {
-  const v = l.slice(0, n).map(([k, c]) => `${k} ${num(c)}`);
+  const v = l.slice(0, n).map(([k, c]) => `${mayusculaInicial(k)} ${num(c)}`);
   const resto = l.slice(n).reduce((s, x) => s + x[1], 0);
-  return v.join(' · ') + (resto ? ` · otros ${num(resto)}` : '');
+  return v.join(' · ') + (resto ? ` · Otros ${num(resto)}` : '');
 };
 const fechaTexto = (f: string) => `${Number(f.slice(8, 10))} de ${MESES[Number(f.slice(5, 7)) - 1]} de ${f.slice(0, 4)}`;
 const diaMes = (f: string) => `${Number(f.slice(8, 10))} ${MES_C[Number(f.slice(5, 7)) - 1]}`;
@@ -64,12 +64,12 @@ export function SvgResumen({ r, refSvg }: { r: Resumen; refSvg?: { current: SVGS
   const cw = (1900 - 5 * 16) / 6;
   const finP = addDias(r.corte, 29);
   const tarjetas: { t: string; v: number; l1: ReactNode; l2?: ReactNode; lleno?: boolean }[] = [
-    { t: 'TOTAL DE ANIMALES', v: r.total, lleno: true, l1: <tspan><tspan fontWeight={700}>{num(r.hembras)}</tspan> hembras · <tspan fontWeight={700}>{num(r.machos)}</tspan> machos</tspan>, l2: 'animales activos' },
-    { t: 'VIENTRES', v: r.vientres, l1: 'hembras que ya no son crías', l2: '(sin lactantes ni destetes)' },
+    { t: 'TOTAL DE ANIMALES', v: r.total, lleno: true, l1: <tspan><tspan fontWeight={700}>{num(r.hembras)}</tspan> hembras · <tspan fontWeight={700}>{num(r.machos)}</tspan> machos</tspan>, l2: 'Animales activos' },
+    { t: 'VIENTRES', v: r.vientres, l1: 'Hembras que ya no son crías', l2: '(sin lactantes ni destetes)' },
     { t: 'PREÑADAS', v: r.prenadas, l1: 'leyenda', l2: `${pct(r.vientres ? r.prenadas / r.vientres : 0)} de los vientres` },
     { t: 'VACÍAS', v: r.repro['Vacía'], l1: `${pct(r.vientres ? r.repro['Vacía'] / r.vientres : 0)} de los vientres`, l2: r.repro.Pendiente ? `+ ${num(r.repro.Pendiente)} pendientes de confirmación` : undefined },
     { t: 'NACIMIENTOS DEL MES', v: n.n, l1: `1 – ${diaMes(n.hasta)}`, l2: <tspan><tspan fontWeight={700}>{num(n.hembras)}</tspan> hembras · <tspan fontWeight={700}>{num(n.machos)}</tspan> machos{n.muertos ? ` · ${num(n.muertos)} muertos` : ''}</tspan> },
-    { t: 'PARTOS PRÓX. 30 DÍAS', v: r.partos30.n, l1: `${diaMes(r.corte)} – ${diaMes(finP)}`, l2: <tspan>IATF <tspan fontWeight={700}>{num(r.partos30.iatf)}</tspan> · FIV <tspan fontWeight={700}>{num(r.partos30.fiv)}</tspan>{r.partos30.otra ? <> · otra <tspan fontWeight={700}>{num(r.partos30.otra)}</tspan></> : null}</tspan> },
+    { t: 'PARTOS PRÓX. 30 DÍAS', v: r.partos30.n, l1: `${diaMes(r.corte)} – ${diaMes(finP)}`, l2: <tspan>IATF <tspan fontWeight={700}>{num(r.partos30.iatf)}</tspan> · FIV <tspan fontWeight={700}>{num(r.partos30.fiv)}</tspan>{r.partos30.otra ? <> · Otra <tspan fontWeight={700}>{num(r.partos30.otra)}</tspan></> : null}</tspan> },
   ];
   // ---------- lotes (los que no caben, juntos)
   const MAXL = 14;
@@ -133,7 +133,7 @@ export function SvgResumen({ r, refSvg }: { r: Resumen; refSvg?: { current: SVGS
             <T x={x + 22} y={208} s={17} w={700} ls={2.5} f={t.lleno ? '#e6f2ea' : '#2b3631'}>{t.t}</T>
             <T x={x + 20} y={272} s={60} w={800} f={t.lleno ? '#fff' : '#131b17'}>{num(t.v)}</T>
             {t.l1 === 'leyenda'
-              ? ([['IATF', r.repro.IATF, C.iatf], ['FIV', r.repro.FIV, C.fiv], ['otra', r.repro.Otra, C.otra]] as [string, number, string][]).reduce<{ x: number; els: ReactNode[] }>((acc, [k, v, c]) => {
+              ? ([['IATF', r.repro.IATF, C.iatf], ['FIV', r.repro.FIV, C.fiv], ['Otra', r.repro.Otra, C.otra]] as [string, number, string][]).reduce<{ x: number; els: ReactNode[] }>((acc, [k, v, c]) => {
                 acc.els.push(<g key={k}><rect x={acc.x} y={295} width={13} height={13} fill={c} /><T x={acc.x + 18} y={307} s={17} f={sub}>{k} <tspan fontWeight={700} fill={C.texto}>{num(v)}</tspan></T></g>);
                 acc.x += 18 + (k.length + num(v).length + 1) * 9.6 + 14;
                 return acc;
@@ -146,7 +146,7 @@ export function SvgResumen({ r, refSvg }: { r: Resumen; refSvg?: { current: SVGS
 
       {/* inventario por lote */}
       <T x={50} y={398} s={21} w={800} f={C.verde2} ls={3}>INVENTARIO POR LOTE</T>
-      <T x={404} y={398} s={18} f={C.suave}>cabezas y estado reproductivo</T>
+      <T x={404} y={398} s={18} f={C.suave}>Cabezas y estado reproductivo</T>
       <T x={50} y={448} s={15} w={600} f={C.suave} ls={1.5}>LOTE</T>
       {COLS.map((c) => { const [l1, l2] = c.t.includes(' ') ? c.t.split(' ') : ['', c.t]; return <g key={c.t}>{l1 && <T x={c.x} y={430} s={14} w={600} f={C.suave} a="end" ls={1}>{l1}</T>}<T x={c.x} y={448} s={14} w={600} f={C.suave} a="end" ls={1}>{l2}</T></g>; })}
       <rect x={50} y={457} width={1100} height={1.5} fill="#cfd8d2" />
@@ -199,7 +199,7 @@ export function SvgResumen({ r, refSvg }: { r: Resumen; refSvg?: { current: SVGS
 
       {/* composición */}
       <T x={1200} y={636} s={21} w={800} f={C.verde2} ls={3}>COMPOSICIÓN DEL HATO</T>
-      <T x={1545} y={636} s={18} f={C.suave}>por categoría</T>
+      <T x={1545} y={636} s={18} f={C.suave}>Por categoría</T>
       {cats.map(([k, v], i) => {
         const y = 668 + i * 31;
         return (
@@ -218,7 +218,7 @@ export function SvgResumen({ r, refSvg }: { r: Resumen; refSvg?: { current: SVGS
       <T x={78} y={1030} s={21} w={800} f={C.verde2} ls={3}>NACIMIENTOS</T>
       <T x={292} y={1030} s={18} f={C.suave}>{Number(mesIni.slice(8, 10))} al {fechaTexto(n.hasta)}</T>
       <T x={76} y={1108} s={64} w={800} f="#131b17">{num(n.n)}</T>
-      <T x={78 + String(n.n).length * 38 + 18} y={1100} s={19} f={C.suave}>terneros nacidos · <tspan fontWeight={700} fill={C.texto}>{num(n.machos)}</tspan> machos · <tspan fontWeight={700} fill={C.texto}>{num(n.hembras)}</tspan> hembras</T>
+      <T x={78 + String(n.n).length * 38 + 18} y={1100} s={19} f={C.suave}>Terneros nacidos · <tspan fontWeight={700} fill={C.texto}>{num(n.machos)}</tspan> machos · <tspan fontWeight={700} fill={C.texto}>{num(n.hembras)}</tspan> hembras</T>
       <T x={78} y={1148} s={15} w={700} f={C.suave} ls={2}>PARTOS POR DÍA</T>
       <rect x={chX} y={chY + 1} width={chW} height={1.5} fill="#cfd8d2" />
       {n.porDia.map((v, i) => {
@@ -238,7 +238,7 @@ export function SvgResumen({ r, refSvg }: { r: Resumen; refSvg?: { current: SVGS
       {([
         ['SEXO', `${num(n.hembras)} hembras · ${num(n.machos)} machos${n.muertos ? ` · ${num(n.muertos)} muertos` : ''}`, 720, 1072],
         ['RAZA', lista(n.razas), 1040, 1072],
-        ['PESO AL NACER', n.peso ? `${num(n.peso.promedio, 1)} kg promedio · rango ${num(n.peso.min, 1)} a ${num(n.peso.max, 1)} (n = ${num(n.peso.n)})` : 'sin pesos al nacer anotados', 720, 1170],
+        ['PESO AL NACER', n.peso ? `${num(n.peso.promedio, 1)} kg promedio · Rango ${num(n.peso.min, 1)} a ${num(n.peso.max, 1)} (n = ${num(n.peso.n)})` : 'sin pesos al nacer anotados', 720, 1170],
         ['MADRES', lista(n.madres), 1040, 1170],
         ['LOTE', lista(n.lotes.map(([k, v]) => [oracion(k), v] as [string, number]), 3), 720, 1268],
         ['TOROS', lista(n.toros, 4), 1040, 1268],
@@ -251,7 +251,7 @@ export function SvgResumen({ r, refSvg }: { r: Resumen; refSvg?: { current: SVGS
 
       {/* partos por fecha probable */}
       <T x={1365} y={1062} s={64} w={800} f={C.verde}>{num(r.prenadas)}</T>
-      <T x={1365 + String(r.prenadas).length * 38 + 20} y={1054} s={19} f={C.suave}>vacas preñadas · <tspan fontWeight={700} fill={C.texto}>{num(r.partos30.n)}</tspan> paren en 30 días</T>
+      <T x={1365 + String(r.prenadas).length * 38 + 20} y={1054} s={19} f={C.suave}>Vacas preñadas · <tspan fontWeight={700} fill={C.texto}>{num(r.partos30.n)}</tspan> paren en 30 días</T>
       <T x={1365} y={1100} s={15} w={700} f={C.suave} ls={2}>FECHA PROBABLE DE PARTO</T>
       {meses.slice(0, 9).map((m, i) => {
         const y = 1132 + i * 30;
@@ -274,7 +274,7 @@ export function SvgResumen({ r, refSvg }: { r: Resumen; refSvg?: { current: SVGS
       </T>
       <T x={50} y={1470} s={15} f={C.suave}>
         Bajas {b.anio} al {fmt(r.corte)}: {num(b.muertes)} muertes (mortalidad {pct(b.mortalidad)}) · {num(b.ventas)} ventas · {num(b.descartes)} descartes.
-        {conCarimbo.length && totCar ? ` Carimbo de los vientres: ${conCarimbo.slice(-5).map(([k, v]) => `${k} ${num(v)}`).join(' · ')}${r.carimbos.find(([k]) => k === 'sin dato') ? ` · sin carimbo ${num(r.carimbos.find(([k]) => k === 'sin dato')![1])}` : ''}.` : ''}
+        {conCarimbo.length && totCar ? ` Carimbo de los vientres: ${conCarimbo.slice(-5).map(([k, v]) => `${k} ${num(v)}`).join(' · ')}${r.carimbos.find(([k]) => k === 'sin dato') ? ` · Sin carimbo ${num(r.carimbos.find(([k]) => k === 'sin dato')![1])}` : ''}.` : ''}
         {' '}Fecha cumplida: preñadas cuya fecha probable ya pasó (revisar si parieron).
       </T>
       <T x={1950} y={1445} s={15} f={C.suave} a="end">Cabaña El Reino · Santa Cruz, Bolivia</T>

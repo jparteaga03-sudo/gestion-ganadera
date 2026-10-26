@@ -11,7 +11,7 @@ import { CAMPOS_ANIMAL } from '../../../packages/reglas/src/campos.ts';
 import { seleccionarPorTrabajos } from '../../../packages/reglas/src/campanas.ts';
 import type { PlanPesaje } from '../../../packages/reglas/src/planes.ts';
 import { evolucionPlan, fechasQueVienen, porAnimalPlan, saludPlan } from '../../../packages/reglas/src/planes.ts';
-import { fmt, toDate } from '../../../packages/reglas/src/texto.ts';
+import { fmt, frases, toDate } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import * as api from '../../datos/api.ts';
 import { ahoraLocal, nuevoId } from '../../datos/convertir.ts';
@@ -155,7 +155,7 @@ function NuevoPlan({ datos, creado, cancelar }: { datos: Datos; creado: (id: str
         </label>
       </div>
       <div className="fila" style={{ gap: 14, alignItems: 'center' }}>
-        <span className="lotes-elegir">{[7, 15, 21, 30].map((n) => <button key={n} type="button" className={f === n ? 'on' : ''} onClick={() => setFrecuencia(String(n))}>cada {n} días</button>)}</span>
+        <span className="lotes-elegir">{[7, 15, 21, 30].map((n) => <button key={n} type="button" className={f === n ? 'on' : ''} onClick={() => setFrecuencia(String(n))}>Cada {n} días</button>)}</span>
         <label className="fila" style={{ gap: 6, alignItems: 'center' }}><input type="checkbox" checked={peso} onChange={(e) => setPeso(e.currentTarget.checked)} /> Registrar el peso</label>
         <label className="fila" style={{ gap: 6, alignItems: 'center' }}><input type="checkbox" checked={cc} onChange={(e) => setCc(e.currentTarget.checked)} /> Registrar la condición corporal</label>
       </div>
@@ -215,7 +215,7 @@ function TableroPlan({ datos, x, recargar, volver, msgInicial }: { datos: Datos;
     try { await api.guardarPlanPesaje({ cambio: { id: plan.id, ...cambio } }); await recargar(); setMsg({ ok: true, t: ok }); } catch (err) { setMsg({ ok: false, t: 'No se guardó: ' + api.textoError(err) }); }
   };
   const Tile = ({ et, v, d, rojo }: { et: string; v: string; d: string; rojo?: boolean }) => (
-    <div className={'tarjeta dato' + (rojo ? ' rojo' : '')}><span className="etiqueta">{et}</span><span className="valor">{v}</span><span className="detalle">{d}</span></div>
+    <div className={'tarjeta dato' + (rojo ? ' rojo' : '')}><span className="etiqueta">{et}</span><span className="valor">{v}</span><span className="detalle">{frases(d)}</span></div>
   );
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -225,7 +225,7 @@ function TableroPlan({ datos, x, recargar, volver, msgInicial }: { datos: Datos;
             <button className="boton chico" onClick={volver} style={{ alignSelf: 'flex-start' }}>‹ Planes de pesaje</button>
             <h2>{plan.nombre}</h2>
             <span className="muted">
-              {num(plan.animales.length)} animales · cada {num(plan.frecuencia)} días · {queRegistra(plan)} · desde el {fmt(plan.desde)}{plan.hasta ? ` hasta el ${fmt(plan.hasta)}` : ''}{plan.estado === 'terminado' ? ' · etapa terminada' : ''}
+              {num(plan.animales.length)} animales · Cada {num(plan.frecuencia)} días · {queRegistra(plan)} · Desde el {fmt(plan.desde)}{plan.hasta ? ` hasta el ${fmt(plan.hasta)}` : ''}{plan.estado === 'terminado' ? ' · Etapa terminada' : ''}
             </span>
             {plan.seleccion && <span className="suave">Cómo se eligió: {plan.seleccion}</span>}
           </div>
@@ -259,7 +259,7 @@ function TableroPlan({ datos, x, recargar, volver, msgInicial }: { datos: Datos;
         <Tile et="Desde el inicio" v={ult?.vsInicio ? conSigno(ult.vsInicio.kg) : '—'} d={ult?.vsInicio ? `${gananciaTxt(ult.vsInicio.gdp)} · ${num(ult.vsInicio.animales)} animales · ${num(ult.vsInicio.dias)} días` : 'hace falta un segundo pesaje'} rojo={!!ult?.vsInicio && ult.vsInicio.kg < 0} />
         <Tile et="Contra el pesaje anterior" v={ult?.vsAnterior ? conSigno(ult.vsAnterior.kg) : '—'} d={ult?.vsAnterior ? `${gananciaTxt(ult.vsAnterior.gdp)} · ${num(ult.vsAnterior.animales)} animales · ${num(ult.vsAnterior.dias)} días` : '—'} rojo={!!ult?.vsAnterior && ult.vsAnterior.kg < 0} />
         <Tile et="Mortalidad de la etapa" v={pct(salud.mortalidad)} d={`${num(salud.muertos.length)} ${salud.muertos.length === 1 ? 'muerto' : 'muertos'} de ${num(salud.grupo)} desde el ${fmt(plan.desde)}${salud.otrasBajas.length ? ` · ${num(salud.otrasBajas.length)} vendidos o descartados (no cuentan)` : ''}`} rojo={salud.muertos.length > 0} />
-        <Tile et="Enfermos en la etapa" v={pct(salud.pctEnfermos)} d={`${num(salud.enfermos.length)} de ${num(salud.grupo)} animales · ${num(salud.tratamientos)} tratamientos · ${num(salud.positivos)} pruebas positivas (SANIDAD)${salud.porProducto.length ? ' · más: ' + salud.porProducto.slice(0, 2).map(([k, n]) => `${k} (${num(n)})`).join(', ') : ''}`} rojo={salud.enfermos.length > 0} />
+        <Tile et="Enfermos en la etapa" v={pct(salud.pctEnfermos)} d={`${num(salud.enfermos.length)} de ${num(salud.grupo)} animales · ${num(salud.tratamientos)} tratamientos · ${num(salud.positivos)} pruebas positivas (SANIDAD)${salud.porProducto.length ? ' · Más: ' + salud.porProducto.slice(0, 2).map(([k, n]) => `${k} (${num(n)})`).join(', ') : ''}`} rojo={salud.enfermos.length > 0} />
       </div>
 
       <div className="fila" style={{ alignItems: 'stretch' }}>
@@ -307,7 +307,7 @@ function TableroPlan({ datos, x, recargar, volver, msgInicial }: { datos: Datos;
           { titulo: 'Tropa', valor: (r) => porId.get(r.animalId)?.lote ?? '' },
           { titulo: 'Primer peso', num: true, valor: (r) => r.primero?.valor ?? null, celda: (r) => (r.primero ? <>{kg(r.primero.valor)} <span className="suave">({fmt(r.primero.fecha)})</span></> : '—') },
           { titulo: 'Último peso', num: true, valor: (r) => r.ultimo?.valor ?? null, celda: (r) => (r.ultimo ? <>{kg(r.ultimo.valor)} <span className="suave">({fmt(r.ultimo.fecha)})</span></> : '—') },
-          { titulo: 'Ganancia', num: true, valor: (r) => r.kg, celda: (r) => (r.kg === null ? '—' : <>{conSigno(r.kg)} <span className="suave">en {num(r.dias ?? 0)} días</span></>), clase: (r) => (r.kg !== null && r.kg < 0 ? 'resultado mal' : '') },
+          { titulo: 'Ganancia', num: true, valor: (r) => r.kg, celda: (r) => (r.kg === null ? '—' : <>{conSigno(r.kg)} <span className="suave">En {num(r.dias ?? 0)} días</span></>), clase: (r) => (r.kg !== null && r.kg < 0 ? 'resultado mal' : '') },
           { titulo: 'Ganancia diaria', num: true, valor: (r) => r.gdp, celda: (r) => (r.gdp === null ? '—' : gananciaTxt(r.gdp)), clase: (r) => (r.gdp !== null && r.gdp < 0 ? 'resultado mal' : '') },
           { titulo: 'Pesajes', num: true, valor: (r) => r.pesajes },
           ...(plan.cc ? [{ titulo: 'Última CC', num: true, valor: (r: typeof filas[number]) => r.ultimaCc?.valor ?? null, celda: (r: typeof filas[number]) => (r.ultimaCc ? num(r.ultimaCc.valor, 1) : '—') }] : []),
@@ -370,7 +370,7 @@ function AnotarPesaje({ datos, plan, listo }: { datos: Datos; plan: PlanPesaje; 
       if (p !== null && (Number.isNaN(p) || p < 20 || p > 1300)) { setError(`${textoAnimal(a)}: el peso debe estar entre 20 y 1.300 kg.`); return; }
       if (c !== null && (Number.isNaN(c) || c < 1 || c > 5)) { setError(`${textoAnimal(a)}: la condición corporal va de 1 a 5.`); return; }
       // origen «Manga …»: lo anotado en la app sobrevive a una importación nueva y sigue al animal
-      const base = { ...comun, animal_id: a.id, importacion_id: imp, fecha, fecha_aprox: 0, trabajo, texto: '', nota: '', resultado: '', origen: `Manga · plan de pesaje «${plan.nombre}»` };
+      const base = { ...comun, animal_id: a.id, importacion_id: imp, fecha, fecha_aprox: 0, trabajo, texto: '', nota: '', resultado: '', origen: `Manga · Plan de pesaje «${plan.nombre}»` };
       if (p !== null) eventos.push({ ...base, id: nuevoId(), tipo: 'peso', valor: p });
       if (c !== null) eventos.push({ ...base, id: nuevoId(), tipo: 'cc', valor: c });
     }
@@ -391,7 +391,7 @@ function AnotarPesaje({ datos, plan, listo }: { datos: Datos; plan: PlanPesaje; 
       <div className="fila" style={{ alignItems: 'flex-end', gap: 12 }}>
         <h2 style={{ margin: 0 }}>Anotar el pesaje</h2>
         <label className="campo-selector fila-corta"><span>Fecha</span><input type="text" value={fechaTxt} onChange={(e) => setFechaTxt(e.currentTarget.value)} aria-label="Fecha del pesaje" style={{ height: 36, fontFamily: 'var(--mono)' }} /></label>
-        <span className="suave">{num(anotados)} de {num(animales.length)} anotados · los que no anotes quedan sin dato ese día.</span>
+        <span className="suave">{num(anotados)} de {num(animales.length)} anotados · Los que no anotes quedan sin dato ese día.</span>
       </div>
       <TablaDatos filas={animales} clave={(a) => a.id} alto="420px" columnas={[
         { titulo: 'Animal', valor: (a) => textoAnimal(a), celda: (a) => <ChipAnimal a={a} /> },

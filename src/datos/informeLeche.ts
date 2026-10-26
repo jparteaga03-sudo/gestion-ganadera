@@ -69,7 +69,7 @@ function barrasTop(fs: FilaInforme[], vaca: (id: string) => VacaInforme): string
     const v = vaca(f.animalId);
     const w = ((ancho - izq - der) * (f.total ?? 0)) / max;
     const y = i * alto;
-    const sub = [v.registro || 'sin registro', v.raza].filter(Boolean).join(' · ');
+    const sub = [v.registro || 'Sin registro', v.raza].filter(Boolean).join(' · ');
     return `<text x="0" y="${y + 13}" font-size="14" font-weight="700" fill="${C.texto}">${i + 1}. ${esc(nombreVaca(v))}</text>`
       + `<text x="0" y="${y + 26}" font-size="11" fill="${C.suave}">${esc(sub)}</text>`
       + `<rect x="${izq}" y="${y + 5}" width="${Math.max(2, w).toFixed(1)}" height="18" rx="3" fill="${i === 0 ? C.verde : C.verde2}"/>`
@@ -106,7 +106,7 @@ export function htmlInformeLeche(inf: InformeControl, vaca: (id: string) => Vaca
     f.secadaHoy ? `secada hoy${f.secadaCon !== null ? ` con ${n1(f.secadaCon)} L` : ''}` : '',
     f.faltoTurno ? `faltó a la ${f.faltoTurno}` : '',
     f.nuevoIngreso ? 'nueva' : '',
-    f.bajoLimite && !f.secadaHoy ? `menos de ${LIMITE_SECAR_LITROS} L` : '',
+    f.bajoLimite && !f.secadaHoy ? `Menos de ${LIMITE_SECAR_LITROS} L` : '',
     f.secarPorParto && !f.secadaHoy ? `secar: pare el ${fmt(f.secarPorParto.parto)}` : '',
   ].filter(Boolean).join(' · ');
   const filas = inf.filas.map((f, i) => {
@@ -152,9 +152,9 @@ tr.seca td { background: #fdecea; } thead { display: table-header-group; } tr { 
 <div class="cab"><div><h1>CABAÑA EL REINO</h1><div class="sub">CONTROL LECHERO <span class="f">· ${fmt(inf.fecha)}</span></div></div>
 <div class="der">${esc(titulo)}<br>Elaborado por: ${esc(elaborado)}</div></div>
 <div class="tres">
-<div class="num fuerte"><div class="k">Litros del día</div><div class="v">${L(r?.total)}</div><div class="d">mañana ${L(r?.totalAm)} · tarde ${L(r?.totalPm)}</div></div>
-<div class="num"><div class="k">Vacas ordeñadas</div><div class="v">${ordenadas}</div><div class="d">mañana ${ent(om)} · tarde ${ent(ot)}${t.secas ? ` · ${plural(t.secas, 'seca', 'secas')}` : ''}</div>${t.distinto || faltaron.length ? '<span class="alerta">⚠ faltaron vacas en un turno</span>' : ''}</div>
-<div class="num"><div class="k">Promedio por vaca</div><div class="v">${L(r?.promedio)}</div><div class="d">por día</div></div>
+<div class="num fuerte"><div class="k">Litros del día</div><div class="v">${L(r?.total)}</div><div class="d">Mañana ${L(r?.totalAm)} · Tarde ${L(r?.totalPm)}</div></div>
+<div class="num"><div class="k">Vacas ordeñadas</div><div class="v">${ordenadas}</div><div class="d">Mañana ${ent(om)} · Tarde ${ent(ot)}${t.secas ? ` · ${plural(t.secas, 'seca', 'secas')}` : ''}</div>${t.distinto || faltaron.length ? '<span class="alerta">⚠ Faltaron vacas en un turno</span>' : ''}</div>
+<div class="num"><div class="k">Promedio por vaca</div><div class="v">${L(r?.promedio)}</div><div class="d">Por día</div></div>
 </div>
 ${frase}
 <div class="dos-graf">

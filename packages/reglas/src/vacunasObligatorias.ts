@@ -397,8 +397,8 @@ export function textoRegla(r: ReglaVacuna): string {
   }
   if (r.raza.trim()) p.push(r.raza.trim());
   p.push(r.dosis.map((d) => `${d.nombre}: ${textoDosis(d, r)}`).join('; '));
-  if (r.cadaDias) p.push(r.cadaDias === 365 ? 'luego cada año' : `luego cada ${r.cadaDias} días`);
-  if (r.refuerzoAntesServicio) p.push('y antes de cada servicio programado');
+  if (r.cadaDias) p.push(r.cadaDias === 365 ? 'Luego cada año' : `Luego cada ${r.cadaDias} días`);
+  if (r.refuerzoAntesServicio) p.push('Y antes de cada servicio programado');
   return p.join(' · ');
 }
 

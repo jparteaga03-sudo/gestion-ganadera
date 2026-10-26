@@ -2,7 +2,7 @@
 // bajaron de peso entre sus dos últimos pesajes.
 import { useMemo } from 'react';
 import { resumirTrabajosPesos, ultimoPeso } from '../../../packages/reglas/src/pesajes.ts';
-import { diasEntre, fmt } from '../../../packages/reglas/src/texto.ts';
+import { diasEntre, fmt, frases } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import { conBaja } from '../../datos/identidad.ts';
 import { num } from '../../util.ts';
@@ -50,17 +50,17 @@ export function PestanaPanel({ datos, ix, ir }: { datos: Datos; ix: IndicePesos;
     <button className={'tarjeta dato tile' + (rojo ? ' rojo' : '')} onClick={() => ir(p)}>
       <span className="etiqueta">{et}</span>
       <span className="valor">{v}</span>
-      <span className="detalle">{d}</span>
+      <span className="detalle">{frases(d)}</span>
     </button>
   );
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="rejilla">
         <Tile et="Animales con peso" v={num(c.conPeso.length)} d={`de ${num(c.actuales.length)} en el hato · ${num(c.viejos)} con el último peso de hace más de 90 días`} p="hoja" />
-        <Tile et="Último pesaje" v={ultimo ? num(ultimo.pesados) : '—'} d={ultimo ? `${ultimo.nombre} · promedio ${num(ultimo.promedio ?? 0, 1)} kg` : 'todavía no hay'} p="trabajos" />
-        <Tile et="Último Día 0" v={c.ultimoD0 ? num(c.entran) : '—'} d={c.ultimoD0 ? `entran al pre-servicio de ${num(Object.values(c.ultimoD0.calificaciones).reduce((a, b) => a + b, 0))} calificadas · ${rango(c.ultimoD0.desde, c.ultimoD0.hasta)}` : 'sin calificaciones'} p="dia0" />
-        <Tile et="Bajaron de peso" v={num(c.bajaron.length)} d="entre sus dos últimos pesajes" rojo={c.bajaron.length > 0} p="hoja" />
-        <Tile et="Nunca se pesaron" v={num(c.sinPeso.length)} d="animales del hato sin ningún peso" p="hoja" />
+        <Tile et="Último pesaje" v={ultimo ? num(ultimo.pesados) : '—'} d={ultimo ? `${ultimo.nombre} · Promedio ${num(ultimo.promedio ?? 0, 1)} kg` : 'todavía no hay'} p="trabajos" />
+        <Tile et="Último Día 0" v={c.ultimoD0 ? num(c.entran) : '—'} d={c.ultimoD0 ? `Entran al pre-servicio de ${num(Object.values(c.ultimoD0.calificaciones).reduce((a, b) => a + b, 0))} calificadas · ${rango(c.ultimoD0.desde, c.ultimoD0.hasta)}` : 'Sin calificaciones'} p="dia0" />
+        <Tile et="Bajaron de peso" v={num(c.bajaron.length)} d="Entre sus dos últimos pesajes" rojo={c.bajaron.length > 0} p="hoja" />
+        <Tile et="Nunca se pesaron" v={num(c.sinPeso.length)} d="Animales del hato sin ningún peso" p="hoja" />
         <Tile et="Trabajos" v={num(c.trabajos.length)} d={`${num(c.pesajes.length)} pesajes · ${num(c.dias0.length)} ${c.dias0.length === 1 ? 'Día 0' : 'Días 0'}`} p="trabajos" />
       </div>
 
@@ -105,7 +105,7 @@ export function PestanaPanel({ datos, ix, ir }: { datos: Datos; ix: IndicePesos;
           { titulo: 'Fechas', valor: (t) => t.desde, celda: (t) => rango(t.desde, t.hasta) },
           { titulo: 'Animales', num: true, valor: (t) => t.animales, celda: (t) => num(t.animales) },
           { titulo: 'Qué tiene', valor: (t) => [
-            t.pesados ? `${num(t.pesados)} pesos · promedio ${num(t.promedio ?? 0, 1)} kg` : '',
+            t.pesados ? `${num(t.pesados)} pesos · Promedio ${num(t.promedio ?? 0, 1)} kg` : '',
             t.conCc ? `CC ${num(t.promedioCc ?? 0, 1)}` : '',
             Object.keys(t.calificaciones).length ? Object.entries(t.calificaciones).map(([k, n]) => `${k} ${num(n)}`).join(' · ') : '',
             Object.keys(t.asistencias).length ? Object.entries(t.asistencias).map(([k, n]) => `${k.toLowerCase()} ${num(n)}`).join(' · ') : '',

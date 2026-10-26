@@ -158,7 +158,7 @@ export default function Leche({ datos, ir, recargar, vistaInicial }: Props) {
     hub: '',
     produccion: `${num(ordeno.length)} vacas${dels.length ? ` · ${num(Math.round(dels.reduce((a, b) => a + b, 0) / dels.length))} días en leche en promedio` : ''}${u ? ` · ${litrosTxt(u.total)} el ${fmt(u.fecha)}` : ''}`,
     secas: `${num(secas.length)} secas · ${num(paren30)} paren en 30 días`,
-    controles: `${num(controles.length)} controles${u ? ` · el último el ${fmt(u.fecha)}` : ''}`,
+    controles: `${num(controles.length)} controles${u ? ` · El último el ${fmt(u.fecha)}` : ''}`,
     hoja: 'Busca una vaca: su curva, días en leche y cada control',
     alertas: `${num(pico)} en su pico · ${num(abiertas)} con más de ${LIMITE_ABIERTOS} días abiertas`,
     panel: 'Totales, promedios, rangos de litros y ranking',
@@ -169,13 +169,13 @@ export default function Leche({ datos, ir, recargar, vistaInicial }: Props) {
     alerta: x.k === 'alertas' ? abiertas > 0 : undefined,
     ir: () => { setAviso(null); if (x.k === 'alertas') setTipoAlerta(abiertas && !pico ? 'abiertas' : 'pico'); setVista(x.k); },
   }));
-  tarjetas.push({ t: 'Pasar el Excel', dibujo: 'excel', color: '#4a5868', n: `${num(leche.filter((e) => e.origen.startsWith('Leche · Excel')).length)} controles pasados · volver a pasar`, ir: () => { setAviso(null); setPasar(true); } });
+  tarjetas.push({ t: 'Pasar el Excel', dibujo: 'excel', color: '#4a5868', n: `${num(leche.filter((e) => e.origen.startsWith('Leche · Excel')).length)} controles pasados · Volver a pasar`, ir: () => { setAviso(null); setPasar(true); } });
   return (
     <div className="pagina">
       <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <h1>PRODUCCIÓN LECHERA</h1>
-          <span className="muted">{num(controles.length)} controles de {num(new Set(leche.map((e) => e.animalId)).size)} vacas{u ? ` · el último el ${fmt(u.fecha)}` : ''}. Del Excel (hoja LECHERÍA) y de la manga (jornada «Control lechero»).{hayFiltro(f) ? ` Filtro: ${textoFiltro(f)}.` : ''}</span>
+          <span className="muted">{num(controles.length)} controles de {num(new Set(leche.map((e) => e.animalId)).size)} vacas{u ? ` · El último el ${fmt(u.fecha)}` : ''}. Del Excel (hoja LECHERÍA) y de la manga (jornada «Control lechero»).{hayFiltro(f) ? ` Filtro: ${textoFiltro(f)}.` : ''}</span>
         </div>
         <div className="fila" style={{ gap: 6 }}>
           {u && <button className="boton chico primario" onClick={() => abrirInformeLeche(datos, u.fecha)}>Informe del último control (PDF)</button>}
@@ -201,9 +201,9 @@ function Panel({ leche, filas, abrir, irA }: { leche: Datos['trabajos']; filas: 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div className="rejilla">
-        <div className="tarjeta dato"><span className="etiqueta">Producción del último control</span><span className="valor">{litrosTxt(u.total)}</span><span className="detalle">{fmt(u.fecha)} · mañana {litrosTxt(u.totalAm)} · tarde {litrosTxt(u.totalPm)}</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Producción del último control</span><span className="valor">{litrosTxt(u.total)}</span><span className="detalle">{fmt(u.fecha)} · Mañana {litrosTxt(u.totalAm)} · Tarde {litrosTxt(u.totalPm)}</span></div>
         <button className="tarjeta dato" style={boton} onClick={() => irA('produccion')}><span className="etiqueta">Vacas en producción</span><span className="valor">{num(u.enProduccion)}</span><span className="detalle">{num(u.secas)} secas en ese control</span></button>
-        <div className="tarjeta dato"><span className="etiqueta">Promedio por vaca</span><span className="valor">{litrosTxt(u.promedio)}</span><span className="detalle">por día · mañana {litrosTxt(u.promedioAm)} · tarde {litrosTxt(u.promedioPm)}</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Promedio por vaca</span><span className="valor">{litrosTxt(u.promedio)}</span><span className="detalle">Por día · Mañana {litrosTxt(u.promedioAm)} · Tarde {litrosTxt(u.promedioPm)}</span></div>
         <button className="tarjeta dato" style={boton} onClick={() => irA('alertas')}><span className="etiqueta">Alertas</span><span className="valor" style={{ color: abiertas ? 'var(--rojo)' : undefined }}>{num(pico + abiertas)}</span><span className="detalle">{num(pico)} en su pico · {num(abiertas)} con más de {LIMITE_ABIERTOS} días abiertas</span></button>
         <button className="tarjeta dato" style={boton} onClick={() => irA('secas')}><span className="etiqueta">Secas que paren en 30 días</span><span className="valor">{num(paren)}</span><span className="detalle">{num(u.rangos.desde12)} vacas con 12 litros o más</span></button>
       </div>
@@ -217,7 +217,7 @@ function Panel({ leche, filas, abrir, irA }: { leche: Datos['trabajos']; filas: 
       </div>
       <div className="fila" style={{ alignItems: 'stretch' }}>
         <div className="tarjeta" style={{ flex: '1 1 380px' }}>
-          <GraficoBarras titulo={`Vacas por litros al día · control del ${fmt(u.fecha)}`} unidad="vacas" barras={rangosExclusivos(ultimosLitros)} />
+          <GraficoBarras titulo={`Vacas por litros al día · Control del ${fmt(u.fecha)}`} unidad="vacas" barras={rangosExclusivos(ultimosLitros)} />
         </div>
         <div className="tarjeta" style={{ flex: '1 1 380px', display: 'flex', flexDirection: 'column', gap: 8 }}>
           <h2>De la más a la menos productiva ({fmt(u.fecha)})</h2>

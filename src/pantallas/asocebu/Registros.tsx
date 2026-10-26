@@ -82,10 +82,10 @@ export function PestanaRegistros({ ctx }: { ctx: Ctx }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div className="rejilla">
-        <div className="tarjeta dato"><span className="etiqueta">RGN</span><span className="valor">{num(cuenta('rgn', 'Pendiente'))}</span><span className="detalle">pendientes · {num(cuenta('rgn', 'Aceptado'))} aceptados · {num(cuenta('rgn', 'Descartado'))} descartados</span></div>
-        <div className="tarjeta dato"><span className="etiqueta">RGD</span><span className="valor">{num(cuenta('rgd', 'Pendiente'))}</span><span className="detalle">pendientes · {num(cuenta('rgd', 'Aceptado'))} aceptados · {num(cuenta('rgd', 'Descartado'))} descartados</span></div>
-        <div className="tarjeta dato"><span className="etiqueta">Libro abierto</span><span className="valor">{num(cuenta('la', 'Aceptado'))}</span><span className="detalle">aceptadas · {num(cuenta('la', 'Pendiente'))} pendientes</span></div>
-        <div className="tarjeta dato"><span className="etiqueta">Muestra de ADN</span><span className="valor">{num(cuenta('adn', 'Sí'))}</span><span className="detalle">con muestra · {num(cuenta('adn', 'No'))} sin muestra · {num(cuenta('adn', 'Pendiente'))} pendientes</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">RGN</span><span className="valor">{num(cuenta('rgn', 'Pendiente'))}</span><span className="detalle">Pendientes · {num(cuenta('rgn', 'Aceptado'))} aceptados · {num(cuenta('rgn', 'Descartado'))} descartados</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">RGD</span><span className="valor">{num(cuenta('rgd', 'Pendiente'))}</span><span className="detalle">Pendientes · {num(cuenta('rgd', 'Aceptado'))} aceptados · {num(cuenta('rgd', 'Descartado'))} descartados</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Libro abierto</span><span className="valor">{num(cuenta('la', 'Aceptado'))}</span><span className="detalle">Aceptadas · {num(cuenta('la', 'Pendiente'))} pendientes</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Muestra de ADN</span><span className="valor">{num(cuenta('adn', 'Sí'))}</span><span className="detalle">Con muestra · {num(cuenta('adn', 'No'))} sin muestra · {num(cuenta('adn', 'Pendiente'))} pendientes</span></div>
       </div>
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
@@ -267,7 +267,7 @@ function PasarAdultas({ ctx, cerrar }: { ctx: Ctx; cerrar: () => void }) {
             <TablaDatos alto="300px" filas={leidas} clave={(x) => String(x.fila)} columnas={[
               { titulo: 'Fila', num: true, valor: (x) => x.fila },
               { titulo: 'Registro', valor: (x) => x.registro },
-              { titulo: 'Animal', valor: (x) => (x.animalId ? textoAnimal(ctx.porId.get(x.animalId)!) : ''), celda: (x) => (x.animalId ? <ChipAnimal a={ctx.porId.get(x.animalId)!} sinLapiz /> : <span className="pill rojo">sin encontrar</span>) },
+              { titulo: 'Animal', valor: (x) => (x.animalId ? textoAnimal(ctx.porId.get(x.animalId)!) : ''), celda: (x) => (x.animalId ? <ChipAnimal a={ctx.porId.get(x.animalId)!} sinLapiz /> : <span className="pill rojo">Sin encontrar</span>) },
               { titulo: 'Estado', valor: (x) => (x.etapa ? `${x.etapa} ${x.estado}` : '') },
               { titulo: 'ADN', valor: (x) => x.adn },
               { titulo: 'Observación', valor: (x) => x.observacion },

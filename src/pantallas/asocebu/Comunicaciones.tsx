@@ -28,7 +28,7 @@ import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
 import type { Ctx } from './comun.tsx';
 import { BadgePlazo, armarArchivo, bajar, identCorta } from './comun.tsx';
 
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const mesTxt = (aaaamm: string) => (/^\d{4}-\d{2}$/.test(aaaamm) ? `${MESES[Number(aaaamm.slice(5)) - 1]} ${aaaamm.slice(0, 4)}` : aaaamm);
 
 function Chips<T extends string>({ opciones, valor, poner, cuenta, nombre }: { opciones: T[]; valor: T; poner: (v: T) => void; cuenta: (v: T) => number; nombre?: (v: T) => string }) {
@@ -117,7 +117,7 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
       <Chips opciones={RAZAS_ASOCEBU} valor={raza} poner={setRaza} cuenta={(r) => cuenta(metodo, r)} />
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2>Por comunicar · {NOMBRE_METODO[metodo].toLowerCase()} · {raza}</h2>
+          <h2>Por comunicar · {NOMBRE_METODO[metodo]} · {raza}</h2>
           {metodo !== 'FIV'
             ? <BotonMarcarLista n={visibles.length} marcar={() => setMarcar(visibles.map(deServicio))} />
             : <BotonMarcarLista n={visiblesFiv.length} marcar={() => setMarcar(visiblesFiv.map(deFiv))} />}
@@ -133,7 +133,7 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
                 </select>
               </span>
             ) : <strong>{g.toro}{g.filas.some((f) => f.toroExcel !== g.toro) ? <span className="suave" style={{ fontWeight: 400 }}> (en el Excel: {[...new Set(g.filas.filter((f) => f.toroExcel !== g.toro).map((f) => f.toroExcel))].join(', ')})</span> : null}</strong>) },
-            { titulo: 'RGD del toro', valor: (g) => g.toroRgd, celda: (g) => (g.dosToros.length ? '' : g.toroRgd || <span className="pill ambar">falta el RGD</span>) },
+            { titulo: 'RGD del toro', valor: (g) => g.toroRgd, celda: (g) => (g.dosToros.length ? '' : g.toroRgd || <span className="pill ambar">Falta el RGD</span>) },
             { titulo: metodo === 'IA' ? 'Mes' : 'Período', valor: (g) => g.mes, celda: (g) => mesTxt(g.mes) },
             { titulo: 'Año', valor: (g) => g.desde.slice(0, 4) },
             { titulo: 'Vacas', num: true, valor: (g) => g.filas.length },
@@ -149,7 +149,7 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
         )}
         {metodo === 'FIV' && (
           <TablaDatos alFiltrar={setVisiblesFiv} filas={listaFiv} clave={(g) => g.clave} vacio="No hay sesiones de embriones por comunicar. Anótalas en la pestaña «Embriones (FIV)»." columnas={[
-            { titulo: 'Aspiración (OPU)', valor: (g) => g.fechaOpu, celda: (g) => (g.fechaOpu ? fmt(g.fechaOpu) : <span className="pill ambar">sin fecha</span>) },
+            { titulo: 'Aspiración (OPU)', valor: (g) => g.fechaOpu, celda: (g) => (g.fechaOpu ? fmt(g.fechaOpu) : <span className="pill ambar">Sin fecha</span>) },
             { titulo: 'Donantes', num: true, valor: (g) => g.sesiones.length },
             { titulo: 'Receptoras', num: true, valor: (g) => g.sesiones.reduce((a, s) => a + s.receptoras.length, 0) },
             { titulo: 'Plazo', valor: (g) => desdeFiv(g) ?? '', celda: (g) => (desdeFiv(g) ? <BadgePlazo p={plazoComunicacion('CDS', desdeFiv(g)!, datos.hoy)} /> : '') },
@@ -228,8 +228,8 @@ function CrearCds({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoServicio; cerrar: () =
   return (
     <div className="dialogo-fondo" onMouseDown={cerrar}>
       <div className="dialogo" style={{ width: 'min(820px, 100%)', maxHeight: '90vh', overflow: 'auto' }} onMouseDown={(e) => e.stopPropagation()}>
-        <h2 style={{ margin: 0 }}>Comunicación de servicio · {NOMBRE_METODO[g.metodo].toLowerCase()} · {g.raza}</h2>
-        <span className="muted">Toro {g.toro} · {mesTxt(g.mes)} · {num(g.filas.length)} vacas{nHojas > 1 ? ` · van en ${nHojas} hojas (${POR_HOJA[clave]} por hoja), todas con el mismo N.º` : ''}</span>
+        <h2 style={{ margin: 0 }}>Comunicación de servicio · {NOMBRE_METODO[g.metodo]} · {g.raza}</h2>
+        <span className="muted">Toro {g.toro} · {mesTxt(g.mes)} · {num(g.filas.length)} vacas{nHojas > 1 ? ` · Van en ${nHojas} hojas (${POR_HOJA[clave]} por hoja), todas con el mismo N.º` : ''}</span>
         <div className="rejilla-editar">
           <CampoNumero n={n} setN={setN} sugerido={sugerido} />
           <label className="campo-editar"><span className="k">Fecha de envío</span><input type="text" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} /></label>
@@ -320,7 +320,7 @@ export function PestanaNacimientos({ ctx }: { ctx: Ctx }) {
       <Chips opciones={razas} valor={raza} poner={setRaza} cuenta={(r) => grupos.filter((g) => met(g) === metodo && g.raza === r).reduce((a, g) => a + g.filas.length, 0)} />
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2>Por comunicar · {(NOMBRE_METODO[metodo] ?? metodo).toLowerCase()} · {raza}</h2>
+          <h2>Por comunicar · {NOMBRE_METODO[metodo] ?? metodo} · {raza}</h2>
           <BotonMarcarLista n={visibles.length} marcar={() => setMarcar(visibles.map(deCamada))} />
         </div>
         <TablaDatos alFiltrar={setVisibles} filas={lista} clave={(g) => g.clave} vacio="Ningún ternero por comunicar." columnas={[
@@ -457,7 +457,7 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
     <div className="dialogo-fondo" onMouseDown={cerrar}>
       <div className="dialogo" style={{ width: 'min(1220px, 100%)', maxHeight: '92vh', overflow: 'auto' }} onMouseDown={(e) => e.stopPropagation()}>
         <h2 style={{ margin: 0 }}>Comunicación de nacimiento · {raza || 'raza por definir'} · {g.trabajo}</h2>
-        <span className="muted">{num(g.filas.length)} terneros{nHojas > 1 ? ` · van en ${nHojas} hojas (${POR_HOJA[clave]} por hoja), todas con el mismo N.º` : ''} · ordenados por la CDS de su servicio y la fecha de nacimiento</span>
+        <span className="muted">{num(g.filas.length)} terneros{nHojas > 1 ? ` · Van en ${nHojas} hojas (${POR_HOJA[clave]} por hoja), todas con el mismo N.º` : ''} · Ordenados por la CDS de su servicio y la fecha de nacimiento</span>
         <div className="rejilla-editar">
           {!g.metodo && (
             <label className="campo-editar"><span className="k">Método reproductivo</span>
@@ -507,8 +507,8 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
                   <td>{f.sexo === 'Macho' ? 'MACHO' : f.sexo === 'Hembra' ? 'HEMBRA' : f.sexo}</td>
                   <td>{fmt(f.nacimiento)}</td>
                   <td>{a?.pesoNacimiento != null ? String(a.pesoNacimiento).replace('.', ',') : <span className="suave">—</span>}</td>
-                  <td>{f.padre ? f.padre.toUpperCase() : <span className="pill ambar">falta</span>}{(rgdToros[f.padre] ?? '') ? ` (${rgdToros[f.padre]})` : ''}</td>
-                  <td>{f.madreTxt}{f.madreRgn ? ` · RGN ${f.madreRgn}` : ''}{f.receptoraTxt ? ` · receptora ${f.receptoraTxt}` : ''}</td>
+                  <td>{f.padre ? f.padre.toUpperCase() : <span className="pill ambar">Falta</span>}{(rgdToros[f.padre] ?? '') ? ` (${rgdToros[f.padre]})` : ''}</td>
+                  <td>{f.madreTxt}{f.madreRgn ? ` · RGN ${f.madreRgn}` : ''}{f.receptoraTxt ? ` · Receptora ${f.receptoraTxt}` : ''}</td>
                   <td>
                     <input type="text" value={cds[f.clave] ?? ''} aria-label="CDS del servicio" placeholder={metodo ? `${metodo}-…` : 'IA-…'} style={{ width: 70, borderColor: !(cds[f.clave] ?? '').trim() ? 'var(--ambar)' : undefined }}
                       onChange={(e) => ponerCds(f, e.currentTarget.value.toUpperCase())} />
@@ -665,13 +665,13 @@ function Emitidos({ ctx, docs }: { ctx: Ctx; docs: DocumentoAso[] }) {
   return (
     <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2>Ya emitidas ({num(docs.length - nMarcadas)}){nMarcadas ? ` · marcadas como enviadas (${num(nMarcadas)})` : ''}</h2>
+        <h2>Ya emitidas ({num(docs.length - nMarcadas)}){nMarcadas ? ` · Marcadas como enviadas (${num(nMarcadas)})` : ''}</h2>
         {marcadasVis.length > 0 && <button className="boton chico" onClick={() => setPreguntar(marcadasVis)}>Desmarcar {marcadasVis.length === 1 ? 'la marcada' : `las ${num(marcadasVis.length)} marcadas`} de la lista…</button>}
       </div>
       <TablaDatos sinCuenta alto="320px" alFiltrar={setVisibles} filas={docs} clave={(d) => d.id} vacio="Todavía ninguna." columnas={[
         { titulo: 'N.º', num: true, valor: (d) => d.numero },
-        { titulo: 'Fecha', valor: (d) => d.fecha ?? '', celda: (d) => (d.fecha ? fmt(d.fecha) : <span className="suave">sin fecha</span>) },
-        { titulo: 'Cómo', valor: (d) => (esMarcada(d) ? 'Marcada como enviada' : 'Armada en la app'), celda: (d) => (esMarcada(d) ? <span className="pill por">marcada como enviada</span> : <span className="pill verde">armada en la app</span>) },
+        { titulo: 'Fecha', valor: (d) => d.fecha ?? '', celda: (d) => (d.fecha ? fmt(d.fecha) : <span className="suave">Sin fecha</span>) },
+        { titulo: 'Cómo', valor: (d) => (esMarcada(d) ? 'Marcada como enviada' : 'Armada en la app'), celda: (d) => (esMarcada(d) ? <span className="pill por">Marcada como enviada</span> : <span className="pill verde">Armada en la app</span>) },
         { titulo: 'Documento', valor: (d) => d.titulo },
         { titulo: 'Filas', num: true, valor: (d) => d.claves.length },
         { titulo: '', sinFiltro: true, valor: () => '', celda: (d) => (

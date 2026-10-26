@@ -45,18 +45,18 @@ export function PestanaBrucelosis({ datos, ix }: { datos: Datos; ix: IndiceSanid
         <div className="tarjeta dato rojo"><span className="etiqueta">Positivas</span><span className="valor">{num(c.positivas.length)}</span>
           <span className="detalle">{ult?.pruebas ? `${pct(ult.pruebas.Positivo ?? 0, totalUlt)} del último muestreo` : ''}</span></div>
         <div className="tarjeta dato rojo"><span className="etiqueta">Por salir (venta o sacrificio)</span><span className="valor">{num(porSalir.length)}</span>
-          <span className="detalle">{salieron ? `${num(salieron)} ya salieron (se ven, no cuentan)` : 'ninguna salió todavía'}</span></div>
+          <span className="detalle">{salieron ? `${num(salieron)} ya salieron (se ven, no cuentan)` : 'Ninguna salió todavía'}</span></div>
         <div className="tarjeta dato"><span className="etiqueta">En el lote aislado</span><span className="valor">{num(aisladas)} de {num(porSalir.length)}</span>
-          <span className="detalle">{porSalir.length - aisladas ? `${num(porSalir.length - aisladas)} fuera del lote: moverlas` : 'todas separadas'}</span></div>
+          <span className="detalle">{porSalir.length - aisladas ? `${num(porSalir.length - aisladas)} fuera del lote: moverlas` : 'Todas separadas'}</span></div>
         <div className="tarjeta dato rojo"><span className="etiqueta">Positivas en ordeño</span><span className="valor">{num(ordeno)}</span>
-          <span className="detalle">con la función Ordeño · corrígela con el lápiz ✎</span></div>
+          <span className="detalle">Con la función Ordeño · Corrígela con el lápiz ✎</span></div>
       </div>
 
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div className="fila" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
           <h2>Positivas</h2>
           <BotonExcel armar={() => ({
-            nombre: nombreArchivo('Brucelosis · positivas y terneras sin cepa 19', hoy),
+            nombre: nombreArchivo('Brucelosis · Positivas y terneras sin cepa 19', hoy),
             datos: excelLista([
               {
                 nombre: 'Positivas', titulos: ['Positiva desde', 'Días', 'En el lote aislado', 'En ordeño', 'Situación'],
@@ -93,7 +93,7 @@ export function PestanaBrucelosis({ datos, ix }: { datos: Datos; ix: IndiceSanid
             <button key={k} className={'tarjeta dato tile' + (verTer === k ? ' sel' : '') + (k === 'de3a8' ? ' rojo' : '')} onClick={() => setVerTer(k)}>
               <span className="etiqueta">{t}</span>
               <span className="valor">{num(c.terneras.sin.filter((x) => x.edad === k).length)}</span>
-              <span className="detalle">{k === 'de3a8' ? 'pendientes: programar la vacunación' : k === 'menos3' ? 'les tocará' : k === 'mas8' ? 'sin vacuna: revisar' : 'no se puede calcular la edad'}</span>
+              <span className="detalle">{k === 'de3a8' ? 'Pendientes: programar la vacunación' : k === 'menos3' ? 'Les tocará' : k === 'mas8' ? 'Sin vacuna: revisar' : 'No se puede calcular la edad'}</span>
             </button>
           ))}
         </div>

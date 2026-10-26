@@ -6,7 +6,7 @@ import { contarHijos, metodoConcepcion, terneroAlPie, ultimoParto } from '../../
 import { partosDeVaca } from '../../../packages/reglas/src/nacimientos.ts';
 import { gestacion } from '../../../packages/reglas/src/campanas.ts';
 import { SE_PASO, SIN_APLICAR, REFUGADA, etiquetaDia, esServicio, noAsistio, ordenarEventos, textoResultado } from '../../../packages/reglas/src/historial.ts';
-import { fmt } from '../../../packages/reglas/src/texto.ts';
+import { fmt, frases } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import { partesChip, registroDe } from '../../datos/identidad.ts';
 import type { IndiceToros } from '../../datos/toros.ts';
@@ -45,7 +45,7 @@ export function PanelHistorial({ animal, tab, setTab, cerrar, datos, eventos, tr
                 <div>
                   <span className="etiqueta-seccion">Partos ({num(partos.length)})</span>
                   <ul className="lista-simple">
-                    {partos.map((h) => <li key={h.id}><b>{fmt(h.nacimiento)}</b> · {h.sexo === 'Macho' ? 'macho' : h.sexo === 'Hembra' ? 'hembra' : 'cría'} {partesChip(h).join('')} · {h.estado === 'Activo' ? h.categoria.toLowerCase() : h.estado.toLowerCase()}</li>)}
+                    {partos.map((h) => <li key={h.id}><b>{fmt(h.nacimiento)}</b> · {h.sexo === 'Macho' ? 'Macho' : h.sexo === 'Hembra' ? 'Hembra' : 'Cría'} {partesChip(h).join('')} · {h.estado === 'Activo' ? h.categoria : h.estado}</li>)}
                   </ul>
                 </div>
               )}
@@ -110,10 +110,10 @@ export function LineaProtocolo({ eventos }: { eventos: EventoRepro[] }) {
       <span className="nombre" title={nombre}>{nombre}</span>
       <span className="puntos">
         {dias.map((e) => {
-          const nota = [e.detalle, e.toro && esServicio(e) ? `toro ${e.toro}` : ''].filter(Boolean).join(' · ');
+          const nota = [e.detalle, e.toro && esServicio(e) ? `Toro ${e.toro}` : ''].filter(Boolean).join(' · ');
           return (
             <span key={e.id} className={'punto ' + clase(e) + (nota ? ' con-nota' : '')}
-              title={`${fmt(e.fecha)} · ${e.tipo === 'diagnostico' ? 'Diagnóstico' : etiquetaDia(e)} · ${e.tipo === 'diagnostico' || esServicio(e) ? e.resultado || 'hecho' : textoResultado(e.resultado) || 'trabajada'}${nota ? '\nNota: ' + nota : ''}`} />
+              title={`${fmt(e.fecha)} · ${e.tipo === 'diagnostico' ? 'Diagnóstico' : etiquetaDia(e)} · ${e.tipo === 'diagnostico' || esServicio(e) ? e.resultado || 'Hecho' : textoResultado(e.resultado) || 'Trabajada'}${nota ? '\nNota: ' + nota : ''}`} />
           );
         })}
       </span>
@@ -140,7 +140,7 @@ export function BloqueCria({ a, familia, porId, eventos, pasaronHoy, lotesDestin
     if (m) {
       const h = pasaronHoy.get(m.id);
       const dm = lotesDestino?.get(m.id) ?? '';
-      L.push({ k: 'Su madre', v: `…${partesChip(m)[1]}${registroDe(m) ? ' · ' + registroDe(m) : ''} · ${dm ? `va a ${dm}` : `tropa ${m.lote}`}${h ? ` · pasó hoy ${h}` : ' · todavía no pasó hoy'}`, n: h ? 'ok' : 'ambar' });
+      L.push({ k: 'Su madre', v: `…${partesChip(m)[1]}${registroDe(m) ? ' · ' + registroDe(m) : ''} · ${dm ? `va a ${dm}` : `tropa ${m.lote}`}${h ? ` · Pasó hoy ${h}` : ' · Todavía no pasó hoy'}`, n: h ? 'ok' : 'ambar' });
       if (dm && destinoPropio && dm !== destinoPropio) L.push({ k: '¡Cuidado!', v: `Su madre va a ${dm} y este ternero a ${destinoPropio}: quedarían separados`, n: 'rojo' });
     }
   }
@@ -148,18 +148,18 @@ export function BloqueCria({ a, familia, porId, eventos, pasaronHoy, lotesDestin
     const t = terneroAlPie(a, familia, porId);
     const up = ultimoParto(a, familia, porId);
     const np = partosDeVaca(a, familia, porId, partos);
-    L.push({ k: 'Partos', v: np ? `${num(np)} ${np === 1 ? 'parto' : 'partos'}${up ? ` · último el ${fmt(up)}` : ''}` : (a.categoria === 'Primípara' || a.categoria === 'Multípara' ? `${a.categoria.toLowerCase()} · sin partos registrados en la app` : 'nunca parió') });
+    L.push({ k: 'Partos', v: np ? `${num(np)} ${np === 1 ? 'parto' : 'partos'}${up ? ` · Último el ${fmt(up)}` : ''}` : (a.categoria === 'Primípara' || a.categoria === 'Multípara' ? `${a.categoria.toLowerCase()} · Sin partos registrados en la app` : 'nunca parió') });
     if (/preñ/i.test(a.estadoRepro)) {
       const g = gestacion(a.fechaServicio, a.partoProbable, hoy);
-      L.push({ k: 'Gestación', v: g ? `${g.texto} (${g.dias} días) · parto esperado el ${fmt(g.parto)}` : 'preñada · sin fecha de servicio', n: 'ok' });
+      L.push({ k: 'Gestación', v: g ? `${g.texto} (${g.dias} días) · Parto esperado el ${fmt(g.parto)}` : 'preñada · Sin fecha de servicio', n: 'ok' });
     }
     if (t) {
       const h = pasaronHoy.get(t.id);
       const dt = lotesDestino?.get(t.id) ?? '';
-      L.push({ k: 'Ternero al pie', v: `…${partesChip(t)[1]} · ${t.sexo === 'Macho' ? 'macho' : 'hembra'} · nació el ${fmt(t.nacimiento)}${dt ? ` · va a ${dt}` : ''}${h ? ` · pasó hoy ${h}` : ' · todavía no pasó hoy'}`, n: h ? 'ok' : 'ambar' });
+      L.push({ k: 'Ternero al pie', v: `…${partesChip(t)[1]} · ${t.sexo === 'Macho' ? 'macho' : 'hembra'} · Nació el ${fmt(t.nacimiento)}${dt ? ` · Va a ${dt}` : ''}${h ? ` · Pasó hoy ${h}` : ' · Todavía no pasó hoy'}`, n: h ? 'ok' : 'ambar' });
       if (dt && destinoPropio && dt !== destinoPropio) L.push({ k: '¡Cuidado!', v: `Su ternero va a ${dt} y ella a ${destinoPropio}: quedarían separados`, n: 'rojo' });
     } else {
-      L.push({ k: 'Ternero al pie', v: 'no tiene' });
+      L.push({ k: 'Ternero al pie', v: 'No tiene' });
       const serv = ordenarEventos(eventos.filter((e) => esServicio(e) && e.tipo !== 'aspiracion' && e.fecha)).pop();
       if (serv) {
         const diag = eventos.find((e) => e.vieneDe === serv.id && (e.tipo === 'diagnostico' || e.tipo === 'control'));
@@ -168,7 +168,7 @@ export function BloqueCria({ a, familia, porId, eventos, pasaronHoy, lotesDestin
     }
   }
   if (!L.length) return null;
-  return <div className="bloque-cria">{L.map((x) => <div key={x.k} className="linea"><span className="k">{x.k}</span><span className={'v ' + (x.n ?? '')}>{x.v}</span></div>)}</div>;
+  return <div className="bloque-cria">{L.map((x) => <div key={x.k} className="linea"><span className="k">{x.k}</span><span className={'v ' + (x.n ?? '')}>{frases(x.v)}</span></div>)}</div>;
 }
 
 /** Donante: ovocitos totales y viables de su última aspiración (y el promedio de todas). */

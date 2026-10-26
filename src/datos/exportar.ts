@@ -3,7 +3,7 @@
 import * as XLSX from 'xlsx';
 import type { DiaAsistencia, Refugo, ResumenPrograma } from '../../packages/reglas/src/historial.ts';
 import { FALTO, NO_ASISTIO, PENDIENTE, REFUGADA, SE_PASO, SIN_APLICAR, TRABAJADA, esServicio, etiquetaDia, ordenarEventos } from '../../packages/reglas/src/historial.ts';
-import { fmt, partes } from '../../packages/reglas/src/texto.ts';
+import { fmt, frases, partes } from '../../packages/reglas/src/texto.ts';
 import { conBaja, partesChip, registroDe } from './identidad.ts';
 import type { IndiceToros } from './toros.ts';
 import type { Animal, EventoRepro } from './tipos.ts';
@@ -35,7 +35,7 @@ export function identificacion(a: Animal | undefined): Celda[] {
   const [x, y] = partesChip(a);
   return [
     texto(a.eid || (a.eid4 ? '…' + a.eid4 : x + y)), texto(registroDe(a)), texto(a.ternero), texto(a.lomo),
-    a.raza + (a.grado ? ' ' + a.grado : ''), a.categoria, a.lote, conBaja(a) ? a.estado + (a.baja ? ' · ' + a.baja : '') : 'Activo',
+    a.raza + (a.grado ? ' ' + a.grado : ''), a.categoria, a.lote, conBaja(a) ? frases(a.estado + (a.baja ? ' · ' + a.baja : '')) : 'Activo',
   ];
 }
 export const TITULOS_ID = ['Chip (EID)', 'Registro', 'N.º de ternero', 'Lomo', 'Raza', 'Categoría', 'Lote', 'Estado actual'];
@@ -62,7 +62,7 @@ export function libroDelTrabajo(p: ResumenPrograma, eventos: EventoRepro[], porI
   const R: Celda[][] = [
     ['Trabajo', p.nombre],
     ['Tipo', p.tipo],
-    ['Fechas', p.desde ? (p.hasta && p.hasta !== p.desde ? `${fmt(p.desde)} al ${fmt(p.hasta)}` : fmt(p.desde)) : 'sin fecha'],
+    ['Fechas', p.desde ? (p.hasta && p.hasta !== p.desde ? `${fmt(p.desde)} al ${fmt(p.hasta)}` : fmt(p.desde)) : 'Sin fecha'],
     ['Estado', p.enCurso ? 'En curso · ' + p.enCurso : 'Terminado'],
     ['Animales del trabajo', p.animales],
   ];

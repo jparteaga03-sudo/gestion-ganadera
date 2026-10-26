@@ -3,7 +3,7 @@
 // de leche y carne. Las columnas se reconocen por su título (nunca por su posición) y el dueño puede corregir cómo se
 // guarda cada una antes de pasarla.
 import type { Celda, Fecha, Libro } from './texto.ts';
-import { diasEntre, esFechaCelda, fechaDe, fechaDeTitulo, fmt, numNorm, partes, s, sumarDias, toDate } from './texto.ts';
+import { diasEntre, esFechaCelda, fechaDe, fechaDeTitulo, fmt, mayusculaInicial, numNorm, partes, s, sumarDias, toDate } from './texto.ts';
 import { letraColumna, normTitulo } from './columnas.ts';
 import { fechasDeColumna } from './historial.ts';
 import { buscarHoja } from './importador.ts';
@@ -104,7 +104,8 @@ const REGLAS: [RegExp, string][] = [
 const PARECE_SANITARIO = /VACUN|DESPARAS|VITAMIN|TRATAMIENTO|ANTIBIOT|ANTIPARASIT|SUPLEMENT|GARRAPAT|AFTOSA|CARBUNCLO|MINERAL/;
 
 const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
-const MESES_TXT = MESES.map((m) => m.toLowerCase());
+// Siempre va después de « · », así que empieza con mayúscula («Mayo 2026»).
+const MESES_TXT = MESES.map((m) => mayusculaInicial(m.toLowerCase()));
 export const textoMes = (f: Fecha) => `${MESES_TXT[partes(f)[1] - 1]} ${partes(f)[0]}`;
 
 /** Fecha escrita en el título. Un año que queda en el futuro («VIT Y MIN 09/07/27» en 2026) es el de este año. */
@@ -568,7 +569,7 @@ export function sanidadDelExcel(
     const nombre = nombreCorto(el.como, op.nombreDe);
     let trabajo: string;
     if (c.fechaTitulo) {
-      trabajo = `${nombre}${c.donantes ? ' · donantes' : ''} · ${c.fechaTituloAprox ? textoMes(c.fechaTitulo) : fmt(c.fechaTitulo)}`;
+      trabajo = `${nombre}${c.donantes ? ' · Donantes' : ''} · ${c.fechaTituloAprox ? textoMes(c.fechaTitulo) : fmt(c.fechaTitulo)}`;
     } else if (tipo === 'Tratamiento' && nDeFecha > nMarcas) {
       const motivo = productoBase(prods[0])?.motivo;
       trabajo = `Tratamiento${motivo ? ' de ' + motivo.toLowerCase() : ''} (${nombre})${medPropias ? ' · ' + textoMes(medPropias) : ''}`;
@@ -656,7 +657,7 @@ export function sanidadDelExcel(
           if (r) { trabajo = t; fecha = c.fechaTituloAprox ? moda(l.flatMap((y) => y.fechas)) ?? fecha : fecha; break; }
         }
       }
-      if (!trabajo) trabajo = `${nombreCorto(el.como, op.nombreDe)} · terneros${fecha ? ' · ' + textoMes(fecha) : ''}`;
+      if (!trabajo) trabajo = `${nombreCorto(el.como, op.nombreDe)} · Terneros${fecha ? ' · ' + textoMes(fecha) : ''}`;
       x.trabajo = prods.length ? trabajo : '';
       x.fechaTxt = !prods.length ? 'No se pasa'
         : !fecha ? 'Sin fecha'

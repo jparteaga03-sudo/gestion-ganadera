@@ -92,18 +92,18 @@ function crearResolverMadre(animales: Animal[]) {
     const e = a.madreEid;
     if (e.length === 15) {
       const m = porChip.get(e);
-      return m ? identificacionDe(m) + (m.lomo ? ` · lomo ${m.lomo}` : '') : 'sin enlazar (chip no encontrado)';
+      return m ? identificacionDe(m) + (m.lomo ? ` · Lomo ${m.lomo}` : '') : 'sin enlazar (chip no encontrado)';
     }
     if (e.length === 4) {
       const t = porUlt4.get(e) ?? [];
       const c = t.filter(adulta).length ? t.filter(adulta) : t;
-      return c.length === 1 ? identificacionDe(c[0]) + (c[0].lomo ? ` · lomo ${c[0].lomo}` : '') : `sin enlazar (${c.length} con …${e})`;
+      return c.length === 1 ? identificacionDe(c[0]) + (c[0].lomo ? ` · Lomo ${c[0].lomo}` : '') : `sin enlazar (${c.length} con …${e})`;
     }
     if (a.madreLid) {
       const c = porLomo.get(a.madreLid) ?? [];
       const c2 = c.filter(adulta);
       const m = c.length === 1 ? c[0] : c2.length === 1 ? c2[0] : null;
-      return m ? identificacionDe(m) + ` · lomo ${m.lomo}` : `lomo ${a.madreLid} (${c.length ? `hay ${c.length} vacas con ese lomo` : 'no encontrado'}: sin enlazar)`;
+      return m ? identificacionDe(m) + ` · Lomo ${m.lomo}` : `lomo ${a.madreLid} (${c.length ? `hay ${c.length} vacas con ese lomo` : 'no encontrado'}: sin enlazar)`;
     }
     return '';
   };
@@ -475,7 +475,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
       <div className="anim-total">
         <div className="fila" style={{ alignItems: 'baseline', gap: 10 }}>
           <h1>Animales</h1>
-          <span className="suave">{vista === 'activos' ? 'de entrada se ven solo los activos' : vista === 'bajas' ? 'muertes, descartes y ventas' : 'activos y dados de baja'}</span>
+          <span className="suave">{vista === 'activos' ? 'De entrada se ven solo los activos' : vista === 'bajas' ? 'Muertes, descartes y ventas' : 'Activos y dados de baja'}</span>
         </div>
         <div className="anim-numero">
           <span className="numero-grande">{num(vista === 'activos' ? cuenta.activos : vista === 'bajas' ? cuenta.bajas : cuenta.todos)}</span>
@@ -547,7 +547,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
                 {ops.map(([v, n]) => (
                   <div key={v} className="opcion">
                     <label className="opcion-filtro"><input type="checkbox" checked={todo || sel[g.k].includes(v)} onChange={() => marcar(g.k, v)} /><span className="v">{v}</span><span className="n">{num(n)}</span></label>
-                    <button type="button" className="solo" onClick={() => soloEsta(g.k, v)} title="Solo esta">solo</button>
+                    <button type="button" className="solo" onClick={() => soloEsta(g.k, v)} title="Solo esta">Solo</button>
                   </div>
                 ))}
                 {!ops.length && <span className="suave">—</span>}
@@ -563,7 +563,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
     <div className="banda-filtro">
       <strong>{num(filtradas.length)}</strong> {filtradas.length === 1 ? 'animal' : 'animales'} en el rango
       {textoFiltros && <span className="txt"> · {textoFiltros}</span>}
-      {q.trim() && <span className="txt"> · búsqueda «{q.trim()}»</span>}
+      {q.trim() && <span className="txt"> · Búsqueda «{q.trim()}»</span>}
       {hayFiltrosPanel && <button className="boton chico" onClick={quitarFiltros}>Quitar filtros</button>}
     </div>
   );
@@ -669,7 +669,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
             {destino.trim() && (
               <div className="lista-mover">
                 {selMover.slice(0, 6).map((id) => { const a = filas.find((x) => x.id === id); return a ? <div key={id}><strong>{identificacionDe(a)}</strong> <Etiqueta color={colorDeTropa(a.lote)}>{a.lote || 'sin tropa'}</Etiqueta> → <Etiqueta color={colorDeTropa(destino.trim())}>{destino.trim()}</Etiqueta></div> : null; })}
-                {selMover.length > 6 && <span className="suave">y {num(selMover.length - 6)} más</span>}
+                {selMover.length > 6 && <span className="suave">Y {num(selMover.length - 6)} más</span>}
               </div>
             )}
             <span className="suave">El cambio queda en amarillo en la planilla: se guarda con «Guardar cambios», con el lote anterior registrado.</span>

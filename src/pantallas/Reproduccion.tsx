@@ -395,13 +395,13 @@ function PasarHistorial({ datos, imp, hayEventos, volver, listo, fallo }: {
         <>
           <div className="rejilla">
             <div className="tarjeta dato"><span className="etiqueta">Eventos</span><span className="valor">{num(h.eventos.length)}</span>
-              <span className="detalle">servicios, diagnósticos, controles…</span></div>
+              <span className="detalle">Servicios, diagnósticos, controles…</span></div>
             <div className="tarjeta dato"><span className="etiqueta">Animales con historia</span><span className="valor">{num(animalesConHistoria)}</span>
-              <span className="detalle">de {num(datos.animales.length)}</span></div>
+              <span className="detalle">De {num(datos.animales.length)}</span></div>
             <div className="tarjeta dato"><span className="etiqueta">Programas</span><span className="valor">{num(h.programas.length)}</span>
               <span className="detalle">IATF, FIV, controles y diagnósticos</span></div>
             <div className="tarjeta dato"><span className="etiqueta">Preñadas sin servicio en el Excel</span><span className="valor">{num(h.puntosDePartida)}</span>
-              <span className="detalle">quedan con un punto de partida</span></div>
+              <span className="detalle">Quedan con un punto de partida</span></div>
           </div>
           {aprox > 0 && (
             <div className="aviso info">

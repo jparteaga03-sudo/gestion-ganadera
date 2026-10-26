@@ -92,7 +92,7 @@ export function PestanaProductos({ datos, recargar }: { datos: Datos; recargar: 
     return (
       <input
         className={'entrada-tabla' + (falta ? ' falta' : '') + (cambios[p.id]?.[k] !== undefined ? ' cambiada' : '')} type={tipo} min={0} style={{ width: ancho }}
-        value={v} placeholder={falta ? 'falta' : ''} onChange={(e) => poner(p.id, k, e.currentTarget.value)} aria-label={`${COL[k]} de ${p.nombre}`}
+        value={v} placeholder={falta ? 'Falta' : ''} onChange={(e) => poner(p.id, k, e.currentTarget.value)} aria-label={`${COL[k]} de ${p.nombre}`}
       />
     );
   };
@@ -120,7 +120,7 @@ export function PestanaProductos({ datos, recargar }: { datos: Datos; recargar: 
               ),
             },
             { titulo: 'Laboratorio', valor: (p) => valor(p, 'laboratorio'), celda: (p) => celda(p, 'laboratorio', 110) },
-            { titulo: 'Dosis · vía', valor: (p) => valor(p, 'dosis'), celda: (p) => celda(p, 'dosis', 130) },
+            { titulo: 'Dosis · Vía', valor: (p) => valor(p, 'dosis'), celda: (p) => celda(p, 'dosis', 130) },
             { titulo: 'Retiro leche (días)', valor: (p) => valor(p, 'retiroLeche'), celda: (p) => celda(p, 'retiroLeche', 70, 'number') },
             { titulo: 'Retiro carne (días)', valor: (p) => valor(p, 'retiroCarne'), celda: (p) => celda(p, 'retiroCarne', 70, 'number') },
             { titulo: 'Nota', valor: (p) => valor(p, 'nota'), celda: (p) => celda(p, 'nota', 150) },

@@ -74,7 +74,7 @@ export function PestanaDonantes({ ctx }: { ctx: Ctx }) {
         ))}
       </div>
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <h2>Donantes ({num(c.dd.length)}) · puntaje automático</h2>
+        <h2>Donantes ({num(c.dd.length)}) · Puntaje automático</h2>
         <TablaDatos filas={c.dd} clave={(d) => d.id} columnas={[
           { titulo: 'Donante', valor: (d) => textoAnimal(ctx.porId.get(d.id)!), celda: (d) => <ChipAnimal a={ctx.porId.get(d.id)!} /> },
           { titulo: 'Raza', valor: (d) => d.raza },

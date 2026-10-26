@@ -115,7 +115,7 @@ export default function JornadaPantalla({ datos, ir, recargar, vistaInicial = ''
       <button className={vista === 'avance' ? 'activo' : ''} onClick={() => setVista(activa ? 'avance' : 'lista')}>Avance</button>
       <button className={vista === 'lista' ? 'activo' : ''} onClick={() => setVista('lista')}>Jornadas</button>
       <button className={vista === 'campanas' || vista === 'campana' || vista === 'nuevaCampana' ? 'activo' : ''} onClick={() => setVista('campanas')}>Campañas</button>
-      <span className="derecha">{activa ? `Jornada activa: ${activa.nombre} · ${activa.estado === 'abierta' ? 'en curso' : 'cerrada'}` : 'Sin jornada activa'}</span>
+      <span className="derecha">{activa ? `Jornada activa: ${activa.nombre} · ${activa.estado === 'abierta' ? 'En curso' : 'Cerrada'}` : 'Sin jornada activa'}</span>
     </div>
   );
 
@@ -209,11 +209,11 @@ export default function JornadaPantalla({ datos, ir, recargar, vistaInicial = ''
               return (
                 <div key={x.id} className="linea" style={{ alignItems: 'center', padding: '8px 0' }}>
                   <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                    <strong style={{ fontSize: 16 }}>{x.nombre}{x.fecha === hoy ? <span className="pill en-curso">hoy</span> : null}{x.id === activa?.id ? <span className="pill por" style={{ marginLeft: 6 }}>activa</span> : null}</strong>
+                    <strong style={{ fontSize: 16 }}>{x.nombre}{x.fecha === hoy ? <span className="pill en-curso">Hoy</span> : null}{x.id === activa?.id ? <span className="pill por" style={{ marginLeft: 6 }}>Activa</span> : null}</strong>
                     <span className="muted" style={{ fontSize: 13 }}>
-                      {fmt(x.fecha)} · en lista {num(r.enLista)} · vinieron {num(r.vinieron)}{r.conBaja.length ? ` (sin contar ${num(r.conBaja.length)} con baja)` : ''} · faltan {num(r.faltan.length)}
-                      {x.actividades.calif ? ` · entran ${num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))} · refugadas ${num(r.refugadas)}${r.descartes ? ` · descarte ${num(r.descartes)}` : ''}` : ''}
-                      {x.actividades.peso && r.promedio !== null ? ` · peso promedio ${num(r.promedio, 1)} kg` : ''}
+                      {fmt(x.fecha)} · En lista {num(r.enLista)} · Vinieron {num(r.vinieron)}{r.conBaja.length ? ` (sin contar ${num(r.conBaja.length)} con baja)` : ''} · Faltan {num(r.faltan.length)}
+                      {x.actividades.calif ? ` · Entran ${num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))} · Refugadas ${num(r.refugadas)}${r.descartes ? ` · Descarte ${num(r.descartes)}` : ''}` : ''}
+                      {x.actividades.peso && r.promedio !== null ? ` · Peso promedio ${num(r.promedio, 1)} kg` : ''}
                       {x.actividades.leche ? ` · ${num(r.leche.litros, 1)} litros de ${num(r.leche.enProduccion)} vacas (${num(r.leche.secas)} secas)` : ''}
                       {x.actividades.trabajos?.length ? ` · ${trabajosDe(x).map((t) => `${nombreTrabajo(t)} ${num(r.porTrabajo[t.id] ?? 0)}`).join(' · ')}` : ''}
                     </span>
@@ -239,7 +239,7 @@ export default function JornadaPantalla({ datos, ir, recargar, vistaInicial = ''
               { titulo: 'Tipo', valor: (x) => x.tipo },
               { titulo: 'Fecha', valor: (x) => x.fecha, celda: (x) => fmt(x.fecha) },
               { titulo: 'En lista', num: true, valor: (x) => resumenDe.get(x.id)!.enLista, celda: (x) => num(resumenDe.get(x.id)!.enLista) },
-              { titulo: 'Vinieron', num: true, valor: (x) => resumenDe.get(x.id)!.vinieron, celda: (x) => { const r = resumenDe.get(x.id)!; return <>{num(r.vinieron)}{r.conBaja.length ? <div className="suave" style={{ color: 'var(--rojo-texto)' }}>sin contar {num(r.conBaja.length)} con baja</div> : null}</>; } },
+              { titulo: 'Vinieron', num: true, valor: (x) => resumenDe.get(x.id)!.vinieron, celda: (x) => { const r = resumenDe.get(x.id)!; return <>{num(r.vinieron)}{r.conBaja.length ? <div className="suave" style={{ color: 'var(--rojo-texto)' }}>Sin contar {num(r.conBaja.length)} con baja</div> : null}</>; } },
               { titulo: 'Qué se cargó', valor: (x) => { const r = resumenDe.get(x.id)!; return [Object.entries(r.porCalif).map(([k, n]) => `${k} ${num(n)}`).join(' · '), r.pesados ? `${num(r.pesados)} pesos (promedio ${num(r.promedio ?? 0, 1)} kg)` : ''].filter(Boolean).join(' · '); } },
               { titulo: '', sinFiltro: true, valor: () => '', celda: (x) => <>
                 <button className="boton chico" onClick={() => { setActivaId(x.id); setVista('avance'); }}>Avance</button>{' '}

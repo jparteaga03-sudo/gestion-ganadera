@@ -206,8 +206,8 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
             {a.estado !== 'Activo' && <button className="boton chico" onClick={() => void volverActivo()}>Volver a activo</button>}
           </div>
           {a.estado !== 'Activo' && (
-            <span>{TIPOS_BAJA.find((x) => x.estado === a.estado)?.t ?? a.estado}{a.bajaFecha ? ` el ${fmt(a.bajaFecha)}` : ''}{a.bajaCausa ? ` · ${a.bajaCausa.toLowerCase()}` : ''}{a.bajaDestino ? ` · destino: ${a.bajaDestino.toLowerCase()}` : a.estado !== 'Muerto' ? ' · destino sin especificar' : ''}
-              {a.bajaComprador ? ` · comprador: ${a.bajaComprador}` : ''}{a.bajaPeso !== null ? ` · ${num(a.bajaPeso)} kg` : ''}{a.bajaPrecio !== null ? ` · Bs ${num(a.bajaPrecio)}` : ''}</span>
+            <span>{TIPOS_BAJA.find((x) => x.estado === a.estado)?.t ?? a.estado}{a.bajaFecha ? ` el ${fmt(a.bajaFecha)}` : ''}{a.bajaCausa ? ` · ${a.bajaCausa.toLowerCase()}` : ''}{a.bajaDestino ? ` · Destino: ${a.bajaDestino.toLowerCase()}` : a.estado !== 'Muerto' ? ' · Destino sin especificar' : ''}
+              {a.bajaComprador ? ` · Comprador: ${a.bajaComprador}` : ''}{a.bajaPeso !== null ? ` · ${num(a.bajaPeso)} kg` : ''}{a.bajaPrecio !== null ? ` · Bs ${num(a.bajaPrecio)}` : ''}</span>
           )}
           {a.estado === 'Activo' && !baja && <span className="suave">Activo.</span>}
           {baja && (
@@ -251,7 +251,7 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
             const s = silenciadas.find((x) => x.tipo === tipo);
             return (
               <div key={t} className="fila" style={{ alignItems: 'center', justifyContent: 'space-between', gap: 8, borderTop: '1px solid var(--borde)', paddingTop: 6 }}>
-                <span style={{ flex: '1 1 260px', textDecoration: s ? 'line-through' : undefined, color: s ? 'var(--texto-2)' : undefined }}>{t}{s && <span className="suave"> · desactivada el {fmt(s.creadoEn.slice(0, 10))}: «{s.motivo}»</span>}</span>
+                <span style={{ flex: '1 1 260px', textDecoration: s ? 'line-through' : undefined, color: s ? 'var(--texto-2)' : undefined }}>{t}{s && <span className="suave"> · Desactivada el {fmt(s.creadoEn.slice(0, 10))}: «{s.motivo}»</span>}</span>
                 {s ? <button className="boton chico" onClick={() => reactivar(s.id)}>Activar otra vez</button>
                   : <button className="boton chico rojo" onClick={() => setMotivo({ tipo, texto: t, m: '' })}>No corresponde…</button>}
               </div>

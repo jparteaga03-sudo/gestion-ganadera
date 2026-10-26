@@ -23,7 +23,7 @@ export function hayFiltro(f: FiltroLeche) {
 export function textoFiltro(f: FiltroLeche): string {
   const r = f.desde && f.hasta ? `del ${fmt(f.desde)} al ${fmt(f.hasta)}` : f.desde ? `desde el ${fmt(f.desde)}` : f.hasta ? `hasta el ${fmt(f.hasta)}` : '';
   const t = f.trabajos.length ? `${num(f.trabajos.length)} ${f.trabajos.length === 1 ? 'trabajo' : 'trabajos'}` : '';
-  return [r, t].filter(Boolean).join(' · ') || 'todos los controles';
+  return [r, t].filter(Boolean).join(' · ') || 'Todos los controles';
 }
 
 export interface OpcionTrabajo {

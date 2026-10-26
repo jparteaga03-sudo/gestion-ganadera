@@ -25,11 +25,11 @@ export function PestanaRetiro({ datos, ix, irProductos, sinLista = false }: { da
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div className="rejilla">
         <div className={'tarjeta dato' + (leche.length ? ' rojo' : '')}><span className="etiqueta">Con retiro de leche hoy</span><span className="valor">{num(new Set(leche.map((r) => r.animal)).size)}</span>
-          <span className="detalle">vacas en ordeño: su leche no va a la venta</span></div>
+          <span className="detalle">Vacas en ordeño: su leche no va a la venta</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Con retiro de carne hoy</span><span className="valor">{num(new Set(carne.map((r) => r.animal)).size)}</span>
-          <span className="detalle">no se venden para carne hasta su fecha</span></div>
+          <span className="detalle">No se venden para carne hasta su fecha</span></div>
         <button className="tarjeta dato tile" onClick={irProductos}><span className="etiqueta">Productos sin retiro anotado</span><span className="valor">{num(sinRetiro.length)}</span>
-          <span className="detalle">sin ese dato no se puede avisar: anótalo en Productos</span></button>
+          <span className="detalle">Sin ese dato no se puede avisar: anótalo en Productos</span></button>
       </div>
       {sinRetiro.length > 0 && (
         <div className="aviso atencion">
@@ -43,7 +43,7 @@ export function PestanaRetiro({ datos, ix, irProductos, sinLista = false }: { da
           <TablaDatos
             filas={ret} clave={(r) => r.evento} alto="50vh"
             columnas={[
-              { titulo: 'Animal', valor: (r) => { const a = ix.porId.get(r.animal); return a ? textoAnimal(a) : ''; }, celda: (r) => { const a = ix.porId.get(r.animal); return <>{a ? <ChipAnimal a={a} /> : '—'}{enOrdeno(a) && <div><span className="pill rojo">en ordeño</span></div>}</>; } },
+              { titulo: 'Animal', valor: (r) => { const a = ix.porId.get(r.animal); return a ? textoAnimal(a) : ''; }, celda: (r) => { const a = ix.porId.get(r.animal); return <>{a ? <ChipAnimal a={a} /> : '—'}{enOrdeno(a) && <div><span className="pill rojo">En ordeño</span></div>}</>; } },
               { titulo: 'En ordeño', valor: (r) => (enOrdeno(ix.porId.get(r.animal)) ? 'Sí' : 'No') },
               { titulo: 'Producto', valor: (r) => ix.nombre(r.producto) },
               { titulo: 'Aplicado', valor: (r) => r.fecha, celda: (r) => fmt(r.fecha) },

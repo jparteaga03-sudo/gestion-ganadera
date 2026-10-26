@@ -72,9 +72,9 @@ export function htmlPlanillaPartos(filas: FilaPlanilla[], filtros: string, hoy: 
     const reg = registroDe(a);
     return `<tr class="${x.metodo === 'FIV' ? 'es-fiv' : x.metodo === 'IATF' ? 'es-iatf' : ''}">
       <td class="n">${n}</td>
-      <td class="madre"><span class="chip">${chip}</span><br><small>${esc(reg || 'sin registro')}${a.lomo ? ` · lomo ${esc(a.lomo)}` : ''}</small></td>
+      <td class="madre"><span class="chip">${chip}</span><br><small>${esc(reg || 'Sin registro')}${a.lomo ? ` · Lomo ${esc(a.lomo)}` : ''}</small></td>
       <td class="tropa">${esc(a.lote.replace(/^LOTE\s+/i, ''))}</td>
-      <td class="f">${x.fecha ? fmt(x.fecha) : '<i>sin fecha</i>'}</td>
+      <td class="f">${x.fecha ? fmt(x.fecha) : '<i>Sin fecha</i>'}</td>
       <td class="toro">${esc(x.toroTexto.replaceAll(' (sin RGD)', '') || '—')}</td>
       <td class="c">${marcaMetodo(x.metodo)}</td>
       <td><small>${esc(x.razaEsperada)}</small></td>

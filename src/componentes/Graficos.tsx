@@ -59,7 +59,7 @@ export function GraficoLinea({ puntos, unidad, alto = 150, color = 'var(--primar
         {ps.map((p, i) => <circle key={i} cx={x(i)} cy={y(p.valor)} r={sel === i ? 5.5 : 4} fill={color} stroke="#fff" strokeWidth="2" />)}
         {ps.map((p, i) => <circle key={'h' + i} cx={x(i)} cy={y(p.valor)} r="14" fill="transparent" onMouseEnter={() => setSel(i)} />)}
       </svg>
-      <span className="grafico-dato">{s ? (s.detalle ?? `${fmt(s.fecha)}: ${num(s.valor, s.valor % 1 ? 1 : 0)} ${unidad}`) : `${ps.length} ${ps.length === 1 ? 'dato' : 'datos'} · pasa el mouse por un punto para ver el detalle`}</span>
+      <span className="grafico-dato">{s ? (s.detalle ?? `${fmt(s.fecha)}: ${num(s.valor, s.valor % 1 ? 1 : 0)} ${unidad}`) : `${ps.length} ${ps.length === 1 ? 'dato' : 'datos'} · Pasa el mouse por un punto para ver el detalle`}</span>
     </div>
   );
 }

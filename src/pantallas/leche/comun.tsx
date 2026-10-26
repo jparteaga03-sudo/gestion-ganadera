@@ -21,14 +21,14 @@ export function LecheDeVaca({ eventos, compacta = false, partos, quitar }: { eve
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div className="cuadros-dato">
         <div className="cuadro"><span className="k">Último control</span><span className="v">{u.texto === ESTADO_PRODUCCION ? litrosTxt(u.valor) : u.texto || '—'}</span><span className="d">{fmt(u.fecha)}</span></div>
-        <div className="cuadro"><span className="k">Promedio en producción</span><span className="v">{litrosTxt(st.promedio)}</span><span className="d">por día</span></div>
+        <div className="cuadro"><span className="k">Promedio en producción</span><span className="v">{litrosTxt(st.promedio)}</span><span className="d">Por día</span></div>
         <div className="cuadro"><span className="k">Máximo</span><span className="v">{litrosTxt(st.maximo)}</span><span className="d">{num(st.controles)} {st.controles === 1 ? 'control' : 'controles'}</span></div>
       </div>
       <GraficoLinea
         titulo="Litros por día en cada control" unidad="L" desdeCero alto={compacta ? 120 : 160}
         puntos={evs.filter((e) => e.fecha).map((e) => ({
           fecha: e.fecha!, valor: e.valor ?? 0,
-          detalle: `${fmt(e.fecha)}: ${e.texto === ESTADO_PRODUCCION ? `${litrosTxt(e.valor)} (mañana ${litrosTxt(n(e.datos?.am))} · tarde ${litrosTxt(n(e.datos?.pm))})` : e.texto || 'sin dato'}`,
+          detalle: `${fmt(e.fecha)}: ${e.texto === ESTADO_PRODUCCION ? `${litrosTxt(e.valor)} (mañana ${litrosTxt(n(e.datos?.am))} · Tarde ${litrosTxt(n(e.datos?.pm))})` : e.texto || 'sin dato'}`,
         }))}
       />
       {!compacta && (

@@ -108,9 +108,9 @@ export default function Asocebu({ datos, ir, recargar }: Props) {
     nacimiento: c.terneros ? `${num(c.terneros)} terneros por comunicar (${num(c.nac.total)} camadas)` : 'Ningún ternero por comunicar',
     registros: `${num(c.pendRgn)} RGN y ${num(c.pendRgd)} RGD pendientes de revisión`,
     manga: 'Cómo se ve en la manga y qué le falta a cada animal',
-    donantes: `${num(new Set(aso.sesiones.map((s) => s.donanteId).filter(Boolean)).size)} donantes con aspiraciones · puntaje automático`,
+    donantes: `${num(new Set(aso.sesiones.map((s) => s.donanteId).filter(Boolean)).size)} donantes con aspiraciones · Puntaje automático`,
     embriones: `${num(aso.sesiones.length)} sesiones anotadas`,
-    plantillas: `${num(aso.plantillas.length)} de 5 plantillas oficiales cargadas · datos fijos del criador`,
+    plantillas: `${num(aso.plantillas.length)} de 5 plantillas oficiales cargadas · Datos fijos del criador`,
   } : {};
   const insignia: Record<string, string | undefined> = c ? {
     servicio: c.serv.porVencer ? `${num(c.serv.porVencer)} por vencer` : undefined,

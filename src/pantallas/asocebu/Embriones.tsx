@@ -113,7 +113,7 @@ export function PestanaEmbriones({ ctx }: { ctx: Ctx }) {
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <h2>Sesiones ({num(aso.sesiones.length)})</h2>
         <TablaDatos filas={aso.sesiones} clave={(s) => s.id} vacio="Todavía no hay sesiones de embriones anotadas." columnas={[
-          { titulo: 'Aspiración', valor: (s) => s.fechaOpu ?? '', celda: (s) => (s.fechaOpu ? fmt(s.fechaOpu) : <span className="pill ambar">falta</span>) },
+          { titulo: 'Aspiración', valor: (s) => s.fechaOpu ?? '', celda: (s) => (s.fechaOpu ? fmt(s.fechaOpu) : <span className="pill ambar">Falta</span>) },
           { titulo: 'FIV', valor: (s) => s.fechaFiv ?? '', celda: (s) => fmt(s.fechaFiv) },
           { titulo: 'Donante', valor: (s) => donanteDe(s) },
           { titulo: 'Toro', valor: (s) => s.toro },
