@@ -15,7 +15,7 @@ import { fechaHora, num, ordenarConteo, tamano } from '../util.ts';
 import { indiceSanidad } from './sanidad/comun.tsx';
 import { AlertasVacunasInicio } from './sanidad/Obligatorias.tsx';
 import { colorTropa } from '../colores.ts';
-import { historialViejo } from './Reproduccion.tsx';
+import { historialSinGrupos, historialViejo } from './Reproduccion.tsx';
 import { LIMITE_ABIERTOS } from '../../packages/reglas/src/leche.ts';
 import { alertasLeche } from './leche/estado.ts';
 import Preguntar from './Preguntar.tsx';
@@ -185,6 +185,13 @@ export default function Inicio({ datos, ir, recargar }: Props) {
           <strong>Nuevo: PESAJES.</strong>
           <span>La app puede leer los pesajes, el peso de ingreso de las donantes y el Día 0 de las L.A. del Excel que ya importaste, y sumar el archivo de pesajes de destetes.</span>
           <div><button className="boton chico primario" onClick={() => ir('pesajes')}>Pasar los pesos</button></div>
+        </div>
+      )}
+      {!historialViejo(datos.eventos) && historialSinGrupos(datos.eventos) && (
+        <div className="aviso atencion">
+          <strong>Vuelve a pasar el historial reproductivo del Excel.</strong>
+          <span>Así la app lee la IATF N.º 8 en sus tres grupos y el toro asignado de cada vaca (en la manga aparece el día de la inseminación).</span>
+          <div><button className="boton chico primario" onClick={() => ir('reproduccion')}>Ir a REPRODUCCIÓN</button></div>
         </div>
       )}
       {historialViejo(datos.eventos) && (

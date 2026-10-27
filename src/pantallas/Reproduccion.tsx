@@ -54,6 +54,13 @@ const SUBS: Record<Sub, { t: string; dibujo: NombreDibujo; color: string }> = {
 };
 type Aviso = { ok: boolean; texto: string; ruta?: string };
 
+/**
+ * Historial pasado antes de la 0.9.8, que no leía los protocolos IATF en varios grupos (IATF N.º 8: tres Día 0) ni el
+ * TORO ASIGNADO del Excel: sus Día 0 de un «GRUPO» no traen el grupo en el detalle.
+ */
+export const historialSinGrupos = (eventos: EventoRepro[]) =>
+  eventos.some((e) => e.tipo === 'protocolo' && /GRUPO\s*\d/i.test(e.origen) && !/Grupo \d/.test(e.detalle));
+
 /** Historial pasado con la versión 0.3.0, que tomaba ASISTENCIA como trabajada y no guardaba los PENDIENTE. */
 export const historialViejo = (eventos: EventoRepro[]) =>
   eventos.some((e) => (e.tipo === 'preservicio' || e.tipo === 'protocolo') && e.resultado === 'Vino');
@@ -161,6 +168,13 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
     T('partida', `${num(partida.length)} preñadas sin su servicio en el Excel`, partida.length ? { insignia: num(partida.length), alerta: true } : {}),
     T('donantes', nAsp ? 'Donantes, aspiraciones y toros recomendados' : 'Pasa tu planilla TRABAJOS_DONANTES'),
   ];
+  const avisoGrupos = !historialViejo(datos.eventos) && historialSinGrupos(datos.eventos) && (
+    <div className="aviso atencion">
+      <strong>Vuelve a pasar el historial del Excel para leer la IATF N.º 8 completa.</strong>
+      <span>Tu historial se pasó con una versión anterior, que no leía los tres grupos (Día 0 del 19, 20 y 23/10), la calificación, el resultado final ni el TORO ASIGNADO PARA LA INSEMINACIÓN. Al pasarlo de nuevo, en la manga aparece el toro asignado de cada vaca. Lo cargado en la manga no se toca.</span>
+      <div><button className="boton chico primario" onClick={() => { setAviso(null); setPasar(true); }}>Volver a pasar el historial</button></div>
+    </div>
+  );
   const avisoViejo = historialViejo(datos.eventos) && (
     <div className="aviso atencion">
       <strong>Vuelve a pasar el historial.</strong>
@@ -186,6 +200,7 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
         </div>
         {avisoCaja}
         {avisoViejo}
+        {avisoGrupos}
         <Submodulos tarjetas={tarjetas} />
       </div>
     );

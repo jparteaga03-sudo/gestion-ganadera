@@ -983,3 +983,8 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   cuando la jornada tiene servicio). «NO INSEMINADA» / «NO TRANSFERIDA» (`noServir`): pide el motivo
   (`MOTIVOS_NO_SERVIR`) y deja `noTrab` = «No inseminada: …» (solo la asistencia, sin servicio); «Sí se trabajó:
   deshacer» vuelve a poner el toro asignado. Botón «Marcar candidata a descarte» junto a «Ver ficha completa» (además de Otras acciones; v0.9.11).
+
+## Historial pasado con una versión vieja (v0.9.12)
+- Actualizar la app no vuelve a leer lo ya guardado: el historial pasado antes de la 0.9.8 no tiene los grupos de la
+  IATF N.º 8 ni el toro asignado. `historialSinGrupos` (Reproduccion.tsx: Día 0 con «GRUPO N» en el origen y sin «Grupo»
+  en el detalle) muestra el aviso en INICIO, REPRODUCCIÓN (con «Volver a pasar el historial») y la manga de protocolo.

@@ -3,7 +3,9 @@
 App de escritorio para registrar y trazar el ganado de registro de la Cabaña El Reino (Santa Cruz, Bolivia).
 Funciona sin internet: los datos quedan en una base SQLite en la computadora donde se instala.
 
-**Versión 0.9.10 (prueba piloto):** toro asignado solo a la derecha y en una línea; botón «NO INSEMINADA» (o «NO TRANSFERIDA») con motivo que deja solo la asistencia; botón «Marcar candidata a descarte» junto a «Ver ficha completa» (0.9.11).
+**Versión 0.9.12 (prueba piloto):** aviso en INICIO, REPRODUCCIÓN y la manga cuando el historial del Excel se pasó con una versión anterior (sin los grupos de la IATF ni los toros asignados).
+
+**Versión 0.9.10:** toro asignado solo a la derecha y en una línea; botón «NO INSEMINADA» (o «NO TRANSFERIDA») con motivo que deja solo la asistencia; botón «Marcar candidata a descarte» junto a «Ver ficha completa» (0.9.11).
 
 **Versión 0.9.9:** toro asignado (campaña, Día 0, Excel o REPRODUCCIÓN › Toros asignados con filtros)
 que aparece en la manga el día de la inseminación con botón para cambiarlo; gráfico del protocolo más chico y solo en

@@ -38,6 +38,7 @@ import { AvisoTerneroAlPie, LineaToroAsignado, BloqueCria, BloqueGestacion, Line
 import type { Animal, EventoTrabajo } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
 import Ficha from '../Ficha.tsx';
+import { historialSinGrupos } from '../Reproduccion.tsx';
 import { conBaja } from '../Identidad.tsx';
 import { gananciaTxt } from '../pesajes/comun.tsx';
 import { COLOR_CATEGORIA, COLOR_ESTADO, COLOR_FUNCION, colorRepro, colorTropa } from '../../colores.ts';
@@ -695,6 +696,9 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
           </div>
         </div>
       </section>
+      {esProtocolo && historialSinGrupos(datos.eventos) && (
+        <div className="aviso atencion"><strong>Los toros asignados del Excel todavía no están leídos.</strong><span>Ve a REPRODUCCIÓN y toca «Volver a pasar el historial» (tu historial se pasó con una versión anterior). Lo de la manga no se toca.</span></div>
+      )}
       {errorGuardar && <div className="aviso error" onClick={() => setErrorGuardar('')}><strong>{errorGuardar}</strong><span>La pantalla sigue; vuelve a leer el animal para reintentar.</span></div>}
 
       <div className="manga">
