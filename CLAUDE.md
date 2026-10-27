@@ -1020,3 +1020,15 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
 - La línea de tiempo del protocolo (campaña): cada día con «Abrir en la manga», «+ Agregar un día de pre-servicio» (y
   quitarlo si no tiene nada) y el día sugerido para hoy (`diaParaHoy`). El gráfico de la vaca en la manga proyecta los días
   que le faltan según el plan de su grupo. Recorrido: `scratchpad/rec/rec0913.py`.
+
+## Pedidos del 27/10/2026, mañana (v0.9.14)
+- «Terminar» en la manga lleva solo al AVANCE de esa jornada (`cerrar` devuelve si terminó).
+- El toro asignado va a la derecha, en «Trabajo de hoy» (debajo de las tareas); en el Día 0 no se repite (ya tiene su
+  casilla «Toro o semen asignado»).
+- **Observaciones de cada día del protocolo** (texto libre, «PERDIÓ IMPLANTE»): casilla en «Trabajo de hoy» de toda
+  jornada de protocolo (`DatosPasada.obs`). Va a la nota de la asistencia, al detalle del evento del día del protocolo
+  («Observación: …», también en el servicio de la manga) —se ve al pasar el mouse en el gráfico de la vaca y en
+  REPRODUCCIÓN—, a la columna «Observación» del Excel del Avance y a «Observaciones de cada día» debajo de la comparación.
+- **Más rápido al guardar cada animal**: antes cada pasada (y cada dato cargado) volvía a leer toda la base. Ahora la
+  manga usa `recargarManga` (App): solo pasadas y eventos_trabajo, y eventos_sanidad solo si la pasada lleva algo
+  sanitario; si llega otro pedido mientras lee, lee una vez más al terminar (no se amontonan).

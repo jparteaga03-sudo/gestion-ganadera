@@ -35,7 +35,7 @@ import MangaAsocebu from '../asocebu/MangaAsocebu.tsx';
 import { AvisosAlertaManga, BotonAlertaManga } from './AlertasManga.tsx';
 import type { TabHistorial } from './Historiales.tsx';
 import { SelectorDiaManga, situacionDelPrograma } from './Protocolo.tsx';
-import { porQueNoEsDelDia } from '../../../packages/reglas/src/protocolo.ts';
+import { porQueNoEsDelDia, textoEtapa } from '../../../packages/reglas/src/protocolo.ts';
 import { AvisoTerneroAlPie, LineaToroAsignado, BloqueCria, BloqueGestacion, LineaAspiracion, LineaGenealogia, LineaProtocolo, PanelHistorial, TABS_HISTORIAL, estadoAsocebu } from './Historiales.tsx';
 import type { Animal, EventoTrabajo } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
@@ -44,7 +44,7 @@ import { historialSinGrupos } from '../Reproduccion.tsx';
 import { conBaja } from '../Identidad.tsx';
 import { gananciaTxt } from '../pesajes/comun.tsx';
 import { COLOR_CATEGORIA, COLOR_ESTADO, COLOR_FUNCION, colorRepro, colorTropa } from '../../colores.ts';
-import { cargasDe, hechosAlPasar, nombreTrabajo, soloCheck, trabajadaEn, trabajosDe, tropaPorPeso, txtRango } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import { cargasDe, hechosAlPasar, nombreCorto, nombreTrabajo, soloCheck, trabajadaEn, trabajosDe, tropaPorPeso, txtRango } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import type { TrabajoJornada } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { cambiosParaGuardar } from '../../datos/convertir.ts';
 import { EditorAnimal } from '../editorContexto.ts';
@@ -61,6 +61,8 @@ interface Props {
   reabrirJornada: () => Promise<void>;
   /** Cambiar el día del protocolo puede abrir otra jornada (la de ese día). */
   irAJornada?: (id: string) => void;
+  /** Lectura liviana después de guardar una pasada (solo pasadas y lo que dejan en la hoja de vida). */
+  recargarRapido?: (op?: { sanidad?: boolean }) => Promise<void>;
 }
 
 const horaAhora = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, '0'); return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
@@ -80,7 +82,7 @@ export function resumenPasada(d: DatosPasada): string {
 
 type Banda = { n: 'verde' | 'ambar' | 'rojo' | 'neutra'; t: string; d: string };
 
-export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJornada, reabrirJornada, irAJornada }: Props) {
+export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJornada, reabrirJornada, irAJornada, recargarRapido }: Props) {
   const hoy = datos.hoy;
   // TIPO DE TRABAJO (v0.9): la manga carga la unión de los trabajos de la jornada (las jornadas viejas se leen igual)
   const ts = useMemo(() => trabajosDe(j), [j]);
@@ -112,6 +114,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const [ccTxt, setCcTxt] = useState('');
   const [pesoPend, setPesoPend] = useState<{ v: number; txt: string } | null>(null);
   const [notaTxt, setNotaTxt] = useState('');
+  // v0.9.14: observación de este día del protocolo (texto libre: «Perdió implante»…)
+  const [obsTxt, setObsTxt] = useState('');
   const [motivoForm, setMotivoForm] = useState<{ tipo: 'Refugo' | 'Descarte' | 'noTrab' | 'noServir'; motivo: string; que?: string } | null>(null);
   const [campoAviso, setCampoAviso] = useState('');
   const [guardando, setGuardando] = useState(false);
@@ -265,13 +269,15 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     try {
       await api.guardarPasada(datosPasada(j, p, equipo));
       setErrorGuardar('');
-      await recargar();
+      // solo lo que cambia (lo sanitario solo si esta pasada lleva algo sanitario)
+      if (recargarRapido) await recargarRapido({ sanidad: trabajosDePasada(j, p.datos).some((t) => t.clase === 'sanitario') });
+      else await recargar();
     } catch (err) {
       setErrorGuardar('No se guardó la pasada: ' + api.textoError(err));
     } finally {
       setGuardando(false);
     }
-  }, [j, recargar, equipo.cabanaId, equipo.dispositivoId]);
+  }, [j, recargar, recargarRapido, equipo.cabanaId, equipo.dispositivoId]);
 
   const enfocarSiguiente = (desde: 'scan' | 'calif' | 'peso' | 'cc' | 'leche', cargas = actA) => {
     const orden: ('calif' | 'peso' | 'cc' | 'leche')[] = [];
@@ -312,11 +318,13 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         // volvió después de escaparse: se avisa y queda lista para trabajarla (la nota lo recuerda)
         const nota = [ya.datos.nota, `Se escapó a las ${ya.hora.slice(0, 5)} y volvió`].filter(Boolean).join(' · ');
         setNotaTxt(nota);
+        setObsTxt(ya.datos.obs ?? '');
         setActual(ya);
         cambiar(ya, { noTrab: null, nota });
         setBanda({ n: 'rojo', t: `¡Cuidado! Se escapó hoy a las ${ya.hora.slice(0, 5)} y volvió`, d: `N.º ${num(ya.orden)} de hoy · Ahora sí se puede trabajar` });
       } else {
         setNotaTxt(ya.datos.nota);
+        setObsTxt(ya.datos.obs ?? '');
         setActual(ya);
         // control lechero, segundo turno: ya tiene la mañana y le falta la tarde → va directo a la tarde
         const turnoTarde = act.leche && !ya.datos.leche?.seca && ya.datos.leche?.am != null && ya.datos.leche?.pm == null;
@@ -347,6 +355,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     setPesoTxt('');
     setCcTxt('');
     setNotaTxt('');
+    setObsTxt('');
     setToroTxt(toroCampana);
     setAmTxt('');
     setPmTxt('');
@@ -579,6 +588,12 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     }
   };
 
+  const commitObs = () => {
+    if (!actual || (actual.datos.obs ?? '') === obsTxt.trim()) return;
+    cambiar(actual, { obs: obsTxt.trim() });
+  };
+  /** El día del protocolo de hoy, para el rótulo de la observación («Día 8», «Pre-servicio 2»…). */
+  const diaObs = protJ ? textoEtapa(protJ) : (() => { const t = tsA.find((x) => x.clase === 'reproductivo' && ['dia0', 'preservicio', 'inseminacion', 'transferencia'].includes(x.sub)); return t ? nombreCorto(t) : ''; })();
   const commitNota = () => {
     if (!actual) return;
     if (notaTxt.trim() !== actual.datos.nota) cambiar(actual, { nota: notaTxt.trim() });
@@ -591,7 +606,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
       await api.anularPasada(actual.id, 'desde la manga');
       setActual(null);
       setBanda({ n: 'neutra', t: 'Pasada anulada', d: 'Lee el siguiente animal.' });
-      await recargar();
+      if (recargarRapido) await recargarRapido({ sanidad: true }); else await recargar();
     } catch (err) {
       setErrorGuardar('No se pudo anular: ' + api.textoError(err));
     }
@@ -805,8 +820,6 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                 {(() => { const t = terneroAlPie(animal, familia, porId); return t ? <AvisoTerneroAlPie t={t} pasoHoy={pasaronHoy.get(t.id)} destino={campana ? destinos.get(t.id) : undefined} /> : null; })()}
                 <VerExtras animal={animal} ver={j.actividades.ver} trabajos={elegibles} />
                 <BloqueGestacion a={animal} eventos={repro} trabajos={trabajosPor.get(animal.id) ?? []} hoy={j.fecha} diagHoy={d.diag ?? null} />
-                <LineaToroAsignado animal={animal} asignado={toroDe(animal.id)} opciones={opcionesToro} fecha={j.fecha} jornada={j.nombre} datos={datos} recargar={recargar}
-                  mostrar={!actA.servicio && (esProtocolo || !!toroDe(animal.id))} enUso={d.servicio?.toro || d.toro || ''} />
                 {esProtocolo && <LineaProtocolo eventos={repro} hoy={j.fecha} plan={campana?.plan?.protocolo ? { programa: campana.plan.protocolo.programa, dias: campana.plan.dias } : null} />}
                 <div className="botones-historial">
                   {TABS_HISTORIAL.map((t) => <button key={t.k} onClick={() => setHistorial(t.k)}>{t.t} <span className="ed">ver y editar</span></button>)}
@@ -848,6 +861,9 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   </div>
                 ))}
               </div>
+              {/* v0.9.14: el toro asignado va a la derecha, con lo que se carga (pedido del 27/10/2026) */}
+              {animal && <LineaToroAsignado animal={animal} asignado={toroDe(animal.id)} opciones={opcionesToro} fecha={j.fecha} jornada={j.nombre} datos={datos} recargar={recargarRapido ? () => recargarRapido() : recargar}
+                mostrar={!actA.servicio && !actA.calif && (esProtocolo || !!toroDe(animal.id))} enUso={d.servicio?.toro || d.toro || ''} />}
               {actA.calif && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <span className="etiqueta-seccion">Calificación para el servicio</span>
@@ -988,6 +1004,15 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
               )}
               {campoAviso && !pesoPend && <div className="campo-aviso" role="alert"><span>{campoAviso}</span></div>}
             </>
+          )}
+          {actual && d && esProtocolo && (
+            <label className="obs-protocolo">Observaciones · {diaObs || 'Día del protocolo'}
+              <input
+                className="texto" value={obsTxt} aria-label="Observaciones de este día del protocolo" placeholder="Por ejemplo: PERDIÓ IMPLANTE"
+                onChange={(e) => setObsTxt(e.currentTarget.value)} onBlur={commitObs}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitObs(); enfocarScan(); } else if (e.key === 'Escape') enfocarScan(); }}
+              />
+            </label>
           )}
           {actual && d && noTrabajada && (
             <div className="caja-pasada ambar">

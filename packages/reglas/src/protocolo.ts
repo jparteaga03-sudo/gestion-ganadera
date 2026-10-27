@@ -306,10 +306,11 @@ export function eventosProtocoloManga(e: {
       if (d.noTrab?.escapo) resultado = SE_PASO;
       else if (d.noTrab?.refugo || (x.tipo === 'dia0' && cal && cal !== 'Buena' && cal !== 'Regular')) resultado = REFUGADA;
       else if (d.noTrab) resultado = SIN_APLICAR;
-      else if (x.tipo === 'inseminacion' || x.tipo === 'transferencia') continue; // servida (o todavía sin cargar): lo da reproDeManga
+      else if (x.tipo === 'inseminacion' || x.tipo === 'transferencia') continue; // servida (o todavía sin cargar): lo da reproDeManga (con la observación)
       else resultado = TRABAJADA;
       if (x.tipo === 'dia0' && cal) det.push(`Calificación: ${cal}`);
       if (d.noTrab?.motivo && !d.noTrab.escapo) det.push(`Motivo: ${d.noTrab.motivo.replace(/^No (inseminada|transferida): /i, '')}`);
+      if (d.obs?.trim()) det.push(`Observación: ${d.obs.trim()}`);
       if (d.fueraDeLista) det.push('Fuera de la lista del día');
       if (x.tipo === 'dia0' && d.toro?.trim() && resultado === TRABAJADA) det.push(`Toro asignado: ${d.toro.trim()}`);
       out.push({

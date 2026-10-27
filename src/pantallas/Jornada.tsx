@@ -24,11 +24,13 @@ interface Props {
   datos: Datos;
   ir: (p: Pantalla, alerta?: string) => void;
   recargar: () => Promise<void>;
+  /** Lectura liviana después de cada pasada (solo pasadas y lo que dejan). */
+  recargarManga?: (op?: { sanidad?: boolean }) => Promise<void>;
 }
 
 type Vista = 'lista' | 'nueva' | 'manga' | 'avance' | 'campanas' | 'campana' | 'nuevaCampana' | 'editar';
 
-export default function JornadaPantalla({ datos, ir, recargar, vistaInicial = '' }: Props & { /** Desde INICIO: «manga», «nueva» o «lista» (jornadas y campañas). */ vistaInicial?: string }) {
+export default function JornadaPantalla({ datos, ir, recargar, recargarManga, vistaInicial = '' }: Props & { /** Desde INICIO: «manga», «nueva» o «lista» (jornadas y campañas). */ vistaInicial?: string }) {
   const hoy = datos.hoy;
   const jornadas = datos.jornadas;
   const abiertas = useMemo(() => jornadas.filter((x) => x.estado === 'abierta').sort((x, y) => y.fecha.localeCompare(x.fecha) || x.nombre.localeCompare(y.nombre)), [jornadas]);
@@ -54,7 +56,7 @@ export default function JornadaPantalla({ datos, ir, recargar, vistaInicial = ''
     );
   }
 
-  const cerrar = async (x: Jornada) => {
+  const cerrar = async (x: Jornada): Promise<boolean> => {
     // DIVIDIR TROPAS (jornada suelta; en una campaña se confirma al terminar la campaña): los que pasaron cambian de tropa
     const porId = new Map(datos.animales.map((a) => [a.id, a]));
     const ultima = new Map<string, string>();
@@ -76,7 +78,7 @@ export default function JornadaPantalla({ datos, ir, recargar, vistaInicial = ''
       const resumen = ordenarConteo(mover.reduce((m, x) => { m[x.tropa] = (m[x.tropa] ?? 0) + 1; return m; }, {} as Record<string, number>)).map(([k, n]) => `${k}: ${num(n)}`).join(', ');
       const resumenR = ordenarConteo(repro.reduce((m, c) => { m[c.que] = (m[c.que] ?? 0) + 1; return m; }, {} as Record<string, number>)).map(([k, n]) => `${num(n)} ${k}${n === 1 ? '' : 's'}`).join(', ');
       const partes = [mover.length ? `${num(mover.length)} animales cambian de tropa (${resumen})` : '', repro.length ? `se actualiza el estado reproductivo de ${num(repro.length)} (${resumenR})` : ''].filter(Boolean).join(' y ');
-      if (!window.confirm(`Al terminar «${x.nombre}», ${partes}. ¿Confirmas?`)) return;
+      if (!window.confirm(`Al terminar «${x.nombre}», ${partes}. ¿Confirmas?`)) return false;
       const cambios = new Map<string, Record<string, unknown>>();
       for (const m of mover) cambios.set(m.a.id, { lote: m.tropa });
       for (const c of repro) {
@@ -87,15 +89,18 @@ export default function JornadaPantalla({ datos, ir, recargar, vistaInicial = ''
         await api.guardarCambios(cambiosParaGuardar(new Map([...cambios.keys()].map((id) => [id, porId.get(id)!])), cambios as never, [], new Set(), datos.hoy, equipo));
       } catch (err) {
         setAviso({ ok: false, t: 'No se guardaron los cambios de los animales: ' + api.textoError(err) });
-        return;
+        return false;
       }
-    } else if (!window.confirm(`¿Terminar «${x.nombre}»? Se puede volver a abrir.`)) return;
+    } else if (!window.confirm(`¿Terminar «${x.nombre}»? Se puede volver a abrir.`)) return false;
     try {
       await api.guardarJornada(datosJornadaCambio(x.id, { estado: 'cerrada', cerradaEn: new Date().toISOString().slice(0, 19) }));
       await recargar();
+      setActivaId(x.id);
       setAviso({ ok: true, t: `«${x.nombre}» terminada.${mover.length ? ` ${num(mover.length)} animales cambiaron de tropa.` : ''}${repro.length ? ` ${num(repro.length)} con su estado reproductivo al día.` : ''}` });
+      return true;
     } catch (err) {
       setAviso({ ok: false, t: 'No se pudo terminar: ' + api.textoError(err) });
+      return false;
     }
   };
   const reabrir = async (x: Jornada) => {
@@ -126,7 +131,8 @@ export default function JornadaPantalla({ datos, ir, recargar, vistaInicial = ''
         {subnav}
         <Manga
           datos={datos} jornada={activa} recargar={recargar} irAvance={() => setVista('avance')}
-          cerrarJornada={() => cerrar(activa)} reabrirJornada={() => reabrir(activa)}
+          cerrarJornada={async () => { if (await cerrar(activa)) setVista('avance'); }} reabrirJornada={() => reabrir(activa)}
+          recargarRapido={recargarManga}
           irAJornada={(id) => { setActivaId(id); setVista('manga'); }}
         />
       </>

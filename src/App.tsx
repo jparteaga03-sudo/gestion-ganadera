@@ -142,6 +142,33 @@ export default function App() {
     }
   }, []);
 
+  // v0.9.14: después de guardar una pasada en la manga solo se vuelve a leer lo que cambia (pasadas y lo que dejan en la hoja
+  // de vida; lo sanitario solo si esa pasada lleva algo sanitario). Antes se leía toda la base (los animales con sus celdas
+  // del Excel, 17.000 aplicaciones…) en cada animal. Si llega otro pedido mientras se lee, se lee una vez más al terminar.
+  const lecturaManga = useRef<{ corriendo: boolean; otra: boolean; sanidad: boolean }>({ corriendo: false, otra: false, sanidad: false });
+  const recargarManga = useCallback(async (op: { sanidad?: boolean } = {}) => {
+    const l = lecturaManga.current;
+    l.sanidad = l.sanidad || !!op.sanidad;
+    if (l.corriendo) { l.otra = true; return; }
+    l.corriendo = true;
+    try {
+      do {
+        l.otra = false;
+        const conSan = l.sanidad;
+        l.sanidad = false;
+        const [pas, trab, san] = await Promise.all([api.pasadas(), api.eventosTrabajo(), conSan ? api.eventosSanidad() : Promise.resolve(null)]);
+        setPasadas(pas);
+        setTrabajos(trab);
+        if (san) setSanidad(san);
+      } while (l.otra);
+      setError('');
+    } catch (err) {
+      setError(api.textoError(err));
+    } finally {
+      l.corriendo = false;
+    }
+  }, []);
+
   useEffect(() => {
     (async () => {
       try {
@@ -181,15 +208,18 @@ export default function App() {
       return [j.nombre, c?.plan?.protocolo?.programa ?? c?.nombre ?? j.nombre];
     }));
     const grupoDe = new Map(jornadas.filter((j) => j.actividades.protocolo).map((j) => [j.nombre, j.actividades.protocolo!.grupo]));
+    const obsDe = new Map(pasadas.filter((p) => p.datos.obs?.trim()).map((p) => [p.id, p.datos.obs!.trim()]));
     // v0.9.13: cada pasada de un día del protocolo es un evento de ese día (y «No asistió» al terminar el día)
     const aProt = (e: EventoRepro) => ({ id: e.id, animal: e.animalId, programa: e.programa, tipo: e.tipo, titulo: e.titulo, resultado: e.resultado, detalle: e.detalle, fecha: e.fecha, toro: e.toro, vieneDe: e.vieneDe });
     const deDias = conProt ? eventosProtocoloManga({ jornadas, pasadas, campanas, miembros, base: base0.map(aProt), hoy }) : [];
     const m = reproDeManga(deManga, (n) => programa.get(n) ?? n, base0.map((e) => ({ id: e.id, animalId: e.animalId, fecha: e.fecha, tipo: e.tipo, toro: e.toro })));
     const nuevos: EventoRepro[] = [
       ...m.map((x) => {
-        const jn = deManga.find((t) => 'manga-' + t.id === x.id)?.trabajo ?? '';
+        const tm = deManga.find((t) => 'manga-' + t.id === x.id);
+        const jn = tm?.trabajo ?? '';
         const g = x.tipo !== 'diagnostico' ? grupoDe.get(jn) ?? '' : '';
-        return { ...x, importacionId: '', fechaAprox: false, donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: '', detalle: [g, 'Registrado en la manga'].filter(Boolean).join(' · '), datos: {} };
+        const obs = tm?.pasadaId ? obsDe.get(tm.pasadaId) ?? '' : '';
+        return { ...x, importacionId: '', fechaAprox: false, donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: '', detalle: [g, obs ? `Observación: ${obs}` : '', 'Registrado en la manga'].filter(Boolean).join(' · '), datos: {} };
       }),
       ...deDias.map((x) => ({
         id: x.id, animalId: x.animal, importacionId: '', fecha: x.fecha, fechaAprox: false, tipo: x.tipo, titulo: x.titulo, resultado: x.resultado, toro: x.toro,
@@ -331,7 +361,7 @@ export default function App() {
         {!cargando && pantalla === 'nacimientos' && <Nacimientos datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'calendario' && <Calendario datos={datos} ir={ir} />}
         {!cargando && pantalla === 'leche' && <Leche datos={datos} ir={ir} recargar={recargar} vistaInicial={filtroAlerta} />}
-        {!cargando && pantalla === 'jornada' && <JornadaPantalla key={'jornada-' + filtroAlerta} datos={datos} ir={ir} recargar={recargar} vistaInicial={filtroAlerta} />}
+        {!cargando && pantalla === 'jornada' && <JornadaPantalla key={'jornada-' + filtroAlerta} datos={datos} ir={ir} recargar={recargar} recargarManga={recargarManga} vistaInicial={filtroAlerta} />}
         {!cargando && pantalla === 'importar' && <Importar datos={datos} ir={ir} recargar={recargar} hayCambiosSinGuardar={pendientes} />}
         {!cargando && pantalla === 'animales' && (
           <Animales datos={datos} ir={ir} recargar={recargar} edicion={edicion} filtroAlertaInicial={filtroAlerta} />

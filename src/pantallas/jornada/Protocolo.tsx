@@ -19,6 +19,7 @@ import { datosCampanaCambio, datosCampanaNueva, datosJornadaCambio, datosJornada
 import { conBaja } from '../../datos/identidad.ts';
 import type { Animal, EventoRepro, Jornada } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
+import { ChipAnimal } from '../Identidad.tsx';
 
 const equipoDe = (datos: Datos) => ({ cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' });
 
@@ -344,6 +345,24 @@ export function ComparacionProtocolo({ datos, programa, dias, eventos, porId: po
           </tbody>
         </table>
       </div>
+      {(() => {
+        // v0.9.14: las observaciones de cada día (texto libre anotado en la manga: «Perdió implante»…)
+        const porDia = cols.map((c) => ({
+          c, l: evs.filter((e) => deEtapa(e, c.etapa) && /Observación: /.test(e.detalle)).map((e) => ({ e, a: porId.get(e.animal), t: /Observación: ([^·]+)/.exec(e.detalle)![1].trim() })),
+        })).filter((x) => x.l.length);
+        if (!porDia.length) return null;
+        return (
+          <div className="obs-dias">
+            <span className="etiqueta-seccion">Observaciones de cada día</span>
+            {porDia.map(({ c, l }) => (
+              <div key={c.clave} className="obs-dia">
+                <strong>{textoEtapa(c.etapa)} · {fmt(c.fecha)} ({num(l.length)})</strong>
+                <ul>{l.map(({ e, a, t }) => <li key={e.id}>{a ? <ChipAnimal a={a} /> : e.animal}<span className="t">{t}</span></li>)}</ul>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
       {r0 && r0.vinieron > 0 && <span className="refugo-total">Refugo del Día 0 de todo el protocolo (cada vaca una vez): <strong>{num(r0.refugadas)} de {num(r0.vinieron)} ({num((r0.refugadas * 100) / r0.vinieron, 1)} %)</strong></span>}
       <span className="suave">Refugo = las que vinieron y no entraron (vino sin aplicar o refugada) sobre las que vinieron; no cuentan las que vinieron sin ser de ese día (en el Día 0, las que entraron en otro grupo; después, las de otro grupo o refugadas). «No asistió» se cuenta cuando la jornada de ese día termina.</span>
       {embudo.length > 0 && embudo.some((g) => g.entraron) && (

@@ -68,6 +68,8 @@ export interface DatosPasada {
   cc: number | null;
   calif: string | null;
   nota: string;
+  /** Observación de este día del protocolo (texto libre: «Perdió implante»). */
+  obs?: string;
   noTrab: NoTrabajar | null;
   /** No estaba en la lista de la jornada (otro lote): se trabajó igual. */
   fueraDeLista: boolean;
@@ -229,7 +231,7 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
   const trabajada = !d.noTrab || !!d.noTrab.refugo;
   evs.push({
     ...base, tipo: 'asistencia', valor: null, texto: '',
-    nota: d.noTrab && !d.noTrab.refugo ? d.noTrab.motivo : d.nota,
+    nota: [d.noTrab && !d.noTrab.refugo ? d.noTrab.motivo : d.nota, d.obs?.trim() ? `Observación: ${d.obs.trim()}` : ''].filter(Boolean).join(' · '),
     resultado: !d.noTrab ? 'Vino' : d.noTrab.escapo ? 'Se pasó' : d.noTrab.refugo ? 'Vino' : 'Vino sin aplicar',
   });
   if (trabajada && d.peso !== null) evs.push({ ...base, tipo: 'peso', valor: d.peso, texto: '', nota: '', resultado: '' });

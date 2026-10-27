@@ -68,10 +68,10 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
             datos: excelLista([
               {
                 nombre: 'Pasadas',
-                titulos: ['Hora', 'Calificación', 'Peso (kg)', 'Condición corporal', 'No se trabajó (motivo)', 'Nota', 'Fuera de lista', 'Leído por'],
+                titulos: ['Hora', 'Calificación', 'Peso (kg)', 'Condición corporal', 'No se trabajó (motivo)', 'Nota', 'Observación', 'Fuera de lista', 'Leído por'],
                 filas: suyas.map((p) => ({
                   a: porId.get(p.animalId),
-                  resto: [p.hora, p.datos.calif ?? '', p.datos.peso ?? '', p.datos.cc ?? '', p.datos.noTrab && !p.datos.noTrab.refugo ? p.datos.noTrab.motivo : p.datos.noTrab?.refugo ? `${p.datos.calif ?? 'Refugo'}: ${p.datos.noTrab.motivo}` : '', p.datos.nota, p.datos.fueraDeLista ? 'Sí' : '', p.datos.por],
+                  resto: [p.hora, p.datos.calif ?? '', p.datos.peso ?? '', p.datos.cc ?? '', p.datos.noTrab && !p.datos.noTrab.refugo ? p.datos.noTrab.motivo : p.datos.noTrab?.refugo ? `${p.datos.calif ?? 'Refugo'}: ${p.datos.noTrab.motivo}` : '', p.datos.nota, p.datos.obs ?? '', p.datos.fueraDeLista ? 'Sí' : '', p.datos.por],
                 })),
               },
               { nombre: 'Faltan', titulos: ['Motivo'], filas: r.faltan.map((id) => ({ a: porId.get(id), resto: ['No vino'] })) },

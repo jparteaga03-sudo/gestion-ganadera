@@ -68,13 +68,13 @@ test('lo de la manga queda en su día y grupo; las que no vinieron, «No asisti�
   const r = protocoloDesdeExcel(P, 'IATF', excel);
   const c = { id: 'c1', plan: { dias: r.dias, protocolo: r.protocolo } };
   const j = { id: 'j1', nombre: 'IATF 8 · Día 8 · Grupo 1', fecha: '2026-10-27', estado: 'abierta' as const, campanaId: 'c1', actividades: { protocolo: { campanaId: 'c1', ...r.dias[2].prot! } } };
-  const pas = [pasada('p1', 'j1', 'a', 1), pasada('p2', 'j1', 'd', 2, { fueraDeLista: true, noTrab: { motivo: 'No es de este grupo' } })];
+  const pas = [pasada('p1', 'j1', 'a', 1, { obs: 'PERDIÓ IMPLANTE' }), pasada('p2', 'j1', 'd', 2, { fueraDeLista: true, noTrab: { motivo: 'No es de este grupo' } })];
   const miembros = r.animales.map((a) => ({ campanaId: 'c1', animalId: a }));
   let m = eventosProtocoloManga({ jornadas: [j], pasadas: pas, campanas: [c], miembros, base: excel, hoy: '2026-10-27' });
   assert.equal(m.length, 2, 'abierta: todavía sin «No asistió»');
   assert.equal(m[0].titulo, `${P} · Día 8`);
   assert.equal(m[0].resultado, 'Trabajada');
-  assert.equal(m[0].detalle, 'Grupo 1 (rojo)');
+  assert.equal(m[0].detalle, 'Grupo 1 (rojo) · Observación: PERDIÓ IMPLANTE');
   assert.equal(m[1].resultado, 'Vino sin aplicar');
   m = eventosProtocoloManga({ jornadas: [{ ...j, estado: 'cerrada' }], pasadas: pas, campanas: [c], miembros, base: excel, hoy: '2026-10-27' });
   const na = m.filter((e) => e.resultado === 'No asistió');
