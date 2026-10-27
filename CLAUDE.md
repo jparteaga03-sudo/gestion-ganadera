@@ -982,4 +982,4 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
 - El día de la inseminación el toro asignado va solo en «Trabajo de hoy», en una línea (la línea de la ficha se oculta
   cuando la jornada tiene servicio). «NO INSEMINADA» / «NO TRANSFERIDA» (`noServir`): pide el motivo
   (`MOTIVOS_NO_SERVIR`) y deja `noTrab` = «No inseminada: …» (solo la asistencia, sin servicio); «Sí se trabajó:
-  deshacer» vuelve a poner el toro asignado. Botón «Descarte» visible junto a «+ Trabajo aislado» (además de Otras acciones).
+  deshacer» vuelve a poner el toro asignado. Botón «Marcar candidata a descarte» junto a «Ver ficha completa» (además de Otras acciones; v0.9.11).

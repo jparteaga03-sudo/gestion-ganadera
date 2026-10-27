@@ -754,6 +754,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
                     <button className="boton chico verde" onClick={() => setFichaAbierta(true)}>Ver ficha completa</button>
+                    <button type="button" className={'boton chico descarte-btn' + (d.descarte ? ' on' : '')} title="Marcar como candidata a descarte (con el motivo)" onClick={() => setDescForm(d.descarte?.motivo ?? '')}>{d.descarte ? '✓ Candidata a descarte' : 'Marcar candidata a descarte'}</button>
                     <BotonAlertaManga animalId={animal.id} pasadaId={actual.id} jornada={j.nombre} fecha={j.fecha} equipo={equipo} />
                   </div>
                 </div>
@@ -804,7 +805,6 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
               <h2 style={{ fontSize: 16 }}>Trabajo de hoy</h2>
               {actual && animal && (
                 <span className="fila" style={{ gap: 6 }}>
-                  <button type="button" className={'boton chico descarte-btn' + (actual.datos.descarte ? ' on' : '')} title="Marcar como candidata a descarte (con el motivo)" onClick={() => setDescForm(actual.datos.descarte?.motivo ?? '')}>{actual.datos.descarte ? '✓ Descarte' : 'Descarte'}</button>
                   {!noTrabajada && <button type="button" className="boton chico aislado-btn" onClick={() => setAislado(aislado ? null : 'nuevo')}>+ Trabajo aislado</button>}
                 </span>
               )}
