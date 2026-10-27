@@ -3,7 +3,8 @@
 // trabajado, observaciones, servicio y diagnóstico) y la preñez según cada condición, para ver qué pudo influir.
 import { createContext, useContext, useMemo } from 'react';
 import type { FilaAnalisis, FilaPrenez } from '../../../packages/reglas/src/analisisProtocolo.ts';
-import { RANGOS_CC, RANGOS_PESO, filasAnalisis, hallazgos, prenezPor, rangoCC, rangoPeso } from '../../../packages/reglas/src/analisisProtocolo.ts';
+import { RANGOS_CC, RANGOS_PESO, RANGOS_POSPARTO, diasPosparto, partosEstimados, filasAnalisis, hallazgos, prenezPor, rangoCC, rangoPeso, rangoPosparto } from '../../../packages/reglas/src/analisisProtocolo.ts';
+import { nacimientosPorMadre } from '../../datos/candidatas.ts';
 import { etiquetaEtapa, ordenarDias } from '../../../packages/reglas/src/protocolo.ts';
 import type { DiaPlan } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { indiceFamilia, terneroAlPie } from '../../../packages/reglas/src/familia.ts';
@@ -19,20 +20,30 @@ import { aProt } from '../jornada/Protocolo.tsx';
 
 /** Lo de PESAJES y la manga (pesos, CC, calificaciones con su nota), para REPRODUCCIÓN. */
 export const TrabajosRepro = createContext<EventoTrabajo[]>([]);
+/** Toda la hoja de vida reproductiva (para estimar el último parto de las vacas cuyo ternero no está en el inventario). */
+export const EventosReproTodos = createContext<EventoRepro[]>([]);
 
-type Fila = FilaAnalisis & { a: Animal | undefined; alPie: string };
+type Fila = FilaAnalisis & { a: Animal | undefined; alPie: string; posparto: number | null; pospartoAprox: boolean; rangoPos: string };
 
 export function AnalisisProtocolo({ programa, dias, eventos, porId, hoy }: { programa: string; dias: DiaPlan[]; eventos: EventoRepro[]; porId: Map<string, Animal>; hoy: string }) {
   const trabajos = useContext(TrabajosRepro);
   const familia = useMemo(() => indiceFamilia([...porId.values()]), [porId]);
+  const nacidos = useMemo(() => nacimientosPorMadre([...porId.values()], []), [porId]);
+  const todos = useContext(EventosReproTodos);
   const filas = useMemo((): Fila[] => {
     const ids = new Set(eventos.map((e) => e.animalId));
     const tr = trabajos.filter((t) => ids.has(t.animalId)).map((t) => ({ animal: t.animalId, tipo: t.tipo, valor: t.valor, texto: t.texto, nota: t.nota, fecha: t.fecha }));
     return filasAnalisis(programa, dias, eventos.map(aProt), tr).map((f) => {
       const a = porId.get(f.animal);
-      return { ...f, a, alPie: a && a.sexo === 'Hembra' ? (terneroAlPie(a, familia, porId) ? 'Con ternero al pie' : 'Sin ternero al pie') : '' };
+      const real = diasPosparto(f.dia0, nacidos.get(f.animal) ?? []);
+      const est = diasPosparto(f.dia0, partosEstimados(todos.filter((e) => e.animalId === f.animal)));
+      // el parto más reciente manda; si es el estimado (ternero que no está en el inventario), queda «aprox.»
+      const pospartoAprox = est !== null && (real === null || est < real - 20);
+      const posparto = pospartoAprox ? est : real;
+      return { ...f, a, alPie: a && a.sexo === 'Hembra' ? (terneroAlPie(a, familia, porId) ? 'Con ternero al pie' : 'Sin ternero al pie') : '', posparto, rangoPos: rangoPosparto(posparto, a?.categoria === 'Nulípara'), pospartoAprox };
     });
-  }, [programa, dias, eventos, trabajos, porId, familia]);
+  }, [programa, dias, eventos, trabajos, porId, familia, nacidos, todos]);
+  const rotTec = filas.some((f) => f.servicio?.tipo === 'transferencia') ? 'Quién transfirió' : 'Inseminador';
   // las que tienen baja quedan en la lista (en rojo) pero no cuentan en la preñez
   const vivas = useMemo(() => filas.filter((f) => !conBaja(f.a)), [filas]);
   const etapas = useMemo(() => [...new Set(ordenarDias(dias.filter((d) => d.prot)).map((d) => etiquetaEtapa(d.prot!)))], [dias]);
@@ -43,13 +54,15 @@ export function AnalisisProtocolo({ programa, dias, eventos, porId, hoy }: { pro
     t.push({ titulo: 'Condición corporal (Día 0)', filas: prenezPor(vivas, (f) => rangoCC(f.cc), RANGOS_CC) });
     t.push({ titulo: 'Peso (Día 0)', filas: prenezPor(vivas, (f) => rangoPeso(f.peso), RANGOS_PESO) });
     t.push({ titulo: 'Toro del servicio', filas: prenezPor(vivas.filter((f) => f.servicio), (f) => f.servicio!.toro) });
+    if (vivas.some((f) => f.servicio?.tecnico)) t.push({ titulo: rotTec, filas: prenezPor(vivas.filter((f) => f.servicio), (f) => f.servicio!.tecnico || 'Sin anotar') });
+    t.push({ titulo: 'Días posparto al Día 0', filas: prenezPor(vivas, (f) => f.rangoPos, RANGOS_POSPARTO) });
     t.push({ titulo: 'Categoría', filas: prenezPor(vivas, (f) => f.a?.categoria ?? '') });
     t.push({ titulo: 'Raza', filas: prenezPor(vivas, (f) => f.a?.raza ?? '') });
     if (vivas.some((f) => f.alPie)) t.push({ titulo: 'Ternero al pie', filas: prenezPor(vivas, (f) => f.alPie) });
     t.push({ titulo: 'Asistencia a los días del protocolo', filas: prenezPor(vivas, (f) => (f.faltoA.length ? `No se trabajó el ${f.faltoA.join(', ')}` : 'Se trabajó todos los días')) });
     t.push({ titulo: 'Observaciones', filas: prenezPor(vivas, (f) => (f.observaciones.length ? 'Con observación' : 'Sin observación')) });
     return t;
-  }, [vivas]);
+  }, [vivas, rotTec]);
   const notas = useMemo(() => hallazgos(tablas), [tablas]);
   if (!filas.length) return null;
   const servidas = vivas.filter((f) => f.servicio).length;
@@ -65,10 +78,10 @@ export function AnalisisProtocolo({ programa, dias, eventos, porId, hoy }: { pro
           datos: excelLista([
             {
               nombre: 'Vacas trabajadas',
-              titulos: ['Grupo', 'Día 0', 'Calificación', 'Nota de la calificación', 'Peso Día 0 (kg)', 'CC Día 0', 'Toro asignado', ...etapas.map((e) => `Trabajada: ${e}`), 'No se trabajó', 'Observaciones', 'Servicio', 'Fecha del servicio', 'Toro del servicio', 'Diagnóstico', 'Ternero al pie'],
+              titulos: ['Grupo', 'Día 0', 'Calificación', 'Nota de la calificación', 'Peso Día 0 (kg)', 'CC Día 0', 'Días posparto al Día 0', 'Toro asignado', ...etapas.map((e) => `Trabajada: ${e}`), 'No se trabajó', 'Observaciones', 'Servicio', 'Fecha del servicio', 'Toro del servicio', rotTec, 'Diagnóstico', 'Ternero al pie'],
               filas: filas.map((f) => ({
                 a: f.a,
-                resto: [f.grupo, { fecha: f.dia0 }, f.calif, f.notaCalif, f.peso ?? '', f.cc ?? '', f.toroAsignado, ...etapas.map((e) => (Object.entries(f.dias).some(([k, v]) => k.startsWith(e + '|') && v) ? 'Sí' : '')), f.faltoA.join(', '), f.observaciones.join(' · '), f.servicio ? (f.servicio.tipo === 'transferencia' ? 'Transferencia' : 'Inseminación') : '', { fecha: f.servicio?.fecha ?? null }, f.servicio?.toro ?? '', f.diagnostico || (f.servicio ? 'Sin diagnóstico' : ''), f.alPie],
+                resto: [f.grupo, { fecha: f.dia0 }, f.calif, f.notaCalif, f.peso ?? '', f.cc ?? '', f.posparto === null ? f.rangoPos : `${f.posparto}${f.pospartoAprox ? ' (aprox.)' : ''}`, f.toroAsignado, ...etapas.map((e) => (Object.entries(f.dias).some(([k, v]) => k.startsWith(e + '|') && v) ? 'Sí' : '')), f.faltoA.join(', '), f.observaciones.join(' · '), f.servicio ? (f.servicio.tipo === 'transferencia' ? 'Transferencia' : 'Inseminación') : '', { fecha: f.servicio?.fecha ?? null }, f.servicio?.toro ?? '', f.servicio?.tecnico ?? '', f.diagnostico || (f.servicio ? 'Sin diagnóstico' : ''), f.alPie],
               })),
             },
             ...tablas.map((t) => ({ nombre: `Preñez por ${t.titulo}`.slice(0, 31), titulos: [t.titulo, 'Vacas', 'Servidas', 'Preñadas', 'Vacías', 'Sin diagnóstico', '% preñez'], filas: t.filas.map((x) => ({ a: undefined, resto: [x.valor, x.vacas, x.servidas, x.prenadas, x.vacias, x.sinDiagnostico, x.pct ?? ''] })) })),
@@ -88,6 +101,7 @@ export function AnalisisProtocolo({ programa, dias, eventos, porId, hoy }: { pro
           { titulo: 'Nota de la calificación', valor: (f) => f.notaCalif },
           { titulo: 'Peso Día 0', num: true, valor: (f) => f.peso, celda: (f) => (f.peso === null ? '—' : `${num(f.peso, 0)} kg`) },
           { titulo: 'CC Día 0', num: true, valor: (f) => f.cc, celda: (f) => (f.cc === null ? '—' : num(f.cc, 1)) },
+          { titulo: 'Días posparto', num: true, valor: (f) => f.posparto, celda: (f) => (f.posparto === null ? <span className="suave">{f.rangoPos}</span> : <>{num(f.posparto)}{f.pospartoAprox && <span className="suave" title="El ternero no está en el inventario: el parto se estima por el servicio que la preñó (+ 283 días)."> aprox.</span>}</>) },
           { titulo: 'Toro asignado', valor: (f) => f.toroAsignado },
           ...etapas.map((e) => ({
             titulo: e,
@@ -97,6 +111,7 @@ export function AnalisisProtocolo({ programa, dias, eventos, porId, hoy }: { pro
           { titulo: 'Observaciones', valor: (f) => f.observaciones.join(' · ') },
           { titulo: 'Servicio', valor: (f) => f.servicio?.fecha ?? '', celda: (f) => (f.servicio ? `${fmt(f.servicio.fecha)}` : '—') },
           { titulo: 'Toro del servicio', valor: (f) => f.servicio?.toro ?? '' },
+          { titulo: rotTec, valor: (f) => f.servicio?.tecnico ?? '' },
           { titulo: 'Diagnóstico', valor: (f) => f.diagnostico || (f.servicio ? 'Sin diagnóstico' : ''), clase: (f) => 'resultado ' + (f.diagnostico === 'Preñada' ? 'ok' : f.diagnostico === 'Vacía' ? 'mal' : '') },
           ...(filas.some((f) => f.alPie) ? [{ titulo: 'Ternero al pie', valor: (f: Fila) => f.alPie.replace(' ternero al pie', '') }] : []),
         ]}

@@ -1,5 +1,6 @@
 // Donantes y aspiraciones: pasar la planilla de donantes (TRABAJOS_DONANTES) a la hoja de vida de cada donante y ver,
 // por donante, cuántas veces se aspiró, los ovocitos aspirados y viables y los toros recomendados.
+import { quienHizo } from './Programas.tsx';
 import { useMemo, useState } from 'react';
 import type { DonanteEnlazada, PlanillaDonantes } from '../../../packages/reglas/src/donantes.ts';
 import { enlazarDonantes, eventosDeDonantes, leerPlanillaDonantes } from '../../../packages/reglas/src/donantes.ts';
@@ -71,7 +72,8 @@ function ResumenDonantes({ eventos, porId, toros, volverAPasar }: { eventos: Eve
         f.aspirados += Number(e.datos.aspirados ?? 0);
         f.viables += Number(e.datos.viables ?? 0);
         if (e.fecha && (!f.ultima || e.fecha > f.ultima)) f.ultima = e.fecha;
-        if (e.empresa && !f.empresas.includes(e.empresa)) f.empresas = [f.empresas, e.empresa].filter(Boolean).join(', ');
+        // quién aspiró (v0.9.17): el técnico anotado en la manga y la empresa
+        for (const q of quienHizo(e).split(' · ').filter(Boolean)) if (!f.empresas.split(', ').includes(q)) f.empresas = [f.empresas, q].filter(Boolean).join(', ');
       } else {
         f.recomendados = e.resultado;
         f.nota = (/Nota en la planilla: (.*)$/.exec(e.detalle)?.[1]) ?? '';
@@ -131,7 +133,7 @@ function ResumenDonantes({ eventos, porId, toros, volverAPasar }: { eventos: Eve
           { titulo: 'Viables', num: true, valor: (f) => (f.opus ? f.viables : null), celda: (f) => <strong>{f.opus ? num(f.viables) : '—'}</strong> },
           { titulo: '% viables', num: true, valor: (f) => (f.aspirados ? Math.round((1000 * f.viables) / f.aspirados) / 10 : null), celda: (f) => (f.aspirados ? pct(f.viables, f.aspirados) : '—') },
           { titulo: 'Viables por aspiración', num: true, valor: (f) => (f.opus ? Math.round((10 * f.viables) / f.opus) / 10 : null), celda: (f) => (f.opus ? num(f.viables / f.opus, 1) : '—') },
-          { titulo: 'Última', valor: (f) => f.ultima ?? '', celda: (f) => <>{f.ultima ? fmt(f.ultima) : '—'}{f.empresas && <div className="suave">{f.empresas}</div>}</> },
+          { titulo: 'Última', valor: (f) => f.ultima ?? '', celda: (f) => <>{f.ultima ? fmt(f.ultima) : '—'}{f.empresas && <div className="suave">Aspiró: {f.empresas}</div>}</> },
           {
             titulo: 'Toros recomendados', valor: (f) => (f.recomendados ? f.recomendados.split(' · ').map((t) => (/^Recomendaci/.test(t) ? t : toros.texto(t))).join(' · ') : ''),
             celda: (f) => <>{f.recomendados ? f.recomendados.split(' · ').map((t) => (/^Recomendaci/.test(t) ? t : toros.texto(t))).join(' · ') : '—'}{f.nota && <div className="suave">{f.nota}</div>}</>,

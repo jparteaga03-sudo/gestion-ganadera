@@ -1078,3 +1078,17 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
 - Trabajo aislado: Pesaje con casillas separadas de peso y CC (van a PESAJES con la fecha de la jornada); Reproductivo
   solo «Palpación rectal o ecografía» (fecha, método, Preñada/Vacía, gestación) o «Aborto» (fecha y nota; tipo de
   evento `aborto`). Una sola marca por trabajo (las tareas de arriba); leyenda del gráfico del protocolo más chica.
+
+## Inseminador, quién transfirió o aspiró, y días posparto (27/10/2026; v0.9.17)
+- Pedido del dueño: el inseminador en IATF, quién transfirió en FIV y quién realizó cada aspiración. En la manga, casilla
+  `CampoTecnico` (MangaTrabajos.tsx) junto al toro / embrión / ovocitos → `DatosPasada.tecnico`; cada pasada nueva de la
+  jornada repite el de la anterior (`tecnicoAnterior`). Va a `eventos_trabajo.datos.tecnico` y a la nota («Inseminó: …»,
+  «Transfirió: …», «Aspiró: …»); en REPRODUCCIÓN al detalle del evento (`rotuloTecnico`, `tecnicoDe`) y a `datos.tecnico`.
+- Las aspiraciones de la manga ahora entran a REPRODUCCIÓN › Aspiraciones (`reproDeManga` tipo `aspiracion`, con sus
+  ovocitos); antes solo se veían en la ficha de la manga. `quienHizo` (repro/Programas.tsx) = técnico + empresa (la
+  planilla de donantes trae la empresa: FERTILIZA). Columna «Inseminador / Quién transfirió / Quién aspiró» en los
+  animales de cada trabajo, conteo y preñez por técnico en el resumen de arriba, y «Aspiró: …» en Donantes.
+- Análisis del protocolo: columna y tabla de preñez por inseminador (o quién transfirió) y **días posparto al Día 0**
+  (`diasPosparto`, `rangoPosparto`, `RANGOS_POSPARTO`): último parto = cría en el inventario o, si no está, estimado por un
+  servicio con preñez confirmada y sin pérdida (`partosEstimados`, + 283 / TE + 276; «aprox.»). Con el Excel real, en la
+  IATF N.º 8 casi todas quedan «Sin parto registrado» (sus terneros no están enlazados en el inventario).

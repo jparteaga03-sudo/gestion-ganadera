@@ -85,6 +85,8 @@ export interface DatosPasada {
   servicio?: { toro: string } | null;
   /** Transferencia: embrión transferido (donante × toro). */
   transferencia?: { embrion: string } | null;
+  /** Quién inseminó, transfirió o aspiró (v0.9.17; se repite solo de la pasada anterior de la jornada). */
+  tecnico?: string;
   /** Diagnóstico de preñez; si se palpó preñada sin fecha de servicio, la gestación que estimó el veterinario (días). */
   diag?: { resultado: 'Preñada' | 'Vacía'; dias?: number | null; metodo?: 'Palpación rectal' | 'Ecografía'; fecha?: Fecha | null } | null;
   /** Aborto anotado como trabajo aislado (v0.9.16): fecha y nota. */
@@ -231,6 +233,7 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
   const base = { animal: p.animalId, fecha: j.fecha, fechaAprox: false, trabajo: j.nombre, origen: `Manga · ${j.nombre} · ${p.hora.slice(0, 5)}` };
   const evs: EventoTrabajo[] = [];
   const trabajada = !d.noTrab || !!d.noTrab.refugo;
+  const tec = d.tecnico?.trim() ?? '';
   evs.push({
     ...base, tipo: 'asistencia', valor: null, texto: '',
     nota: [d.noTrab && !d.noTrab.refugo ? d.noTrab.motivo : d.nota, d.obs?.trim() ? `Observación: ${d.obs.trim()}` : ''].filter(Boolean).join(' · '),
@@ -245,11 +248,11 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
     evs.push({ ...base, tipo: 'leche', valor: total, texto: d.leche.seca || !total ? 'Seca' : 'En producción', nota: conLitros !== null ? `Secada con ${String(conLitros).replace('.', ',')} L` : '', resultado: '', datos: { am: d.leche.seca ? 0 : d.leche.am, pm: d.leche.seca ? 0 : d.leche.pm, ...(conLitros !== null ? { secadaCon: conLitros } : {}) } });
   }
   if (trabajada && d.opu && (d.opu.aspirados !== null || d.opu.viables !== null)) {
-    evs.push({ ...base, tipo: 'aspiracion', valor: d.opu.viables, texto: '', nota: '', resultado: '', datos: { aspirados: d.opu.aspirados, viables: d.opu.viables } });
+    evs.push({ ...base, tipo: 'aspiracion', valor: d.opu.viables, texto: '', nota: tec ? `Aspiró: ${tec}` : '', resultado: '', datos: { aspirados: d.opu.aspirados, viables: d.opu.viables, ...(tec ? { tecnico: tec } : {}) } });
   }
   if (trabajada && d.toro?.trim()) evs.push({ ...base, tipo: 'toro', valor: null, texto: d.toro.trim(), nota: '', resultado: 'Asignado' });
-  if (trabajada && d.servicio?.toro.trim()) evs.push({ ...base, tipo: 'servicio', valor: null, texto: d.servicio.toro.trim(), nota: '', resultado: 'Inseminada', datos: { tipo: 'inseminacion' } });
-  if (trabajada && d.transferencia?.embrion.trim()) evs.push({ ...base, tipo: 'servicio', valor: null, texto: d.transferencia.embrion.trim(), nota: '', resultado: 'Transferida', datos: { tipo: 'transferencia' } });
+  if (trabajada && d.servicio?.toro.trim()) evs.push({ ...base, tipo: 'servicio', valor: null, texto: d.servicio.toro.trim(), resultado: 'Inseminada', nota: tec ? `Inseminó: ${tec}` : '', datos: { tipo: 'inseminacion', ...(tec ? { tecnico: tec } : {}) } });
+  if (trabajada && d.transferencia?.embrion.trim()) evs.push({ ...base, tipo: 'servicio', valor: null, texto: d.transferencia.embrion.trim(), resultado: 'Transferida', nota: tec ? `Transfirió: ${tec}` : '', datos: { tipo: 'transferencia', ...(tec ? { tecnico: tec } : {}) } });
   if (trabajada && d.diag?.resultado) {
     const dias = d.diag.resultado === 'Preñada' && d.diag.dias ? d.diag.dias : null;
     const fd = d.diag.fecha || j.fecha;
@@ -452,4 +455,10 @@ export function cambiosReproDeJornada(
     }
   }
   return out;
+}
+
+/** El técnico de la pasada anterior de la jornada (quien insemina, transfiere o aspira suele ser el mismo todo el día). */
+export function tecnicoAnterior(pasadasJornada: { orden: number; datos: { tecnico?: string } }[]): string {
+  const l = pasadasJornada.filter((p) => p.datos.tecnico?.trim()).sort((a, b) => a.orden - b.orden);
+  return l.length ? l[l.length - 1].datos.tecnico!.trim() : '';
 }

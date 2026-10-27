@@ -8,7 +8,7 @@ import type { EvProt } from './protocolo.ts';
 import { claveEtapa, deEtapa, grupoDeDetalle, ordenarDias, situacionesDia0 } from './protocolo.ts';
 import { TRABAJADA, etiquetaDia } from './historial.ts';
 import type { Fecha } from './texto.ts';
-import { diasEntre } from './texto.ts';
+import { diasEntre, sumarDias } from './texto.ts';
 
 /** Lo de PESAJES y la manga que sirve aquí (eventos_trabajo). */
 export interface TrabajoAn {
@@ -33,10 +33,47 @@ export interface FilaAnalisis {
   peso: number | null;
   cc: number | null;
   toroAsignado: string;
-  servicio: { tipo: string; fecha: Fecha | null; toro: string } | null;
+  servicio: { tipo: string; fecha: Fecha | null; toro: string; tecnico: string } | null;
   diagnostico: '' | 'Preñada' | 'Vacía';
   /** «Día 8: Perdió implante». */
   observaciones: string[];
+}
+
+/** Quién inseminó o transfirió, del detalle del evento («Inseminó: Juan»). */
+export const tecnicoDe = (detalle: string) => /(?:Inseminó|Transfirió|Aspiró): ([^·]+)/.exec(detalle ?? '')?.[1]?.trim() ?? '';
+
+/**
+ * Días posparto al Día 0 (v0.9.17): días desde el último parto antes del Día 0. Nulípara = nunca parió; sin parto
+ * anotado en la app = «Sin parto registrado».
+ */
+export function diasPosparto(dia0: Fecha | null, partos: Fecha[]): number | null {
+  if (!dia0) return null;
+  const antes = partos.filter((p) => p < dia0).sort();
+  return antes.length ? diasEntre(antes[antes.length - 1], dia0) : null;
+}
+/**
+ * Partos estimados (para los días posparto cuando el ternero no está en el inventario): un servicio con diagnóstico de
+ * preñez, sin vacía ni aborto después, da un parto a servicio + 283 días (transferencia + 276).
+ */
+export function partosEstimados(evs: { id: string; tipo: string; fecha: Fecha | null; resultado: string; vieneDe: string | null }[]): Fecha[] {
+  const servs = evs.filter((e) => (e.tipo === 'inseminacion' || e.tipo === 'transferencia') && e.fecha);
+  const diags = evs.filter((e) => (e.tipo === 'diagnostico' || e.tipo === 'control') && e.fecha);
+  const out: Fecha[] = [];
+  for (const s of servs) {
+    const parto = sumarDias(s.fecha!, s.tipo === 'transferencia' ? 276 : 283);
+    const pren = diags.find((d) => /^preñ/i.test(d.resultado) && (d.vieneDe === s.id || (d.fecha! > s.fecha! && diasEntre(s.fecha!, d.fecha!) <= 150)));
+    if (!pren) continue;
+    const perdida = diags.some((d) => d.fecha! > pren.fecha! && d.fecha! < parto && (/abort/i.test(d.resultado) || /^vac/i.test(d.resultado)));
+    const reServida = servs.some((x) => x.fecha! > pren.fecha! && x.fecha! < sumarDias(parto, -20));
+    if (!perdida && !reServida) out.push(parto);
+  }
+  return out;
+}
+
+export const RANGOS_POSPARTO = ['Menos de 45 días', '45 a 59 días', '60 a 89 días', '90 a 119 días', '120 a 179 días', '180 días o más', 'Nulípara', 'Sin parto registrado'];
+export function rangoPosparto(dias: number | null, nulipara: boolean): string {
+  if (dias === null) return nulipara ? 'Nulípara' : 'Sin parto registrado';
+  return dias < 45 ? 'Menos de 45 días' : dias < 60 ? '45 a 59 días' : dias < 90 ? '60 a 89 días' : dias < 120 ? '90 a 119 días' : dias < 180 ? '120 a 179 días' : '180 días o más';
 }
 
 const masCerca = (l: TrabajoAn[], f: Fecha | null, max = 3): TrabajoAn | null => {
@@ -92,7 +129,7 @@ export function filasAnalisis(programa: string, dias: DiaPlan[], evs: EvProt[], 
       peso: masCerca(tr.filter((t) => t.tipo === 'peso'), d0)?.valor ?? null,
       cc: masCerca(tr.filter((t) => t.tipo === 'cc'), d0)?.valor ?? null,
       toroAsignado: d0Ev?.toro || /Toro asignado: ([^·]+)/.exec(s?.detalle ?? '')?.[1]?.trim() || '',
-      servicio: serv ? { tipo: serv.tipo, fecha: serv.fecha, toro: serv.toro || serv.titulo.split(' · ').slice(1).join(' · ').replace(/^toro /, '') } : null,
+      servicio: serv ? { tipo: serv.tipo, fecha: serv.fecha, toro: serv.toro || serv.titulo.split(' · ').slice(1).join(' · ').replace(/^toro /, ''), tecnico: tecnicoDe(serv.detalle) } : null,
       diagnostico, observaciones,
     };
   });

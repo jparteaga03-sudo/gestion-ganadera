@@ -5,7 +5,7 @@ import { abortosDetectados } from '../packages/reglas/src/infertilidad.ts';
 import { nacimientosPorMadre } from './datos/candidatas.ts';
 import { aplicaRepro } from '../packages/reglas/src/campos.ts';
 import { indiceFamilia, ultimoParto } from '../packages/reglas/src/familia.ts';
-import { ESTADO_PENDIENTE, pendienteConfirmacion, reproDeManga } from '../packages/reglas/src/reproManga.ts';
+import { ESTADO_PENDIENTE, pendienteConfirmacion, reproDeManga, rotuloTecnico } from '../packages/reglas/src/reproManga.ts';
 import { claveEvento, eventosProtocoloManga, listaDelDia, situacionesDia0 } from '../packages/reglas/src/protocolo.ts';
 import { aspiracionesDeSesiones, transferenciasDeSesiones } from '../packages/reglas/src/asocebu.ts';
 import type { SesionAso } from './datos/asocebu.ts';
@@ -215,7 +215,7 @@ export default function App() {
       });
     }
     const base0 = deSesiones.length ? [...eventos, ...deSesiones] : eventos;
-    const deManga = trabajos.filter((t) => (t.tipo === 'servicio' || t.tipo === 'diagnostico' || t.tipo === 'aborto') && t.origen.startsWith('Manga'));
+    const deManga = trabajos.filter((t) => (t.tipo === 'servicio' || t.tipo === 'diagnostico' || t.tipo === 'aborto' || t.tipo === 'aspiracion') && t.origen.startsWith('Manga'));
     const conProt = jornadas.some((j) => j.actividades.protocolo && j.campanaId);
     if (!deManga.length && !conProt) return conAbortosDetectados(base0, animales, partos);
     const porCampana = new Map(campanas.map((c) => [c.id, c]));
@@ -236,7 +236,12 @@ export default function App() {
         const jn = tm?.trabajo ?? '';
         const g = x.tipo !== 'diagnostico' ? grupoDe.get(jn) ?? '' : '';
         const obs = tm?.pasadaId ? obsDe.get(tm.pasadaId) ?? '' : '';
-        return { ...x, importacionId: '', fechaAprox: false, donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: '', detalle: [g, obs ? `Observación: ${obs}` : '', 'Registrado en la manga'].filter(Boolean).join(' · '), datos: {} };
+        const { tecnico = '', ovocitos, ...resto } = x;
+        const datosEv: Record<string, number | string> = {};
+        if (tecnico) datosEv.tecnico = tecnico;
+        if (ovocitos?.aspirados != null) datosEv.aspirados = ovocitos.aspirados;
+        if (ovocitos?.viables != null) datosEv.viables = ovocitos.viables;
+        return { ...resto, importacionId: '', fechaAprox: false, donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: '', detalle: [g, tecnico ? `${rotuloTecnico(x.tipo)}: ${tecnico}` : '', obs ? `Observación: ${obs}` : '', 'Registrado en la manga'].filter(Boolean).join(' · '), datos: datosEv };
       }),
       ...deDias.map((x) => ({
         id: x.id, animalId: x.animal, importacionId: '', fecha: x.fecha, fechaAprox: false, tipo: x.tipo, titulo: x.titulo, resultado: x.resultado, toro: x.toro,

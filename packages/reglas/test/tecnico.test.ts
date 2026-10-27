@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { diasPosparto, rangoPosparto, tecnicoDe } from '../src/analisisProtocolo.ts';
+import { tecnicoAnterior } from '../src/jornada.ts';
+import { reproDeManga, rotuloTecnico } from '../src/reproManga.ts';
+
+test('el inseminador y quien aspiró pasan de la manga a REPRODUCCIÓN', () => {
+  const r = reproDeManga([
+    { id: '1', animalId: 'a', fecha: '2026-10-29', tipo: 'servicio', texto: 'Tsunami', resultado: 'Inseminada', trabajo: 'IATF', origen: 'Manga · IATF · 08:00', datos: { tipo: 'inseminacion', tecnico: 'Juan' } },
+    { id: '2', animalId: 'b', fecha: '2026-10-29', tipo: 'aspiracion', texto: '', resultado: '', trabajo: 'OPU', origen: 'Manga · OPU · 09:00', datos: { aspirados: 12, viables: 8, tecnico: 'Fertiliza' } },
+  ], (n) => n);
+  assert.equal(r[0].tecnico, 'Juan');
+  assert.equal(r[1].tipo, 'aspiracion');
+  assert.equal(r[1].resultado, '8 viables de 12');
+  assert.equal(r[1].tecnico, 'Fertiliza');
+  assert.equal(rotuloTecnico('aspiracion'), 'Aspiró');
+  assert.equal(tecnicoDe('Grupo 1 (rojo) · Inseminó: Juan · Registrado en la manga'), 'Juan');
+});
+
+test('el técnico se repite de la pasada anterior de la jornada', () => {
+  assert.equal(tecnicoAnterior([{ orden: 1, datos: { tecnico: 'Ana' } }, { orden: 3, datos: { tecnico: 'Luis' } }, { orden: 2, datos: {} }]), 'Luis');
+  assert.equal(tecnicoAnterior([]), '');
+});
+
+test('días posparto al Día 0', () => {
+  assert.equal(diasPosparto('2026-10-19', ['2025-08-01', '2026-07-21', '2026-11-01']), 90);
+  assert.equal(rangoPosparto(90, false), '90 a 119 días');
+  assert.equal(rangoPosparto(null, true), 'Nulípara');
+  assert.equal(rangoPosparto(null, false), 'Sin parto registrado');
+});
+
+test('parto estimado: servicio con preñez confirmada y sin pérdida', async () => {
+  const { partosEstimados } = await import('../src/analisisProtocolo.ts');
+  const e = (id: string, tipo: string, fecha: string, resultado = '', vieneDe: string | null = null) => ({ id, tipo, fecha, resultado, vieneDe });
+  assert.deepEqual(partosEstimados([e('s1', 'inseminacion', '2025-06-01'), e('d1', 'diagnostico', '2025-07-10', 'Preñada IATF', 's1')]), ['2026-03-11']);
+  assert.deepEqual(partosEstimados([e('s1', 'inseminacion', '2025-06-01'), e('d1', 'diagnostico', '2025-07-10', 'Preñada', 's1'), e('c', 'control', '2025-12-01', 'Vacía')]), []);
+});

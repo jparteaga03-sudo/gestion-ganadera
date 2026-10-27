@@ -25,14 +25,21 @@ export interface EventoReproManga {
   id: string;
   animalId: string;
   fecha: Fecha | null;
-  tipo: 'inseminacion' | 'transferencia' | 'diagnostico' | 'control';
+  tipo: 'inseminacion' | 'transferencia' | 'diagnostico' | 'control' | 'aspiracion';
   titulo: string;
   resultado: string;
   toro: string;
   programa: string;
   origen: string;
   vieneDe: string | null;
+  /** Quién inseminó, transfirió o aspiró (v0.9.17). */
+  tecnico?: string;
+  /** Aspiración: ovocitos aspirados y viables. */
+  ovocitos?: { aspirados: number | null; viables: number | null };
 }
+
+/** «Inseminó», «Transfirió» o «Aspiró» según el servicio. */
+export const rotuloTecnico = (tipo: string) => (tipo === 'transferencia' ? 'Transfirió' : tipo === 'aspiracion' ? 'Aspiró' : 'Inseminó');
 
 /**
  * Convierte lo reproductivo de la manga. `programaDe(nombreJornada)` = nombre de la campaña o de la jornada.
@@ -45,15 +52,28 @@ export function reproDeManga(
 ): EventoReproManga[] {
   const out: EventoReproManga[] = [];
   const servs = servicios.filter((s) => (s.tipo === 'inseminacion' || s.tipo === 'transferencia') && s.fecha).map((s) => ({ ...s }));
-  const orden = [...trabajos].filter((t) => t.fecha && (t.tipo === 'servicio' || t.tipo === 'diagnostico' || t.tipo === 'aborto')).sort((a, b) => a.fecha!.localeCompare(b.fecha!) || (a.tipo === 'servicio' ? -1 : 1));
+  const orden = [...trabajos].filter((t) => t.fecha && (t.tipo === 'servicio' || t.tipo === 'diagnostico' || t.tipo === 'aborto' || t.tipo === 'aspiracion')).sort((a, b) => a.fecha!.localeCompare(b.fecha!) || (a.tipo === 'servicio' ? -1 : 1));
   for (const t of orden) {
     const programa = programaDe(t.trabajo) || t.trabajo;
+    const tecnico = String((t.datos as { tecnico?: unknown } | null | undefined)?.tecnico ?? '').trim();
+    if (t.tipo === 'aspiracion') {
+      // aspiración de la manga (v0.9.17): entra a REPRODUCCIÓN › Aspiraciones como las de la planilla de donantes
+      const x = (t.datos ?? {}) as { aspirados?: number | null; viables?: number | null };
+      const a = x.aspirados ?? null, v = x.viables ?? null;
+      const nums = a !== null || v !== null;
+      out.push({
+        id: 'manga-' + t.id, animalId: t.animalId, fecha: t.fecha, tipo: 'aspiracion',
+        titulo: nums ? `Aspiración (OPU) · ${a ?? '¿?'} ovocitos, ${v ?? '¿?'} viables` : 'Aspiración (OPU) · Sin ovocitos anotados',
+        resultado: nums ? `${v ?? 0} viables de ${a ?? 0}` : 'Aspirada', toro: '', programa, origen: t.origen, vieneDe: null, tecnico, ovocitos: { aspirados: a, viables: v },
+      });
+      continue;
+    }
     if (t.tipo === 'servicio') {
       const te = (t.datos as { tipo?: string } | null | undefined)?.tipo === 'transferencia';
       const e: EventoReproManga = {
         id: 'manga-' + t.id, animalId: t.animalId, fecha: t.fecha, tipo: te ? 'transferencia' : 'inseminacion',
         titulo: te ? `Transferencia de embrión${t.texto ? ' · ' + t.texto : ''}` : `IATF · ${t.texto ? 'toro ' + t.texto : 'toro sin anotar'}`,
-        resultado: te ? 'Transferida' : 'Inseminada', toro: te ? '' : t.texto, programa, origen: t.origen, vieneDe: null,
+        resultado: te ? 'Transferida' : 'Inseminada', toro: te ? '' : t.texto, programa, origen: t.origen, vieneDe: null, tecnico,
       };
       out.push(e);
       servs.push({ id: e.id, animalId: e.animalId, fecha: e.fecha, tipo: e.tipo, toro: e.toro });

@@ -484,8 +484,9 @@ export function LineaToroAsignado({ animal, asignado, opciones, fecha, jornada, 
 /** Donante: ovocitos totales y viables de su última aspiración (y el promedio de todas). */
 export function LineaAspiracion({ eventos, manga = [] }: { eventos: EventoRepro[]; manga?: EventoTrabajo[] }) {
   const asp = [
-    ...eventos.filter((e) => e.tipo === 'aspiracion' && e.fecha).map((e) => ({ fecha: e.fecha, datos: e.datos as Record<string, unknown> | null, empresa: e.empresa })),
-    ...manga.filter((e) => e.tipo === 'aspiracion' && e.fecha).map((e) => ({ fecha: e.fecha, datos: (e.datos ?? null) as Record<string, unknown> | null, empresa: '' })),
+    // las de la manga ya vienen convertidas en eventos (id «manga-…», v0.9.17): no se repiten
+    ...eventos.filter((e) => e.tipo === 'aspiracion' && e.fecha).map((e) => ({ fecha: e.fecha, datos: e.datos as Record<string, unknown> | null, empresa: [e.datos?.tecnico ? String(e.datos.tecnico) : '', e.empresa].filter(Boolean).join(' · ') })),
+    ...manga.filter((e) => e.tipo === 'aspiracion' && e.fecha && !eventos.some((x) => x.id === 'manga-' + e.id)).map((e) => ({ fecha: e.fecha, datos: (e.datos ?? null) as Record<string, unknown> | null, empresa: String((e.datos as Record<string, unknown> | null)?.tecnico ?? '') })),
   ].sort((x, y) => y.fecha!.localeCompare(x.fecha!));
   if (!asp.length) return null;
   const u = asp[0];
@@ -493,7 +494,7 @@ export function LineaAspiracion({ eventos, manga = [] }: { eventos: EventoRepro[
   const tot = asp.reduce((s, e) => s + n(e.datos?.viables), 0);
   return (
     <div className="bloque-cria aspiracion">
-      <div className="linea"><span className="k">Última aspiración</span><span className="v ok">{fmt(u.fecha)} · {num(n(u.datos?.aspirados))} ovocitos totales · {num(n(u.datos?.viables))} viables{u.empresa ? ` · ${u.empresa}` : ''}</span></div>
+      <div className="linea"><span className="k">Última aspiración</span><span className="v ok">{fmt(u.fecha)} · {num(n(u.datos?.aspirados))} ovocitos totales · {num(n(u.datos?.viables))} viables{u.empresa ? ` · Aspiró: ${u.empresa}` : ''}</span></div>
       {asp.length > 1 && <div className="linea"><span className="k">Promedio</span><span className="v">{num(tot / asp.length, 1)} viables por aspiración ({num(asp.length)} aspiraciones)</span></div>}
     </div>
   );

@@ -13,7 +13,7 @@ import { PestanaEmbriones } from './asocebu/Embriones.tsx';
 import { HistorialPartos, partosDeDatos } from './repro/Partos.tsx';
 import { SubTrabajos } from './repro/Trabajos.tsx';
 import { CampanasProtocolo } from './jornada/Protocolo.tsx';
-import { TrabajosRepro } from './repro/AnalisisProtocolo.tsx';
+import { EventosReproTodos, TrabajosRepro } from './repro/AnalisisProtocolo.tsx';
 import type { ResultadoHistorial } from '../../packages/reglas/src/historial.ts';
 import { fmt } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
@@ -212,7 +212,7 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
   const comun = { eventos: datos.eventos, porId, hoy: datos.hoy, toros, familia };
   return (
     <CampanasProtocolo.Provider value={datos.campanas}>
-    <TrabajosRepro.Provider value={datos.trabajos}>
+    <TrabajosRepro.Provider value={datos.trabajos}><EventosReproTodos.Provider value={datos.eventos}>
     <div className="pagina">
       <CabeceraSub modulo="Reproducción" titulo={s.t} dibujo={s.dibujo} color={s.color} volver={() => { setAviso(null); setSub(null); }} />
       {avisoCaja}
@@ -229,7 +229,7 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
       {sub === 'partida' && <PestanaPartida partida={partida} porId={porId} />}
       {sub === 'donantes' && imp && <PestanaDonantes datos={datos} imp={imp} porId={porId} recargar={recargar} avisar={setAviso} />}
     </div>
-    </TrabajosRepro.Provider>
+    </EventosReproTodos.Provider></TrabajosRepro.Provider>
     </CampanasProtocolo.Provider>
   );
 }

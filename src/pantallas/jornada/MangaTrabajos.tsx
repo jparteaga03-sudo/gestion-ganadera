@@ -45,6 +45,23 @@ export function VerExtras({ animal, ver, trabajos }: { animal: Animal; ver: VerM
   );
 }
 
+/**
+ * Quién inseminó, transfirió o aspiró (v0.9.17). Se escribe una vez: las pasadas siguientes de la jornada lo repiten
+ * solas hasta que se cambie. La lista ofrece los nombres ya usados.
+ */
+export function CampoTecnico({ rotulo, valor, opciones, cambiar, enfocarScan }: { rotulo: string; valor: string; opciones: string[]; cambiar: (t: string) => void; enfocarScan: () => void }) {
+  const [txt, setTxt] = useState(valor);
+  const guardar = () => { if (txt.trim() !== valor) cambiar(txt.trim()); };
+  return (
+    <label className="ancho campo-tecnico">{rotulo}
+      <input className="texto" list="tecnicos-manga" value={txt} aria-label={rotulo} placeholder="Nombre (se repite en las siguientes)"
+        onChange={(e) => setTxt(e.currentTarget.value)} onBlur={guardar}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); guardar(); enfocarScan(); } }} />
+      <datalist id="tecnicos-manga">{opciones.map((t) => <option key={t} value={t} />)}</datalist>
+    </label>
+  );
+}
+
 interface PropsTrabajos {
   ts: TrabajoJornada[];
   d: DatosPasada;
@@ -65,10 +82,12 @@ interface PropsTrabajos {
   asignado?: AsignacionToro | null;
   /** «NO INSEMINADA» / «NO TRANSFERIDA»: pide el motivo y deja solo la asistencia. */
   noServir?: (que: 'inseminada' | 'transferida') => void;
+  /** Nombres de inseminadores y técnicos ya usados. */
+  tecnicos?: string[];
 }
 
 /** Los bloques de la derecha para los trabajos que no son calificación, peso, condición, leche ni aspiración. */
-export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, recomendada, opcionesToro, darDeBaja, enfocarScan, sinFechaServicio, fechaJornada, asignado, noServir }: PropsTrabajos) {
+export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, recomendada, opcionesToro, darDeBaja, enfocarScan, sinFechaServicio, fechaJornada, asignado, noServir, tecnicos = [] }: PropsTrabajos) {
   const [servicio, setServicio] = useState(d.servicio?.toro ?? '');
   const [cambiandoToro, setCambiandoToro] = useState(!asignado || (!!d.servicio?.toro && d.servicio.toro !== asignado.toro));
   const [gestTxt, setGestTxt] = useState(d.diag?.dias ? String(Math.round((d.diag.dias / DIAS_POR_MES) * 10) / 10).replace('.', ',') : '');
@@ -117,6 +136,7 @@ export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, reco
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); cambiar({ transferencia: embrion.trim() ? { embrion: embrion.trim() } : null }); enfocarScan(); } }} />
             </label>
           )}
+          <CampoTecnico rotulo={tiene('transferencia') ? 'Quién transfirió' : 'Inseminador'} valor={d.tecnico ?? ''} opciones={tecnicos} cambiar={(t) => cambiar({ tecnico: t })} enfocarScan={enfocarScan} />
         </div>
       )}
       {noServir && (tiene('servicio') || tiene('transferencia')) && (

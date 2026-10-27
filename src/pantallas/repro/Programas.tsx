@@ -3,6 +3,7 @@
 // día) y después la lista de sus animales.
 import { ComparacionTrabajo, useDiasProtocolo } from '../jornada/Protocolo.tsx';
 import { AnalisisProtocolo } from './AnalisisProtocolo.tsx';
+import { tecnicoDe } from '../../../packages/reglas/src/analisisProtocolo.ts';
 import { textoCuenta, tieneBaja } from '../../componentes/marcaBaja.ts';
 import { useMemo, useState } from 'react';
 import type { DiaAsistencia, Refugo, ResumenPrograma } from '../../../packages/reglas/src/historial.ts';
@@ -170,6 +171,13 @@ export function Trabajo({ p, eventos, porId, hoy, toros }: { p: ResumenPrograma;
   );
 }
 
+/** Quién inseminó, transfirió o aspiró (v0.9.17): lo anotado en la manga; en una aspiración también la empresa. */
+export function quienHizo(e: EventoRepro): string {
+  const t = String(e.datos?.tecnico ?? '').trim() || tecnicoDe(e.detalle);
+  return e.tipo === 'aspiracion' ? [t, e.empresa ? mayusculaInicial(e.empresa.toLowerCase()) : ''].filter(Boolean).join(' · ') : t;
+}
+const ROTULO_QUIEN: Record<string, string> = { inseminacion: 'Inseminador', transferencia: 'Quién transfirió', aspiracion: 'Quién aspiró' };
+
 /** Lo que se inseminó, transfirió o aspiró, destacado y con detalle; al lado, el refugo y el resultado. */
 function ResumenArriba({ p, eventos, toros, sinRefugo = false }: { p: ResumenPrograma; eventos: EventoRepro[]; toros: IndiceToros; sinRefugo?: boolean }) {
   const sv = SERVICIO[p.tipo];
@@ -178,6 +186,22 @@ function ResumenArriba({ p, eventos, toros, sinRefugo = false }: { p: ResumenPro
   const dia0 = dias0.length ? { trabajadas: dias0.reduce((n, d) => n + d.trabajadas, 0), fecha: dias0[0].fecha } : null;
   const fechasServicio = [...new Set(eventos.filter(esServicio).map((e) => e.fecha).filter(Boolean) as string[])].sort();
   const empresa = [...new Set(eventos.map((e) => e.empresa).filter(Boolean))].join(', ');
+  // por inseminador / técnico: cuántas hizo cada uno y cuántas preñó
+  const porQuien = useMemo(() => {
+    const diag = new Map(eventos.filter((e) => e.vieneDe).map((e) => [e.vieneDe!, e]));
+    const m = new Map<string, { n: number; p: number; d: number }>();
+    for (const e of eventos.filter(esServicio)) {
+      const q = String(e.datos?.tecnico ?? '').trim() || tecnicoDe(e.detalle);
+      if (!q) continue;
+      const x = m.get(q) ?? { n: 0, p: 0, d: 0 };
+      x.n++;
+      const dg = diag.get(e.id);
+      if (dg && (dg.resultado.startsWith('Preñada') || dg.resultado === 'Vacía')) { x.d++; if (dg.resultado.startsWith('Preñada')) x.p++; }
+      m.set(q, x);
+    }
+    return [...m.entries()].sort((a, b) => b[1].n - a[1].n);
+  }, [eventos]);
+  const rotQuien = ROTULO_QUIEN[eventos.find(esServicio)?.tipo ?? ''] ?? 'Quién lo hizo';
   return (
     <div className="resumen-trabajo">
       {sv && (
@@ -214,6 +238,11 @@ function ResumenArriba({ p, eventos, toros, sinRefugo = false }: { p: ResumenPro
               </details>
             )}
             {p.sexos.hembra + p.sexos.macho > 0 && <div>Fetos: {num(p.sexos.hembra)} hembras · {num(p.sexos.macho)} machos</div>}
+            {porQuien.length > 0 && (
+              <div className="por-toro">
+                {porQuien.map(([q, x]) => <span key={q}>{rotQuien}: {q} · <strong>{num(x.n)}</strong>{x.d ? ` · ${num(x.p)} preñadas (${pct(x.p, x.d)})` : ''}</span>)}
+              </div>
+            )}
             {empresa && <div>Empresa: {empresa}</div>}
           </div>
         </div>
@@ -315,6 +344,7 @@ function AsistenciaPorAnimal({ p, eventos, porId }: { p: ResumenPrograma; evento
 
 interface FilaResultado {
   id: string;
+  quien: string;
   animal: Animal | undefined;
   fecha: string | null;
   trabajo: string;
@@ -333,7 +363,7 @@ function ResultadosPrograma({ p, eventos, porId, toros }: { p: ResumenPrograma; 
         if (sv.tipo === 'aspiracion') {
           const a = Number(sv.datos.aspirados ?? 0), v = Number(sv.datos.viables ?? 0);
           return {
-            id: sv.id, animal: porId.get(sv.animalId), fecha: sv.fecha, trabajo: a || v ? `${num(a)} ovocitos aspirados · ${num(v)} viables` : 'sin ovocitos anotados',
+            id: sv.id, quien: quienHizo(sv), animal: porId.get(sv.animalId), fecha: sv.fecha, trabajo: a || v ? `${num(a)} ovocitos aspirados · ${num(v)} viables` : 'sin ovocitos anotados',
             resultado: a ? pct(v, a) + ' viables' : '—', clase: '',
           };
         }
@@ -342,11 +372,11 @@ function ResultadosPrograma({ p, eventos, porId, toros }: { p: ResumenPrograma; 
           ? [sv.donante && `Donante ${sv.donante}`, sv.toro && `toro ${toros.texto(sv.toro)}`].filter(Boolean).join(' × ').replace(/^toro/, 'Toro') || 'Acasalamiento sin anotar'
           : sv.toro ? `Toro ${toros.texto(sv.toro)}` : 'Toro sin anotar';
         const resultado = d ? d.resultado + (d.sexoFeto ? ` · ${mayusculaInicial(d.sexoFeto.toLowerCase())}` : '') : 'Sin diagnóstico';
-        return { id: sv.id, animal: porId.get(sv.animalId), fecha: sv.fecha, trabajo, resultado, clase: d ? clase(d.resultado) : '' };
+        return { id: sv.id, quien: quienHizo(sv), animal: porId.get(sv.animalId), fecha: sv.fecha, trabajo, resultado, clase: d ? clase(d.resultado) : '' };
       });
     }
     return ordenarEventos(eventos).map((e) => ({
-      id: e.id, animal: porId.get(e.animalId), fecha: e.fecha, trabajo: e.titulo, resultado: textoResultado(e.resultado),
+      id: e.id, quien: '', animal: porId.get(e.animalId), fecha: e.fecha, trabajo: e.titulo, resultado: textoResultado(e.resultado),
       clase: clase(e.resultado) || claseAsis(e.resultado),
     }));
   }, [eventos, porId, toros]);
@@ -364,6 +394,7 @@ function ResultadosPrograma({ p, eventos, porId, toros }: { p: ResumenPrograma; 
           { titulo: 'Animal', valor: (f) => (f.animal ? textoAnimal(f.animal) : ''), celda: (f) => (f.animal ? <ChipAnimal a={f.animal} /> : '—') },
           { titulo: 'Fecha', valor: (f) => f.fecha ?? '', celda: (f) => (f.fecha ? fmt(f.fecha) : 'sin fecha') },
           { titulo: tituloTrabajo, valor: (f) => f.trabajo },
+          ...(filas.some((f) => f.quien) || p.tipo === 'Aspiración' ? [{ titulo: p.tipo === 'Aspiración' ? 'Quién aspiró' : ROTULO_QUIEN[eventos.find(esServicio)?.tipo ?? ''] ?? 'Quién lo hizo', valor: (f: FilaResultado) => f.quien, celda: (f: FilaResultado) => f.quien || <span className="suave">Sin anotar</span> }] : []),
           { titulo: 'Resultado', valor: (f) => f.resultado, clase: (f) => 'resultado ' + f.clase },
         ]}
       />

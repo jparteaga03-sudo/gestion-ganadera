@@ -9,7 +9,7 @@ import type { CSSProperties } from 'react';
 import type { DatosPasada, Jornada, NoTrabajar, Pasada } from '../../../packages/reglas/src/jornada.ts';
 import {
   CALIF_OPCIONES, MOTIVOS_DESCARTE, MOTIVOS_NO_TRABAJAR, MOTIVOS_REFUGO, MOTIVO_ESCAPO, RANGO_CC, RANGO_PESO, califConMotivo, enLista, leerLectura, leerNumero, pesoRaro, resumirJornada,
-  trabajosDePasada, ultimoPesoAntes,
+  tecnicoAnterior, trabajosDePasada, ultimoPesoAntes,
 } from '../../../packages/reglas/src/jornada.ts';
 import { prenezDe } from '../../datos/gestacionAnimal.ts';
 import { toroAsignado } from '../../../packages/reglas/src/toroAsignado.ts';
@@ -49,7 +49,7 @@ import type { TrabajoJornada } from '../../../packages/reglas/src/tipoTrabajo.ts
 import { cambiosParaGuardar } from '../../datos/convertir.ts';
 import { EditorAnimal } from '../editorContexto.ts';
 import { useTrabajos } from './Campanas.tsx';
-import { AgregarAislado, AltaManga, TrabajosManga, VerExtras } from './MangaTrabajos.tsx';
+import { AgregarAislado, AltaManga, CampoTecnico, TrabajosManga, VerExtras } from './MangaTrabajos.tsx';
 import { esLoteAislado, esPruebaBrucelosis, indiceSanidad, retirosHoy } from '../sanidad/comun.tsx';
 
 interface Props {
@@ -143,6 +143,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const porId = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
   const lotesTodos = useMemo(() => datos.animales.map((a) => a.lote), [datos.animales]);
   const suyas = useMemo(() => datos.pasadas.filter((p) => p.jornadaId === j.id).sort((x, y) => x.orden - y.orden), [datos.pasadas, j.id]);
+  // inseminadores y técnicos ya usados (para elegir de la lista)
+  const tecnicos = useMemo(() => [...new Set(datos.pasadas.map((p) => p.datos.tecnico?.trim() ?? '').filter(Boolean))].sort(), [datos.pasadas]);
   const resumen = useMemo(() => resumirJornada(j, suyas, datos.animales), [j, suyas, datos.animales]);
   const ixSan = useMemo(() => indiceSanidad(datos), [datos.animales, datos.productos, datos.sanidad]);
   const positivas = useMemo(() => ultimaPrueba(ixSan.resumen.filter((r) => esPruebaBrucelosis(ixSan, r.e))), [ixSan]);
@@ -346,6 +348,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         // día de un protocolo: la que no es de la lista del día (otro grupo, refugada…) queda «vino sin aplicar» (se puede trabajar igual)
         ...(ajena ? { noTrab: { motivo: `No es de este día: ${noEsDelDia(a.id) || 'no está en la lista'}` } } : {}),
         ...(act.servicio && toroCampana && !ajena ? { servicio: { toro: toroCampana } } : {}),
+        // quien insemina, transfiere o aspira suele ser el mismo todo el día: se repite el de la pasada anterior
+        ...((act.servicio || act.transferencia || act.opu) && tecnicoAnterior(suyas) ? { tecnico: tecnicoAnterior(suyas) } : {}),
         ...(tropasManga.length && pre ? { tropa: pre, tropaPor: 'antes' as const } : {}),
         ...(extraPasada.current?.id === a.id ? { alta: true } : {}),
       },
@@ -924,7 +928,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                 <TrabajosManga
                   key={actual.id} ts={tsA} d={d} animal={animal} fechaJornada={j.fecha} asignado={toroDe(animal.id)}
                   noServir={(que) => { setMotivoForm({ tipo: 'noServir', motivo: '', que }); setCampoAviso(''); }}
-                  sinFechaServicio={!prenezDe(animal, (reproPor.get(animal.id) ?? []).filter((e) => !(trabajosPor.get(animal.id) ?? []).some((x) => x.pasadaId === actual.id && e.id === 'manga-' + x.id)), (trabajosPor.get(animal.id) ?? []).filter((e) => e.pasadaId !== actual.id), j.fecha)} tropas={tropasManga} lotesTodos={lotesTodos} opcionesToro={opcionesToro} enfocarScan={enfocarScan}
+                  sinFechaServicio={!prenezDe(animal, (reproPor.get(animal.id) ?? []).filter((e) => !(trabajosPor.get(animal.id) ?? []).some((x) => x.pasadaId === actual.id && e.id === 'manga-' + x.id)), (trabajosPor.get(animal.id) ?? []).filter((e) => e.pasadaId !== actual.id), j.fecha)} tropas={tropasManga} lotesTodos={lotesTodos} opcionesToro={opcionesToro} enfocarScan={enfocarScan} tecnicos={tecnicos}
                   recomendada={(() => { const rec = dividir?.rangos?.length && d.peso !== null ? tropaPorPeso(dividir.rangos, d.peso) : null; const r = rec ? dividir!.rangos!.find((x) => x.tropa === rec) : null; return rec && r ? { tropa: rec, por: `${fmtN(d.peso)} kg: ${txtRango(r)}` } : null; })()}
                   darDeBaja={() => editarAnimal?.(animal.id, ts.find((t) => t.clase === 'baja')?.sub === 'venta' ? 'venta' : 'baja')}
                   cambiar={(c) => {
@@ -942,6 +946,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   <label>Ovocitos viables
                     <input value={opuTxt.v} inputMode="numeric" aria-label="Ovocitos viables" placeholder="viables" onChange={(e) => setOpuTxt({ ...opuTxt, v: e.currentTarget.value })} onBlur={() => commitOpu('v')} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitOpu('v'); enfocarScan(); } }} />
                   </label>
+                  {actual && <CampoTecnico key={actual.id} rotulo="Quién aspiró" valor={actual.datos.tecnico ?? ''} opciones={tecnicos} cambiar={(t) => cambiar(actual, { tecnico: t })} enfocarScan={enfocarScan} />}
                 </div>
               )}
               {actA.leche && (
