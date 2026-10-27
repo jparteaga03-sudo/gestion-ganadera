@@ -243,7 +243,22 @@ export function LineaProtocolo({ eventos, hoy, plan }: { eventos: EventoRepro[];
     .sort((x, y) => (Math.max(...y[1].map((e) => Date.parse(e.fecha!))) - Math.max(...x[1].map((e) => Date.parse(e.fecha!)))));
   if (!progs.length) return null;
   const [nombre, evs0] = progs[0];
-  const evs = [...evs0, ...deHoy];
+  const evs1 = [...evs0, ...deHoy];
+  // v0.9.15: solo lo del grupo de la vaca (el Día 0 donde entró o se refugó): el «vino sin aplicar» en el Día 0 de otro
+  // grupo y los días de otros grupos no se mezclan con los suyos; y un solo punto por etapa (el último)
+  const d0s = ordenarEventos(evs1.filter((e) => etiquetaDia(e) === 'Día 0' && (e.resultado === 'Trabajada' || e.resultado === REFUGADA)));
+  const suyo = [...d0s].reverse().find((e) => e.resultado === 'Trabajada') ?? d0s[d0s.length - 1];
+  const grupoV = suyo ? grupoDeDetalle(suyo.detalle) : '';
+  const porEtapa = new Map<string, EventoRepro>();
+  for (const e of ordenarEventos(evs1)) {
+    const g = grupoDeDetalle(e.detalle);
+    if (grupoV && g && g !== grupoV) continue;
+    const k = etiquetaDia(e);
+    const ya = porEtapa.get(k);
+    if (ya && esServicio(ya) && !esServicio(e)) continue; // la inseminación manda sobre un «no inseminada» anterior
+    porEtapa.set(k, e);
+  }
+  const evs = [...porEtapa.values()];
   const dias = ordenarEventos(evs);
   const ultimo = dias[dias.length - 1]?.fecha ?? null;
   const conDiag = dias.some((e) => e.tipo === 'diagnostico' || e.tipo === 'control');

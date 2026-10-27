@@ -1,11 +1,11 @@
 // JORNADA DE TRABAJO: la subnavegación del lienzo (Manga · + Nueva jornada · Avance · Jornadas · Campañas), la lista de
 // jornadas, el TIPO DE TRABAJO (jornada, campaña o trabajo ya programado, con uno o más trabajos del catálogo: ver
 // jornada/TipoTrabajo.tsx) y la manga. Al terminar una jornada que divide tropas, se confirman los cambios de tropa.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Jornada } from '../../packages/reglas/src/jornada.ts';
 import { cambiosReproDeJornada, resumirJornada } from '../../packages/reglas/src/jornada.ts';
 import { nombreTrabajo, trabajosDe } from '../../packages/reglas/src/tipoTrabajo.ts';
-import { fmt } from '../../packages/reglas/src/texto.ts';
+import { fmt, toDate } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import * as api from '../datos/api.ts';
 import { cambiosParaGuardar, datosJornadaCambio, datosJornadaNueva } from '../datos/convertir.ts';
@@ -43,6 +43,30 @@ export default function JornadaPantalla({ datos, ir, recargar, recargarManga, vi
   const equipo = { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' };
   const resumenDe = useMemo(() => new Map(jornadas.map((j) => [j.id, resumirJornada(j, datos.pasadas, datos.animales)])), [jornadas, datos.pasadas, datos.animales]);
   const activa = jornadas.find((x) => x.id === activaId) ?? abiertas[0] ?? null;
+  // v0.9.15: arreglo de una sola vez. En la 0.9.13/14 una jornada que pasaba a ser un día del protocolo conservaba su
+  // fecha vieja (ej. 20/10) aunque su nombre dijera la de hoy (27/10): lo de hoy quedaba con otra fecha. Se pone la
+  // fecha del nombre (queda en la auditoría).
+  const reparadas = useRef(false);
+  useEffect(() => {
+    if (reparadas.current) return;
+    reparadas.current = true;
+    const mal = jornadas.filter((x) => {
+      if (!x.actividades.protocolo) return false;
+      const m = / · (\d{2}\/\d{2}\/\d{4})$/.exec(x.nombre);
+      const f = m ? toDate(m[1]) : null;
+      return !!f && f !== x.fecha && f <= hoy;
+    });
+    if (!mal.length) return;
+    void (async () => {
+      try {
+        for (const x of mal) await api.guardarJornada(datosJornadaCambio(x.id, { fecha: toDate(/ · (\d{2}\/\d{2}\/\d{4})$/.exec(x.nombre)![1])! }));
+        await recargar();
+        setAviso({ ok: true, t: `Se corrigió la fecha de ${num(mal.length)} ${mal.length === 1 ? 'jornada' : 'jornadas'} del protocolo (${mal.map((x) => x.nombre).join('; ')}): tenían la fecha de otro día.` });
+      } catch (err) {
+        setAviso({ ok: false, t: 'No se pudo corregir la fecha de una jornada: ' + api.textoError(err) });
+      }
+    })();
+  }, [jornadas]);
 
   if (!datos.animales.length) {
     return (

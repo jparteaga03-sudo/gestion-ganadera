@@ -116,3 +116,16 @@ test('el Día 0 en la manga da el grupo; refugo y descarte no entran', () => {
   assert.deepEqual(listaDelDia(dias[2].prot!, ['x', 'y', 'w'], sit), ['y', 'w']);
   assert.equal(claveEtapa(dias[dias.length - 1].prot!), 'Inseminación|Grupo 2');
 });
+
+test('un día sin ninguna pasada no deja «No asistió»; dos campañas del mismo protocolo no repiten', () => {
+  const r = protocoloDesdeExcel(P, 'IATF', excel);
+  const c1 = { id: 'c1', plan: { dias: r.dias, protocolo: r.protocolo } };
+  const c2 = { id: 'c2', plan: { dias: r.dias, protocolo: r.protocolo } };
+  const vacia = { id: 'jv', nombre: 'IATF 8 · Día 8 · Grupo 2', fecha: '2026-10-20', estado: 'abierta' as const, campanaId: 'c1', actividades: { protocolo: { campanaId: 'c1', ...r.dias[3].prot! } } };
+  const miembros = r.animales.flatMap((a) => [{ campanaId: 'c1', animalId: a }, { campanaId: 'c2', animalId: a }]);
+  assert.equal(eventosProtocoloManga({ jornadas: [vacia], pasadas: [], campanas: [c1, c2], miembros, base: excel, hoy: '2026-10-27' }).length, 0);
+  const j1 = { id: 'j1', nombre: 'D8 G1', fecha: '2026-10-27', estado: 'cerrada' as const, campanaId: 'c1', actividades: { protocolo: { campanaId: 'c1', ...r.dias[2].prot! } } };
+  const j2 = { ...j1, id: 'j2', campanaId: 'c2', actividades: { protocolo: { campanaId: 'c2', ...r.dias[2].prot! } } };
+  const m = eventosProtocoloManga({ jornadas: [j1, j2], pasadas: [pasada('p1', 'j1', 'a', 1)], campanas: [c1, c2], miembros, base: excel, hoy: '2026-10-27' });
+  assert.deepEqual(m.filter((e) => e.resultado === 'No asistió').map((e) => e.animal), ['b'], 'una sola vez');
+});

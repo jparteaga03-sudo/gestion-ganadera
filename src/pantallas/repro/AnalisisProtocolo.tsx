@@ -1,0 +1,123 @@
+// REPRODUCCIÓN › un protocolo IATF o FIV (v0.9.15, pedido del 27/10/2026): solo las vacas que se trabajaron, con todo lo
+// registrado en la manga y en el Excel (calificación y su nota, peso y condición del Día 0, toro asignado, cada día
+// trabajado, observaciones, servicio y diagnóstico) y la preñez según cada condición, para ver qué pudo influir.
+import { createContext, useContext, useMemo } from 'react';
+import type { FilaAnalisis, FilaPrenez } from '../../../packages/reglas/src/analisisProtocolo.ts';
+import { RANGOS_CC, RANGOS_PESO, filasAnalisis, hallazgos, prenezPor, rangoCC, rangoPeso } from '../../../packages/reglas/src/analisisProtocolo.ts';
+import { etiquetaEtapa, ordenarDias } from '../../../packages/reglas/src/protocolo.ts';
+import type { DiaPlan } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import { indiceFamilia, terneroAlPie } from '../../../packages/reglas/src/familia.ts';
+import { fmt } from '../../../packages/reglas/src/texto.ts';
+import { excelLista, nombreArchivo } from '../../datos/exportarSanidad.ts';
+import { conBaja } from '../../datos/identidad.ts';
+import type { Animal, EventoRepro, EventoTrabajo } from '../../datos/tipos.ts';
+import { num } from '../../util.ts';
+import TablaDatos from '../../componentes/TablaDatos.tsx';
+import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
+import { BotonExcel } from '../sanidad/comun.tsx';
+import { aProt } from '../jornada/Protocolo.tsx';
+
+/** Lo de PESAJES y la manga (pesos, CC, calificaciones con su nota), para REPRODUCCIÓN. */
+export const TrabajosRepro = createContext<EventoTrabajo[]>([]);
+
+type Fila = FilaAnalisis & { a: Animal | undefined; alPie: string };
+
+export function AnalisisProtocolo({ programa, dias, eventos, porId, hoy }: { programa: string; dias: DiaPlan[]; eventos: EventoRepro[]; porId: Map<string, Animal>; hoy: string }) {
+  const trabajos = useContext(TrabajosRepro);
+  const familia = useMemo(() => indiceFamilia([...porId.values()]), [porId]);
+  const filas = useMemo((): Fila[] => {
+    const ids = new Set(eventos.map((e) => e.animalId));
+    const tr = trabajos.filter((t) => ids.has(t.animalId)).map((t) => ({ animal: t.animalId, tipo: t.tipo, valor: t.valor, texto: t.texto, nota: t.nota, fecha: t.fecha }));
+    return filasAnalisis(programa, dias, eventos.map(aProt), tr).map((f) => {
+      const a = porId.get(f.animal);
+      return { ...f, a, alPie: a && a.sexo === 'Hembra' ? (terneroAlPie(a, familia, porId) ? 'Con ternero al pie' : 'Sin ternero al pie') : '' };
+    });
+  }, [programa, dias, eventos, trabajos, porId, familia]);
+  // las que tienen baja quedan en la lista (en rojo) pero no cuentan en la preñez
+  const vivas = useMemo(() => filas.filter((f) => !conBaja(f.a)), [filas]);
+  const etapas = useMemo(() => [...new Set(ordenarDias(dias.filter((d) => d.prot)).map((d) => etiquetaEtapa(d.prot!)))], [dias]);
+  const tablas = useMemo(() => {
+    const t: { titulo: string; filas: FilaPrenez[] }[] = [];
+    if (new Set(vivas.map((f) => f.grupo)).size > 1) t.push({ titulo: 'Grupo', filas: prenezPor(vivas, (f) => f.grupo) });
+    t.push({ titulo: 'Calificación del Día 0', filas: prenezPor(vivas, (f) => f.calif, ['Buena', 'Regular']) });
+    t.push({ titulo: 'Condición corporal (Día 0)', filas: prenezPor(vivas, (f) => rangoCC(f.cc), RANGOS_CC) });
+    t.push({ titulo: 'Peso (Día 0)', filas: prenezPor(vivas, (f) => rangoPeso(f.peso), RANGOS_PESO) });
+    t.push({ titulo: 'Toro del servicio', filas: prenezPor(vivas.filter((f) => f.servicio), (f) => f.servicio!.toro) });
+    t.push({ titulo: 'Categoría', filas: prenezPor(vivas, (f) => f.a?.categoria ?? '') });
+    t.push({ titulo: 'Raza', filas: prenezPor(vivas, (f) => f.a?.raza ?? '') });
+    if (vivas.some((f) => f.alPie)) t.push({ titulo: 'Ternero al pie', filas: prenezPor(vivas, (f) => f.alPie) });
+    t.push({ titulo: 'Asistencia a los días del protocolo', filas: prenezPor(vivas, (f) => (f.faltoA.length ? `No se trabajó el ${f.faltoA.join(', ')}` : 'Se trabajó todos los días')) });
+    t.push({ titulo: 'Observaciones', filas: prenezPor(vivas, (f) => (f.observaciones.length ? 'Con observación' : 'Sin observación')) });
+    return t;
+  }, [vivas]);
+  const notas = useMemo(() => hallazgos(tablas), [tablas]);
+  if (!filas.length) return null;
+  const servidas = vivas.filter((f) => f.servicio).length;
+  const diag = vivas.filter((f) => f.diagnostico);
+  const pren = diag.filter((f) => f.diagnostico === 'Preñada').length;
+  const pctTxt = (x: FilaPrenez) => (x.pct === null ? '—' : `${num(x.pct, 1)} %`);
+  return (
+    <div className="analisis-protocolo">
+      <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+        <h3 className="titulo-seccion" style={{ margin: 0 }}>Vacas trabajadas: todo lo registrado ({num(vivas.length)}{filas.length > vivas.length ? `, sin contar ${num(filas.length - vivas.length)} con baja` : ''})</h3>
+        <BotonExcel texto="Descargar Excel del análisis" armar={() => ({
+          nombre: nombreArchivo(`Análisis ${programa}`, hoy),
+          datos: excelLista([
+            {
+              nombre: 'Vacas trabajadas',
+              titulos: ['Grupo', 'Día 0', 'Calificación', 'Nota de la calificación', 'Peso Día 0 (kg)', 'CC Día 0', 'Toro asignado', ...etapas.map((e) => `Trabajada: ${e}`), 'No se trabajó', 'Observaciones', 'Servicio', 'Fecha del servicio', 'Toro del servicio', 'Diagnóstico', 'Ternero al pie'],
+              filas: filas.map((f) => ({
+                a: f.a,
+                resto: [f.grupo, { fecha: f.dia0 }, f.calif, f.notaCalif, f.peso ?? '', f.cc ?? '', f.toroAsignado, ...etapas.map((e) => (Object.entries(f.dias).some(([k, v]) => k.startsWith(e + '|') && v) ? 'Sí' : '')), f.faltoA.join(', '), f.observaciones.join(' · '), f.servicio ? (f.servicio.tipo === 'transferencia' ? 'Transferencia' : 'Inseminación') : '', { fecha: f.servicio?.fecha ?? null }, f.servicio?.toro ?? '', f.diagnostico || (f.servicio ? 'Sin diagnóstico' : ''), f.alPie],
+              })),
+            },
+            ...tablas.map((t) => ({ nombre: `Preñez por ${t.titulo}`.slice(0, 31), titulos: [t.titulo, 'Vacas', 'Servidas', 'Preñadas', 'Vacías', 'Sin diagnóstico', '% preñez'], filas: t.filas.map((x) => ({ a: undefined, resto: [x.valor, x.vacas, x.servidas, x.prenadas, x.vacias, x.sinDiagnostico, x.pct ?? ''] })) })),
+          ]),
+        })} />
+      </div>
+      <span className="muted" style={{ fontSize: 14 }}>
+        Solo las que entraron al protocolo (trabajadas en su Día 0): las que solo vinieron, las refugadas y las descartadas no están.
+        {' '}Servidas {num(servidas)} · Diagnosticadas {num(diag.length)} · Preñadas {num(pren)}{diag.length ? ` (${num((pren * 100) / diag.length, 1)} %)` : ''}.
+      </span>
+      <TablaDatos<Fila>
+        filas={filas} clave={(f) => f.animal} alto="min(60vh, 560px)" animal={(f) => f.a}
+        columnas={[
+          { titulo: 'Animal', valor: (f) => (f.a ? textoAnimal(f.a) : f.animal), celda: (f) => (f.a ? <ChipAnimal a={f.a} /> : '—') },
+          ...(new Set(filas.map((f) => f.grupo)).size > 1 ? [{ titulo: 'Grupo', valor: (f: Fila) => f.grupo }] : []),
+          { titulo: 'Calificación', valor: (f) => f.calif },
+          { titulo: 'Nota de la calificación', valor: (f) => f.notaCalif },
+          { titulo: 'Peso Día 0', num: true, valor: (f) => f.peso, celda: (f) => (f.peso === null ? '—' : `${num(f.peso, 0)} kg`) },
+          { titulo: 'CC Día 0', num: true, valor: (f) => f.cc, celda: (f) => (f.cc === null ? '—' : num(f.cc, 1)) },
+          { titulo: 'Toro asignado', valor: (f) => f.toroAsignado },
+          ...etapas.map((e) => ({
+            titulo: e,
+            valor: (f: Fila) => (Object.entries(f.dias).some(([k, v]) => k.startsWith(e + '|') && v) ? '✓' : ''),
+            clase: (f: Fila) => (Object.entries(f.dias).some(([k, v]) => k.startsWith(e + '|') && v) ? 'resultado ok' : ''),
+          })),
+          { titulo: 'Observaciones', valor: (f) => f.observaciones.join(' · ') },
+          { titulo: 'Servicio', valor: (f) => f.servicio?.fecha ?? '', celda: (f) => (f.servicio ? `${fmt(f.servicio.fecha)}` : '—') },
+          { titulo: 'Toro del servicio', valor: (f) => f.servicio?.toro ?? '' },
+          { titulo: 'Diagnóstico', valor: (f) => f.diagnostico || (f.servicio ? 'Sin diagnóstico' : ''), clase: (f) => 'resultado ' + (f.diagnostico === 'Preñada' ? 'ok' : f.diagnostico === 'Vacía' ? 'mal' : '') },
+          ...(filas.some((f) => f.alPie) ? [{ titulo: 'Ternero al pie', valor: (f: Fila) => f.alPie.replace(' ternero al pie', '') }] : []),
+        ]}
+      />
+      <h3 className="titulo-seccion">Preñez según cada condición</h3>
+      {notas.length > 0
+        ? <div className="aviso info hallazgos"><strong>Lo que se destaca</strong><ul>{notas.map((n) => <li key={n}>{n}</li>)}</ul><span className="suave">Con pocas vacas por grupo una diferencia puede ser casualidad; sirve para mirar con más atención, no como conclusión.</span></div>
+        : <span className="suave">{diag.length ? 'Todavía no hay diferencias grandes (15 puntos o más, con al menos 5 diagnosticadas en cada lado).' : 'Cuando estén los diagnósticos de preñez, aquí se ve qué condición preñó más y cuál menos.'}</span>}
+      <div className="tablas-prenez">
+        {tablas.map((t) => (
+          <div key={t.titulo} className="panel">
+            <span className="etiqueta-seccion">{t.titulo}</span>
+            <table className="tabla comparar">
+              <thead><tr><th>{t.titulo}</th><th>Vacas</th><th>Servidas</th><th>Preñadas</th><th>Vacías</th><th>% preñez</th></tr></thead>
+              <tbody>
+                {t.filas.map((x) => <tr key={x.valor}><td>{x.valor}</td><td className="num">{num(x.vacas)}</td><td className="num">{num(x.servidas)}</td><td className="num">{num(x.prenadas)}</td><td className="num">{num(x.vacias)}</td><td className="num"><strong>{pctTxt(x)}</strong></td></tr>)}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -12,7 +12,7 @@ import type { CSSProperties } from 'react';
 import type { DatosPasada } from '../../../packages/reglas/src/jornada.ts';
 import type { TrabajoElegible } from '../../../packages/reglas/src/campanas.ts';
 import type { TrabajoJornada, VerManga } from '../../../packages/reglas/src/tipoTrabajo.ts';
-import { nombreTrabajo, soloCheck } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import { nombreTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import type { AnimalCampos } from '../../../packages/reglas/src/campos.ts';
 import { CAMPOS_ANIMAL, CATEGORIAS, RAZAS_APP, SEXOS, funcionesSugeridas, identificacionDe, leerFecha, tipoRegistroDe } from '../../../packages/reglas/src/campos.ts';
 import { fmt, hoyLocal, sumarDias } from '../../../packages/reglas/src/texto.ts';
@@ -90,8 +90,10 @@ export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, reco
   const [embrion, setEmbrion] = useState(d.transferencia?.embrion ?? '');
   const hechos = new Set(d.hechos ?? []);
   const tog = (id: string) => { const h = new Set(hechos); if (h.has(id)) h.delete(id); else h.add(id); cambiar({ hechos: [...h] }); };
-  const san = ts.filter((t) => t.clase === 'sanitario');
-  const checks = ts.filter((t) => soloCheck(t) && t.clase !== 'asistencia' && t.clase !== 'sanitario');
+  // v0.9.15: lo sanitario también se marca o desmarca en las tareas de arriba (sin repetirlo en una tarjeta)
+  const san: TrabajoJornada[] = [];
+  // v0.9.15: los trabajos de solo el check ya se ven (y se marcan o desmarcan) en las tareas de arriba: no se repiten aquí
+  const checks: TrabajoJornada[] = [];
   const tiene = (x: string) => ts.some((t) => t.datos.includes(x as never));
   const baja = ts.find((t) => t.clase === 'baja');
   return (
@@ -261,8 +263,10 @@ export function AltaManga({ leido, trabajo, fecha, lotes, crear, cancelar }: {
  * baja…) para el animal que está en la manga, aunque no sea de lo planeado para la jornada. Queda en su pasada y se
  * completa como los demás en «Trabajo de hoy».
  */
-export function AgregarAislado({ productos, agregar, cerrar, inicial }: {
+export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = 'Trabajo aislado para este animal', boton = 'Agregar a esta pasada' }: {
   productos: ProductoSanitario[]; agregar: (t: TrabajoJornada) => void; cerrar: () => void; inicial?: { clase: ClaseTrabajo; sub?: string } | null;
+  /** Para un trabajo extra de todo un día del protocolo (v0.9.15). */
+  titulo?: string; boton?: string;
 }) {
   const [clase, setClase] = useState<ClaseTrabajo | null>(inicial?.clase ?? null);
   const [sub, setSub] = useState<string>(inicial?.sub ?? '');
@@ -293,7 +297,7 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial }: {
   return (
     <div className="aislado-manga" role="dialog" aria-label="Trabajo aislado">
       <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-        <span className="etiqueta-seccion">Trabajo aislado para este animal</span>
+        <span className="etiqueta-seccion">{titulo}</span>
         <button type="button" className="boton chico" onClick={cerrar}>Cancelar</button>
       </div>
       <div className="clases-aislado">
@@ -320,7 +324,7 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial }: {
       )}
       {clase && clase !== 'sanitario' && <input value={detalle} placeholder="Detalle (opcional)" aria-label="Detalle del trabajo aislado" onChange={(e) => setDetalle(e.currentTarget.value)} />}
       {error && <span className="rojo-txt">{error}</span>}
-      <button type="button" className="boton primario" disabled={!clase} onClick={listo}>Agregar a esta pasada</button>
+      <button type="button" className="boton primario" disabled={!clase} onClick={listo}>{boton}</button>
     </div>
   );
 }

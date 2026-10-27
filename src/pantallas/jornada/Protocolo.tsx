@@ -11,7 +11,9 @@ import {
 } from '../../../packages/reglas/src/protocolo.ts';
 import { refugoDia0, resumirProgramas } from '../../../packages/reglas/src/historial.ts';
 import type { DiaPlan } from '../../../packages/reglas/src/tipoTrabajo.ts';
-import { actividadesDeTrabajos, tipoDeTrabajos } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import type { TrabajoJornada } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import { actividadesDeTrabajos, nombreTrabajo, tipoDeTrabajos, trabajosDe } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import { AgregarAislado } from './MangaTrabajos.tsx';
 import { fmt, sumarDias, toDate } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import * as api from '../../datos/api.ts';
@@ -54,6 +56,9 @@ export function protocolosDelExcel(datos: Datos) {
 
 /** Crea la campaña que sigue en la app un protocolo del Excel (sus días, grupos y animales). */
 export async function seguirDelExcel(datos: Datos, programa: string, tipo: 'IATF' | 'FIV'): Promise<Campana> {
+  // nunca dos campañas para el mismo protocolo (un doble toque, o el selector y la lista al mismo tiempo)
+  const ya = campanaDelPrograma(datos.campanas, programa);
+  if (ya) return ya;
   const r = protocoloDesdeExcel(programa, tipo, datos.eventos.map(aProt));
   const ids = new Set(datos.animales.map((a) => a.id));
   const animales = r.animales.filter((a) => ids.has(a));
@@ -83,17 +88,20 @@ export function jornadaDelDia(datos: Datos, c: Campana, d: DiaPlan): Jornada {
  */
 export async function abrirDia(datos: Datos, c: Campana, d: DiaPlan, actual: Jornada | null): Promise<{ id: string; t: string } | null> {
   const k = claveEtapa(d.prot!);
-  const ya = datos.jornadas.find((j) => j.campanaId === c.id && j.estado === 'abierta' && j.actividades.protocolo && claveEtapa(j.actividades.protocolo) === k);
+  // la jornada abierta de ese día, si es de hoy (una de otra fecha no se reusa: las pasadas quedarían con otra fecha)
+  const ya = datos.jornadas.find((j) => j.campanaId === c.id && j.estado === 'abierta' && j.fecha === datos.hoy && j.actividades.protocolo && claveEtapa(j.actividades.protocolo) === k);
   if (ya) return { id: ya.id, t: `Manga en ${textoEtapa(d.prot!)}.` };
   const n = actual ? datos.pasadas.filter((p) => p.jornadaId === actual.id).length : 0;
-  if (actual && actual.estado === 'abierta' && (!actual.actividades.protocolo || n === 0)) {
+  // la jornada que está en la manga pasa a ser la de ese día solo si es de hoy y no tiene pasadas de otro día del
+  // protocolo (v0.9.15: antes conservaba su fecha vieja y lo de hoy quedaba con la fecha de otro día)
+  if (actual && actual.estado === 'abierta' && (n === 0 || (!actual.actividades.protocolo && actual.fecha === datos.hoy))) {
     if (n && !window.confirm(`Las ${num(n)} pasadas de «${actual.nombre}» quedan como ${textoEtapa(d.prot!)} de «${c.nombre}». ¿Confirmas?`)) return null;
     const nueva = jornadaDelDia(datos, c, d);
     // los trabajos que no son del protocolo (vacuna, pesaje…) se conservan
     const otros = (actual.actividades.trabajos ?? []).filter((t) => t.clase !== 'reproductivo');
     const ts = [...d.trabajos, ...otros];
     await api.guardarJornada(datosJornadaCambio(actual.id, {
-      nombre: nueva.nombre, tipo: tipoDeTrabajos(ts), campanaId: c.id, nota: actual.nota || nueva.nota,
+      nombre: nueva.nombre, tipo: tipoDeTrabajos(ts), campanaId: c.id, nota: actual.nota || nueva.nota, fecha: datos.hoy,
       actividades: { ...actual.actividades, ...actividadesDeTrabajos(ts), ver: actual.actividades.ver ?? c.plan?.ver, protocolo: nueva.actividades.protocolo },
     }));
     return { id: actual.id, t: `Esta jornada es ahora ${textoEtapa(d.prot!)} de «${c.nombre}».` };
@@ -101,6 +109,75 @@ export async function abrirDia(datos: Datos, c: Campana, d: DiaPlan, actual: Jor
   const nueva = jornadaDelDia(datos, c, d);
   await api.guardarJornada(datosJornadaNueva(nueva, equipoDe(datos)));
   return { id: nueva.id, t: `Manga en ${textoEtapa(d.prot!)}.` };
+}
+
+/**
+ * Un trabajo extra para todo un día del protocolo (desparasitar en el Día 8, pesar…): queda en el plan de ese día y en
+ * las jornadas abiertas de ese día (lo nuevo se marca en las que pasen desde ahora). v0.9.15.
+ */
+export async function agregarTrabajoAlDia(datos: Datos, c: Campana, clave: string, t: TrabajoJornada): Promise<void> {
+  const dias = c.plan!.dias.map((d) => (d.prot && claveEtapa(d.prot) === clave ? { ...d, trabajos: [...d.trabajos, t] } : d));
+  await api.guardarCampana(datosCampanaCambio(c.id, { plan: { ...c.plan!, dias } }));
+  for (const j of datos.jornadas.filter((y) => y.campanaId === c.id && y.estado === 'abierta' && y.actividades.protocolo && claveEtapa(y.actividades.protocolo) === clave)) {
+    const ts = [...trabajosDe(j), t];
+    await api.guardarJornada(datosJornadaCambio(j.id, { tipo: tipoDeTrabajos(ts), actividades: { ...j.actividades, ...actividadesDeTrabajos(ts) } }));
+  }
+}
+
+/** Quitar un trabajo extra de un día (del plan y de sus jornadas abiertas; lo ya registrado se conserva). */
+export async function quitarTrabajoDelDia(datos: Datos, c: Campana, clave: string, id: string): Promise<void> {
+  const dias = c.plan!.dias.map((d) => (d.prot && claveEtapa(d.prot) === clave ? { ...d, trabajos: d.trabajos.filter((t) => t.id !== id) } : d));
+  await api.guardarCampana(datosCampanaCambio(c.id, { plan: { ...c.plan!, dias } }));
+  for (const j of datos.jornadas.filter((y) => y.campanaId === c.id && y.estado === 'abierta' && y.actividades.protocolo && claveEtapa(y.actividades.protocolo) === clave)) {
+    const ts = trabajosDe(j).filter((t) => t.id !== id);
+    await api.guardarJornada(datosJornadaCambio(j.id, { tipo: tipoDeTrabajos(ts), actividades: { ...j.actividades, ...actividadesDeTrabajos(ts) } }));
+  }
+}
+
+/** Lo que se hace en cada etapa del protocolo, en palabras (la estructura fija del día en la manga). */
+export const QUE_SE_HACE: Record<string, string> = {
+  preservicio: 'Check de trabajada y observaciones',
+  dia0: 'Calificación (Buena, Regular, Refugo o Descarte), toro asignado, peso, condición corporal y observaciones',
+  dia: 'Check de trabajada y observaciones',
+  inseminacion: 'Inseminar con el toro asignado (o NO INSEMINADA con el motivo) y observaciones',
+  transferencia: 'El embrión transferido (o NO TRANSFERIDA con el motivo) y observaciones',
+};
+
+/**
+ * En «Trabajo de hoy» de un día del protocolo: qué día es, lo que se hace (fijo, según la etapa) y los trabajos extra
+ * de ese día, con «+ Trabajo extra» para todas las de la lista. v0.9.15.
+ */
+export function PasoProtocolo({ datos, jornada: j, recargar }: { datos: Datos; jornada: Jornada; recargar: () => Promise<void> }) {
+  const [agregando, setAgregando] = useState(false);
+  const [error, setError] = useState('');
+  const x = j.actividades.protocolo;
+  const c = j.campanaId ? datos.campanas.find((k) => k.id === j.campanaId) : undefined;
+  if (!x || !c?.plan?.protocolo) return null;
+  const dia = c.plan.dias.find((d) => d.prot && claveEtapa(d.prot) === claveEtapa(x));
+  const extras = trabajosDe(j).filter((t) => t.clase !== 'reproductivo');
+  return (
+    <div className="paso-protocolo">
+      <div className="pp-cab">
+        <span className="pp-e">{textoEtapa(x)}</span>
+        <span className="pp-f">{dia && dia.fecha !== j.fecha ? `Programado el ${fmt(dia.fecha)} · ` : ''}{c.plan.protocolo.programa}</span>
+        {j.estado === 'abierta' && <button type="button" className="boton mini" onClick={() => setAgregando(!agregando)}>+ Trabajo extra</button>}
+      </div>
+      <span className="pp-q">Hoy se registra: {QUE_SE_HACE[x.tipo]}{extras.length ? <> · <strong>Extra:</strong> {extras.map(nombreTrabajo).join(', ')}</> : ''}.</span>
+      {agregando && (
+        <AgregarAislado productos={datos.productos} titulo={`Trabajo extra para todas las de ${textoEtapa(x)}`} boton="Agregar a todo el día" cerrar={() => setAgregando(false)} agregar={async (t) => {
+          try {
+            await agregarTrabajoAlDia(datos, c, claveEtapa(x), t);
+            await recargar();
+            setAgregando(false);
+            setError('');
+          } catch (err) {
+            setError('No se agregó: ' + api.textoError(err));
+          }
+        }} />
+      )}
+      {error && <span className="rojo-txt">{error}</span>}
+    </div>
+  );
 }
 
 const estadoTxt = (s: string) => (s === 'hecho' ? 'Hecho' : s === 'hoy' ? 'Hoy' : s === 'atrasado' ? 'Sin datos' : 'Por venir');
@@ -217,6 +294,7 @@ export function PanelProtocolo({ datos, campana: c, abrir, recargar }: { datos: 
   const prot = c.plan!.protocolo!;
   const dias = ordenarDias(c.plan!.dias.filter((d) => d.prot));
   const [nuevo, setNuevo] = useState<{ fecha: string; etapa: string } | null>(null);
+  const [extra, setExtra] = useState<string | null>(null);
   const [error, setError] = useState('');
   const hechos = etapasHechas(datos, c);
   const hoyD = diaParaHoy(dias, datos.hoy, hechos);
@@ -259,14 +337,31 @@ export function PanelProtocolo({ datos, campana: c, abrir, recargar }: { datos: 
               <strong className="lp-e">{d.prot!.etapa}</strong>
               {d.prot!.grupo && <span className="lp-g">{d.prot!.grupo}</span>}
               <span className="lp-s">{js.some((j) => j.estado === 'abierta') ? 'En la manga' : hecho ? 'Hecho' : est === 'hoy' ? 'Hoy' : est === 'atrasado' ? 'Sin datos' : 'Por venir'}</span>
+              {d.trabajos.filter((t) => t.clase !== 'reproductivo').map((t) => (
+                <span key={t.id} className="lp-x" title="Trabajo extra de este día">+ {nombreTrabajo(t)}
+                  {c.estado === 'abierta' && <button type="button" aria-label={`Quitar ${nombreTrabajo(t)}`} onClick={async () => { if (window.confirm(`¿Quitar «${nombreTrabajo(t)}» de ${textoEtapa(d.prot!)}? Lo ya registrado se conserva.`)) { await quitarTrabajoDelDia(datos, c, k, t.id); await recargar(); } }}>×</button>}
+                </span>
+              ))}
+              {c.estado === 'abierta' && <button className="boton mini" onClick={() => setExtra(extra === k ? null : k)}>+ Trabajo extra</button>}
               {c.estado === 'abierta' && <button className="boton mini" onClick={() => abrir(d)}>{js.some((j) => j.estado === 'abierta') ? 'Ir a la manga' : 'Abrir en la manga'}</button>}
-              {d.prot!.tipo === 'preservicio' && !hecho && !js.length && c.estado === 'abierta' && (
-                <button className="boton mini" title="Quitar este día" onClick={async () => { if (window.confirm(`¿Quitar «${d.prot!.etapa}» del ${fmt(d.fecha)}?`)) await guardarPlan(c.plan!.dias.filter((y) => y !== d)); }}>Quitar</button>
+              {d.prot!.tipo === 'preservicio' && !js.length && c.estado === 'abierta' && (
+                <button className="boton mini" title="Dejar este día fuera del protocolo" onClick={async () => { if (window.confirm(`¿Dejar «${d.prot!.etapa}» del ${fmt(d.fecha)} fuera del protocolo?${hecho ? ' Lo que dice el Excel de ese día queda en la hoja de vida, pero no se compara.' : ''}`)) await guardarPlan(c.plan!.dias.filter((y) => y !== d)); }}>Quitar</button>
               )}
             </div>
           );
         })}
       </div>
+      {extra && (() => {
+        const d = dias.find((y) => claveEtapa(y.prot!) === extra);
+        return d ? (
+          <div className="extra-dia">
+            <span className="etiqueta-seccion">Trabajo extra para {textoEtapa(d.prot!)} ({fmt(d.fecha)}): para todas las de ese día</span>
+            <AgregarAislado productos={datos.productos} titulo="Qué trabajo extra" boton="Agregar a todo el día" cerrar={() => setExtra(null)} agregar={async (t) => {
+              try { await agregarTrabajoAlDia(datos, c, extra, t); await recargar(); setExtra(null); } catch (err) { setError('No se agregó: ' + api.textoError(err)); }
+            }} />
+          </div>
+        ) : null;
+      })()}
       {c.estado === 'abierta' && (nuevo ? (
         <div className="fila" style={{ gap: 8, alignItems: 'flex-end' }}>
           <label className="campo">Nombre del día<input value={nuevo.etapa} placeholder={`Pre-servicio ${nPre + 1}`} onChange={(e) => setNuevo({ ...nuevo, etapa: e.currentTarget.value })} aria-label="Nombre del día" /></label>
@@ -287,8 +382,10 @@ export function PanelProtocolo({ datos, campana: c, abrir, recargar }: { datos: 
 }
 
 /** Los números de cada día del protocolo, lado a lado, y del Día 0 a la preñez por grupo. */
-export function ComparacionProtocolo({ datos, programa, dias, eventos, porId: porIdP, hoy: hoyP, titulo = true }: {
+export function ComparacionProtocolo({ datos, programa, dias, eventos, porId: porIdP, hoy: hoyP, titulo = true, soloTrabajadas = false }: {
   datos?: Datos; programa: string; dias: DiaPlan[]; eventos?: EventoRepro[]; porId?: Map<string, Animal>; hoy?: string; titulo?: boolean;
+  /** REPRODUCCIÓN: solo las trabajadas de cada día (sin asistencias, refugo ni descartes). */
+  soloTrabajadas?: boolean;
 }) {
   const hoy = hoyP ?? datos?.hoy ?? '';
   const evs = useMemo(() => (eventos ?? datos?.eventos ?? []).filter((e) => e.programa === programa).map(aProt), [eventos, datos?.eventos, programa]);
@@ -330,16 +427,16 @@ export function ComparacionProtocolo({ datos, programa, dias, eventos, porId: po
             <tr><th />{cols.map((c) => <th key={c.clave} className={c.estado}><span className="e">{c.etapa.etapa}</span>{c.etapa.grupo && <span className="g">{c.etapa.grupo}</span>}<span className="f">{fmt(c.fecha)}</span><span className={'s ' + c.estado}>{estadoTxt(c.estado)}</span></th>)}</tr>
           </thead>
           <tbody>
-            {fila('En lista', (c) => n(c.enLista, c), 'fuerte')}
-            {fila('Vinieron', (c) => n(c.vinieron, c), 'fuerte')}
-            {fila('Trabajadas', (c) => n(c.trabajadas, c), 'ok')}
-            {fila('Vino sin aplicar', (c) => n(c.sinAplicar, c))}
-            {cols.some((c) => c.otroGrupo) && fila('Vinieron sin ser de este día', (c) => n(c.otroGrupo, c), 'sub')}
-            {fila('Refugadas', (c) => n(c.refugadas, c))}
-            {fila('Se pasó', (c) => n(c.sePaso, c))}
-            {fila('No asistió', (c) => n(c.noAsistieron, c), 'falta')}
-            {fila('Refugo', (c) => (c.refugo ? `${num(c.refugo.n)} · ${num(c.refugo.pct, 1)} %` : ''), 'fuerte')}
-            {hayD0 && califs.map((k) => fila(`Calificación: ${k}`, (c) => (c.calif ? n(c.calif[k] ?? 0, c) : ''), 'sub'))}
+            {!soloTrabajadas && fila('En lista', (c) => n(c.enLista, c), 'fuerte')}
+            {!soloTrabajadas && fila('Vinieron', (c) => n(c.vinieron, c), 'fuerte')}
+            {fila('Trabajadas', (c) => n(c.trabajadas, c), soloTrabajadas ? 'ok fuerte' : 'ok')}
+            {!soloTrabajadas && fila('Vino sin aplicar', (c) => n(c.sinAplicar, c))}
+            {!soloTrabajadas && cols.some((c) => c.otroGrupo) && fila('Vinieron sin ser de este día', (c) => n(c.otroGrupo, c), 'sub')}
+            {!soloTrabajadas && fila('Refugadas', (c) => n(c.refugadas, c))}
+            {!soloTrabajadas && fila('Se pasó', (c) => n(c.sePaso, c))}
+            {!soloTrabajadas && fila('No asistió', (c) => n(c.noAsistieron, c), 'falta')}
+            {!soloTrabajadas && fila('Refugo', (c) => (c.refugo ? `${num(c.refugo.n)} · ${num(c.refugo.pct, 1)} %` : ''), 'fuerte')}
+            {hayD0 && califs.filter((k) => !soloTrabajadas || k === 'Buena' || k === 'Regular').map((k) => fila(`Calificación: ${k}`, (c) => (c.calif ? n(c.calif[k] ?? 0, c) : ''), 'sub'))}
             {hayServ && fila(dias.some((d) => d.prot?.tipo === 'transferencia') ? 'Servidas (inseminadas o transferidas)' : 'Inseminadas', (c) => (c.servicios ? n(c.servicios.total, c) : ''), 'ok fuerte')}
             {hayServ && toros.map((t) => fila(`Toro ${t}`, (c) => { const x = c.servicios?.porToro.find(([y]) => y === t); return c.servicios ? (x ? num(x[1]) : '—') : ''; }, 'sub'))}
           </tbody>
@@ -363,8 +460,8 @@ export function ComparacionProtocolo({ datos, programa, dias, eventos, porId: po
           </div>
         );
       })()}
-      {r0 && r0.vinieron > 0 && <span className="refugo-total">Refugo del Día 0 de todo el protocolo (cada vaca una vez): <strong>{num(r0.refugadas)} de {num(r0.vinieron)} ({num((r0.refugadas * 100) / r0.vinieron, 1)} %)</strong></span>}
-      <span className="suave">Refugo = las que vinieron y no entraron (vino sin aplicar o refugada) sobre las que vinieron; no cuentan las que vinieron sin ser de ese día (en el Día 0, las que entraron en otro grupo; después, las de otro grupo o refugadas). «No asistió» se cuenta cuando la jornada de ese día termina.</span>
+      {!soloTrabajadas && r0 && r0.vinieron > 0 && <span className="refugo-total">Refugo del Día 0 de todo el protocolo (cada vaca una vez): <strong>{num(r0.refugadas)} de {num(r0.vinieron)} ({num((r0.refugadas * 100) / r0.vinieron, 1)} %)</strong></span>}
+      {!soloTrabajadas && <span className="suave">Refugo = las que vinieron y no entraron (vino sin aplicar o refugada) sobre las que vinieron; no cuentan las que vinieron sin ser de ese día (en el Día 0, las que entraron en otro grupo; después, las de otro grupo o refugadas). «No asistió» se cuenta cuando la jornada de ese día termina.</span>}
       {embudo.length > 0 && embudo.some((g) => g.entraron) && (
         <>
           <span className="etiqueta-seccion" style={{ marginTop: 8 }}>Del Día 0 a la preñez{embudo.length > 1 ? ', por grupo' : ''}</span>
@@ -396,12 +493,17 @@ export function ComparacionProtocolo({ datos, programa, dias, eventos, porId: po
   );
 }
 
-/** En REPRODUCCIÓN: la comparación de un trabajo IATF o FIV (con el plan de su campaña si se sigue en la app). */
-export function ComparacionTrabajo({ programa, tipo, eventos, porId, hoy }: { programa: string; tipo: 'IATF' | 'FIV'; eventos: EventoRepro[]; porId: Map<string, Animal>; hoy: string }) {
+/** Los días de un protocolo: el plan de su campaña si se sigue en la app; si no, armados con lo que dice el Excel. */
+export function useDiasProtocolo(programa: string, tipo: 'IATF' | 'FIV', eventos: EventoRepro[]): DiaPlan[] {
   const campanas = useContext(CampanasProtocolo);
   const c = campanaDelPrograma(campanas, programa);
-  const dias = useMemo(() => c?.plan?.dias ?? protocoloDesdeExcel(programa, tipo, eventos.map(aProt)).dias, [c, programa, tipo, eventos]);
-  return <ComparacionProtocolo programa={programa} dias={dias} eventos={eventos} porId={porId} hoy={hoy} />;
+  return useMemo(() => c?.plan?.dias ?? protocoloDesdeExcel(programa, tipo, eventos.map(aProt)).dias, [c, programa, tipo, eventos]);
+}
+
+/** En REPRODUCCIÓN: la comparación de un trabajo IATF o FIV, solo con lo trabajado (pedido del 27/10/2026). */
+export function ComparacionTrabajo({ programa, tipo, eventos, porId, hoy }: { programa: string; tipo: 'IATF' | 'FIV'; eventos: EventoRepro[]; porId: Map<string, Animal>; hoy: string }) {
+  const dias = useDiasProtocolo(programa, tipo, eventos);
+  return <ComparacionProtocolo programa={programa} dias={dias} eventos={eventos} porId={porId} hoy={hoy} soloTrabajadas />;
 }
 
 /**

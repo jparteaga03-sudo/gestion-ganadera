@@ -1,7 +1,8 @@
 // Trabajos de reproducción (IATF, FIV, aspiraciones, controles, diagnósticos): se elige uno en la lista desplegable
 // y se ve primero su resumen (lo que se inseminó, transfirió o aspiró, destacado; el refugo y la asistencia de cada
 // día) y después la lista de sus animales.
-import { ComparacionTrabajo } from '../jornada/Protocolo.tsx';
+import { ComparacionTrabajo, useDiasProtocolo } from '../jornada/Protocolo.tsx';
+import { AnalisisProtocolo } from './AnalisisProtocolo.tsx';
 import { textoCuenta, tieneBaja } from '../../componentes/marcaBaja.ts';
 import { useMemo, useState } from 'react';
 import type { DiaAsistencia, Refugo, ResumenPrograma } from '../../../packages/reglas/src/historial.ts';
@@ -119,6 +120,7 @@ export function Trabajo({ p, eventos, porId, hoy, toros }: { p: ResumenPrograma;
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const nBaja = useMemo(() => [...miembros(eventos)].filter((id) => conBaja(porId.get(id))).length, [eventos, porId]);
   const soloAsistencia = !p.servidas && eventos.length > 0 && eventos.every((e) => e.tipo === 'preservicio' || e.tipo === 'protocolo');
+  const esProtocolo = (p.tipo === 'IATF' || p.tipo === 'FIV') && p.asistencia.some((d) => d.etiqueta === 'Día 0');
   async function descargar() {
     setGuardando(true);
     setMsg(null);
@@ -153,17 +155,23 @@ export function Trabajo({ p, eventos, porId, hoy, toros }: { p: ResumenPrograma;
           </span>
         </div>
       )}
-      <ResumenArriba p={p} eventos={eventos} toros={toros} />
-      {(p.tipo === 'IATF' || p.tipo === 'FIV') && p.asistencia.some((d) => d.etiqueta === 'Día 0')
-        ? <ComparacionTrabajo programa={p.nombre} tipo={p.tipo} eventos={eventos} porId={porId} hoy={hoy} />
-        : p.asistencia.length > 0 && <TablaAsistencia p={p} />}
-      {soloAsistencia ? <AsistenciaPorAnimal p={p} eventos={eventos} porId={porId} /> : <ResultadosPrograma p={p} eventos={eventos} porId={porId} toros={toros} />}
+      <ResumenArriba p={p} eventos={eventos} toros={toros} sinRefugo={esProtocolo} />
+      {esProtocolo
+        ? <>
+          {/* v0.9.15: en REPRODUCCIÓN solo lo trabajado; asistencias, refugo y descartes quedan en la campaña y el Avance */}
+          <ComparacionTrabajo programa={p.nombre} tipo={p.tipo as 'IATF' | 'FIV'} eventos={eventos} porId={porId} hoy={hoy} />
+          <AnalisisDelTrabajo programa={p.nombre} tipo={p.tipo as 'IATF' | 'FIV'} eventos={eventos} porId={porId} hoy={hoy} />
+        </>
+        : <>
+          {p.asistencia.length > 0 && <TablaAsistencia p={p} />}
+          {soloAsistencia ? <AsistenciaPorAnimal p={p} eventos={eventos} porId={porId} /> : <ResultadosPrograma p={p} eventos={eventos} porId={porId} toros={toros} />}
+        </>}
     </div>
   );
 }
 
 /** Lo que se inseminó, transfirió o aspiró, destacado y con detalle; al lado, el refugo y el resultado. */
-function ResumenArriba({ p, eventos, toros }: { p: ResumenPrograma; eventos: EventoRepro[]; toros: IndiceToros }) {
+function ResumenArriba({ p, eventos, toros, sinRefugo = false }: { p: ResumenPrograma; eventos: EventoRepro[]; toros: IndiceToros; sinRefugo?: boolean }) {
   const sv = SERVICIO[p.tipo];
   const base = p.servidas || p.prenadas + p.vacias;
   const dias0 = p.asistencia.filter((d) => d.etiqueta === 'Día 0');
@@ -218,7 +226,7 @@ function ResumenArriba({ p, eventos, toros }: { p: ResumenPrograma; eventos: Eve
         </div>
       )}
       {([['Refugo en el Día 0', p.refugo.dia0], ['Refugo en la transferencia', p.refugo.transferencia]] as [string, Refugo | null][])
-        .filter((x): x is [string, Refugo] => !!x[1])
+        .filter((x): x is [string, Refugo] => !!x[1] && !sinRefugo)
         .map(([t, r]) => (
           <div key={t} className="tarjeta dato refugo">
             <span className="etiqueta">{t}{r.fecha ? ' · ' + fmt(r.fecha) : ''}</span>
@@ -361,4 +369,10 @@ function ResultadosPrograma({ p, eventos, porId, toros }: { p: ResumenPrograma; 
       />
     </>
   );
+}
+
+/** El análisis de un protocolo con sus días (el plan de la campaña o lo que dice el Excel). */
+function AnalisisDelTrabajo({ programa, tipo, eventos, porId, hoy }: { programa: string; tipo: 'IATF' | 'FIV'; eventos: EventoRepro[]; porId: Map<string, Animal>; hoy: string }) {
+  const dias = useDiasProtocolo(programa, tipo, eventos);
+  return <AnalisisProtocolo programa={programa} dias={dias} eventos={eventos} porId={porId} hoy={hoy} />;
 }

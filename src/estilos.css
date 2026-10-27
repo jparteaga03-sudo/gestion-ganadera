@@ -1490,3 +1490,26 @@ button.linea-preg:hover { background: #fff; }
 .obs-dia ul { margin: 4px 0 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
 .obs-dia li { display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .obs-dia li .t { font-weight: 700; }
+/* v0.9.15: los tres botones de la ficha en la manga, más chicos */
+.acciones-ficha { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.acciones-ficha .boton.chico { height: auto; min-height: 0; padding: 3px 9px; font-size: 12px; line-height: 1.3; border-width: 1px; }
+.tareas .tarea.toca { cursor: pointer; }
+.tareas .tarea.toca:hover { box-shadow: 0 0 0 2px var(--primario-suave); }
+.tareas .tarea.toca:not(.hecha) { border-style: dashed; }
+.paso-protocolo { display: flex; flex-direction: column; gap: 3px; padding: 6px 10px; border-radius: 8px; background: var(--primario-suave); border-left: 4px solid var(--primario); }
+.paso-protocolo .pp-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.paso-protocolo .pp-e { font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; color: var(--azul-texto); }
+.paso-protocolo .pp-f { font-size: 12px; color: var(--texto-2); flex: 1 1 auto; }
+.paso-protocolo .pp-q { font-size: 12.5px; color: var(--texto-2); }
+.lp-dia .lp-x { font-size: 12px; font-weight: 700; color: var(--acento); display: flex; align-items: center; gap: 4px; }
+.lp-dia .lp-x button { border: none; background: none; color: var(--rojo); font-weight: 800; cursor: pointer; padding: 0 2px; }
+.extra-dia { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px dashed var(--borde-fuerte); border-radius: 10px; }
+/* v0.9.15: análisis del protocolo en REPRODUCCIÓN */
+.analisis-protocolo { display: flex; flex-direction: column; gap: 10px; }
+.tablas-prenez { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 10px; }
+.tablas-prenez .panel { gap: 6px; }
+.hallazgos { flex-direction: column; align-items: flex-start; gap: 4px; }
+.hallazgos ul { margin: 0; padding-left: 18px; }
+.barra-jornada .nombre.corto { max-width: 120px; }
+.barra-jornada .selector-dia select { max-width: 225px; }
+.barra-jornada.compacta .pildora .t { white-space: nowrap; }

@@ -34,7 +34,7 @@ import { ESTADO_PENDIENTE, detallePendiente } from '../../../packages/reglas/src
 import MangaAsocebu from '../asocebu/MangaAsocebu.tsx';
 import { AvisosAlertaManga, BotonAlertaManga } from './AlertasManga.tsx';
 import type { TabHistorial } from './Historiales.tsx';
-import { SelectorDiaManga, situacionDelPrograma } from './Protocolo.tsx';
+import { PasoProtocolo, SelectorDiaManga, situacionDelPrograma } from './Protocolo.tsx';
 import { porQueNoEsDelDia, textoEtapa } from '../../../packages/reglas/src/protocolo.ts';
 import { AvisoTerneroAlPie, LineaToroAsignado, BloqueCria, BloqueGestacion, LineaAspiracion, LineaGenealogia, LineaProtocolo, PanelHistorial, TABS_HISTORIAL, estadoAsocebu } from './Historiales.tsx';
 import type { Animal, EventoTrabajo } from '../../datos/tipos.ts';
@@ -653,8 +653,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     return trabajadaEn(t, x) ? `Hecho: ${v.join(' · ') || '✓'}` : 'Pendiente';
   };
   const tareas = d ? [
-    ...tsA.filter((t) => t.clase !== 'asistencia').map((t) => ({ k: t.id, label: nombreTrabajo(t), modulo: t.clase, hecha: trabajadaEn(t, d), estado: estadoTrabajo(t, d), aislado: (d.extras ?? []).some((x) => x.id === t.id) })),
-    { k: 'asis', label: 'Asistencia', modulo: 'Jornada', hecha: true, estado: `Hecho: ${actual!.hora.slice(0, 5)}`, aislado: false },
+    ...tsA.filter((t) => t.clase !== 'asistencia').map((t) => ({ k: t.id, label: nombreTrabajo(t), modulo: t.clase, hecha: trabajadaEn(t, d), estado: estadoTrabajo(t, d), aislado: (d.extras ?? []).some((x) => x.id === t.id), check: soloCheck(t) || t.clase === 'sanitario' })),
+    { k: 'asis', label: 'Asistencia', modulo: 'Jornada', hecha: true, estado: `Hecho: ${actual!.hora.slice(0, 5)}`, aislado: false, check: false },
   ] : [];
   const pesoAnt = animal ? ultimoPesoAntes((trabajosPor.get(animal.id) ?? []).map((e) => ({ ...e, animal: e.animalId })), j.fecha) : null;
   const ccAnt = animal ? [...(trabajosPor.get(animal.id) ?? [])].filter((e) => e.tipo === 'cc' && e.valor !== null && e.fecha && e.fecha < j.fecha).sort((x, y) => y.fecha!.localeCompare(x.fecha!))[0] : null;
@@ -678,7 +678,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
       <section className="barra-jornada compacta">
         <span className={'nombre' + (protJ ? ' corto' : '')} title={j.nombre}>{protJ && campana ? campana.nombre : j.nombre}</span>
         {(protJ || esProtocolo) && j.estado === 'abierta' && <SelectorDiaManga datos={datos} jornada={j} recargar={recargar} irA={(id, t) => { setAvisoDia(t); if (id !== j.id) irAJornada?.(id); }} />}
-        <span className="estado" style={j.estado === 'abierta' ? { background: '#D1F0DF', color: '#0F5132' } : { background: '#e8edf2', color: '#4a5868' }}>{j.estado === 'abierta' ? 'En curso' : 'Cerrada'}</span>
+        {(!protJ || j.estado !== 'abierta') && <span className="estado" style={j.estado === 'abierta' ? { background: '#D1F0DF', color: '#0F5132' } : { background: '#e8edf2', color: '#4a5868' }}>{j.estado === 'abierta' ? 'En curso' : 'Cerrada'}</span>}
         {!protJ && <span className="tropas-jornada">
           {j.alcance.lotes.length
             ? j.alcance.lotes.map((l) => <span key={l} className="tropa" style={{ '--c': colorTropa(l, lotesTodos) } as CSSProperties}>{l}</span>)
@@ -687,7 +687,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         <span className="pildora ok"><span className="n">{num(resumen.vinieron)}</span><span className="t">Vinieron</span></span>
         <span className={'pildora ' + (faltanN ? 'ambar' : 'ok')}><span className="n">{num(faltanN)}</span><span className="t">Faltan</span></span>
         <span className="pildora"><span className="n">{num(resumen.trabajadas)}</span><span className="t">Trab.</span></span>
-        {resumen.noTrabajadas > 0 && <span className="pildora ambar"><span className="n">{num(resumen.noTrabajadas)}</span><span className="t">Sin trabajar</span></span>}
+        {resumen.noTrabajadas > 0 && <span className="pildora ambar"><span className="n">{num(resumen.noTrabajadas)}</span><span className="t">Sin trab.</span></span>}
         {act.calif && <span className="pildora ok"><span className="n">{num((resumen.porCalif.Buena ?? 0) + (resumen.porCalif.Regular ?? 0))}</span><span className="t">Entran</span></span>}
         {act.calif && <span className={'pildora ' + (resumen.refugadas ? 'rojo' : '')}><span className="n">{num(resumen.refugadas)}</span><span className="t">Refugo</span></span>}
         {act.peso && resumen.promedio !== null && <span className="pildora azul"><span className="n">{fmtN(resumen.promedio)}</span><span className="t">kg prom.</span></span>}
@@ -787,7 +787,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                       {[animal.raza + (animal.grado ? ` ${animal.grado}` : ''), animal.sexo || 'Sexo sin dato', carimboDe(animal) ? `Carimbo ${carimboDe(animal)}` : 'Sin carimbo', animal.nacimiento ? `Nació el ${fmt(animal.nacimiento)}` : 'Sin fecha de nacimiento'].join(' · ')}
                     </span>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+                  <div className="acciones-ficha">
                     <button className="boton chico verde" onClick={() => setFichaAbierta(true)}>Ver ficha completa</button>
                     <button type="button" className={'boton chico descarte-btn' + (d.descarte ? ' on' : '')} title="Marcar como candidata a descarte (con el motivo)" onClick={() => setDescForm(d.descarte?.motivo ?? '')}>{d.descarte ? '✓ Candidata a descarte' : 'Marcar candidata a descarte'}</button>
                     <BotonAlertaManga animalId={animal.id} pasadaId={actual.id} jornada={j.nombre} fecha={j.fecha} equipo={equipo} />
@@ -846,6 +846,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
               {!actual ? 'Lee un animal para empezar.' : noTrabajada ? (d!.noTrab!.escapo ? 'Se escapó de la manga: si vuelve a pasar hoy, léela de nuevo y se trabaja.' : `No se trabajó («${d!.noTrab!.motivo}»). Queda la asistencia.`) : `${num(tareas.filter((t) => t.hecha).length)} de ${num(tareas.length)} tareas hechas.`}
             </span>
           </div>
+          {/* v0.9.15: el día del protocolo, lo que se hace (fijo) y los trabajos extra de ese día */}
+          {protJ && <PasoProtocolo datos={datos} jornada={j} recargar={recargar} />}
           {actual && d && aislado && (
             <AgregarAislado productos={datos.productos} inicial={aislado === 'nuevo' ? null : aislado} agregar={agregarAislado} cerrar={() => { setAislado(null); enfocarScan(); }} />
           )}
@@ -853,7 +855,10 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
             <>
               <div className="tareas compactas">
                 {tareas.map((t, i) => (
-                  <div key={t.k} className={'tarea' + (t.hecha ? ' hecha' : '') + (t.aislado ? ' aislada' : '')} title={mayusculaInicial(t.modulo)}>
+                  <div key={t.k} className={'tarea' + (t.hecha ? ' hecha' : '') + (t.aislado ? ' aislada' : '') + (t.check ? ' toca' : '')}
+                    title={t.check ? (t.hecha ? 'Toca si no se trabajó' : 'Toca si se trabajó') : mayusculaInicial(t.modulo)}
+                    role={t.check ? 'button' : undefined} tabIndex={t.check ? 0 : undefined} aria-pressed={t.check ? t.hecha : undefined}
+                    onClick={t.check ? () => { const h = new Set(d.hechos ?? []); if (h.has(t.k)) h.delete(t.k); else h.add(t.k); cambiar(actual, { hechos: [...h] }); } : undefined}>
                     <span className="ico">{t.hecha ? '✓' : i + 1}</span>
                     <span className="label">{t.label}{t.aislado ? <span className="marca-aislado">aislado</span> : null}</span>
                     <span className="estado">{t.estado.replace(/^Hecho: /, '').replace(/^Pendiente · /, '')}</span>
@@ -1073,7 +1078,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
               <span className="h">{p.hora.slice(0, 5)}</span>
               <span className="id">…{a ? partesChip(a)[1] : '?'}</span>
               <span className="r">{resumenPasada(p.datos)}</span>
-              {otra && <span className="otra">Otra tropa</span>}
+              {otra && <span className="otra">{protJ ? "No es de hoy" : "Otra tropa"}</span>}
               {p.datos.noTrab?.escapo && <span className="otra">Se escapó</span>}
             </button>
           );

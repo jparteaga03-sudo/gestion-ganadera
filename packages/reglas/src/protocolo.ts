@@ -128,7 +128,8 @@ export interface EvProt {
 export function deEtapa(e: EvProt, x: EtapaDia): boolean {
   const et = etiquetaDia(e);
   if (et !== etiquetaEtapa(x)) return false;
-  return x.tipo === 'preservicio' || grupoDeDetalle(e.detalle) === x.grupo;
+  // un protocolo de un solo grupo (grupo vacío) toma todo lo de esa etapa
+  return x.tipo === 'preservicio' || !x.grupo || grupoDeDetalle(e.detalle) === x.grupo;
 }
 
 const moda = (l: Fecha[]): Fecha | null => {
@@ -294,7 +295,7 @@ export function eventosProtocoloManga(e: {
     const et = etiquetaEtapa(x);
     const ultima = new Map<string, Pasada>();
     for (const p of [...(porJornada.get(j.id) ?? [])].sort((a, b) => a.orden - b.orden)) ultima.set(p.animalId, p);
-    const k = `${c!.id}|${claveEtapa(x)}`;
+    const k = `${prot.programa}|${claveEtapa(x)}`;
     const vinieron = hechoEn.get(k) ?? new Set<string>();
     hechoEn.set(k, vinieron);
     for (const p of ultima.values()) {
@@ -328,18 +329,23 @@ export function eventosProtocoloManga(e: {
     const c = e.campanas.find((k) => k.id === j.campanaId)!;
     const prot = c.plan?.protocolo;
     if (!prot) continue;
-    const k = `${c.id}|${claveEtapa(x)}`;
+    // por trabajo de REPRODUCCIÓN (si por error hubiera dos campañas del mismo protocolo, no se repite)
+    const k = `${prot.programa}|${claveEtapa(x)}`;
     if (vistos.has(k)) continue;
-    const delDia = orden.filter((y) => y.campanaId === c.id && claveEtapa(y.actividades.protocolo!) === claveEtapa(x));
-    // el día terminó: todas sus jornadas cerradas, o ya pasó la fecha de la última
+    const progDe = (y: JornadaProt) => e.campanas.find((w) => w.id === y.campanaId)?.plan?.protocolo?.programa;
+    const delDia = orden.filter((y) => progDe(y) === prot.programa && claveEtapa(y.actividades.protocolo!) === claveEtapa(x));
+    // el día terminó (todas sus jornadas cerradas, o ya pasó la fecha de la última) y se trabajó en la manga: una
+    // jornada de ese día sin ninguna pasada no deja «No asistió» a toda la lista (v0.9.15)
     if (!delDia.every((y) => y.estado === 'cerrada' || y.fecha < e.hoy)) continue;
+    if (!(hechoEn.get(k)?.size)) continue;
     vistos.add(k);
     const sit = situacionesDia0(todos, prot.programa);
-    const animales = e.miembros.filter((m) => m.campanaId === c.id).map((m) => m.animalId);
+    const animales = [...new Set(e.miembros.filter((m) => e.campanas.some((w) => w.id === m.campanaId && w.plan?.protocolo?.programa === prot.programa)).map((m) => m.animalId))];
     const vinieron = hechoEn.get(k) ?? new Set();
     const ult = delDia.map((y) => y.fecha).sort().pop()!;
+    const ya = new Set(e.base.filter((b) => b.programa === prot.programa && deEtapa(b, x)).map((b) => b.animal));
     for (const a of listaDelDia(x, animales, sit)) {
-      if (vinieron.has(a)) continue;
+      if (vinieron.has(a) || ya.has(a)) continue;
       out.push({
         id: `prot-na|${c.id}|${claveEtapa(x)}|${a}`, animal: a, programa: prot.programa, tipo: x.tipo === 'preservicio' ? 'preservicio' : 'protocolo',
         titulo: `${prot.programa} · ${etiquetaEtapa(x)}`, resultado: NO_ASISTIO, detalle: x.grupo, fecha: ult, fechaAprox: false, toro: '', vieneDe: null,

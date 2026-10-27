@@ -1032,3 +1032,32 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
 - **Más rápido al guardar cada animal**: antes cada pasada (y cada dato cargado) volvía a leer toda la base. Ahora la
   manga usa `recargarManga` (App): solo pasadas y eventos_trabajo, y eventos_sanidad solo si la pasada lleva algo
   sanitario; si llega otro pedido mientras lee, lee una vez más al terminar (no se amontonan).
+
+## Errores de la piloto del 27/10/2026 y análisis del protocolo (v0.9.15)
+- **Cruce de fechas**: una jornada que pasaba a ser un día del protocolo (selector «Día del protocolo») conservaba su
+  fecha vieja (20/10) aunque su nombre dijera la de hoy (27/10), y el Día 8 quedaba con fecha 20/10. Ahora `abrirDia` le
+  pone la fecha de hoy, no reusa una jornada abierta de otra fecha y solo relabela si no tiene pasadas (o no era de un
+  protocolo y es de hoy). Jornada.tsx corrige una sola vez las jornadas de protocolo cuya fecha no coincide con la del
+  nombre (auditoría) y lo avisa. `seguirDelExcel` nunca crea dos campañas del mismo protocolo.
+- «No asistió» solo para un día que se trabajó en la manga (al menos una pasada) y terminó; nunca dos veces la misma
+  vaca y día (aunque haya dos campañas del mismo protocolo); no si el Excel ya tiene ese día de esa vaca. `deEtapa`: en
+  un protocolo de un solo grupo (grupo vacío) toma todo lo de esa etapa.
+- Gráfico del protocolo de la vaca (`LineaProtocolo`): solo lo de su grupo (el «vino sin aplicar» en el Día 0 de otro
+  grupo no aparece) y un punto por etapa.
+- Probado: una vaca del grupo 2 leída en el Día 8 del grupo 1 → banda roja «No aplica hoy: Es del Grupo 2 (azul): su
+  Día 8 es el 28/10/2026» y queda «vino sin aplicar» (en Últimos leídos «No es de hoy»).
+- Manga: sin las tarjetas de check repetidas (los de solo el check y lo sanitario se marcan o desmarcan tocando la tarea
+  de arriba); botones de la ficha más chicos (`.acciones-ficha`); en «Trabajo de hoy» de un día de protocolo,
+  `PasoProtocolo`: qué día es, lo que se registra (fijo por etapa, `QUE_SE_HACE`) y **«+ Trabajo extra»** para todas las
+  de ese día (`agregarTrabajoAlDia`: plan del día y jornadas abiertas de ese día; también desde la línea de tiempo de la
+  campaña, con × para quitarlo). «Editar trabajos» de una jornada de protocolo no deja cambiar su trabajo reproductivo
+  (solo los extra) y conserva `actividades.protocolo`; «Editar el plan» conserva `plan.protocolo` y no mueve sus jornadas.
+  Un pre-servicio sin jornada en la manga se puede quitar del protocolo (aunque tenga datos del Excel).
+- **REPRODUCCIÓN › IATF/FIV** (pedido: solo lo trabajado): la comparación de días muestra solo trabajadas, calificación
+  Buena/Regular e inseminadas por toro (sin asistencias, refugo ni descartes; eso sigue en la campaña y el Avance) y sin
+  la tarjeta de refugo. Debajo, `AnalisisProtocolo` (src/pantallas/repro/AnalisisProtocolo.tsx, reglas en
+  `packages/reglas/src/analisisProtocolo.ts`): una fila por vaca que entró (trabajada en su Día 0) con grupo,
+  calificación y su nota, peso y CC del Día 0 (±3 días), toro asignado, ✓ por etapa, observaciones, servicio, toro del
+  servicio, diagnóstico y ternero al pie; preñez según grupo, calificación, CC (rangos), peso (rangos), toro, categoría,
+  raza, ternero al pie, asistencia a los días y con/sin observación; «Lo que se destaca» (`hallazgos`: 15 puntos o más con
+  al menos 5 diagnosticadas por lado); Excel con todo. Con el Excel real: 243 vacas entraron a la IATF N.º 8.

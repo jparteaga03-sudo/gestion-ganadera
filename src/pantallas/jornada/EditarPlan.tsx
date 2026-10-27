@@ -12,6 +12,7 @@ import type { Datos } from '../../App.tsx';
 import * as api from '../../datos/api.ts';
 import { datosCampanaCambio, datosJornadaCambio } from '../../datos/convertir.ts';
 import { num } from '../../util.ts';
+import { textoEtapa } from '../../../packages/reglas/src/protocolo.ts';
 import { EditorPlan, EditorTrabajos, VerEnManga } from './TipoTrabajo.tsx';
 
 const pasadasPorJornada = (datos: Datos) => {
@@ -56,9 +57,10 @@ export function EditarPlanCampana({ datos, campana: c, listo, cancelar }: { dato
     try {
       await api.guardarCampana(datosCampanaCambio(c.id, {
         nombre: nombre.trim(), nota: nota.trim(), tropas, desde, hasta: c.estado === 'cerrada' ? c.hasta ?? hasta : hasta,
-        plan: r.dias.length || ver.campos.length || ver.trabajos.length ? { dias: r.dias, ver } : null,
+        plan: r.dias.length || ver.campos.length || ver.trabajos.length || c.plan?.protocolo ? { ...(c.plan ?? {}), dias: r.dias, ver } : null,
       }));
-      for (const j of r.jornadas) {
+      // en un protocolo cada jornada es de un día del protocolo (no de una fecha): no se mueven aquí
+      for (const j of c.plan?.protocolo ? [] : r.jornadas) {
         const vieja = jornadas.find((x) => x.id === j.id)!;
         await api.guardarJornada(datosJornadaCambio(j.id, {
           fecha: j.fecha, tipo: tipoDeTrabajos(j.trabajos), actividades: { ...actividadesDeTrabajos(j.trabajos), ver: vieja.actividades.ver ?? ver }, nota: j.detalle || vieja.nota,
@@ -124,7 +126,12 @@ export function EditarPlanCampana({ datos, campana: c, listo, cancelar }: { dato
 
 /** Editar los trabajos (y nombre, nota, fecha y lo que se ve en la manga) de una jornada abierta. */
 export function EditarTrabajosJornada({ datos, jornada: j, listo, cancelar }: { datos: Datos; jornada: Jornada; listo: (t: string) => Promise<void>; cancelar: () => void }) {
-  const [trabajos, setTrabajos] = useState<TrabajoJornada[]>(() => trabajosDe(j));
+  // v0.9.15: en un día de protocolo, su trabajo reproductivo es la estructura del día y no se cambia aquí; se agregan o
+  // quitan los trabajos extra (vacuna, desparasitación, pesaje…)
+  const prot = j.actividades.protocolo ?? null;
+  const fijos = useMemo(() => (prot ? trabajosDe(j).filter((t) => t.clase === 'reproductivo') : []), [j, prot]);
+  const [trabajosE, setTrabajos] = useState<TrabajoJornada[]>(() => trabajosDe(j).filter((t) => !fijos.some((f) => f.id === t.id)));
+  const trabajos = useMemo(() => [...fijos, ...trabajosE], [fijos, trabajosE]);
   const [ver, setVer] = useState<VerManga>(j.actividades.ver ?? { campos: [], trabajos: [] });
   const [nombre, setNombre] = useState(j.nombre);
   const [nota, setNota] = useState(j.nota);
@@ -145,7 +152,7 @@ export function EditarTrabajosJornada({ datos, jornada: j, listo, cancelar }: { 
     if (pasaron && quitados.length && !window.confirm(`Quitas ${quitados.map(nombreTrabajo).join(', ')}. Lo ya registrado de los ${num(pasaron)} animales que pasaron se conserva. ¿Guardas?`)) return;
     setGuardando(true);
     try {
-      await api.guardarJornada(datosJornadaCambio(j.id, { nombre: nombre.trim(), nota: nota.trim(), fecha, tipo: tipoDeTrabajos(trabajos), actividades: { ...actividadesDeTrabajos(trabajos), ver } }));
+      await api.guardarJornada(datosJornadaCambio(j.id, { nombre: nombre.trim(), nota: nota.trim(), fecha, tipo: tipoDeTrabajos(trabajos), actividades: { ...actividadesDeTrabajos(trabajos), ver, ...(prot ? { protocolo: prot } : {}) } }));
       await listo(`Trabajos de «${nombre.trim()}» guardados.`);
     } catch (err) {
       setError('No se guardó: ' + api.textoError(err));
@@ -162,8 +169,9 @@ export function EditarTrabajosJornada({ datos, jornada: j, listo, cancelar }: { 
           {pasaron ? `Ya pasaron ${num(pasaron)} animales: lo que se les registró se conserva aunque cambies los trabajos.` : 'Todavía no pasó ningún animal.'}
           {campana ? ` Es una jornada de la campaña «${campana.nombre}» (el plan de la campaña no cambia; para eso, «Editar el plan»).` : ''}
         </span>
-        <h2 className="paso">Trabajos de esta jornada</h2>
-        <EditorTrabajos datos={datos} trabajos={trabajos} setTrabajos={setTrabajos} tropasCampana={campana?.tropas} />
+        <h2 className="paso">{prot ? 'Trabajos extra de este día del protocolo' : 'Trabajos de esta jornada'}</h2>
+        {prot && <span className="aviso info"><span>{textoEtapa(prot)} del protocolo: <strong>{fijos.map(nombreTrabajo).join(', ')}</strong> no se cambia aquí (es lo que se hace ese día). Abajo agregas o quitas trabajos extra para todas las de la lista.</span></span>}
+        <EditorTrabajos datos={datos} trabajos={trabajosE} setTrabajos={setTrabajos} tropasCampana={campana?.tropas} />
         <h2 className="paso">Fecha y nombre</h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
           <label className="campo" style={{ gridColumn: '1 / -1' }}>Nombre
