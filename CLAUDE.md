@@ -977,3 +977,9 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   arriba de la ficha cada vez que pasa. Con el Excel real: 11 candidatas de la IATF N.º 8.
 - Tratamiento: motivo obligatorio en el trabajo aislado y opcional en el trabajo de la jornada (`TrabajoJornada.motivo`
   → `eventos_sanidad.motivo`).
+
+## Ajustes del 26/10/2026, 20:40 (v0.9.10)
+- El día de la inseminación el toro asignado va solo en «Trabajo de hoy», en una línea (la línea de la ficha se oculta
+  cuando la jornada tiene servicio). «NO INSEMINADA» / «NO TRANSFERIDA» (`noServir`): pide el motivo
+  (`MOTIVOS_NO_SERVIR`) y deja `noTrab` = «No inseminada: …» (solo la asistencia, sin servicio); «Sí se trabajó:
+  deshacer» vuelve a poner el toro asignado. Botón «Descarte» visible junto a «+ Trabajo aislado» (además de Otras acciones).

@@ -1415,3 +1415,14 @@ button.linea-preg:hover { background: #fff; }
 .celda-toro.cambiado { border-color: var(--ambar); background: var(--ambar-suave); }
 .descarte-manual { border-color: var(--rojo); }
 .caja-pasada.rojo { background: var(--rojo-suave); border-color: var(--rojo); color: var(--rojo-texto); }
+/* v0.9.10: toro asignado compacto, en una línea; NO INSEMINADA */
+.toro-servicio { flex-wrap: nowrap; padding: 6px 10px; gap: 10px; border-width: 2px; }
+.toro-servicio .k { flex: 0 0 auto; font-size: 11px; }
+.toro-servicio .v { flex: 1 1 auto; min-width: 0; font-size: 18px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.no-servir { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.boton.no-insem { min-height: 38px; padding: 0 16px; border: 2px solid var(--rojo); background: #fff; color: var(--rojo); font-weight: 900; letter-spacing: 0.04em; }
+.boton.no-insem:hover { background: var(--rojo); color: #fff; }
+.descarte-btn { border-color: var(--rojo); color: var(--rojo); font-weight: 800; }
+.descarte-btn.on { background: var(--rojo); color: #fff; }
+.toro-servicio { grid-column: 1 / -1; width: 100%; box-sizing: border-box; }
+.toro-servicio .boton { white-space: nowrap; flex: 0 0 auto; }

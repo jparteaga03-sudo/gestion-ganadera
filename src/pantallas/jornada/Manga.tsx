@@ -60,6 +60,8 @@ interface Props {
 
 const horaAhora = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, '0'); return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
 const fmtN = (v: number | null) => (v === null ? '' : num(v, 1).replace(',0', ''));
+/** Por qué no se inseminó o no se transfirió una vaca que vino el día del servicio. */
+const MOTIVOS_NO_SERVIR = ['Sin celo / no respondió', 'Perdió el implante', 'Preñada', 'Enferma o en tratamiento', 'Moco o útero sucio', 'Condición corporal baja', 'Se acabó el semen'];
 const datosVacios = (leido: string, por: string, fueraDeLista: boolean): DatosPasada => ({ leido, por, peso: null, cc: null, calif: null, nota: '', noTrab: null, fueraDeLista });
 
 /** Resumen de una pasada en una línea: «Buena · 412 kg · CC 3,5» o «No se trabajó: enferma». */
@@ -105,7 +107,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const [ccTxt, setCcTxt] = useState('');
   const [pesoPend, setPesoPend] = useState<{ v: number; txt: string } | null>(null);
   const [notaTxt, setNotaTxt] = useState('');
-  const [motivoForm, setMotivoForm] = useState<{ tipo: 'Refugo' | 'Descarte' | 'noTrab'; motivo: string } | null>(null);
+  const [motivoForm, setMotivoForm] = useState<{ tipo: 'Refugo' | 'Descarte' | 'noTrab' | 'noServir'; motivo: string; que?: string } | null>(null);
   const [campoAviso, setCampoAviso] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [errorGuardar, setErrorGuardar] = useState('');
@@ -393,7 +395,12 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     const motivo = motivoForm.motivo.trim();
     if (!motivo) { setCampoAviso('Elige o escribe el motivo.'); return; }
     setCampoAviso('');
-    if (motivoForm.tipo !== 'noTrab') {
+    if (motivoForm.tipo === 'noServir') {
+      // no se inseminó (o no se transfirió): queda solo la asistencia con el motivo
+      cambiar(actual, { noTrab: { motivo: `No ${motivoForm.que ?? 'inseminada'}: ${motivo}` }, servicio: null, transferencia: null, calif: null });
+      setMotivoForm(null);
+      enfocarScan();
+    } else if (motivoForm.tipo !== 'noTrab') {
       const noTrab: NoTrabajar = { motivo, refugo: true };
       cambiar(actual, { calif: motivoForm.tipo, noTrab });
       setMotivoForm(null);
@@ -795,7 +802,12 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <h2 style={{ fontSize: 16 }}>Trabajo de hoy</h2>
-              {actual && animal && !noTrabajada && <button type="button" className="boton chico aislado-btn" onClick={() => setAislado(aislado ? null : 'nuevo')}>+ Trabajo aislado</button>}
+              {actual && animal && (
+                <span className="fila" style={{ gap: 6 }}>
+                  <button type="button" className={'boton chico descarte-btn' + (actual.datos.descarte ? ' on' : '')} title="Marcar como candidata a descarte (con el motivo)" onClick={() => setDescForm(actual.datos.descarte?.motivo ?? '')}>{actual.datos.descarte ? '✓ Descarte' : 'Descarte'}</button>
+                  {!noTrabajada && <button type="button" className="boton chico aislado-btn" onClick={() => setAislado(aislado ? null : 'nuevo')}>+ Trabajo aislado</button>}
+                </span>
+              )}
             </div>
             <span style={{ fontSize: 13, color: 'var(--texto-2)' }}>
               {!actual ? 'Lee un animal para empezar.' : noTrabajada ? (d!.noTrab!.escapo ? 'Se escapó de la manga: si vuelve a pasar hoy, léela de nuevo y se trabaja.' : `No se trabajó («${d!.noTrab!.motivo}»). Queda la asistencia.`) : `${num(tareas.filter((t) => t.hecha).length)} de ${num(tareas.length)} tareas hechas.`}
@@ -841,11 +853,11 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
               )}
               {motivoForm && (
                 <div className="form-notrab">
-                  <span className="titulo">{motivoForm.tipo === 'Refugo' ? 'Motivo del refugo' : motivoForm.tipo === 'Descarte' ? 'Motivo del descarte' : 'Motivo para no trabajarla'}</span>
+                  <span className="titulo">{motivoForm.tipo === 'noServir' ? `¿Por qué no fue ${motivoForm.que ?? 'inseminada'}?` : motivoForm.tipo === 'Refugo' ? 'Motivo del refugo' : motivoForm.tipo === 'Descarte' ? 'Motivo del descarte' : 'Motivo para no trabajarla'}</span>
                   {/* el motivo del descarte se escribe a mano (decisión del 25/10/2026); refugo y no trabajar traen atajos */}
                   {motivoForm.tipo !== 'Descarte' && (
                     <div className="chips-motivo">
-                      {(motivoForm.tipo === 'Refugo' ? MOTIVOS_REFUGO : MOTIVOS_NO_TRABAJAR).map((m) => (
+                      {(motivoForm.tipo === 'Refugo' ? MOTIVOS_REFUGO : motivoForm.tipo === 'noServir' ? MOTIVOS_NO_SERVIR : MOTIVOS_NO_TRABAJAR).map((m) => (
                         <button key={m} className={motivoForm.motivo === m ? 'on' : ''} onClick={() => setMotivoForm({ ...motivoForm, motivo: m })}>{m}</button>
                       ))}
                     </div>
@@ -856,7 +868,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmarMotivo(); } }}
                   />
                   <div className="acciones">
-                    <button className="principal" onClick={confirmarMotivo}>{motivoForm.tipo === 'Refugo' ? 'Refugar' : motivoForm.tipo === 'Descarte' ? 'Descartar' : 'No trabajar'}</button>
+                    <button className="principal" onClick={confirmarMotivo}>{motivoForm.tipo === 'noServir' ? `No ${motivoForm.que ?? 'inseminada'}` : motivoForm.tipo === 'Refugo' ? 'Refugar' : motivoForm.tipo === 'Descarte' ? 'Descartar' : 'No trabajar'}</button>
                     <button className="boton" onClick={() => { setMotivoForm(null); setCampoAviso(''); enfocarScan(); }}>Cancelar</button>
                   </div>
                 </div>
@@ -864,6 +876,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
               {animal && (
                 <TrabajosManga
                   key={actual.id} ts={tsA} d={d} animal={animal} fechaJornada={j.fecha} asignado={toroDe(animal.id)}
+                  noServir={(que) => { setMotivoForm({ tipo: 'noServir', motivo: '', que }); setCampoAviso(''); }}
                   sinFechaServicio={!prenezDe(animal, (reproPor.get(animal.id) ?? []).filter((e) => !(trabajosPor.get(animal.id) ?? []).some((x) => x.pasadaId === actual.id && e.id === 'manga-' + x.id)), (trabajosPor.get(animal.id) ?? []).filter((e) => e.pasadaId !== actual.id), j.fecha)} tropas={tropasManga} lotesTodos={lotesTodos} opcionesToro={opcionesToro} enfocarScan={enfocarScan}
                   recomendada={(() => { const rec = dividir?.rangos?.length && d.peso !== null ? tropaPorPeso(dividir.rangos, d.peso) : null; const r = rec ? dividir!.rangos!.find((x) => x.tropa === rec) : null; return rec && r ? { tropa: rec, por: `${fmtN(d.peso)} kg: ${txtRango(r)}` } : null; })()}
                   darDeBaja={() => editarAnimal?.(animal.id, ts.find((t) => t.clase === 'baja')?.sub === 'venta' ? 'venta' : 'baja')}
@@ -959,8 +972,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
           {actual && d && noTrabajada && (
             <div className="caja-pasada ambar">
               <span className="t">{d.noTrab!.escapo ? 'Se escapó de la manga' : `No se trabajó: ${d.noTrab!.motivo}`}</span>
-              <span className="l">{d.noTrab!.escapo ? 'Queda la asistencia. Si vuelve a pasar hoy, léela de nuevo y se trabaja.' : 'Queda la asistencia. Para trabajarla igual, toca «Trabajar de todos modos».'}</span>
-              <div><button className="boton chico" onClick={() => { cambiar(actual, { noTrab: null }); enfocarSiguiente('scan'); }}>Trabajar de todos modos</button></div>
+              <span className="l">{d.noTrab!.escapo ? 'Queda la asistencia. Si vuelve a pasar hoy, léela de nuevo y se trabaja.' : /^No (inseminada|transferida)/.test(d.noTrab!.motivo) ? 'Queda solo la asistencia. Si fue un error, toca «Sí se trabajó: deshacer».' : 'Queda la asistencia. Para trabajarla igual, toca «Trabajar de todos modos».'}</span>
+              <div><button className="boton chico" onClick={() => { const t = actA.servicio ? toroDe(actual.animalId)?.toro : ''; cambiar(actual, { noTrab: null, ...(t ? { servicio: { toro: t } } : {}) }); enfocarSiguiente('scan'); }}>{/^No (inseminada|transferida)/.test(d!.noTrab!.motivo) ? 'Sí se trabajó: deshacer' : 'Trabajar de todos modos'}</button></div>
             </div>
           )}
           {actual && d && descForm !== null && (

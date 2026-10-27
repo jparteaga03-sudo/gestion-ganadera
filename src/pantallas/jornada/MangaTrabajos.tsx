@@ -61,12 +61,14 @@ interface PropsTrabajos {
   sinFechaServicio?: boolean;
   /** Fecha de la jornada (la gestación estimada es a esa fecha). */
   fechaJornada?: string;
-  /** Toro asignado antes (si hay, se muestra en grande y se usa; la lista del catálogo solo si no hay o se cambia). */
+  /** Toro asignado antes (si hay, se muestra y se usa; la lista del catálogo solo si no hay o se cambia). */
   asignado?: AsignacionToro | null;
+  /** «NO INSEMINADA» / «NO TRANSFERIDA»: pide el motivo y deja solo la asistencia. */
+  noServir?: (que: 'inseminada' | 'transferida') => void;
 }
 
 /** Los bloques de la derecha para los trabajos que no son calificación, peso, condición, leche ni aspiración. */
-export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, recomendada, opcionesToro, darDeBaja, enfocarScan, sinFechaServicio, fechaJornada, asignado }: PropsTrabajos) {
+export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, recomendada, opcionesToro, darDeBaja, enfocarScan, sinFechaServicio, fechaJornada, asignado, noServir }: PropsTrabajos) {
   const [servicio, setServicio] = useState(d.servicio?.toro ?? '');
   const [cambiandoToro, setCambiandoToro] = useState(!asignado || (!!d.servicio?.toro && d.servicio.toro !== asignado.toro));
   const [gestTxt, setGestTxt] = useState(d.diag?.dias ? String(Math.round((d.diag.dias / DIAS_POR_MES) * 10) / 10).replace('.', ',') : '');
@@ -116,10 +118,9 @@ export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, reco
         <div className="campos-manga">
           {tiene('servicio') && asignado && !cambiandoToro && (
             <div className="ancho toro-servicio">
-              <span className="k">Inseminar con el toro asignado</span>
-              <span className="v">{asignado.toro}</span>
-              <span className="d">{asignado.origen}{asignado.fecha ? ` · ${fmt(asignado.fecha)}` : ''}</span>
-              <button type="button" className="boton chico" onClick={() => { setCambiandoToro(true); setServicio(''); }}>✎ Usar otro toro</button>
+              <span className="k">Toro asignado</span>
+              <span className="v" title={`${asignado.origen}${asignado.fecha ? ` · ${fmt(asignado.fecha)}` : ''}`}>{asignado.toro}</span>
+              <button type="button" className="boton chico" onClick={() => { setCambiandoToro(true); setServicio(''); }}>✎ Usar otro</button>
             </div>
           )}
           {tiene('servicio') && (!asignado || cambiandoToro) && (
@@ -137,6 +138,13 @@ export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, reco
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); cambiar({ transferencia: embrion.trim() ? { embrion: embrion.trim() } : null }); enfocarScan(); } }} />
             </label>
           )}
+        </div>
+      )}
+      {noServir && (tiene('servicio') || tiene('transferencia')) && (
+        <div className="ancho no-servir">
+          {tiene('servicio') && <button type="button" className="boton no-insem" onClick={() => noServir('inseminada')}>NO INSEMINADA</button>}
+          {tiene('transferencia') && <button type="button" className="boton no-insem" onClick={() => noServir('transferida')}>NO TRANSFERIDA</button>}
+          <span className="suave">Pide el motivo y queda solo la asistencia.</span>
         </div>
       )}
       {tiene('diagnostico') && (
