@@ -956,3 +956,24 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
 - **AVANCE**: «La lista por tropa» incluye a los que vinieron de otras tropas (`porLote`). «Asistentes por tropa y por
   horario»: desde – hasta escritos a mano (`leerHora`, `enHorario`), por su tropa o por la tropa a la que va, filtros por
   tropa y trabajadas, Excel.
+
+## Pedidos del 26/10/2026, noche (v0.9.9)
+- Gráfico de asistencia al protocolo: más chico y **solo cuando la jornada (o un trabajo aislado) es de protocolo
+  reproductivo** (reproductivo › Día 0, día del protocolo, inseminación, transferencia). Lo de la manga de hoy se suma al
+  protocolo en que está la vaca (no lo reemplaza).
+- **Toro asignado** (`packages/reglas/src/toroAsignado.ts`): la asignación más nueva hecha después del último servicio
+  (eventos_trabajo tipo `toro` de la manga o de REPRODUCCIÓN › Toros asignados; Día 0 del Excel con TORO ASIGNADO); la
+  de la campaña manda; un toro vacío = se quitó. En la manga, el día de la inseminación se ve «Inseminar con el toro
+  asignado» en grande y se usa solo; «Usar otro toro» abre el catálogo; si no tiene, el catálogo directo. En otras
+  jornadas de protocolo, la línea «Toro asignado» con ✎ Cambiar / + Asignar (`datosToroAsignado`, origen «Manga …»).
+  REPRODUCCIÓN › **Toros asignados** (`repro/TorosAsignados.tsx`): filtros por cualquier dato + «Toro asignado», casilla
+  por vaca y «Asignar a las N que se ven»; se guarda al tocar Guardar.
+- Ternero al pie: aviso grande naranja arriba de la ficha (`AvisoTerneroAlPie`), con si su ternero ya pasó hoy.
+- **Candidatas a descarte**: no hay reglas automáticas todavía (las de infertilidad quedan para cuando el dueño
+  confirme los parámetros). Fuentes: la última calificación DESCARTE (Día 0 en la manga o Excel), la marca «Candidata a
+  descarte…» de «Otras acciones» en cualquier jornada (`DatosPasada.descarte` → calificación Descarte con el motivo) y el
+  «Resultado final: Descarte» de un protocolo del Excel con su MOTIVO (`eventosDescarte`). Sale de candidatas con una
+  calificación Buena/Regular o un servicio posterior (el mismo día gana la marca). En la manga el motivo se avisa en rojo
+  arriba de la ficha cada vez que pasa. Con el Excel real: 11 candidatas de la IATF N.º 8.
+- Tratamiento: motivo obligatorio en el trabajo aislado y opcional en el trabajo de la jornada (`TrabajoJornada.motivo`
+  → `eventos_sanidad.motivo`).

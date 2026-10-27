@@ -8,10 +8,13 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import type { CSSProperties } from 'react';
 import type { DatosPasada, Jornada, NoTrabajar, Pasada } from '../../../packages/reglas/src/jornada.ts';
 import {
-  CALIF_OPCIONES, MOTIVOS_NO_TRABAJAR, MOTIVOS_REFUGO, MOTIVO_ESCAPO, RANGO_CC, RANGO_PESO, califConMotivo, enLista, leerLectura, leerNumero, pesoRaro, resumirJornada,
+  CALIF_OPCIONES, MOTIVOS_DESCARTE, MOTIVOS_NO_TRABAJAR, MOTIVOS_REFUGO, MOTIVO_ESCAPO, RANGO_CC, RANGO_PESO, califConMotivo, enLista, leerLectura, leerNumero, pesoRaro, resumirJornada,
   trabajosDePasada, ultimoPesoAntes,
 } from '../../../packages/reglas/src/jornada.ts';
 import { prenezDe } from '../../datos/gestacionAnimal.ts';
+import { toroAsignado } from '../../../packages/reglas/src/toroAsignado.ts';
+import { candidatasDescarte, eventosDescarte } from '../../../packages/reglas/src/descarte.ts';
+import { terneroAlPie } from '../../../packages/reglas/src/familia.ts';
 import type { ClaseTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { nuevoTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { ultimaPrueba } from '../../../packages/reglas/src/sanidad.ts';
@@ -31,7 +34,7 @@ import { ESTADO_PENDIENTE, detallePendiente } from '../../../packages/reglas/src
 import MangaAsocebu from '../asocebu/MangaAsocebu.tsx';
 import { AvisosAlertaManga, BotonAlertaManga } from './AlertasManga.tsx';
 import type { TabHistorial } from './Historiales.tsx';
-import { BloqueCria, BloqueGestacion, LineaAspiracion, LineaGenealogia, LineaProtocolo, PanelHistorial, TABS_HISTORIAL, estadoAsocebu } from './Historiales.tsx';
+import { AvisoTerneroAlPie, LineaToroAsignado, BloqueCria, BloqueGestacion, LineaAspiracion, LineaGenealogia, LineaProtocolo, PanelHistorial, TABS_HISTORIAL, estadoAsocebu } from './Historiales.tsx';
 import type { Animal, EventoTrabajo } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
 import Ficha from '../Ficha.tsx';
@@ -90,6 +93,9 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   // los trabajos de la pasada: los de la jornada y los aislados que se agregaron para este animal
   const tsA = useMemo(() => (actual ? trabajosDePasada(j, actual.datos) : ts), [j, actual, ts]);
   const actA = useMemo(() => cargasDe(tsA), [tsA]);
+  /** El gráfico de asistencia solo va cuando lo de hoy es un protocolo reproductivo (IATF o FIV). */
+  const esProtocolo = tsA.some((t) => t.clase === 'reproductivo' && ['dia0', 'preservicio', 'inseminacion', 'transferencia'].includes(t.sub));
+  const [descForm, setDescForm] = useState<string | null>(null);
   const [aislado, setAislado] = useState<{ clase: ClaseTrabajo; sub?: string } | 'nuevo' | null>(null);
   // v0.9.8: sonido y animación al leer un animal (se pueden apagar)
   const [sonido, setSonido] = useState(() => { try { return localStorage.getItem('manga-sonido') !== 'no'; } catch { return true; } });
@@ -143,6 +149,14 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     for (const e of datos.eventos) m.set(e.animalId, [...(m.get(e.animalId) ?? []), e]);
     return m;
   }, [datos.eventos]);
+  /** Toro asignado antes de la inseminación (campaña, Día 0 en la manga, Excel o REPRODUCCIÓN › Toros asignados). */
+  const toroDe = useCallback((id: string) => toroAsignado(
+    datos.trabajos.filter((e) => e.animalId === id && !(actual && e.pasadaId === actual.id && actual.animalId === id)),
+    reproPor.get(id) ?? [],
+    { antesDe: j.fecha, campana: j.campanaId ? datos.miembros.find((m) => m.campanaId === j.campanaId && m.animalId === id)?.toro ?? '' : '' },
+  ), [datos.trabajos, datos.miembros, reproPor, j.fecha, j.campanaId, actual?.id]);
+  /** Candidatas a descarte (manuales, de la manga o del Excel): el motivo se ve cada vez que pasan. */
+  const candidatas = useMemo(() => new Map(candidatasDescarte(eventosDescarte(datos.trabajos, datos.eventos), () => true).map((c) => [c.animalId, c])), [datos.trabajos, datos.eventos]);
   const pasaronHoy = useMemo(() => new Map(suyas.map((p) => [p.animalId, p.hora.slice(0, 5)])), [suyas]);
   const [asoRevisado, setAsoRevisado] = useState<Map<string, Partial<Record<string, { estado: string }>>>>(new Map());
   useEffect(() => { leerAsocebu().then((d) => setAsoRevisado(estadosActuales(d.estados))).catch(() => undefined); }, [datos.animales]);
@@ -270,6 +284,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     const ya = suyas.filter((p) => p.animalId === a.id).pop();
     setHistorial(null);
     setAislado(null);
+    setDescForm(null);
     setLlegada((n) => n + 1);
     if (ya) {
       sonar('repetido');
@@ -299,7 +314,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
       enfocarSiguiente('scan', cargasDe(trabajosDePasada(j, ya.datos)));
       return;
     }
-    const toroCampana = j.campanaId ? datos.miembros.find((m) => m.campanaId === j.campanaId && m.animalId === a.id)?.toro ?? '' : '';
+    const toroCampana = toroDe(a.id)?.toro ?? '';
     const pre = preasignada(a.id);
     const p: Pasada = {
       id: nuevoId(), jornadaId: j.id, animalId: a.id, hora: horaAhora(), orden: (suyas[suyas.length - 1]?.orden ?? 0) + 1,
@@ -315,7 +330,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     setPesoTxt('');
     setCcTxt('');
     setNotaTxt('');
-    setToroTxt(j.campanaId ? datos.miembros.find((m) => m.campanaId === j.campanaId && m.animalId === a.id)?.toro ?? '' : '');
+    setToroTxt(toroCampana);
     setAmTxt('');
     setPmTxt('');
     setOpuTxt({ a: '', v: '' });
@@ -533,6 +548,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     if (!actual) return;
     if (v === 'notrab') setMotivoForm({ tipo: 'noTrab', motivo: '' });
     else if (v === 'anular') void anular();
+    else if (v === 'descarte') { setDescForm(actual.datos.descarte?.motivo ?? ''); }
+    else if (v === 'nodescarte') { cambiar(actual, { descarte: null }); enfocarScan(); }
     else if (v === 'escapo') {
       cambiar(actual, { noTrab: { motivo: MOTIVO_ESCAPO, escapo: true }, calif: null });
       setBanda({ n: 'ambar', t: 'Se escapó: si vuelve a pasar hoy, te aviso', d: `N.º ${num(actual.orden)} de hoy · ${actual.hora.slice(0, 5)}` });
@@ -565,6 +582,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     const pos = positivas.get(a.id);
     if (pos && pos.resultado === 'Positivo') L.push({ t: `Positiva a brucelosis (${fmt(pos.fecha)})${esLoteAislado(a.lote) ? '' : ' · No está en el lote aislado'}`, n: 'rojo' });
     for (const r of retiros.filter((x) => x.animal === a.id)) L.push({ t: `Retiro por ${ixSan.nombre(r.producto)}: ${[r.leche && `leche hasta ${fmt(r.leche)}`, r.carne && `carne hasta ${fmt(r.carne)}`].filter(Boolean).join(' · ')}`, n: 'rojo' });
+    const c = candidatas.get(a.id);
+    if (c && !conBaja(a)) L.unshift({ t: `Candidata a descarte desde el ${fmt(c.fecha)} (${c.trabajo}): ${c.motivo}`, n: 'rojo' });
     for (const t of datos.alertas.get(a.id) ?? []) L.push({ t, n: 'ambar' });
     return L;
   };
@@ -745,15 +764,6 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   {animal.estadoRepro && <span className="loseta" style={{ '--c': colorRepro(animal.estadoRepro) } as CSSProperties}><span className="k">Reproductivo{detallePendiente(animal, hoy) ? ` · ${detallePendiente(animal, hoy)}` : ''}</span><span className="v">{animal.estadoRepro === ESTADO_PENDIENTE ? 'PENDIENTE DE CONFIRMACIÓN' : animal.estadoRepro}</span></span>}
                   {campana && destinos.get(animal.id) && <span className="loseta destino" style={{ '--c': colorTropa(destinos.get(animal.id)!, [...lotesTodos, ...campana.tropas]) } as CSSProperties}><span className="k">Va a la tropa</span><span className="v">{destinos.get(animal.id)}</span></span>}
                 </div>
-                <VerExtras animal={animal} ver={j.actividades.ver} trabajos={elegibles} />
-                <BloqueGestacion a={animal} eventos={repro} trabajos={trabajosPor.get(animal.id) ?? []} hoy={j.fecha} diagHoy={d.diag ?? null} />
-                <LineaProtocolo eventos={repro} hoy={j.fecha} />
-                <div className="botones-historial">
-                  {TABS_HISTORIAL.map((t) => <button key={t.k} onClick={() => setHistorial(t.k)}>{t.t} <span className="ed">ver y editar</span></button>)}
-                </div>
-                <BloqueCria a={animal} familia={familia} porId={porId} pasaronHoy={pasaronHoy} lotesDestino={campana ? destinos : undefined} partos={datos.partos} />
-                <LineaAspiracion eventos={repro} manga={(trabajosPor.get(animal.id) ?? []).filter((e) => e.fecha && e.fecha < j.fecha)} />
-                <LineaGenealogia a={animal} familia={familia} porId={porId} eventosMadre={madreId ? reproPor.get(madreId) ?? [] : []} />
                 {avisosAnimal(animal).length > 0 && (
                   <div className="atencion">
                     {avisosAnimal(animal).map((x, i) => (
@@ -764,6 +774,18 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                     ))}
                   </div>
                 )}
+                {(() => { const t = terneroAlPie(animal, familia, porId); return t ? <AvisoTerneroAlPie t={t} pasoHoy={pasaronHoy.get(t.id)} destino={campana ? destinos.get(t.id) : undefined} /> : null; })()}
+                <VerExtras animal={animal} ver={j.actividades.ver} trabajos={elegibles} />
+                <BloqueGestacion a={animal} eventos={repro} trabajos={trabajosPor.get(animal.id) ?? []} hoy={j.fecha} diagHoy={d.diag ?? null} />
+                <LineaToroAsignado animal={animal} asignado={toroDe(animal.id)} opciones={opcionesToro} fecha={j.fecha} jornada={j.nombre} datos={datos} recargar={recargar}
+                  mostrar={!actA.servicio && (esProtocolo || !!toroDe(animal.id))} enUso={d.servicio?.toro || d.toro || ''} />
+                {esProtocolo && <LineaProtocolo eventos={repro} hoy={j.fecha} />}
+                <div className="botones-historial">
+                  {TABS_HISTORIAL.map((t) => <button key={t.k} onClick={() => setHistorial(t.k)}>{t.t} <span className="ed">ver y editar</span></button>)}
+                </div>
+                <BloqueCria a={animal} familia={familia} porId={porId} pasaronHoy={pasaronHoy} lotesDestino={campana ? destinos : undefined} partos={datos.partos} />
+                <LineaAspiracion eventos={repro} manga={(trabajosPor.get(animal.id) ?? []).filter((e) => e.fecha && e.fecha < j.fecha)} />
+                <LineaGenealogia a={animal} familia={familia} porId={porId} eventosMadre={madreId ? reproPor.get(madreId) ?? [] : []} />
               </div>
             );
           })()}
@@ -841,7 +863,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
               )}
               {animal && (
                 <TrabajosManga
-                  key={actual.id} ts={tsA} d={d} animal={animal} fechaJornada={j.fecha}
+                  key={actual.id} ts={tsA} d={d} animal={animal} fechaJornada={j.fecha} asignado={toroDe(animal.id)}
                   sinFechaServicio={!prenezDe(animal, (reproPor.get(animal.id) ?? []).filter((e) => !(trabajosPor.get(animal.id) ?? []).some((x) => x.pasadaId === actual.id && e.id === 'manga-' + x.id)), (trabajosPor.get(animal.id) ?? []).filter((e) => e.pasadaId !== actual.id), j.fecha)} tropas={tropasManga} lotesTodos={lotesTodos} opcionesToro={opcionesToro} enfocarScan={enfocarScan}
                   recomendada={(() => { const rec = dividir?.rangos?.length && d.peso !== null ? tropaPorPeso(dividir.rangos, d.peso) : null; const r = rec ? dividir!.rangos!.find((x) => x.tropa === rec) : null; return rec && r ? { tropa: rec, por: `${fmtN(d.peso)} kg: ${txtRango(r)}` } : null; })()}
                   darDeBaja={() => editarAnimal?.(animal.id, ts.find((t) => t.clase === 'baja')?.sub === 'venta' ? 'venta' : 'baja')}
@@ -941,6 +963,25 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
               <div><button className="boton chico" onClick={() => { cambiar(actual, { noTrab: null }); enfocarSiguiente('scan'); }}>Trabajar de todos modos</button></div>
             </div>
           )}
+          {actual && d && descForm !== null && (
+            <div className="form-notrab descarte-manual">
+              <span className="titulo">Candidata a descarte: ¿por qué?</span>
+              <div className="chips-motivo">
+                {MOTIVOS_DESCARTE.map((m) => <button key={m} type="button" className={descForm === m ? 'on' : ''} onClick={() => setDescForm(m)}>{m}</button>)}
+              </div>
+              <input type="text" value={descForm} autoFocus placeholder="Escribe el motivo o toca uno de arriba" aria-label="Motivo del descarte"
+                onChange={(e) => setDescForm(e.currentTarget.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && descForm.trim()) { e.preventDefault(); cambiar(actual, { descarte: { motivo: descForm.trim() } }); setDescForm(null); enfocarScan(); } }} />
+              <div className="acciones">
+                <button className="principal" disabled={!descForm.trim()} onClick={() => { cambiar(actual, { descarte: { motivo: descForm.trim() } }); setDescForm(null); enfocarScan(); }}>Marcar como candidata a descarte</button>
+                <button className="boton" onClick={() => { setDescForm(null); enfocarScan(); }}>Cancelar</button>
+              </div>
+              <span className="suave">Pasa a CANDIDATAS A DESCARTE con este motivo y se avisa cada vez que vuelva a la manga.</span>
+            </div>
+          )}
+          {actual && d?.descarte && descForm === null && (
+            <div className="caja-pasada rojo"><span className="t">Marcada hoy como candidata a descarte</span><span className="l">Motivo: {d.descarte.motivo}</span></div>
+          )}
           {actual && d && (
             <div className="pie-trabajo">
               <span className={'guardado' + (guardando ? ' pendiente' : '')}>
@@ -949,6 +990,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
               <select className="otras-acciones" aria-label="Otras acciones" value="" onChange={(e) => otraAccion(e.currentTarget.value)}>
                 <option value="">Otras acciones…</option>
                 {!noTrabajada && <option value="notrab">No trabajar (con motivo)</option>}
+                <option value="descarte">{d.descarte ? 'Cambiar el motivo de descarte…' : 'Marcar como candidata a descarte…'}</option>
+                {d.descarte && <option value="nodescarte">Quitar la marca de descarte de hoy</option>}
                 <option value="anular">Anular esta pasada</option>
                 {!d.noTrab?.escapo && <option value="escapo">Se escapó (te aviso si vuelve hoy)</option>}
               </select>

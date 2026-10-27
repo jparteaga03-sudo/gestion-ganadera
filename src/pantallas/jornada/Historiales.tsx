@@ -7,11 +7,12 @@ import type { ClaseTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { DIAS_GESTACION, leerGestacion, servicioEstimado } from '../../../packages/reglas/src/gestacion.ts';
 import { ESTADOS_REPRO, aplicaRepro, leerFecha } from '../../../packages/reglas/src/campos.ts';
 import * as api from '../../datos/api.ts';
-import { cambiosParaGuardar, datosGestacionEstimada, datosQuitarTrabajos } from '../../datos/convertir.ts';
+import { cambiosParaGuardar, datosGestacionEstimada, datosQuitarTrabajos, datosToroAsignado } from '../../datos/convertir.ts';
+import type { AsignacionToro } from '../../../packages/reglas/src/toroAsignado.ts';
 import { contarHijos, metodoConcepcion, terneroAlPie, ultimoParto } from '../../../packages/reglas/src/familia.ts';
 import { partosDeVaca } from '../../../packages/reglas/src/nacimientos.ts';
 import { SE_PASO, SIN_APLICAR, REFUGADA, etiquetaDia, esServicio, noAsistio, ordenarEventos, textoResultado } from '../../../packages/reglas/src/historial.ts';
-import { diasEntre, fmt, frases, sumarDias } from '../../../packages/reglas/src/texto.ts';
+import { diasEntre, fmt, frases, hoyLocal, sumarDias } from '../../../packages/reglas/src/texto.ts';
 import { textoServicio } from '../../../packages/reglas/src/gestacion.ts';
 import { prenezDe } from '../../datos/gestacionAnimal.ts';
 import type { Datos } from '../../App.tsx';
@@ -231,14 +232,17 @@ export function estadoAsocebu(a: Animal, registros: RegistroAsocebuBD[], revisad
  * aplicar, rojo refugo o vacía, ámbar se pasó, hueco no asistió, azul preñada.
  */
 export function LineaProtocolo({ eventos, hoy }: { eventos: EventoRepro[]; hoy?: string }) {
+  // lo de la manga de hoy (la inseminación de esta jornada) se suma al protocolo en que está la vaca, no lo reemplaza
+  const deHoy = eventos.filter((e) => e.id.startsWith('manga-') && !!hoy && e.fecha === hoy);
   const porPrograma = new Map<string, EventoRepro[]>();
-  for (const e of eventos) if (e.programa && e.fecha && e.tipo !== 'recomendacion' && e.tipo !== 'punto_partida') porPrograma.set(e.programa, [...(porPrograma.get(e.programa) ?? []), e]);
+  for (const e of eventos) if (e.programa && e.fecha && e.tipo !== 'recomendacion' && e.tipo !== 'punto_partida' && !deHoy.includes(e)) porPrograma.set(e.programa, [...(porPrograma.get(e.programa) ?? []), e]);
   // el protocolo más reciente (con días de protocolo o un servicio); un control o un diagnóstico suelto no es protocolo
   const esProt = (l: EventoRepro[]) => l.some((e) => ['preservicio', 'protocolo', 'inseminacion', 'transferencia'].includes(e.tipo));
   const progs = [...porPrograma.entries()].filter(([, l]) => esProt(l))
     .sort((x, y) => (Math.max(...y[1].map((e) => Date.parse(e.fecha!))) - Math.max(...x[1].map((e) => Date.parse(e.fecha!)))));
   if (!progs.length) return null;
-  const [nombre, evs] = progs[0];
+  const [nombre, evs0] = progs[0];
+  const evs = [...evs0, ...deHoy];
   const dias = ordenarEventos(evs);
   const ultimo = dias[dias.length - 1]?.fecha ?? null;
   const conDiag = dias.some((e) => e.tipo === 'diagnostico' || e.tipo === 'control');
@@ -259,7 +263,7 @@ export function LineaProtocolo({ eventos, hoy }: { eventos: EventoRepro[]; hoy?:
   const d0 = [...dias].reverse().find((e) => etiquetaDia(e) === 'Día 0' && e.resultado === 'Trabajada');
   const refugada = dias.some((e) => etiquetaDia(e) === 'Día 0' && e.resultado === REFUGADA) && !d0;
   if (enCurso && d0?.fecha && !refugada && !dias.some((e) => e.tipo === 'transferencia')) {
-    if (!dias.some((e) => etiquetaDia(e) === 'Día 8' && e.fecha! >= d0.fecha!)) proyectados.push({ etapa: 'Día 8', fecha: sumarDias(d0.fecha, 8) });
+    if (!dias.some((e) => (etiquetaDia(e) === 'Día 8' || e.tipo === 'inseminacion') && e.fecha! >= d0.fecha!)) proyectados.push({ etapa: 'Día 8', fecha: sumarDias(d0.fecha, 8) });
     if (!dias.some((e) => e.tipo === 'inseminacion')) proyectados.push({ etapa: 'IATF (Día 10)', fecha: sumarDias(d0.fecha, 10) });
     proyectados.push({ etapa: 'Diagnóstico', fecha: sumarDias(d0.fecha, 45) });
   }
@@ -371,9 +375,8 @@ export function BloqueCria({ a, familia, porId, pasaronHoy, lotesDestino, partos
     const np = partosDeVaca(a, familia, porId, partos);
     L.push({ k: 'Partos', v: np ? `${num(np)} ${np === 1 ? 'parto' : 'partos'}${up ? ` · Último el ${fmt(up)}` : ''}` : (a.categoria === 'Primípara' || a.categoria === 'Multípara' ? `${a.categoria.toLowerCase()} · Sin partos registrados en la app` : 'nunca parió') });
     if (t) {
-      const h = pasaronHoy.get(t.id);
+      // el ternero al pie va en un aviso grande aparte (AvisoTerneroAlPie); aquí solo el cuidado de no separarlos
       const dt = lotesDestino?.get(t.id) ?? '';
-      L.push({ k: 'Ternero al pie', v: `…${partesChip(t)[1]} · ${t.sexo === 'Macho' ? 'macho' : 'hembra'} · Nació el ${fmt(t.nacimiento)}${dt ? ` · Va a ${dt}` : ''}${h ? ` · Pasó hoy ${h}` : ' · Todavía no pasó hoy'}`, n: h ? 'ok' : 'ambar' });
       if (dt && destinoPropio && dt !== destinoPropio) L.push({ k: '¡Cuidado!', v: `Su ternero va a ${dt} y ella a ${destinoPropio}: quedarían separados`, n: 'rojo' });
     } else {
       L.push({ k: 'Ternero al pie', v: 'No tiene' });
@@ -381,6 +384,70 @@ export function BloqueCria({ a, familia, porId, pasaronHoy, lotesDestino, partos
   }
   if (!L.length) return null;
   return <div className="bloque-cria">{L.map((x) => <div key={x.k} className="linea"><span className="k">{x.k}</span><span className={'v ' + (x.n ?? '')}>{frases(x.v)}</span></div>)}</div>;
+}
+
+/** Ternero al pie: un aviso grande y de color, para no separarla de su cría. */
+export function AvisoTerneroAlPie({ t, pasoHoy, destino }: { t: Animal; pasoHoy?: string; destino?: string }) {
+  const meses = t.nacimiento ? Math.floor(diasEntre(t.nacimiento, hoyLocal()) / 30.4) : null;
+  return (
+    <div className="aviso-ternero" role="status">
+      <svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+        <path d="M6 15c0-4 3-6 6-6h9c4 0 7 3 7 7v3h-4v6h-3v-5h-8v5H10v-6H7z" /><path d="M6 15l-3-4M12 9l-1-4" /><circle cx="24" cy="14" r="1" fill="currentColor" />
+      </svg>
+      <div className="txt">
+        <strong>TIENE TERNERO AL PIE</strong>
+        <span>…{partesChip(t)[1]} · {t.sexo === 'Macho' ? 'Macho' : 'Hembra'}{t.nacimiento ? ` · Nació el ${fmt(t.nacimiento)}${meses !== null ? ` (${meses} ${meses === 1 ? 'mes' : 'meses'})` : ''}` : ''}{destino ? ` · Va a ${destino}` : ''}</span>
+      </div>
+      <span className={'paso ' + (pasoHoy ? 'si' : 'no')}>{pasoHoy ? `Su ternero pasó hoy ${pasoHoy}` : 'Su ternero todavía no pasó hoy'}</span>
+    </div>
+  );
+}
+
+/**
+ * Toro asignado para la inseminación (v0.9.9): lo que se asignó antes (campaña, Día 0, Excel o REPRODUCCIÓN) con un
+ * botón para cambiarlo; queda como una asignación nueva (origen «Manga · Toro asignado»).
+ */
+export function LineaToroAsignado({ animal, asignado, opciones, fecha, jornada, datos, recargar, mostrar, enUso }: {
+  animal: Animal; asignado: AsignacionToro | null; opciones: string[]; fecha: string; jornada: string; datos: Datos; recargar: () => Promise<void>;
+  mostrar: boolean; enUso: string;
+}) {
+  const [editando, setEditando] = useState(false);
+  const [txt, setTxt] = useState('');
+  const [error, setError] = useState('');
+  if (!mostrar || !aplicaRepro(animal)) return null;
+  const guardar = async (toro: string) => {
+    try {
+      await api.guardarTrabajos(datosToroAsignado([{ animalId: animal.id, toro }], fecha, `Manga · ${jornada}`, datos.info?.ultimaImportacion?.id ?? datos.importaciones[0]?.id ?? null, { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' }));
+      await recargar();
+      setEditando(false);
+      setError('');
+    } catch (err) {
+      setError('No se guardó: ' + api.textoError(err));
+    }
+  };
+  return (
+    <div className={'toro-asignado-manga' + (asignado ? '' : ' sin')}>
+      <span className="k">Toro asignado</span>
+      {!editando ? (
+        <>
+          <span className="v">{asignado ? asignado.toro : 'Ninguno todavía'}</span>
+          {asignado && <span className="d">{asignado.origen}{asignado.fecha ? ` · ${fmt(asignado.fecha)}` : ''}</span>}
+          {enUso && asignado && enUso !== asignado.toro && <span className="d rojo-txt">Hoy se usa otro: {enUso}</span>}
+          <button type="button" className="boton chico" onClick={() => { setTxt(asignado?.toro ?? ''); setEditando(true); }}>{asignado ? '✎ Cambiar' : '+ Asignar'}</button>
+        </>
+      ) : (
+        <span className="fila" style={{ gap: 6, flex: '1 1 auto' }}>
+          <input list="toros-asignar-manga" value={txt} autoFocus placeholder="Elige del catálogo o escribe" aria-label="Toro asignado"
+            onChange={(e) => setTxt(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && txt.trim()) { e.preventDefault(); void guardar(txt.trim()); } }} />
+          <datalist id="toros-asignar-manga">{opciones.map((o) => <option key={o} value={o} />)}</datalist>
+          <button type="button" className="boton chico primario" disabled={!txt.trim()} onClick={() => void guardar(txt.trim())}>Guardar</button>
+          {asignado && <button type="button" className="boton chico" onClick={() => void guardar('')}>Quitar</button>}
+          <button type="button" className="boton chico" onClick={() => setEditando(false)}>Cancelar</button>
+        </span>
+      )}
+      {error && <span className="rojo-txt">{error}</span>}
+    </div>
+  );
 }
 
 /** Donante: ovocitos totales y viables de su última aspiración (y el promedio de todas). */

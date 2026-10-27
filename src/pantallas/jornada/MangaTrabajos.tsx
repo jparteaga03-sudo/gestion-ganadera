@@ -6,6 +6,7 @@ import { useMemo, useRef, useState } from 'react';
 import { DIAS_POR_MES, leerGestacion, textoGestacion } from '../../../packages/reglas/src/gestacion.ts';
 import { CATALOGO_TRABAJOS, claseDe, nuevoTrabajo, subDe } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import type { ClaseTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import type { AsignacionToro } from '../../../packages/reglas/src/toroAsignado.ts';
 import type { ProductoSanitario } from '../../datos/tipos.ts';
 import type { CSSProperties } from 'react';
 import type { DatosPasada } from '../../../packages/reglas/src/jornada.ts';
@@ -60,11 +61,14 @@ interface PropsTrabajos {
   sinFechaServicio?: boolean;
   /** Fecha de la jornada (la gestación estimada es a esa fecha). */
   fechaJornada?: string;
+  /** Toro asignado antes (si hay, se muestra en grande y se usa; la lista del catálogo solo si no hay o se cambia). */
+  asignado?: AsignacionToro | null;
 }
 
 /** Los bloques de la derecha para los trabajos que no son calificación, peso, condición, leche ni aspiración. */
-export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, recomendada, opcionesToro, darDeBaja, enfocarScan, sinFechaServicio, fechaJornada }: PropsTrabajos) {
+export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, recomendada, opcionesToro, darDeBaja, enfocarScan, sinFechaServicio, fechaJornada, asignado }: PropsTrabajos) {
   const [servicio, setServicio] = useState(d.servicio?.toro ?? '');
+  const [cambiandoToro, setCambiandoToro] = useState(!asignado || (!!d.servicio?.toro && d.servicio.toro !== asignado.toro));
   const [gestTxt, setGestTxt] = useState(d.diag?.dias ? String(Math.round((d.diag.dias / DIAS_POR_MES) * 10) / 10).replace('.', ',') : '');
   const [gestError, setGestError] = useState('');
   const gestRef = useRef<HTMLInputElement>(null);
@@ -110,8 +114,16 @@ export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, reco
       )}
       {(tiene('servicio') || tiene('transferencia')) && (
         <div className="campos-manga">
-          {tiene('servicio') && (
-            <label className="ancho">Toro o semen usado (inseminación)
+          {tiene('servicio') && asignado && !cambiandoToro && (
+            <div className="ancho toro-servicio">
+              <span className="k">Inseminar con el toro asignado</span>
+              <span className="v">{asignado.toro}</span>
+              <span className="d">{asignado.origen}{asignado.fecha ? ` · ${fmt(asignado.fecha)}` : ''}</span>
+              <button type="button" className="boton chico" onClick={() => { setCambiandoToro(true); setServicio(''); }}>✎ Usar otro toro</button>
+            </div>
+          )}
+          {tiene('servicio') && (!asignado || cambiandoToro) && (
+            <label className="ancho">Toro o semen usado (inseminación){asignado ? ` · el asignado era ${asignado.toro}` : ' · no tiene toro asignado'}
               <input className="texto" list="toros-servicio" value={servicio} aria-label="Toro o semen usado" placeholder="Escribe o elige del catálogo"
                 onChange={(e) => setServicio(e.currentTarget.value)} onBlur={() => { if (servicio.trim() !== (d.servicio?.toro ?? '')) cambiar({ servicio: servicio.trim() ? { toro: servicio.trim() } : null }); }}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); cambiar({ servicio: servicio.trim() ? { toro: servicio.trim() } : null }); enfocarScan(); } }} />
@@ -250,6 +262,7 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial }: {
   const [prodTxt, setProdTxt] = useState('');
   const [dosis, setDosis] = useState('');
   const [detalle, setDetalle] = useState('');
+  const [motivo, setMotivo] = useState('');
   const [error, setError] = useState('');
   const clases = CATALOGO_TRABAJOS.filter((c) => c.clase !== 'alta' && c.clase !== 'dividir' && c.clase !== 'asistencia');
   const cl = clase ? claseDe(clase) : null;
@@ -262,7 +275,9 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial }: {
       const p = productos.find((x) => x.id === prod);
       const nombre = p?.nombre ?? prodTxt.trim();
       if (!nombre) { setError('Elige o escribe el producto.'); return; }
+      if (s.sub === 'Tratamiento' && !motivo.trim()) { setError('Escribe el motivo del tratamiento (qué tiene el animal).'); return; }
       t.producto = { id: p?.id ?? null, nombre, tipo: s.sub, dosis: dosis.trim() || p?.dosis || '' };
+      if (motivo.trim()) t.motivo = motivo.trim();
     }
     if (detalle.trim()) t.detalle = detalle.trim();
     agregar(t);
@@ -290,6 +305,9 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial }: {
           </select>
           {!prod && <input value={prodTxt} placeholder="o escríbelo" aria-label="Producto escrito" onChange={(e) => setProdTxt(e.currentTarget.value)} style={{ flex: '1 1 160px' }} />}
           <input value={dosis} placeholder="Dosis (ej. 5 ml)" aria-label="Dosis" onChange={(e) => setDosis(e.currentTarget.value)} style={{ flex: '0 1 140px' }} />
+          {s?.sub === 'Tratamiento' && (
+            <input value={motivo} placeholder="Motivo del tratamiento: qué tiene (ej. mastitis, pietín, diarrea)" aria-label="Motivo del tratamiento" onChange={(e) => setMotivo(e.currentTarget.value)} style={{ flex: '1 1 100%' }} />
+          )}
         </div>
       )}
       {clase && clase !== 'sanitario' && <input value={detalle} placeholder="Detalle (opcional)" aria-label="Detalle del trabajo aislado" onChange={(e) => setDetalle(e.currentTarget.value)} />}

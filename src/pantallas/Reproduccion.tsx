@@ -28,6 +28,7 @@ import { AYUDA_BUSCAR, Buscador, descripcionAnimal, rango } from './repro/comun.
 import { PestanaDonantes } from './repro/Donantes.tsx';
 import { InseminacionAislada } from './repro/InseminacionAislada.tsx';
 import { PestanaToros } from './repro/Toros.tsx';
+import { TorosAsignados } from './repro/TorosAsignados.tsx';
 
 interface Props {
   datos: Datos;
@@ -35,10 +36,11 @@ interface Props {
   recargar: () => Promise<void>;
 }
 
-type Sub = 'hoja' | 'iatf' | 'fiv' | 'monta' | 'aspiraciones' | 'embriones' | 'controles' | 'partos' | 'toros' | 'partida' | 'donantes';
+type Sub = 'asignados' | 'hoja' | 'iatf' | 'fiv' | 'monta' | 'aspiraciones' | 'embriones' | 'controles' | 'partos' | 'toros' | 'partida' | 'donantes';
 
 const SUBS: Record<Sub, { t: string; dibujo: NombreDibujo; color: string }> = {
   hoja: { t: 'Historial reproductivo de un animal', dibujo: 'lupa', color: '#2F6FC0' },
+  asignados: { t: 'Toros asignados', dibujo: 'pajuela', color: '#7C2D12' },
   iatf: { t: 'IATF', dibujo: 'pajuela', color: '#1F4E9A' },
   fiv: { t: 'FIV', dibujo: 'probeta', color: '#7C3AED' },
   monta: { t: 'Monta natural', dibujo: 'monta', color: '#C2477E' },
@@ -147,6 +149,7 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
   const T = (k: Sub, n: string, extra: Partial<Tarjeta> = {}): Tarjeta => ({ ...SUBS[k], n, ir: () => { setAviso(null); setSub(k); }, ...extra });
   const tarjetas: Tarjeta[] = [
     T('hoja', `Busca cualquier animal: ${num(porAnimal.size)} tienen historia reproductiva`),
+    T('asignados', 'El toro de cada vaca para la próxima inseminación'),
     T('iatf', lineaTrabajos(['IATF', 'Pre-servicio'], 'Todavía sin protocolos IATF')),
     T('fiv', lineaTrabajos(['FIV'], 'Todavía sin trabajos de FIV')),
     T('monta', lineaTrabajos(['Monta'], 'Sin servicios por monta todavía')),
@@ -202,6 +205,7 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
       {sub === 'controles' && <SubTrabajos {...comun} tipos={['Control', 'Diagnóstico', 'Ecografía']} clase="control" vacio="Todavía no hay controles ni diagnósticos reproductivos." />}
       {sub === 'embriones' && <EmbrionesRepro datos={datos} porId={porId} familia={familia} toros={toros} />}
       {sub === 'partos' && <HistorialPartos datos={datos} familia={familia} porId={porId} />}
+      {sub === 'asignados' && <TorosAsignados datos={datos} recargar={recargar} />}
       {sub === 'toros' && <PestanaToros toros={datos.toros} eventos={datos.eventos} animales={datos.animales} recargar={recargar} />}
       {sub === 'partida' && <PestanaPartida partida={partida} porId={porId} />}
       {sub === 'donantes' && imp && <PestanaDonantes datos={datos} imp={imp} porId={porId} recargar={recargar} avisar={setAviso} />}

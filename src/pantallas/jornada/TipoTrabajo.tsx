@@ -88,6 +88,11 @@ function TarjetaTrabajo({ datos, t, cambiar, quitar, tropasCampana }: { datos: D
           <label>Dosis
             <input type="text" aria-label="Dosis" value={t.producto?.dosis ?? ''} placeholder="ej. 2 ml" onChange={(e) => cambiar({ ...t, producto: { id: t.producto?.id ?? null, nombre: t.producto?.nombre ?? '', tipo: t.sub, dosis: e.currentTarget.value } })} />
           </label>
+          {t.sub === 'Tratamiento' && (
+            <label>Motivo del tratamiento
+              <input type="text" aria-label="Motivo del tratamiento" value={t.motivo ?? ''} placeholder="ej. mastitis, pietín, diarrea" onChange={(e) => cambiar({ ...t, motivo: e.currentTarget.value })} />
+            </label>
+          )}
         </div>
       )}
       {t.clase !== 'sanitario' && t.clase !== 'dividir' && (

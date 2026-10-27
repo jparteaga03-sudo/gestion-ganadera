@@ -82,6 +82,8 @@ export interface DatosPasada {
   transferencia?: { embrion: string } | null;
   /** Diagnóstico de preñez; si se palpó preñada sin fecha de servicio, la gestación que estimó el veterinario (días). */
   diag?: { resultado: 'Preñada' | 'Vacía'; dias?: number | null } | null;
+  /** Marcada en la manga como candidata a descarte (con su motivo), sea cual sea el trabajo de la jornada. */
+  descarte?: { motivo: string } | null;
   /** Trabajos aislados de esta pasada (fuera de lo planeado para la jornada): cualquier trabajo del catálogo. */
   extras?: TrabajoJornada[];
   /** Dividir tropas: tropa a la que va, y cómo se eligió (recomendada por el peso, a mano o antes de empezar con filtros). */
@@ -255,6 +257,9 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
     for (const t of trabajosDePasada(j, d).filter((x) => soloCheck(x) && x.clase !== 'asistencia' && (d.hechos ?? []).includes(x.id))) {
       evs.push({ ...base, tipo: 'trabajo', valor: null, texto: nombreTrabajo(t), nota: '', resultado: 'Trabajado' });
     }
+  }
+  if (d.descarte?.motivo.trim() && d.calif !== 'Descarte') {
+    evs.push({ ...base, tipo: 'calificacion', valor: null, texto: 'Descarte', nota: d.descarte.motivo.trim(), resultado: 'Descarte' });
   }
   if (d.calif) {
     const resultado = d.calif === 'Descarte' ? 'Descarte' : esRefugo(d.calif) ? 'Refugada' : 'Entra al servicio';

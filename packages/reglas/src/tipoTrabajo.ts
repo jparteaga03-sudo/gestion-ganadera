@@ -42,6 +42,8 @@ export interface TrabajoJornada {
   producto?: { id: string | null; nombre: string; tipo: string; dosis: string } | null;
   /** Detalle (día del protocolo, qué se hace). */
   detalle?: string;
+  /** Tratamiento: por qué se trata (lo que tiene el animal). */
+  motivo?: string;
   /** Dividir tropas: tropas nuevas o existentes, rangos de peso y lo asignado antes de empezar (animal → tropa). */
   tropas?: string[];
   rangos?: RangoPeso[];
@@ -143,7 +145,7 @@ export function nuevoTrabajo(clase: ClaseTrabajo, sub?: string, id = idTrabajo()
 
 /** Nombre que se ve: «Vacuna · Aftosa», «Pre-servicio · Día 8». */
 export function nombreTrabajo(t: TrabajoJornada): string {
-  if (t.clase === 'sanitario') return t.producto?.nombre ? `${t.sub} · ${t.producto.nombre}` : t.sub;
+  if (t.clase === 'sanitario') return (t.producto?.nombre ? `${t.sub} · ${t.producto.nombre}` : t.sub) + (t.motivo?.trim() ? ` (${t.motivo.trim()})` : '');
   const base = subDe(t.clase, t.sub).nombre;
   return t.detalle?.trim() ? `${base} · ${t.detalle.trim()}` : base;
 }
@@ -253,6 +255,8 @@ export interface EventoSanidadManga {
   trabajo: string;
   origen: string;
   detalle: string;
+  /** Tratamiento: el motivo (lo que tiene el animal). */
+  motivo: string;
 }
 
 /**
@@ -268,7 +272,7 @@ export function sanidadDePasada(
   const hechos = new Set(p.datos.hechos ?? []);
   return ts.filter((t) => t.clase === 'sanitario' && t.producto?.nombre && hechos.has(t.id)).map((t) => ({
     animal: p.animalId, fecha: j.fecha, tipo: tipoEventoSanidad(t.sub), productoId: t.producto!.id, producto: t.producto!.nombre,
-    dosis: t.producto!.dosis, trabajo: j.nombre, origen: `Manga · ${j.nombre} · ${p.hora.slice(0, 5)}`, detalle: t.sub,
+    dosis: t.producto!.dosis, trabajo: j.nombre, origen: `Manga · ${j.nombre} · ${p.hora.slice(0, 5)}`, detalle: t.sub, motivo: t.motivo?.trim() ?? '',
   }));
 }
 

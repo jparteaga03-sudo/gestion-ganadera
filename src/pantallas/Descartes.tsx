@@ -3,7 +3,7 @@
 // automáticas (infertilidad: 3 servicios seguidos sin ternero) llegan en una próxima versión.
 import { useContext, useMemo } from 'react';
 import { EditorAnimal } from './editorContexto.ts';
-import { candidatasDescarte } from '../../packages/reglas/src/descarte.ts';
+import { candidatasDescarte, eventosDescarte } from '../../packages/reglas/src/descarte.ts';
 import { fmt } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import { excelLista, nombreArchivo } from '../datos/exportarSanidad.ts';
@@ -20,7 +20,7 @@ interface Props {
 export default function Descartes({ datos, ir }: Props) {
   const editar = useContext(EditorAnimal);
   const porId = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
-  const lista = useMemo(() => candidatasDescarte(datos.trabajos, (id) => { const a = porId.get(id); return !!a && !conBaja(a); }), [datos.trabajos, porId]);
+  const lista = useMemo(() => candidatasDescarte(eventosDescarte(datos.trabajos, datos.eventos), (id) => { const a = porId.get(id); return !!a && !conBaja(a); }), [datos.trabajos, datos.eventos, porId]);
   const porMotivo = ordenarConteo(lista.reduce((m, c) => { m[c.motivo] = (m[c.motivo] ?? 0) + 1; return m; }, {} as Record<string, number>));
   const porTropa = ordenarConteo(lista.reduce((m, c) => { const k = porId.get(c.animalId)?.lote || 'Sin tropa'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>));
 
@@ -29,7 +29,7 @@ export default function Descartes({ datos, ir }: Props) {
       <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <h1 style={{ margin: 0 }}>Candidatas a descarte</h1>
-          <span className="muted">Las que se calificaron DESCARTE en la manga, con su motivo. Siguen activas hasta que les des la baja.</span>
+          <span className="muted">Las calificadas o marcadas DESCARTE en la manga y las del Excel (resultado final DESCARTE), con su motivo. Siguen activas hasta que les des la baja.</span>
         </div>
         <div className="fila" style={{ gap: 8 }}>
           <BotonExcel texto="Descargar Excel" armar={() => ({

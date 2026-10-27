@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { NombreDibujo } from '../componentes/Dibujos.tsx';
 import { Dibujo } from '../componentes/Dibujos.tsx';
-import { candidatasDescarte } from '../../packages/reglas/src/descarte.ts';
+import { candidatasDescarte, eventosDescarte } from '../../packages/reglas/src/descarte.ts';
 import type { CSSProperties } from 'react';
 import { tipoAlerta } from '../../packages/reglas/src/alertas.ts';
 import { refuerzos } from '../../packages/reglas/src/sanidad.ts';
@@ -111,7 +111,7 @@ export default function Inicio({ datos, ir, recargar }: Props) {
     const bajasAnio = animales.filter((a) => a.estado !== 'Activo' && a.bajaFecha?.startsWith(hoy.slice(0, 4))).length;
     const asoPend = datos.asocebu.filter((r) => r.estadoRegistro === 'Pendiente' || r.estadoRegistro === 'Sin evaluación').length;
     const asoRech = datos.asocebu.filter((r) => r.estadoRegistro === 'Descarte').length;
-    const descartes = (() => { const ids = new Set(activos.map((a) => a.id)); return candidatasDescarte(datos.trabajos, (id) => ids.has(id)).length; })();
+    const descartes = (() => { const ids = new Set(activos.map((a) => a.id)); return candidatasDescarte(eventosDescarte(datos.trabajos, datos.eventos), (id) => ids.has(id)).length; })();
     const abiertas = datos.jornadas.filter((j) => j.estado === 'abierta').sort((x, y) => y.fecha.localeCompare(x.fecha));
     const resJor = abiertas.map((j) => ({ j, r: resumirJornada(j, datos.pasadas, datos.animales) }));
     return { hembras, machos, prenadas, lotes, parir, parirGrupos, reg, conRegistro, san30, pes30, ref, enOrdeno, pendDiag, bajasAnio, asoPend, asoRech, abiertas, resJor, descartes };

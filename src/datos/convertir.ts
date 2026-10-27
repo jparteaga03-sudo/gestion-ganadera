@@ -17,7 +17,7 @@ import type { AlertaSilenciada, Animal, EventoRepro, EventoSanidad, EventoTrabaj
 type Fila = Record<string, unknown>;
 
 /** Versión de la app que hizo la importación (las de la 0.1 leían columnas fijas). */
-export const VERSION_APP = '0.9.8';
+export const VERSION_APP = '0.9.9';
 
 /** Identificador único (UUID v4) con crypto.getRandomValues. */
 export function nuevoId(): string {
@@ -215,6 +215,22 @@ export function datosGestacionEstimada(animalId: string, palpacion: string, dias
       nota: `Gestación estimada al palpar: ${textoGestacion(dias)}`, origen: 'Manga · Gestación estimada (anotada a mano)',
       datos: JSON.stringify({ gestacionDias: dias, servicioEstimado: servicio }),
     }],
+  };
+}
+
+/**
+ * Toros asignados (desde REPRODUCCIÓN › Toros asignados o la manga): un evento «toro» por vaca con origen «Manga …» (así
+ * sobrevive a una importación nueva). Un toro vacío quita la asignación.
+ */
+export function datosToroAsignado(l: { animalId: string; toro: string }[], fecha: string, origen: string, imp: string | null, equipo: Equipo): DatosTrabajos {
+  const cuando = ahoraLocal();
+  const comun = comunDe(equipo, cuando);
+  return {
+    cuando, usuario: '', importacion_id: imp ?? '', anular_origen: '', accion: 'toro_asignado',
+    eventos: l.map((x) => ({
+      ...comun, id: nuevoId(), animal_id: x.animalId, importacion_id: imp, fecha, fecha_aprox: 0, tipo: 'toro',
+      trabajo: 'Toro asignado', valor: null, texto: x.toro, nota: '', resultado: x.toro ? 'Asignado' : 'Quitado', origen: origen.startsWith('Manga') ? origen + ' · Toro asignado' : 'Manga · ' + origen,
+    })),
   };
 }
 
@@ -620,7 +636,7 @@ export function datosPasada(j: Jornada, p: Pasada, equipo: Equipo): DatosPasadaG
   }));
   const eventos_sanidad: Fila[] = sanidadDePasada(j, p, trabajosDePasada(j, p.datos)).map((ev) => ({
     ...comun, id: nuevoId(), animal_id: ev.animal, importacion_id: null, producto_id: ev.productoId, fecha: ev.fecha, fecha_aprox: 0,
-    tipo: ev.tipo, producto: ev.producto, trabajo: ev.trabajo, resultado: '', motivo: '', dosis: ev.dosis, detalle: ev.detalle, origen: ev.origen,
+    tipo: ev.tipo, producto: ev.producto, trabajo: ev.trabajo, resultado: '', motivo: ev.motivo, dosis: ev.dosis, detalle: ev.detalle, origen: ev.origen,
   }));
   return {
     cuando, usuario: '',

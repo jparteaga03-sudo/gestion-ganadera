@@ -3,7 +3,12 @@
 App de escritorio para registrar y trazar el ganado de registro de la Cabaña El Reino (Santa Cruz, Bolivia).
 Funciona sin internet: los datos quedan en una base SQLite en la computadora donde se instala.
 
-**Versión 0.9.8 (prueba piloto):** gestación estimada al palpar (en la manga, el lápiz y el historial) con el servicio
+**Versión 0.9.9 (prueba piloto):** toro asignado (campaña, Día 0, Excel o REPRODUCCIÓN › Toros asignados con filtros)
+que aparece en la manga el día de la inseminación con botón para cambiarlo; gráfico del protocolo más chico y solo en
+trabajos de protocolo (IATF, FIV); aviso grande de ternero al pie; candidata a descarte desde la manga con motivo (y las
+del Excel), avisada cada vez que pasa; motivo obligatorio en los tratamientos.
+
+**Versión 0.9.8:** gestación estimada al palpar (en la manga, el lápiz y el historial) con el servicio
 que la preñó, el parto esperado y la gestación hoy en la ficha de la manga; el cursor vuelve solo a la casilla de lectura,
 con sonido y animación al leer; últimos leídos en una línea; gráfico grande de asistencia al protocolo; trabajos aislados de
 cualquier tipo; historiales editables desde la manga; jornadas y campañas en un solo formulario con filtros por cada dato;

@@ -18,12 +18,36 @@ export interface Candidata {
   motivo: string;
 }
 
+/**
+ * Las calificaciones que cuentan para descarte: las de PESAJES y de la manga (`trabajos`, tipo calificación) y, del
+ * historial reproductivo del Excel, el «Resultado final: Descarte» del Día 0 de un protocolo (IATF N.º 8) con su motivo.
+ * Una calificación posterior (Buena, Regular) o un servicio posterior la sacan de candidatas.
+ */
+export function eventosDescarte(
+  trabajos: CalifEvento[],
+  repro: { animalId: string; tipo: string; fecha: string | null; detalle: string; programa: string; titulo: string }[],
+): CalifEvento[] {
+  const extra: CalifEvento[] = [];
+  for (const e of repro) {
+    if (e.tipo === 'protocolo' && /Resultado final: Descarte/i.test(e.detalle)) {
+      const m = /Motivo: ([^·]+)/.exec(e.detalle);
+      extra.push({ animalId: e.animalId, tipo: 'calificacion', texto: 'Descarte', nota: m ? m[1].trim() : '', fecha: e.fecha, trabajo: e.programa });
+    } else if ((e.tipo === 'inseminacion' || e.tipo === 'transferencia') && e.fecha) {
+      // volvió a servicio: deja de ser candidata
+      extra.push({ animalId: e.animalId, tipo: 'calificacion', texto: 'Servida', nota: '', fecha: e.fecha, trabajo: e.programa });
+    }
+  }
+  return [...trabajos, ...extra];
+}
+
 export function candidatasDescarte(eventos: CalifEvento[], activo: (animalId: string) => boolean): Candidata[] {
   const ultima = new Map<string, CalifEvento>();
   for (const e of eventos) {
     if (e.tipo !== 'calificacion') continue;
     const u = ultima.get(e.animalId);
-    if (!u || (e.fecha ?? '') >= (u.fecha ?? '')) ultima.set(e.animalId, e);
+    // el mismo día, una marca de descarte le gana al servicio (se la inseminó y se la marcó igual)
+    const f = e.fecha ?? '', fu = u?.fecha ?? '';
+    if (!u || f > fu || (f === fu && e.texto !== 'Servida')) ultima.set(e.animalId, e);
   }
   const r: Candidata[] = [];
   for (const e of ultima.values()) {
