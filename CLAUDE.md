@@ -1092,3 +1092,18 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   (`diasPosparto`, `rangoPosparto`, `RANGOS_POSPARTO`): último parto = cría en el inventario o, si no está, estimado por un
   servicio con preñez confirmada y sin pérdida (`partosEstimados`, + 283 / TE + 276; «aprox.»). Con el Excel real, en la
   IATF N.º 8 casi todas quedan «Sin parto registrado» (sus terneros no están enlazados en el inventario).
+
+## Excel de pesajes de destetes aparte (27/10/2026; v0.9.18)
+- Pedido del dueño: migrar el historial de pesajes de su Excel de destetes, independiente del INVENTARIO GENERAL.
+  PESAJES › «Pasar el Excel de destetes…» (`PasarPesos soloDestetes`): solo ese archivo, con origen
+  «Destetes · Excel · …» (`ORIGEN_DESTETES`) y `anular_origen` propio, así volver a pasar el INVENTARIO («Excel») no lo
+  anula y volver a pasar el archivo reemplaza solo lo suyo. Lo de destetes pasado antes junto al INVENTARIO
+  (`esDesteteViejo`: «Excel · … , fila N)») se anula al pasarlo aparte (`anular_ids`). Ya no se elige dentro del pase del
+  INVENTARIO. Sin migración ni cambios en Rust.
+- Formato del archivo (27/10/2026): hoja «Sheet1», N° TERNERO, OBSERVACIONES, GRUPO ASIGNADO (no se guarda),
+  «PESO (20/10/2026)», «PESO (12/09/2026)», «PESO (02/09/26)», «PESO (23/08/26)», columnas sanitarias (Complejo
+  Yodacalcio B12, Ivermectina, Descorne, Adaptador Min y Vit, Doramectina 1 %, Penduo; todavía no se pasan), RAZA.
+- Enlace (`enlazarDestetes`): N.º de ternero o arete -A; si no, por partes (`partesIdentificacion`: «150 - REI-27»,
+  «72 (4702-A)», «PV-04 -279») con registro, lomo, N.º de ternero o los últimos 4 del chip (solo entre crías); todas las
+  partes encontradas tienen que dar el mismo animal. Con el archivo real: 234 de 258 (antes 210); 780 pesos y asistencias.
+  Ojo: 75 de 163 terneros pesan más de 10 kg menos el 02/09 que el 23/08 (se le avisó al dueño).

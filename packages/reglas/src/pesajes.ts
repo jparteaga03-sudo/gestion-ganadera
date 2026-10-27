@@ -441,6 +441,16 @@ export interface AnimalDestete {
   areteA: string;
   estado: string;
   lote: string;
+  /** Para lo escrito de otra forma (v0.9.17): chip (últimos 4), lomo, registros y categoría. */
+  eid?: string;
+  lomo?: string;
+  registros?: string[];
+  categoria?: string;
+}
+
+/** Las partes de una identificación compuesta: «150 - REI-27», «72 (4702-A)», «PV-04 -279», «7310-A - 0913». */
+export function partesIdentificacion(v: string): string[] {
+  return v.toUpperCase().split(/\s+-\s*|\s*-\s+|[()\/,;]|\s+/).map((x) => x.trim().replace(/^-+|-+$/g, '')).filter(Boolean);
 }
 
 /**
@@ -470,11 +480,53 @@ export function enlazarDestetes(p: PlanillaDestetes, animales: AnimalDestete[]):
       const dest = vivos.filter((a) => /DESTETE/.test(normTitulo(a.lote)));
       cand = dest.length === 1 ? dest : vivos.length === 1 ? vivos : cand;
     }
-    if (cand.length === 1) salida.set(f.fila, { clave: cand[0].clave, como });
-    else if (cand.length > 1) salida.set(f.fila, { clave: null, como: `${como} repetido (${cand.length} animales)` });
+    if (cand.length === 1) { salida.set(f.fila, { clave: cand[0].clave, como }); continue; }
+    // v0.9.17: escrito de otra forma (con el registro, el lomo, el arete entre paréntesis o los últimos 4 del chip)
+    const otro = porOtraIdentificacion(f.ternero);
+    if (otro) { salida.set(f.fila, otro); continue; }
+    if (cand.length > 1) salida.set(f.fila, { clave: null, como: `${como} repetido (${cand.length} animales)` });
     else salida.set(f.fila, { clave: null, como: `${como} no está en la base` });
   }
   return salida;
+
+  function porOtraIdentificacion(texto: string): { clave: string; como: string } | null {
+    const partes = partesIdentificacion(texto);
+    const hallados = new Map<string, string>();
+    for (const tk of partes) {
+      const r = unoDe(tk);
+      if (r) hallados.set(r.clave, hallados.has(r.clave) ? hallados.get(r.clave)! : r.como);
+    }
+    // todas las partes que se encontraron tienen que ser del mismo animal
+    if (hallados.size !== 1) return null;
+    const [clave, como] = [...hallados.entries()][0];
+    return { clave, como };
+  }
+  function unico(l: AnimalDestete[]): AnimalDestete | null {
+    if (l.length === 1) return l[0];
+    const vivos = l.filter((a) => a.estado === 'Activo');
+    if (vivos.length === 1) return vivos[0];
+    const crias = vivos.filter((a) => /LACTANTE|DESTETE|TORILLO/.test(normTitulo(a.categoria ?? '')) || /DESTETE/.test(normTitulo(a.lote)));
+    return crias.length === 1 ? crias[0] : null;
+  }
+  function unoDe(tk: string): { clave: string; como: string } | null {
+    const c = tk.replace(/\s+/g, '');
+    if (esAreteA(c)) { const a = unico(porArete.get(norm(c)) ?? []); if (a) return { clave: a.clave, como: 'arete ASOCEBÚ' }; }
+    const reg = unico(animales.filter((a) => (a.registros ?? []).some((r) => r && r.toUpperCase().replace(/\s+/g, '') === c)));
+    if (reg) return { clave: reg.clave, como: 'registro' };
+    const lomo = unico(animales.filter((a) => a.lomo && a.lomo.toUpperCase().replace(/\s+/g, '') === c));
+    if (lomo) return { clave: lomo.clave, como: 'lomo' };
+    if (/^\d+$/.test(c)) {
+      const t = unico(porTernero.get(numNorm(c)) ?? []);
+      if (t) return { clave: t.clave, como: 'N.º de ternero' };
+      if (c.length === 4) {
+        // los últimos 4 del chip solo entre las crías (lactantes, destetes, torillos): nunca van a una vaca adulta
+        const esCria = (a: AnimalDestete) => /LACTANTE|DESTETE|TORILLO/.test(normTitulo(a.categoria ?? '')) || /DESTETE/.test(normTitulo(a.lote));
+        const u = unico(animales.filter((a) => esCria(a) && (a.eid ?? '').replace(/\D/g, '').endsWith(c)));
+        if (u) return { clave: u.clave, como: 'últimos 4 del chip' };
+      }
+    }
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------- lo que se ve en el módulo

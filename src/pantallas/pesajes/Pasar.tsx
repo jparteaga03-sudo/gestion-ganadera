@@ -21,7 +21,14 @@ interface Props {
   volver?: () => void;
   listo: (r: { insertados: number; anulados: number; respaldo?: string | null }) => Promise<void>;
   fallo: (t: string) => void;
+  /** v0.9.17: solo el Excel de pesajes de destetes (un archivo aparte del INVENTARIO GENERAL). */
+  soloDestetes?: boolean;
 }
+
+/** Lo pasado del Excel de destetes se guarda con este origen: volver a pasar el INVENTARIO («Excel») no lo toca. */
+export const ORIGEN_DESTETES = 'Destetes · Excel';
+/** Lo de destetes pasado antes de la 0.9.17 junto con el INVENTARIO («Excel · hoja · título (columna X, fila N)»). */
+export const esDesteteViejo = (origen: string) => /^Excel · .*, fila \d+\)$/.test(origen);
 
 const COMOS: ComoPeso[] = ['PESO', 'CC', 'CALIF', 'ASIST', 'NAC', 'NO'];
 
@@ -50,12 +57,12 @@ function CasillaFecha({ valor, cambiar, etiqueta }: { valor: string | null; camb
   );
 }
 
-export function PasarPesos({ datos, imp, hayDatos, volver, listo, fallo }: Props) {
+export function PasarPesos({ datos, imp, hayDatos, volver, listo, fallo, soloDestetes = false }: Props) {
   const animales = useMemo(
     () => datos.animales.filter((a) => a.importacionId === imp.id && a.origen.length).map((a) => ({ clave: a.id, origen: a.origen, nacimiento: a.nacimiento })),
     [datos.animales, imp.id],
   );
-  const titulos = imp.encabezados.titulos;
+  const titulos = useMemo(() => (soloDestetes ? [] : imp.encabezados.titulos), [soloDestetes, imp.encabezados.titulos]);
   const [elecciones, setElecciones] = useState<EleccionesPesos>(() => {
     const pref = leerPreferencias(datos.info?.preferenciasPesos);
     // las fechas que ya sabemos, por si no se eligieron nunca
@@ -71,7 +78,10 @@ export function PasarPesos({ datos, imp, hayDatos, volver, listo, fallo }: Props
   const [guardando, setGuardando] = useState(false);
   const enlace = useMemo(() => {
     if (!destetes?.p) return null;
-    return enlazarDestetes(destetes.p, datos.animales.map((a) => ({ clave: a.id, ternero: a.ternero, areteA: a.areteA, estado: a.estado, lote: a.lote })));
+    return enlazarDestetes(destetes.p, datos.animales.map((a) => ({
+      clave: a.id, ternero: a.ternero, areteA: a.areteA, estado: a.estado, lote: a.lote,
+      eid: a.eid, lomo: a.lomo, registros: [a.rgn, a.rgd, a.la].filter(Boolean), categoria: a.categoria,
+    })));
   }, [destetes, datos.animales]);
 
   const leido = useMemo(() => {
@@ -101,7 +111,15 @@ export function PasarPesos({ datos, imp, hayDatos, volver, listo, fallo }: Props
     if (!r) return;
     setGuardando(true);
     try {
-      const res = await api.guardarTrabajos(datosTrabajos(r.eventos, imp, { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' }, JSON.stringify(elecciones)));
+      const equipo = { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' };
+      let d = datosTrabajos(r.eventos, imp, equipo, JSON.stringify(elecciones));
+      if (soloDestetes) {
+        // origen propio: volver a pasar el INVENTARIO no lo anula, y volver a pasar este archivo reemplaza solo lo suyo
+        const { preferencias: _p, ...resto } = datosTrabajos(r.eventos.map((e) => ({ ...e, origen: e.origen.replace(/^Excel · /, ORIGEN_DESTETES + ' · ') })), imp, equipo, '');
+        const viejos = datos.trabajos.filter((e) => esDesteteViejo(e.origen)).map((e) => e.id);
+        d = { ...resto, anular_origen: ORIGEN_DESTETES, accion: 'pasar_pesos_destetes', ...(viejos.length ? { anular_ids: viejos, motivo: 'Reemplazado por el Excel de destetes pasado aparte' } : {}) } as typeof d;
+      }
+      const res = await api.guardarTrabajos(d);
       await listo(res);
     } catch (err) {
       fallo(api.textoError(err));
@@ -134,12 +152,21 @@ export function PasarPesos({ datos, imp, hayDatos, volver, listo, fallo }: Props
   return (
     <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <h1>{hayDatos ? 'Volver a pasar los pesos de tu Excel' : 'Pasar los pesos de tu Excel'}</h1>
+        <h1>{soloDestetes ? (hayDatos ? 'Volver a pasar tu Excel de pesajes de destetes' : 'Pasar tu Excel de pesajes de destetes') : hayDatos ? 'Volver a pasar los pesos de tu Excel' : 'Pasar los pesos de tu Excel'}</h1>
+        {soloDestetes ? (
+          <p className="muted" style={{ margin: 0, maxWidth: 900 }}>
+            Tu archivo de destetes es aparte del INVENTARIO GENERAL: un ternero por fila con sus pesos por fecha («PESO (20/10/2026)»). Cada ternero se
+            busca por su N.º de ternero, su arete ASOCEBÚ, su registro, su lomo o los últimos 4 del chip. Volver a pasar el INVENTARIO no borra lo que pases
+            aquí, y volver a pasar este archivo reemplaza solo lo suyo. Tu Excel no se toca.
+          </p>
+        ) : (
         <p className="muted" style={{ margin: 0, maxWidth: 900 }}>
           La app lee los pesajes de tu INVENTARIO GENERAL (importado el {fmt(imp.fecha)}): cada columna PESAJE con su fecha, el peso de ingreso de las
           donantes, el peso al nacimiento y el <strong>Día 0 de las L.A.</strong> (peso, condición corporal y calificación para el servicio, con sus notas).
           No hace falta volver a importar. Revisa cada columna y escribe la fecha donde el título no la trae. Tu Excel no se toca.
+          {' '}El Excel de pesajes de destetes se pasa aparte (PESAJES › «Pasar el Excel de destetes…»).
         </p>
+        )}
       </div>
       {leido.error && <div className="aviso error"><strong>No se pudieron leer los pesos</strong><span>{leido.error}</span></div>}
       {r && (
@@ -147,19 +174,19 @@ export function PasarPesos({ datos, imp, hayDatos, volver, listo, fallo }: Props
           <div className="rejilla">
             <div className="tarjeta dato"><span className="etiqueta">Pesos</span><span className="valor">{num(nPesos)}</span>
               <span className="detalle">De {num(animalesCon)} animales</span></div>
-            <div className="tarjeta dato"><span className="etiqueta">Calificaciones del Día 0</span><span className="valor">{num(nCalif)}</span>
-              <span className="detalle">Buena, Regular, Refugo o Preñada</span></div>
+            {!soloDestetes && <div className="tarjeta dato"><span className="etiqueta">Calificaciones del Día 0</span><span className="valor">{num(nCalif)}</span>
+              <span className="detalle">Buena, Regular, Refugo o Preñada</span></div>}
             <div className="tarjeta dato"><span className="etiqueta">Trabajos</span><span className="valor">{num(trabajos.length)}</span>
               <span className="detalle">Pesajes, Día 0, destetes…</span></div>
             <div className="tarjeta dato"><span className="etiqueta">Columnas sin fecha</span><span className="valor">{num(faltanFechas)}</span>
               <span className="detalle">{faltanFechas ? 'escribe la fecha para pasarlas' : 'todas tienen fecha'}</span></div>
           </div>
 
-          <div className="caja-formulario">
-            <strong>Archivo PESAJES_DESTETES (opcional)</strong>
+          {soloDestetes && <div className="caja-formulario">
+            <strong>Archivo de pesajes de destetes</strong>
             <span className="muted">
-              Un ternero por fila, con sus pesos por fecha y su condición corporal. Cada ternero se une por su N.º de ternero o su arete ASOCEBÚ
-              (7321-A). La habilidad materna y el lote asignado no se guardan (decisión del 20/10/2026).
+              Un ternero por fila, con sus pesos por fecha y su condición corporal. La habilidad materna y el grupo o lote asignado no se guardan
+              (decisión del 20/10/2026).
             </span>
             <label className="archivo">
               <input type="file" accept=".xlsx,.xls" onChange={(e) => elegirDestetes(e.currentTarget.files?.[0])} />
@@ -174,7 +201,7 @@ export function PasarPesos({ datos, imp, hayDatos, volver, listo, fallo }: Props
                 {sinEnlazar.length > 0 && <div className="suave">Sin enlazar: {sinEnlazar.slice(0, 40).join(', ')}{sinEnlazar.length > 40 ? '…' : ''}</div>}
               </span>
             )}
-          </div>
+          </div>}
 
           <div>
             <h3 className="titulo-seccion">Columnas de tu Excel</h3>

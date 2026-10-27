@@ -11,7 +11,7 @@ import { PestanaDia0 } from './pesajes/Dia0.tsx';
 import { PestanaHoja } from './pesajes/Hoja.tsx';
 import type { PestanaPes } from './pesajes/Panel.tsx';
 import { PestanaPanel } from './pesajes/Panel.tsx';
-import { PasarPesos } from './pesajes/Pasar.tsx';
+import { ORIGEN_DESTETES, PasarPesos, esDesteteViejo } from './pesajes/Pasar.tsx';
 import { PestanaTrabajos } from './pesajes/Trabajos.tsx';
 import { PestanaPlanes } from './pesajes/Planes.tsx';
 import { estadosPlanes, tomarPlanPedido } from './pesajes/planesComun.ts';
@@ -28,6 +28,7 @@ export default function Pesajes({ datos, ir, recargar }: Props) {
   const [planPedido] = useState(() => tomarPlanPedido());
   const [pestana, setPestana] = useState<PestanaPes>(planPedido ? 'planes' : 'panel');
   const [pasar, setPasar] = useState(false);
+  const [pasarDest, setPasarDest] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
   // filtro de los paneles por fechas y por trabajo
   const [desdeTxt, setDesdeTxt] = useState('');
@@ -87,6 +88,24 @@ export default function Pesajes({ datos, ir, recargar }: Props) {
     </div>
   );
 
+  if (imp && pasarDest) {
+    return (
+      <div className="pagina ancha">
+        {avisoCaja}
+        <PasarPesos
+          soloDestetes datos={datos} imp={imp} hayDatos={datos.trabajos.some((e) => e.origen.startsWith(ORIGEN_DESTETES) || esDesteteViejo(e.origen))} volver={() => setPasarDest(false)}
+          listo={async (r) => {
+            await recargar();
+            setPasarDest(false);
+            setPestana('panel');
+            setAviso({ ok: true, texto: `Guardado: ${num(r.insertados)} pesos y asistencias de tu Excel de destetes.` + (r.anulados ? ` Lo pasado antes de ese archivo (${num(r.anulados)}) quedó anulado.` : ''), ruta: r.respaldo ?? undefined });
+          }}
+          fallo={(t) => setAviso({ ok: false, texto: 'No se guardó nada (la base quedó como estaba): ' + t })}
+        />
+      </div>
+    );
+  }
+
   if (imp && (pasar || !datos.trabajos.length)) {
     return (
       <div className="pagina ancha">
@@ -122,7 +141,10 @@ export default function Pesajes({ datos, ir, recargar }: Props) {
             {imp ? `, de tu Excel importado el ${fmt(imp.fecha)}` : ''}.
           </span>
         </div>
-        <button className="boton chico" onClick={() => { setAviso(null); setPasar(true); }}>Volver a pasar los pesos del Excel…</button>
+        <div className="fila" style={{ gap: 8 }}>
+          <button className="boton chico" onClick={() => { setAviso(null); setPasar(true); }}>Volver a pasar los pesos del Excel…</button>
+          <button className="boton chico" onClick={() => { setAviso(null); setPasarDest(true); }}>Pasar el Excel de destetes…</button>
+        </div>
       </div>
       {avisoCaja}
       {pestana !== 'planes' && planesTocan.map((x) => (

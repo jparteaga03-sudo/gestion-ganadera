@@ -35,3 +35,22 @@ test('parto estimado: servicio con preñez confirmada y sin pérdida', async () 
   assert.deepEqual(partosEstimados([e('s1', 'inseminacion', '2025-06-01'), e('d1', 'diagnostico', '2025-07-10', 'Preñada IATF', 's1')]), ['2026-03-11']);
   assert.deepEqual(partosEstimados([e('s1', 'inseminacion', '2025-06-01'), e('d1', 'diagnostico', '2025-07-10', 'Preñada', 's1'), e('c', 'control', '2025-12-01', 'Vacía')]), []);
 });
+
+test('destetes: identificaciones compuestas se enlazan por sus partes', async () => {
+  const { enlazarDestetes, partesIdentificacion } = await import('../src/pesajes.ts');
+  assert.deepEqual(partesIdentificacion('150 - REI-27'), ['150', 'REI-27']);
+  assert.deepEqual(partesIdentificacion('72 (4702-A)'), ['72', '4702-A']);
+  const an = [
+    { clave: 'x', ternero: '', areteA: '', estado: 'Activo', lote: 'DESTETES', registros: ['REI-27'], eid: '982000456570001', lomo: '' },
+    { clave: 'y', ternero: '', areteA: '', estado: 'Activo', lote: 'DESTETES', eid: '982000456578598', lomo: '5-001' },
+  ];
+  const p = { hoja: 'H', columnas: [], ultimaFecha: null, filas: [
+    { fila: 2, ternero: '150 - REI-27', raza: '', celdas: [] },
+    { fila: 3, ternero: '8598', raza: '', celdas: [] },
+    { fila: 4, ternero: '5-001', raza: '', celdas: [] },
+  ] };
+  const r = enlazarDestetes(p, an);
+  assert.equal(r.get(2)!.clave, 'x');
+  assert.equal(r.get(3)!.clave, 'y');
+  assert.equal(r.get(4)!.clave, 'y');
+});
