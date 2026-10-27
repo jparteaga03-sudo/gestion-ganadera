@@ -86,7 +86,9 @@ export interface DatosPasada {
   /** Transferencia: embrión transferido (donante × toro). */
   transferencia?: { embrion: string } | null;
   /** Diagnóstico de preñez; si se palpó preñada sin fecha de servicio, la gestación que estimó el veterinario (días). */
-  diag?: { resultado: 'Preñada' | 'Vacía'; dias?: number | null } | null;
+  diag?: { resultado: 'Preñada' | 'Vacía'; dias?: number | null; metodo?: 'Palpación rectal' | 'Ecografía'; fecha?: Fecha | null } | null;
+  /** Aborto anotado como trabajo aislado (v0.9.16): fecha y nota. */
+  aborto?: { fecha: Fecha; nota: string } | null;
   /** Marcada en la manga como candidata a descarte (con su motivo), sea cual sea el trabajo de la jornada. */
   descarte?: { motivo: string } | null;
   /** Trabajos aislados de esta pasada (fuera de lo planeado para la jornada): cualquier trabajo del catálogo. */
@@ -250,11 +252,15 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
   if (trabajada && d.transferencia?.embrion.trim()) evs.push({ ...base, tipo: 'servicio', valor: null, texto: d.transferencia.embrion.trim(), nota: '', resultado: 'Transferida', datos: { tipo: 'transferencia' } });
   if (trabajada && d.diag?.resultado) {
     const dias = d.diag.resultado === 'Preñada' && d.diag.dias ? d.diag.dias : null;
+    const fd = d.diag.fecha || j.fecha;
     evs.push({
-      ...base, tipo: 'diagnostico', valor: dias, texto: d.diag.resultado, resultado: d.diag.resultado,
-      nota: dias ? `Gestación estimada al palpar: ${textoGestacion(dias)}` : '',
-      ...(dias ? { datos: { gestacionDias: dias, servicioEstimado: servicioEstimado(j.fecha, dias) } } : {}),
+      ...base, fecha: fd, tipo: 'diagnostico', valor: dias, texto: d.diag.resultado, resultado: d.diag.resultado,
+      nota: [d.diag.metodo ?? '', dias ? `Gestación estimada: ${textoGestacion(dias)}` : ''].filter(Boolean).join(' · '),
+      ...(dias || d.diag.metodo ? { datos: { ...(dias ? { gestacionDias: dias, servicioEstimado: servicioEstimado(fd, dias) } : {}), ...(d.diag.metodo ? { metodo: d.diag.metodo } : {}) } } : {}),
     });
+  }
+  if (trabajada && d.aborto?.fecha) {
+    evs.push({ ...base, fecha: d.aborto.fecha, tipo: 'aborto', valor: null, texto: 'Aborto', nota: d.aborto.nota, resultado: 'Aborto' });
   }
   if (trabajada && d.tropa) evs.push({ ...base, tipo: 'tropa', valor: null, texto: d.tropa, nota: '', resultado: 'Asignada' });
   // los trabajos de solo el check (pre-servicio, día del protocolo, solo asistencia con detalle…)
@@ -427,7 +433,7 @@ export function cambiosReproDeJornada(
     const d = p.datos;
     if (d.diag?.resultado === 'Preñada' && d.diag.dias) {
       // sin fecha de servicio: la gestación que estimó el veterinario al palpar da la fecha de servicio y el parto
-      const fs = servicioEstimado(fecha, d.diag.dias);
+      const fs = servicioEstimado(d.diag.fecha || fecha, d.diag.dias);
       const prev = ultimoServicio(id);
       const te = !!prev && prev.tipo === 'transferencia' && Math.abs(diasEntre(prev.fecha, fs)) <= 21;
       out.push({ animalId: id, estadoRepro: te ? 'Preñada (FIV)' : 'Preñada', fechaServicio: fs, partoProbable: sumarDias(fs, te ? GESTACION_DIAS - EMBRION_DIAS : GESTACION_DIAS), que: 'preñada' });
@@ -439,7 +445,7 @@ export function cambiosReproDeJornada(
       const fs = serv?.fecha ?? a.fechaServicio;
       const te = serv?.tipo === 'transferencia';
       out.push({ animalId: id, estadoRepro: te ? 'Preñada (FIV)' : 'Preñada (IATF)', fechaServicio: fs, partoProbable: fs ? sumarDias(fs, te ? GESTACION_DIAS - EMBRION_DIAS : GESTACION_DIAS) : null, que: 'preñada' });
-    } else if (d.diag?.resultado === 'Vacía') {
+    } else if (d.diag?.resultado === 'Vacía' || d.aborto?.fecha) {
       out.push({ animalId: id, estadoRepro: 'Vacía', partoProbable: null, que: 'vacía' });
     } else if (d.servicio?.toro.trim() || d.transferencia?.embrion.trim()) {
       out.push({ animalId: id, estadoRepro: 'Pendiente de confirmación', fechaServicio: fecha, partoProbable: null, que: d.transferencia?.embrion.trim() ? 'transferida' : 'inseminada' });

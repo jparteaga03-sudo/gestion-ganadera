@@ -375,7 +375,7 @@ export function BloqueGestacion({ a, eventos, trabajos, hoy, diagHoy }: {
 }
 
 /** Ternero al pie, último parto y último servicio (vaca), o la madre (ternero lactante). */
-export function BloqueCria({ a, familia, porId, pasaronHoy, lotesDestino, partos = [] }: {
+export function BloqueCria({ a, familia, porId, pasaronHoy, lotesDestino, partos = [], infertil = null }: {
   a: Animal; familia: Familia; porId: Map<string, Animal>;
   /** Partos registrados en NACIMIENTOS (para contar los partos de la vaca). */
   partos?: { madreId: string; fecha: string; tipo: string }[];
@@ -383,6 +383,8 @@ export function BloqueCria({ a, familia, porId, pasaronHoy, lotesDestino, partos
   pasaronHoy: Map<string, string>;
   /** Campaña: tropa de destino de cada animal (para no separar a la madre de su ternero). */
   lotesDestino?: Map<string, string>;
+  /** v0.9.16: abortos y servicios seguidos sin ternero. */
+  infertil?: { abortos: string[]; racha: string[] } | null;
 }) {
   const L: { k: string; v: string; n?: 'ok' | 'ambar' | 'rojo' }[] = [];
   const destinoPropio = lotesDestino?.get(a.id) ?? '';
@@ -401,6 +403,8 @@ export function BloqueCria({ a, familia, porId, pasaronHoy, lotesDestino, partos
     const up = ultimoParto(a, familia, porId);
     const np = partosDeVaca(a, familia, porId, partos);
     L.push({ k: 'Partos', v: np ? `${num(np)} ${np === 1 ? 'parto' : 'partos'}${up ? ` · Último el ${fmt(up)}` : ''}` : (a.categoria === 'Primípara' || a.categoria === 'Multípara' ? `${a.categoria.toLowerCase()} · Sin partos registrados en la app` : 'nunca parió') });
+    if (infertil?.abortos.length) L.push({ k: 'Abortos', v: `${num(infertil.abortos.length)} (${infertil.abortos.map(fmt).join(', ')})`, n: infertil.abortos.length >= 2 ? 'rojo' : 'ambar' });
+    if ((infertil?.racha.length ?? 0) >= 2) L.push({ k: 'Sin ternero', v: `${num(infertil!.racha.length)} servicios seguidos sin ternero`, n: infertil!.racha.length >= 3 ? 'rojo' : 'ambar' });
     if (t) {
       // el ternero al pie va en un aviso grande aparte (AvisoTerneroAlPie); aquí solo el cuidado de no separarlos
       const dt = lotesDestino?.get(t.id) ?? '';

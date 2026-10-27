@@ -1513,3 +1513,15 @@ button.linea-preg:hover { background: #fff; }
 .barra-jornada .nombre.corto { max-width: 120px; }
 .barra-jornada .selector-dia select { max-width: 225px; }
 .barra-jornada.compacta .pildora .t { white-space: nowrap; }
+/* v0.9.16: la leyenda del gráfico del protocolo, mínima (pedido del 27/10/2026: era muy grande) */
+.grafico-protocolo .gp-leyenda { font-size: 9px; gap: 2px 7px; color: var(--texto-3); line-height: 1.1; }
+.grafico-protocolo .gp-leyenda i { width: 6px; height: 6px; margin-right: 2px; vertical-align: 0; }
+/* v0.9.16: casillas del trabajo aislado (peso y CC; palpación o ecografía; aborto) */
+.campos-aislado { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.campos-aislado label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 700; color: var(--texto-2); }
+.campos-aislado input, .campos-aislado select { height: 38px; font-size: 16px; padding: 0 10px; border: 1px solid var(--borde-fuerte); border-radius: 8px; font-family: inherit; }
+.campos-aislado .ancho { grid-column: 1 / -1; }
+.resultado-aislado { display: flex; gap: 8px; }
+.resultado-aislado button { flex: 1; height: 42px; font-size: 16px; font-weight: 800; border-radius: 8px; border: 2px solid var(--borde-fuerte); background: #fff; cursor: pointer; }
+.resultado-aislado button.on.p { background: var(--verde-ok); border-color: var(--verde-ok); color: #fff; }
+.resultado-aislado button.on.v { background: var(--ambar); border-color: var(--ambar); color: #fff; }

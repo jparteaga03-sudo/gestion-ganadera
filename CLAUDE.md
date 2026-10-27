@@ -1061,3 +1061,20 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   servicio, diagnóstico y ternero al pie; preñez según grupo, calificación, CC (rangos), peso (rangos), toro, categoría,
   raza, ternero al pie, asistencia a los días y con/sin observación; «Lo que se destaca» (`hallazgos`: 15 puntos o más con
   al menos 5 diagnosticadas por lado); Excel con todo. Con el Excel real: 243 vacas entraron a la IATF N.º 8.
+
+## Abortos, servicios improductivos y trabajos aislados (27/10/2026; v0.9.16)
+- **Aborto automático**: una vaca con diagnóstico Preñada que después sale Vacía (diagnóstico, control, manga o trabajo
+  aislado) sin parto en el medio suma un aborto (`abortosDetectados`, packages/reglas/src/infertilidad.ts). Para no
+  confundirlo con un parto no anotado, el vacío tiene que llegar hasta 265 días después del servicio (o 245 después del
+  diagnóstico de preñez). App lo agrega como evento `control` «Aborto (detectado)» (`conAbortosDetectados`, id
+  `abort|animal|fecha`): sale en Historial de partos y en la hoja de vida. Con el Excel real: 135 abortos en 134 vacas
+  (43 del control del 01/09/2026).
+- **Candidatas a descarte automáticas** (`infertilidad`, `candidatasAutomaticas`; `src/datos/candidatas.ts` →
+  `candidatasDe`, la única fuente de INICIO, CANDIDATAS, la manga y Preguntar): 2 abortos (dos a menos de 30 días son
+  uno) o 3 servicios seguidos sin ternero (improductivo = vacía, aborto o se volvió a servir antes de 250 días; productivo
+  = ternero 250–310 días después; una preñez corta la racha; un servicio sin datos no cuenta). Solo hembras activas.
+  Con el Excel real: 24 automáticas + las manuales = 35. En la manga, el bloque de cría muestra abortos y servicios sin
+  ternero.
+- Trabajo aislado: Pesaje con casillas separadas de peso y CC (van a PESAJES con la fecha de la jornada); Reproductivo
+  solo «Palpación rectal o ecografía» (fecha, método, Preñada/Vacía, gestación) o «Aborto» (fecha y nota; tipo de
+  evento `aborto`). Una sola marca por trabajo (las tareas de arriba); leyenda del gráfico del protocolo más chica.

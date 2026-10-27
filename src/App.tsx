@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { alertasDe, contextoAlertas } from '../packages/reglas/src/alertas.ts';
-import { hoyLocal } from '../packages/reglas/src/texto.ts';
+import { fmt, hoyLocal } from '../packages/reglas/src/texto.ts';
+import { abortosDetectados } from '../packages/reglas/src/infertilidad.ts';
+import { nacimientosPorMadre } from './datos/candidatas.ts';
 import { aplicaRepro } from '../packages/reglas/src/campos.ts';
 import { indiceFamilia, ultimoParto } from '../packages/reglas/src/familia.ts';
 import { ESTADO_PENDIENTE, pendienteConfirmacion, reproDeManga } from '../packages/reglas/src/reproManga.ts';
@@ -78,6 +80,21 @@ export interface Datos {
   /** PESAJES: planes de pesaje (un grupo que se pesa cada tantos días) con sus animales. */
   planes: PlanPesaje[];
   hoy: string;
+}
+
+/**
+ * v0.9.16: una vaca que estaba preñada y sale vacía sin haber parido suma un aborto (regla del dueño): se agrega a su hoja
+ * de vida como «Aborto (detectado)», así cuenta en el historial de partos, la producción y las candidatas a descarte.
+ */
+function conAbortosDetectados(l: EventoRepro[], animales: Animal[], partos: Parto[]): EventoRepro[] {
+  const det = abortosDetectados(l.map((e) => ({ id: e.id, animal: e.animalId, tipo: e.tipo, fecha: e.fecha, resultado: e.resultado, vieneDe: e.vieneDe, programa: e.programa, toro: e.toro })), nacimientosPorMadre(animales, partos));
+  if (!det.length) return l;
+  return [...l, ...det.map((a): EventoRepro => ({
+    id: `abort|${a.animal}|${a.fecha}`, animalId: a.animal, importacionId: '', fecha: a.fecha, fechaAprox: false, tipo: 'control',
+    titulo: 'Aborto: estaba preñada y salió vacía', resultado: 'Aborto (detectado)', toro: a.servicio?.toro ?? '', donante: '', donanteId: null, sexoFeto: '',
+    razaEsperada: '', empresa: '', programa: a.servicio?.programa ?? '', detalle: `Preñada el ${fmt(a.prenadaEl)} · Vacía el ${fmt(a.fecha)} · Sin parto en el medio`,
+    vieneDe: a.servicio?.id ?? null, origen: 'Regla: preñada que sale vacía = aborto', datos: {},
+  }))];
 }
 
 export default function App() {
@@ -198,9 +215,9 @@ export default function App() {
       });
     }
     const base0 = deSesiones.length ? [...eventos, ...deSesiones] : eventos;
-    const deManga = trabajos.filter((t) => (t.tipo === 'servicio' || t.tipo === 'diagnostico') && t.origen.startsWith('Manga'));
+    const deManga = trabajos.filter((t) => (t.tipo === 'servicio' || t.tipo === 'diagnostico' || t.tipo === 'aborto') && t.origen.startsWith('Manga'));
     const conProt = jornadas.some((j) => j.actividades.protocolo && j.campanaId);
-    if (!deManga.length && !conProt) return base0;
+    if (!deManga.length && !conProt) return conAbortosDetectados(base0, animales, partos);
     const porCampana = new Map(campanas.map((c) => [c.id, c]));
     // el trabajo de REPRODUCCIÓN de cada jornada: el del protocolo (el del Excel si lo sigue), si no el de la campaña o la jornada
     const programa = new Map(jornadas.map((j) => {
@@ -229,8 +246,8 @@ export default function App() {
     // lo de la manga reemplaza lo mismo del Excel (mismo animal, trabajo, etapa y grupo), si después se escribió también ahí
     const deLaManga = new Set(nuevos.filter((e) => e.tipo !== 'diagnostico').map((e) => claveEvento(aProt(e))));
     const base = deLaManga.size ? base0.filter((e) => e.tipo === 'diagnostico' || e.tipo === 'control' || !deLaManga.has(claveEvento(aProt(e))) || e.id.startsWith('manga-')) : base0;
-    return [...base, ...nuevos];
-  }, [eventos, trabajos, jornadas, campanas, sesionesFiv, pasadas, miembros, hoy]);
+    return conAbortosDetectados([...base, ...nuevos], animales, partos);
+  }, [eventos, trabajos, jornadas, campanas, sesionesFiv, pasadas, miembros, hoy, animales, partos]);
   // servida y sin diagnóstico: «Pendiente de confirmación» con la fecha del servicio (no se guarda: se calcula)
   const animalesEf = useMemo(() => {
     const por = new Map<string, EventoRepro[]>();

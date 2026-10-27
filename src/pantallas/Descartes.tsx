@@ -3,7 +3,7 @@
 // automáticas (infertilidad: 3 servicios seguidos sin ternero) llegan en una próxima versión.
 import { useContext, useMemo } from 'react';
 import { EditorAnimal } from './editorContexto.ts';
-import { candidatasDescarte, eventosDescarte } from '../../packages/reglas/src/descarte.ts';
+import { candidatasDe } from '../datos/candidatas.ts';
 import { fmt } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import { excelLista, nombreArchivo } from '../datos/exportarSanidad.ts';
@@ -20,8 +20,9 @@ interface Props {
 export default function Descartes({ datos, ir }: Props) {
   const editar = useContext(EditorAnimal);
   const porId = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
-  const lista = useMemo(() => candidatasDescarte(eventosDescarte(datos.trabajos, datos.eventos), (id) => { const a = porId.get(id); return !!a && !conBaja(a); }), [datos.trabajos, datos.eventos, porId]);
-  const porMotivo = ordenarConteo(lista.reduce((m, c) => { m[c.motivo] = (m[c.motivo] ?? 0) + 1; return m; }, {} as Record<string, number>));
+  const lista = useMemo(() => candidatasDe(datos, (id) => { const a = porId.get(id); return !!a && !conBaja(a); }), [datos.trabajos, datos.eventos, datos.partos, datos.animales, porId]);
+  // las automáticas se agrupan sin sus fechas («2 abortos», «3 servicios seguidos sin ternero»)
+  const porMotivo = ordenarConteo(lista.reduce((m, c) => { const k = c.motivo.replace(/\s*\([^)]*\)/g, ''); m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>));
   const porTropa = ordenarConteo(lista.reduce((m, c) => { const k = porId.get(c.animalId)?.lote || 'Sin tropa'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>));
 
   return (

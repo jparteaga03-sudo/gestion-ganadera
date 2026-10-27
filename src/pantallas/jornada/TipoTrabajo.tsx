@@ -61,7 +61,7 @@ function TarjetaTrabajo({ datos, t, cambiar, quitar, tropasCampana }: { datos: D
       </div>
       {cl.subs.length > 1 && (
         <div className="lotes-elegir subs">
-          {cl.subs.map((s) => (
+          {cl.subs.filter((s) => s.sub !== 'aborto').map((s) => (
             <button key={s.sub} type="button" className={t.sub === s.sub ? 'on' : ''} onClick={() => cambiar({ ...nuevoTrabajo(t.clase, s.sub, t.id), producto: t.producto ?? (t.clase === 'sanitario' ? null : undefined), detalle: t.detalle, tropas: t.tropas, rangos: t.rangos, asignados: t.asignados })}>{s.nombre}</button>
           ))}
         </div>

@@ -12,13 +12,13 @@ export type ClaseTrabajo = 'reproductivo' | 'sanitario' | 'pesaje' | 'leche' | '
 /** Datos que un trabajo puede registrar en la manga. */
 export type DatoTrabajo =
   | 'calif' | 'toro' | 'peso' | 'cc' | 'leche' | 'opu' | 'servicio' | 'transferencia' | 'diagnostico' | 'aplicacion' | 'asocebu'
-  | 'baja' | 'alta' | 'tropa';
+  | 'baja' | 'alta' | 'tropa' | 'aborto';
 
 export const NOMBRE_DATO: Record<DatoTrabajo, string> = {
   calif: 'Calificación (Buena, Regular, Refugo, Descarte)', toro: 'Toro o semen asignado', peso: 'Peso', cc: 'Condición corporal',
   leche: 'Leche mañana y tarde', opu: 'Ovocitos totales y viables', servicio: 'Toro o semen usado', transferencia: 'Embrión transferido',
   diagnostico: 'Resultado (preñada o vacía)', aplicacion: 'Aplicado (producto y dosis)', asocebu: 'Revisión ASOCEBÚ', baja: 'Baja (venta o descarte)',
-  alta: 'Alta del animal nuevo', tropa: 'Tropa nueva',
+  alta: 'Alta del animal nuevo', tropa: 'Tropa nueva', aborto: 'Fecha y nota del aborto',
 };
 
 export interface RangoPeso {
@@ -89,6 +89,8 @@ export const CATALOGO_TRABAJOS: ClaseCatalogo[] = [
       { sub: 'transferencia', nombre: 'Transferencia de embrión', ayuda: 'El embrión transferido (donante × toro).', datos: ['transferencia'], opcionales: ['transferencia', 'cc'] },
       { sub: 'diagnostico', nombre: 'Diagnóstico de preñez', ayuda: 'Preñada o vacía.', datos: ['diagnostico'], opcionales: ['diagnostico', 'cc'] },
       { sub: 'aspiracion', nombre: 'Aspiración (OPU)', ayuda: 'Ovocitos totales y viables de cada donante.', datos: ['opu'], opcionales: ['opu'] },
+      // solo como trabajo aislado (v0.9.16): no aparece al armar una jornada
+      { sub: 'aborto', nombre: 'Aborto', ayuda: 'Fecha y nota del aborto. Dos abortos la dejan como candidata a descarte.', datos: ['aborto'], opcionales: ['aborto'] },
     ],
   },
   {
@@ -365,6 +367,7 @@ export interface DatosHechos {
   baja?: string;
   alta?: boolean;
   asocebu?: unknown;
+  aborto?: { fecha: string } | null;
 }
 
 /** ¿Se le hizo este trabajo en la pasada? (el refugo cuenta como trabajado; «no trabajar» y «se escapó», no). */
@@ -387,6 +390,7 @@ export function trabajadaEn(t: TrabajoJornada, d: DatosHechos): boolean {
       case 'baja': return !!d.baja;
       case 'alta': return !!d.alta;
       case 'asocebu': return !!d.asocebu;
+      case 'aborto': return !!d.aborto?.fecha;
       default: return false;
     }
   });

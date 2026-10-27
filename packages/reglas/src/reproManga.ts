@@ -25,7 +25,7 @@ export interface EventoReproManga {
   id: string;
   animalId: string;
   fecha: Fecha | null;
-  tipo: 'inseminacion' | 'transferencia' | 'diagnostico';
+  tipo: 'inseminacion' | 'transferencia' | 'diagnostico' | 'control';
   titulo: string;
   resultado: string;
   toro: string;
@@ -45,7 +45,7 @@ export function reproDeManga(
 ): EventoReproManga[] {
   const out: EventoReproManga[] = [];
   const servs = servicios.filter((s) => (s.tipo === 'inseminacion' || s.tipo === 'transferencia') && s.fecha).map((s) => ({ ...s }));
-  const orden = [...trabajos].filter((t) => t.fecha && (t.tipo === 'servicio' || t.tipo === 'diagnostico')).sort((a, b) => a.fecha!.localeCompare(b.fecha!) || (a.tipo === 'servicio' ? -1 : 1));
+  const orden = [...trabajos].filter((t) => t.fecha && (t.tipo === 'servicio' || t.tipo === 'diagnostico' || t.tipo === 'aborto')).sort((a, b) => a.fecha!.localeCompare(b.fecha!) || (a.tipo === 'servicio' ? -1 : 1));
   for (const t of orden) {
     const programa = programaDe(t.trabajo) || t.trabajo;
     if (t.tipo === 'servicio') {
@@ -57,6 +57,13 @@ export function reproDeManga(
       };
       out.push(e);
       servs.push({ id: e.id, animalId: e.animalId, fecha: e.fecha, tipo: e.tipo, toro: e.toro });
+    } else if (t.tipo === 'aborto') {
+      // aborto anotado en la manga (trabajo aislado): va al servicio que lo explicaba
+      const serv = servs.filter((s) => s.animalId === t.animalId && s.fecha! <= t.fecha!).sort((a, b) => a.fecha!.localeCompare(b.fecha!)).pop() ?? null;
+      out.push({
+        id: 'manga-' + t.id, animalId: t.animalId, fecha: t.fecha, tipo: 'control', titulo: 'Aborto (anotado en la manga)', resultado: 'Aborto',
+        toro: serv?.toro ?? '', programa: serv ? programaDeServicio(serv, out, programa) : programa, origen: t.origen, vieneDe: serv?.id ?? null,
+      });
     } else {
       const r = /pre/i.test(t.texto || t.resultado) ? 'Preñada' : 'Vacía';
       const serv = servs.filter((s) => s.animalId === t.animalId && s.fecha! <= t.fecha!).sort((a, b) => a.fecha!.localeCompare(b.fecha!)).pop() ?? null;

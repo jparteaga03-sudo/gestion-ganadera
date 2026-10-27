@@ -4,7 +4,8 @@
 // base y los datos extra que se eligieron para ver en la manga.
 import { useMemo, useRef, useState } from 'react';
 import { DIAS_POR_MES, leerGestacion, textoGestacion } from '../../../packages/reglas/src/gestacion.ts';
-import { CATALOGO_TRABAJOS, claseDe, nuevoTrabajo, subDe } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import { RANGO_CC, RANGO_PESO, leerNumero } from '../../../packages/reglas/src/jornada.ts';
+import { CATALOGO_TRABAJOS, claseDe, nuevoTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import type { ClaseTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import type { AsignacionToro } from '../../../packages/reglas/src/toroAsignado.ts';
 import type { ProductoSanitario } from '../../datos/tipos.ts';
@@ -12,7 +13,6 @@ import type { CSSProperties } from 'react';
 import type { DatosPasada } from '../../../packages/reglas/src/jornada.ts';
 import type { TrabajoElegible } from '../../../packages/reglas/src/campanas.ts';
 import type { TrabajoJornada, VerManga } from '../../../packages/reglas/src/tipoTrabajo.ts';
-import { nombreTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import type { AnimalCampos } from '../../../packages/reglas/src/campos.ts';
 import { CAMPOS_ANIMAL, CATEGORIAS, RAZAS_APP, SEXOS, funcionesSugeridas, identificacionDe, leerFecha, tipoRegistroDe } from '../../../packages/reglas/src/campos.ts';
 import { fmt, hoyLocal, sumarDias } from '../../../packages/reglas/src/texto.ts';
@@ -88,34 +88,11 @@ export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, reco
     if (enter) enfocarScan();
   };
   const [embrion, setEmbrion] = useState(d.transferencia?.embrion ?? '');
-  const hechos = new Set(d.hechos ?? []);
-  const tog = (id: string) => { const h = new Set(hechos); if (h.has(id)) h.delete(id); else h.add(id); cambiar({ hechos: [...h] }); };
-  // v0.9.15: lo sanitario también se marca o desmarca en las tareas de arriba (sin repetirlo en una tarjeta)
-  const san: TrabajoJornada[] = [];
-  // v0.9.15: los trabajos de solo el check ya se ven (y se marcan o desmarcan) en las tareas de arriba: no se repiten aquí
-  const checks: TrabajoJornada[] = [];
   const tiene = (x: string) => ts.some((t) => t.datos.includes(x as never));
   const baja = ts.find((t) => t.clase === 'baja');
   return (
     <>
-      {(san.length > 0 || checks.length > 0) && (
-        <div className="checks-manga">
-          {san.map((t) => (
-            <button key={t.id} type="button" className={hechos.has(t.id) ? 'on' : ''} onClick={() => tog(t.id)} aria-pressed={hechos.has(t.id)}>
-              <span className="c">{hechos.has(t.id) ? '✓' : ''}</span>
-              <span className="n">{nombreTrabajo(t)}{t.producto?.dosis ? ` · ${t.producto.dosis}` : ''}</span>
-              <span className="e">{t.sub === 'Prueba' ? (hechos.has(t.id) ? 'Muestra tomada' : 'Sin muestra') : hechos.has(t.id) ? 'Aplicado' : 'No se aplicó'}</span>
-            </button>
-          ))}
-          {checks.map((t) => (
-            <button key={t.id} type="button" className={hechos.has(t.id) ? 'on' : ''} onClick={() => tog(t.id)} aria-pressed={hechos.has(t.id)}>
-              <span className="c">{hechos.has(t.id) ? '✓' : ''}</span>
-              <span className="n">{nombreTrabajo(t)}</span>
-              <span className="e">{hechos.has(t.id) ? 'Trabajado' : 'Toca si se trabajó'}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {/* v0.9.15/16: sin tarjetas de check: cada trabajo se marca o desmarca solo en las tareas de arriba */}
       {(tiene('servicio') || tiene('transferencia')) && (
         <div className="campos-manga">
           {tiene('servicio') && asignado && !cambiandoToro && (
@@ -263,10 +240,15 @@ export function AltaManga({ leido, trabajo, fecha, lotes, crear, cancelar }: {
  * baja…) para el animal que está en la manga, aunque no sea de lo planeado para la jornada. Queda en su pasada y se
  * completa como los demás en «Trabajo de hoy».
  */
-export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = 'Trabajo aislado para este animal', boton = 'Agregar a esta pasada' }: {
-  productos: ProductoSanitario[]; agregar: (t: TrabajoJornada) => void; cerrar: () => void; inicial?: { clase: ClaseTrabajo; sub?: string } | null;
+export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = 'Trabajo aislado para este animal', boton = 'Agregar a esta pasada', porAnimal = false, fecha = hoyLocal() }: {
+  productos: ProductoSanitario[]; agregar: (t: TrabajoJornada, valores?: Partial<DatosPasada>) => void; cerrar: () => void; inicial?: { clase: ClaseTrabajo; sub?: string } | null;
   /** Para un trabajo extra de todo un día del protocolo (v0.9.15). */
   titulo?: string; boton?: string;
+  /**
+   * Para un animal en la manga (v0.9.16): el pesaje trae sus casillas de peso y condición; lo reproductivo es solo
+   * palpación rectal o ecografía (fecha y resultado) o un aborto.
+   */
+  porAnimal?: boolean; fecha?: string;
 }) {
   const [clase, setClase] = useState<ClaseTrabajo | null>(inicial?.clase ?? null);
   const [sub, setSub] = useState<string>(inicial?.sub ?? '');
@@ -276,9 +258,21 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = '
   const [detalle, setDetalle] = useState('');
   const [motivo, setMotivo] = useState('');
   const [error, setError] = useState('');
+  // v0.9.16: valores del trabajo aislado de un animal
+  const [pesoA, setPesoA] = useState('');
+  const [ccA, setCcA] = useState('');
+  const [fechaA, setFechaA] = useState(fmt(fecha));
+  const [metodo, setMetodo] = useState<'Palpación rectal' | 'Ecografía'>('Palpación rectal');
+  const [resultado, setResultado] = useState<'Preñada' | 'Vacía' | ''>('');
+  const [gestA, setGestA] = useState('');
   const clases = CATALOGO_TRABAJOS.filter((c) => c.clase !== 'alta' && c.clase !== 'dividir' && c.clase !== 'asistencia');
-  const cl = clase ? claseDe(clase) : null;
-  const s = clase ? subDe(clase, sub || cl!.subs[0].sub) : null;
+  const cl0 = clase ? claseDe(clase) : null;
+  // un animal suelto: de lo reproductivo solo palpación o ecografía, y aborto
+  const cl = cl0 && porAnimal && cl0.clase === 'reproductivo'
+    ? { ...cl0, subs: cl0.subs.filter((x) => x.sub === 'diagnostico' || x.sub === 'aborto').map((x) => (x.sub === 'diagnostico' ? { ...x, nombre: 'Palpación rectal o ecografía', ayuda: 'Fecha, cómo se diagnosticó y el resultado.' } : x)) }
+    : cl0 && !porAnimal && cl0.clase === 'reproductivo' ? { ...cl0, subs: cl0.subs.filter((x) => x.sub !== 'aborto') } : cl0;
+  const s = cl ? cl.subs.find((x) => x.sub === sub) ?? cl.subs[0] : null;
+  const conValores = porAnimal && !!s && (clase === 'pesaje' || (clase === 'reproductivo' && (s.sub === 'diagnostico' || s.sub === 'aborto')));
   const ordenados = useMemo(() => [...productos].sort((a, b) => Number(b.tipo === s?.sub) - Number(a.tipo === s?.sub) || a.nombre.localeCompare(b.nombre)), [productos, s?.sub]);
   const listo = () => {
     if (!clase || !s) return;
@@ -292,7 +286,28 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = '
       if (motivo.trim()) t.motivo = motivo.trim();
     }
     if (detalle.trim()) t.detalle = detalle.trim();
-    agregar(t);
+    if (!conValores) { agregar(t); return; }
+    // peso y condición corporal en sus casillas: van a PESAJES con la fecha de la jornada
+    if (clase === 'pesaje') {
+      const p = leerNumero(pesoA, RANGO_PESO), c = leerNumero(ccA, RANGO_CC);
+      if (!p.ok) { setError(`Peso: ${p.error}`); return; }
+      if (!c.ok) { setError(`Condición corporal: ${c.error}`); return; }
+      if (p.v === null && c.v === null) { setError('Escribe el peso, la condición corporal o los dos.'); return; }
+      agregar(t, { ...(p.v !== null ? { peso: p.v } : {}), ...(c.v !== null ? { cc: c.v } : {}) });
+      return;
+    }
+    const f = leerFecha(fechaA.trim());
+    if (!f) { setError('Escribe la fecha como dd/mm/aaaa.'); return; }
+    if (f > hoyLocal()) { setError('La fecha no puede ser de después de hoy.'); return; }
+    if (s!.sub === 'aborto') { agregar(t, { aborto: { fecha: f, nota: detalle.trim() } }); return; }
+    if (!resultado) { setError('Elige el resultado: PREÑADA o VACÍA.'); return; }
+    let dias: number | null = null;
+    if (resultado === 'Preñada' && gestA.trim()) {
+      const g = leerGestacion(gestA);
+      if (!g.ok) { setError(g.error); return; }
+      dias = g.dias;
+    }
+    agregar(t, { diag: { resultado, dias, metodo, fecha: f } });
   };
   return (
     <div className="aislado-manga" role="dialog" aria-label="Trabajo aislado">
@@ -301,7 +316,7 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = '
         <button type="button" className="boton chico" onClick={cerrar}>Cancelar</button>
       </div>
       <div className="clases-aislado">
-        {clases.map((c) => <button key={c.clase} type="button" className={clase === c.clase ? 'on' : ''} onClick={() => { setClase(c.clase); setSub(c.subs[0].sub); setError(''); }}>{c.nombre}</button>)}
+        {clases.map((c) => <button key={c.clase} type="button" className={clase === c.clase ? 'on' : ''} onClick={() => { setClase(c.clase); setSub(c.clase === 'reproductivo' && porAnimal ? 'diagnostico' : c.subs[0].sub); setError(''); }}>{c.nombre}</button>)}
       </div>
       {cl && cl.subs.length > 1 && (
         <div className="lotes-elegir subs">
@@ -322,7 +337,34 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = '
           )}
         </div>
       )}
-      {clase && clase !== 'sanitario' && <input value={detalle} placeholder="Detalle (opcional)" aria-label="Detalle del trabajo aislado" onChange={(e) => setDetalle(e.currentTarget.value)} />}
+      {conValores && clase === 'pesaje' && (
+        <div className="campos-aislado">
+          <label>Peso (kg)<input value={pesoA} inputMode="decimal" autoFocus placeholder="Ej. 412" aria-label="Peso del trabajo aislado" onChange={(e) => setPesoA(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') listo(); }} /></label>
+          <label>Condición corporal (1 a 5)<input value={ccA} inputMode="decimal" placeholder="Ej. 3,2" aria-label="Condición corporal del trabajo aislado" onChange={(e) => setCcA(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') listo(); }} /></label>
+          <span className="suave ancho">Se guardan en PESAJES (peso y condición corporal) con la fecha de hoy.</span>
+        </div>
+      )}
+      {conValores && clase === 'reproductivo' && (
+        <div className="campos-aislado">
+          <label>Fecha<input value={fechaA} placeholder="dd/mm/aaaa" aria-label="Fecha del trabajo aislado" style={{ fontFamily: 'var(--mono)' }} onChange={(e) => setFechaA(e.currentTarget.value)} /></label>
+          {s?.sub === 'diagnostico' && (
+            <>
+              <label>Cómo
+                <select value={metodo} aria-label="Palpación o ecografía" onChange={(e) => setMetodo(e.currentTarget.value as typeof metodo)}>
+                  <option>Palpación rectal</option><option>Ecografía</option>
+                </select>
+              </label>
+              <div className="ancho resultado-aislado">
+                {(['Preñada', 'Vacía'] as const).map((r) => <button key={r} type="button" className={resultado === r ? 'on ' + (r === 'Preñada' ? 'p' : 'v') : ''} onClick={() => setResultado(r)}>{r.toUpperCase()}</button>)}
+              </div>
+              {resultado === 'Preñada' && <label className="ancho">Gestación estimada (opcional, meses o días)<input value={gestA} placeholder="Ej. 5 o 150 d" aria-label="Gestación estimada del trabajo aislado" onChange={(e) => setGestA(e.currentTarget.value)} /></label>}
+              {resultado === 'Vacía' && <span className="suave ancho">Si estaba preñada y no parió, se cuenta como aborto.</span>}
+            </>
+          )}
+        </div>
+      )}
+      {clase && clase !== 'sanitario' && clase !== 'pesaje' && !(conValores && s?.sub === 'diagnostico') && <input value={detalle} placeholder={s?.sub === 'aborto' ? 'Nota (opcional): qué se vio, cuántos meses tenía…' : 'Detalle (opcional)'} aria-label="Detalle del trabajo aislado" onChange={(e) => setDetalle(e.currentTarget.value)} />}
+      {clase === 'pesaje' && !conValores && <input value={detalle} placeholder="Detalle (opcional)" aria-label="Detalle del trabajo aislado" onChange={(e) => setDetalle(e.currentTarget.value)} />}
       {error && <span className="rojo-txt">{error}</span>}
       <button type="button" className="boton primario" disabled={!clase} onClick={listo}>{boton}</button>
     </div>

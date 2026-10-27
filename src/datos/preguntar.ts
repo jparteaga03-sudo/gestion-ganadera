@@ -2,7 +2,7 @@
 // corral, alertas y candidatas a descarte) y responde con la lista de animales. INICIO pregunta; ANIMALES abre la lista
 // con el mismo filtro (llega como «pregunta:…» en el filtro de entrada).
 import { tipoAlerta } from '../../packages/reglas/src/alertas.ts';
-import { candidatasDescarte, eventosDescarte } from '../../packages/reglas/src/descarte.ts';
+import { candidatasDe } from './candidatas.ts';
 import type { ContextoPregunta, ExtraPregunta, Interpretacion } from '../../packages/reglas/src/preguntas.ts';
 import { ALERTA_DESCARTE, cumplePregunta, interpretarPregunta } from '../../packages/reglas/src/preguntas.ts';
 import type { Datos } from '../App.tsx';
@@ -35,7 +35,7 @@ export function extrasDeAnimales(d: DatosPregunta, alertas: Map<string, string[]
   const fechaJ = new Map(d.jornadas.map((j) => [j.id, j.fecha]));
   for (const p of d.pasadas) { const o = x(p.animalId); if (o) o.ultimaVez = mayor(o.ultimaVez, fechaJ.get(p.jornadaId)); }
   const activos = new Set(d.animales.filter((a) => a.estado === 'Activo').map((a) => a.id));
-  for (const c of candidatasDescarte(eventosDescarte(d.trabajos, d.eventos), (id) => activos.has(id))) x(c.animalId)?.alertas.push(ALERTA_DESCARTE);
+  for (const c of candidatasDe(d, (id) => activos.has(id))) x(c.animalId)?.alertas.push(ALERTA_DESCARTE);
   return m;
 }
 

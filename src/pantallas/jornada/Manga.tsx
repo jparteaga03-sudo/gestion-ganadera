@@ -13,7 +13,7 @@ import {
 } from '../../../packages/reglas/src/jornada.ts';
 import { prenezDe } from '../../datos/gestacionAnimal.ts';
 import { toroAsignado } from '../../../packages/reglas/src/toroAsignado.ts';
-import { candidatasDescarte, eventosDescarte } from '../../../packages/reglas/src/descarte.ts';
+import { candidatasDe, infertilidadDe } from '../../datos/candidatas.ts';
 import { terneroAlPie } from '../../../packages/reglas/src/familia.ts';
 import type { ClaseTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { nuevoTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
@@ -167,7 +167,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     { antesDe: j.fecha, campana: j.campanaId ? datos.miembros.find((m) => m.campanaId === j.campanaId && m.animalId === id)?.toro ?? '' : '' },
   ), [datos.trabajos, datos.miembros, reproPor, j.fecha, j.campanaId, actual?.id]);
   /** Candidatas a descarte (manuales, de la manga o del Excel): el motivo se ve cada vez que pasan. */
-  const candidatas = useMemo(() => new Map(candidatasDescarte(eventosDescarte(datos.trabajos, datos.eventos), () => true).map((c) => [c.animalId, c])), [datos.trabajos, datos.eventos]);
+  const candidatas = useMemo(() => new Map(candidatasDe(datos, () => true).map((c) => [c.animalId, c])), [datos.trabajos, datos.eventos, datos.partos, datos.animales]);
   const pasaronHoy = useMemo(() => new Map(suyas.map((p) => [p.animalId, p.hora.slice(0, 5)])), [suyas]);
   const [asoRevisado, setAsoRevisado] = useState<Map<string, Partial<Record<string, { estado: string }>>>>(new Map());
   useEffect(() => { leerAsocebu().then((d) => setAsoRevisado(estadosActuales(d.estados))).catch(() => undefined); }, [datos.animales]);
@@ -376,14 +376,19 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   };
 
   /** Un trabajo aislado para este animal: queda en su pasada (lo sanitario y el solo check, ya marcados como hechos). */
-  const agregarAislado = (t: TrabajoJornada) => {
+  const agregarAislado = (t: TrabajoJornada, valores: Partial<DatosPasada> = {}) => {
     if (!actual) return;
     const marcar = t.clase === 'sanitario' || soloCheck(t);
-    cambiar(actual, { extras: [...(actual.datos.extras ?? []), t], hechos: marcar ? [...(actual.datos.hechos ?? []), t.id] : actual.datos.hechos, noTrab: actual.datos.noTrab?.refugo ? actual.datos.noTrab : null });
+    // v0.9.16: lo que se escribió en el trabajo aislado (peso y CC, palpación o ecografía, aborto) queda en la pasada
+    cambiar(actual, { extras: [...(actual.datos.extras ?? []), t], hechos: marcar ? [...(actual.datos.hechos ?? []), t.id] : actual.datos.hechos, noTrab: actual.datos.noTrab?.refugo ? actual.datos.noTrab : null, ...valores });
+    if (valores.peso !== undefined) setPesoTxt(fmtN(valores.peso));
+    if (valores.cc !== undefined) setCcTxt(fmtN(valores.cc));
     setAislado(null);
     const c = cargasDe([t]);
+    const conValores = Object.keys(valores).length > 0;
     setTimeout(() => {
-      if (c.peso) pesoRef.current?.select();
+      if (conValores) scanRef.current?.focus();
+      else if (c.peso) pesoRef.current?.select();
       else if (c.leche) amRef.current?.select();
       else if (c.calif) califRef.current?.focus();
       else scanRef.current?.focus();
@@ -649,7 +654,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     const v = t.datos.map((k) => k === 'calif' ? x.calif ?? '' : k === 'peso' ? (x.peso !== null ? `${fmtN(x.peso)} kg` : '') : k === 'cc' ? (x.cc !== null ? `CC ${fmtN(x.cc)}` : '')
       : k === 'toro' ? (x.toro ?? '') : k === 'leche' ? (x.leche?.seca ? 'seca' : x.leche && (x.leche.am !== null || x.leche.pm !== null) ? `${fmtN(Math.round(((x.leche.am ?? 0) + (x.leche.pm ?? 0)) * 10) / 10)} L` : '')
         : k === 'opu' ? (x.opu && x.opu.aspirados !== null ? `${fmtN(x.opu.aspirados)} ovocitos` : '') : k === 'servicio' ? (x.servicio?.toro ?? '') : k === 'transferencia' ? (x.transferencia?.embrion ?? '')
-          : k === 'diagnostico' ? (x.diag?.resultado ?? '') : k === 'tropa' ? (x.tropa ?? '') : k === 'baja' ? (x.baja ?? '') : k === 'alta' ? (x.alta ? 'nuevo' : '') : k === 'asocebu' ? (x.asocebu ? 'revisado' : '') : '').filter(Boolean);
+          : k === 'diagnostico' ? (x.diag?.resultado ? `${x.diag.resultado}${x.diag.metodo ? ` (${x.diag.metodo.toLowerCase()})` : ''}${x.diag.fecha && x.diag.fecha !== j.fecha ? ` el ${fmt(x.diag.fecha)}` : ''}` : '')
+            : k === 'aborto' ? (x.aborto?.fecha ? `el ${fmt(x.aborto.fecha)}` : '') : k === 'tropa' ? (x.tropa ?? '') : k === 'baja' ? (x.baja ?? '') : k === 'alta' ? (x.alta ? 'nuevo' : '') : k === 'asocebu' ? (x.asocebu ? 'revisado' : '') : '').filter(Boolean);
     return trabajadaEn(t, x) ? `Hecho: ${v.join(' · ') || '✓'}` : 'Pendiente';
   };
   const tareas = d ? [
@@ -824,7 +830,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                 <div className="botones-historial">
                   {TABS_HISTORIAL.map((t) => <button key={t.k} onClick={() => setHistorial(t.k)}>{t.t} <span className="ed">ver y editar</span></button>)}
                 </div>
-                <BloqueCria a={animal} familia={familia} porId={porId} pasaronHoy={pasaronHoy} lotesDestino={campana ? destinos : undefined} partos={datos.partos} />
+                <BloqueCria a={animal} familia={familia} porId={porId} pasaronHoy={pasaronHoy} lotesDestino={campana ? destinos : undefined} partos={datos.partos} infertil={infertilidadDe(datos).get(animal.id) ?? null} />
                 <LineaAspiracion eventos={repro} manga={(trabajosPor.get(animal.id) ?? []).filter((e) => e.fecha && e.fecha < j.fecha)} />
                 <LineaGenealogia a={animal} familia={familia} porId={porId} eventosMadre={madreId ? reproPor.get(madreId) ?? [] : []} />
               </div>
@@ -849,7 +855,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
           {/* v0.9.15: el día del protocolo, lo que se hace (fijo) y los trabajos extra de ese día */}
           {protJ && <PasoProtocolo datos={datos} jornada={j} recargar={recargar} />}
           {actual && d && aislado && (
-            <AgregarAislado productos={datos.productos} inicial={aislado === 'nuevo' ? null : aislado} agregar={agregarAislado} cerrar={() => { setAislado(null); enfocarScan(); }} />
+            <AgregarAislado productos={datos.productos} inicial={aislado === 'nuevo' ? null : aislado} agregar={agregarAislado} porAnimal fecha={j.fecha} cerrar={() => { setAislado(null); enfocarScan(); }} />
           )}
           {actual && d && !noTrabajada && (
             <>
