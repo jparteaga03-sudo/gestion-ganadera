@@ -20,6 +20,8 @@ import { resumenPasada } from './Manga.tsx';
 import { cargasDe, trabajosDe } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { abrirInformeLeche } from '../leche/informe.ts'; // v0.9.4 informe del control lechero
 import { turnosControl } from '../../../packages/reglas/src/leche.ts';
+import { ComparacionProtocolo } from './Protocolo.tsx';
+import { textoEtapa } from '../../../packages/reglas/src/protocolo.ts';
 
 interface Props {
   datos: Datos;
@@ -90,6 +92,18 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
         {j.actividades.calif && <div className="tarjeta dato"><span className="etiqueta">Calificación</span><span className="valor">{num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))}</span><span className="detalle">Entran a servicio · {num(r.refugadas)} refugo · {num(r.descartes)} descarte</span></div>}
         {j.actividades.peso && <div className="tarjeta dato"><span className="etiqueta">Pesadas</span><span className="valor">{num(r.pesados)}</span><span className="detalle">{r.promedio !== null ? `promedio ${num(r.promedio, 1)} kg` : ''}</span></div>}
       </div>
+
+      {(() => {
+        // v0.9.13: en un día de protocolo, los números de todos sus días lado a lado
+        const c = j.actividades.protocolo ? datos.campanas.find((x) => x.id === j.campanaId) : undefined;
+        if (!c?.plan?.protocolo) return null;
+        return (
+          <div className="panel">
+            <span className="etiqueta-seccion">{c.nombre}: hoy es {textoEtapa(j.actividades.protocolo!)}</span>
+            <ComparacionProtocolo datos={datos} programa={c.plan.protocolo.programa} dias={c.plan.dias} titulo={false} />
+          </div>
+        );
+      })()}
 
       {turnos && (
         <div className="panel turnos-leche">

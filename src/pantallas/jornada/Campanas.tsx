@@ -23,8 +23,10 @@ import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
 import { BotonExcel } from '../sanidad/comun.tsx';
 import type { DiaPlan, VerManga } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { nombreTrabajo, revisarTrabajos } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import { textoEtapa } from '../../../packages/reglas/src/protocolo.ts';
 import { EditorPlan, VerEnManga } from './TipoTrabajo.tsx';
 import { EditarPlanCampana } from './EditarPlan.tsx';
+import { PanelProtocolo, ProtocolosDelExcel } from './Protocolo.tsx';
 
 const equipoDe = (datos: Datos) => ({ cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' });
 
@@ -204,7 +206,7 @@ export function NuevaCampana({ datos, creada, cancelar, cabecera }: { datos: Dat
 }
 
 /** Lista de campañas. */
-export function ListaCampanas({ datos, abrir, nueva }: { datos: Datos; abrir: (id: string) => void; nueva: () => void }) {
+export function ListaCampanas({ datos, abrir, nueva, creada }: { datos: Datos; abrir: (id: string) => void; nueva: () => void; creada: (id: string) => Promise<void> }) {
   const porIdA = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
   // los que tienen baja no cuentan
   const n = (id: string) => datos.miembros.filter((m) => m.campanaId === id && !conBaja(porIdA.get(m.animalId))).length;
@@ -216,12 +218,13 @@ export function ListaCampanas({ datos, abrir, nueva }: { datos: Datos; abrir: (i
           <h1>Campañas</h1>
           <span className="muted">Trabajos de varios días: protocolos, vacunaciones, destete, apartes… Cada una con sus animales y sus jornadas de manga.</span>
         </div>
-        <button className="boton primario" onClick={nueva}>+ Nueva campaña</button>
+        <button className="boton primario" onClick={nueva}>+ Nueva campaña o protocolo</button>
       </div>
+      <ProtocolosDelExcel datos={datos} creada={creada} />
       <div className="panel">
         <TablaDatos filas={datos.campanas} clave={(c) => c.id} vacio="Todavía no hay campañas." alFila={(c) => abrir(c.id)} columnas={[
           { titulo: 'Campaña', valor: (c) => c.nombre, celda: (c) => <strong>{c.nombre}</strong> },
-          { titulo: 'Tipo', valor: (c) => c.tipo },
+          { titulo: 'Tipo', valor: (c) => c.tipo + (c.plan?.protocolo ? (c.plan.protocolo.deExcel ? ' (del Excel)' : '') : '') },
           { titulo: 'Desde', valor: (c) => c.desde ?? '', celda: (c) => fmt(c.desde) },
           { titulo: 'Hasta', valor: (c) => c.hasta ?? '', celda: (c) => fmt(c.hasta) },
           { titulo: 'Animales', num: true, valor: (c) => n(c.id) },
@@ -235,8 +238,8 @@ export function ListaCampanas({ datos, abrir, nueva }: { datos: Datos; abrir: (i
 }
 
 /** Una campaña: sus animales con tropa de destino y toro, sus jornadas y la asistencia de cada animal. */
-export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abrirJornada, volver }: {
-  datos: Datos; campana: Campana; recargar: () => Promise<void>; nuevaJornada: (dia?: DiaPlan) => void; abrirJornada: (id: string) => void; volver: () => void;
+export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abrirJornada, abrirDia, volver }: {
+  datos: Datos; campana: Campana; recargar: () => Promise<void>; nuevaJornada: (dia?: DiaPlan) => void; abrirJornada: (id: string) => void; abrirDia: (d: DiaPlan) => void; volver: () => void;
 }) {
   const [visibles, setVisibles] = useState<(MiembroCampana & { a: Animal })[]>([]);
   const [tropa, setTropa] = useState('');
@@ -292,7 +295,7 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
     { titulo: 'Estado reproductivo', valor: (m) => m.a.estadoRepro },
     { titulo: 'Tropa de destino', valor: (m) => m.tropaDestino, clase: (m) => (m.tropaDestino && m.tropaDestino !== m.a.lote ? 'resultado ok' : '') },
     { titulo: 'Toro asignado', valor: (m) => m.toro },
-    ...jornadas.map((j) => ({ titulo: fmt(j.fecha) + ' · ' + j.tipo, valor: (m: MiembroCampana & { a: Animal }) => marca(j.id, m.animalId), clase: (m: MiembroCampana & { a: Animal }) => (marca(j.id, m.animalId) === '✓' ? 'resultado ok' : marca(j.id, m.animalId) === '·' ? 'resultado falta' : '') })),
+    ...jornadas.map((j) => ({ titulo: fmt(j.fecha) + ' · ' + (j.actividades.protocolo ? textoEtapa(j.actividades.protocolo) : j.tipo), valor: (m: MiembroCampana & { a: Animal }) => marca(j.id, m.animalId), clase: (m: MiembroCampana & { a: Animal }) => (marca(j.id, m.animalId) === '✓' ? 'resultado ok' : marca(j.id, m.animalId) === '·' ? 'resultado falta' : '') })),
   ];
   if (editando) {
     return (
@@ -330,7 +333,9 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
         <div className="tarjeta dato"><span className="etiqueta">Por toro asignado</span><span className="detalle" style={{ fontSize: 14 }}>{porToro.map(([k, n]) => `${k}: ${num(n)}`).join(' · ')}</span></div>
       </div>
 
-      {(c.plan?.dias.length ?? 0) > 0 && (
+      {c.plan?.protocolo && <PanelProtocolo datos={datos} campana={c} abrir={abrirDia} recargar={recargar} />}
+
+      {(c.plan?.dias.length ?? 0) > 0 && !c.plan?.protocolo && (
         <div className="panel plan-campana">
           <span className="etiqueta-seccion">Plan: qué se hace cada fecha</span>
           {c.plan!.dias.map((d) => {

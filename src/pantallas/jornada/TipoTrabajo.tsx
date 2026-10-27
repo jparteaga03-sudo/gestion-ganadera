@@ -29,6 +29,9 @@ import type { Animal } from '../../datos/tipos.ts';
 import { num, ordenarConteo } from '../../util.ts';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
 import { ElegirTrabajos, columnasDatos, useTrabajos } from './Campanas.tsx';
+import { ArmarProtocolo } from './Protocolo.tsx';
+import type { EtapaDia, ProtocoloCampana } from '../../../packages/reglas/src/protocolo.ts';
+import { textoEtapa } from '../../../packages/reglas/src/protocolo.ts';
 
 /** Lo que la manga ya muestra siempre (no se ofrece como dato extra). */
 const FIJOS = new Set(['eid', 'lomo', 'ternero', 'areteA', 'rgn', 'rgd', 'la', 'raza', 'grado', 'sexo', 'nacimiento', 'categoria', 'lote', 'estado', 'funciones', 'estadoRepro']);
@@ -301,6 +304,9 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
   const [nota, setNota] = useState(inicial?.nota ?? inicial?.dia?.detalle ?? '');
   const [guardando, setGuardando] = useState(false);
   const [errores, setErrores] = useState<string[]>([]);
+  // v0.9.13: protocolo armado con la plantilla (campaña) y el día del protocolo (jornada de un día de una campaña)
+  const [protocolo, setProtocolo] = useState<Omit<ProtocoloCampana, 'programa'> | null>(null);
+  const [diaProt, setDiaProt] = useState<EtapaDia | null>(inicial?.dia?.prot ?? null);
   const [recordatorios, setRecordatorios] = useState<{ id: string; fecha: string; texto: string; hecho: boolean }[]>([]);
   useEffect(() => { api.recordatorios().then(setRecordatorios).catch(() => undefined); }, []);
   const programados = useMemo(() => trabajosProgramados({ hoy: datos.hoy, campanas: datos.campanas, jornadas: datos.jornadas, recordatorios }), [datos.hoy, datos.campanas, datos.jornadas, recordatorios]);
@@ -343,6 +349,7 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
     const c = p.campanaId ? datos.campanas.find((x) => x.id === p.campanaId) ?? null : null;
     setCampana(c);
     if (p.dia) { setTrabajos(p.dia.trabajos.map(copiarTrabajo)); setNota(p.dia.detalle); }
+    setDiaProt(p.dia?.prot ?? null);
     if (c?.plan?.ver) setVer(c.plan.ver);
     if (p.fecha) setFechaTxt(fmt(p.fecha < datos.hoy && p.tipo === 'campana' ? datos.hoy : p.fecha));
     if (p.tipo === 'recordatorio') { setNombre(''); setNota(p.nombre); }
@@ -367,7 +374,10 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
       const c: Campana = {
         id: nuevoId(), nombre: nombre.trim() || sugerido, tipo: tipoC, desde: diasOrden[0].fecha, hasta: diasOrden.length > 1 ? diasOrden[diasOrden.length - 1].fecha : null,
         nota: nota.trim(), seleccion: seleccionTxt(), tropas, estado: 'abierta', cerradaEn: null,
-        plan: { dias: diasOrden.map(({ orig: _o, ...d }) => d), ver },
+        plan: {
+          dias: diasOrden.map(({ orig: _o, ...d }) => d), ver,
+          ...(protocolo && diasOrden.some((d) => d.prot) ? { protocolo: { ...protocolo, programa: nombre.trim() || sugerido } } : {}),
+        },
       };
       setGuardando(true);
       try {
@@ -393,7 +403,8 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
     }
     setGuardando(true);
     await crear({
-      id: nuevoId(), nombre: nombre.trim() || sugerido, tipo: tipoDeTrabajos(ts), fecha, actividades: { ...actividadesDeTrabajos(ts), ver },
+      id: nuevoId(), nombre: nombre.trim() || sugerido, tipo: tipoDeTrabajos(ts), fecha,
+      actividades: { ...actividadesDeTrabajos(ts), ver, ...(campana?.plan?.protocolo && diaProt ? { protocolo: { campanaId: campana.id, ...diaProt } } : {}) },
       alcance: campana ? { lotes: [], animales: [] } : filtrado ? { lotes: [], animales: visibles.map((a) => a.id) } : { lotes: lotes.filter((l) => l !== 'Sin tropa'), animales: [] },
       nota: [nota.trim(), !campana && filtrado ? `Animales: ${seleccionTxt()}` : ''].filter(Boolean).join(' · '), estado: 'abierta', cerradaEn: null, campanaId: campana?.id ?? null,
     });
@@ -426,7 +437,7 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
           <>
             {campana && (
               <div className="aviso ok" style={{ alignItems: 'center' }}>
-                <span>Jornada de la campaña «{campana.nombre}»: la lista son sus {num(miembros.length)} animales (con su tropa de destino y su toro asignado).</span>
+                <span>Jornada de la campaña «{campana.nombre}»{campana.plan?.protocolo && diaProt ? <>, <strong>{textoEtapa(diaProt)}</strong> del protocolo: la lista son las de ese día</> : <>: la lista son sus {num(miembros.length)} animales (con su tropa de destino y su toro asignado)</>}.</span>
                 <button type="button" className="boton chico" onClick={() => setCampana(null)}>Hacerla suelta</button>
               </div>
             )}
@@ -436,6 +447,9 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
                 <label className="campo" style={{ maxWidth: 320 }}>Tipo de campaña
                   <select value={tipoC} onChange={(e) => setTipoC(e.currentTarget.value)} aria-label="Tipo de campaña">{TIPOS_CAMPANA.map((x) => <option key={x} value={x}>{x}</option>)}</select>
                 </label>
+                {(tipoC === 'Protocolo IATF' || tipoC === 'Protocolo FIV') && (
+                  <ArmarProtocolo key={tipoC} tipo={tipoC === 'Protocolo FIV' ? 'FIV' : 'IATF'} hoy={datos.hoy} armar={(d, p) => { setDias(d); setProtocolo(p); }} />
+                )}
                 <EditorPlan datos={datos} dias={dias} setDias={setDias} tropas={tropas} />
               </>
             ) : (

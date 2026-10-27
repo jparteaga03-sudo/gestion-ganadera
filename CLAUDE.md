@@ -988,3 +988,35 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
 - Actualizar la app no vuelve a leer lo ya guardado: el historial pasado antes de la 0.9.8 no tiene los grupos de la
   IATF N.º 8 ni el toro asignado. `historialSinGrupos` (Reproduccion.tsx: Día 0 con «GRUPO N» en el origen y sin «Grupo»
   en el detalle) muestra el aviso en INICIO, REPRODUCCIÓN (con «Volver a pasar el historial») y la manga de protocolo.
+
+## Protocolos en la manga: día activo, grupos y comparación de días (v0.9.13)
+- Conversación del 26/10/2026 (noche): en una campaña nada se borra al terminar el día (cada día es una jornada). El dueño
+  temía que al escanear el Día 8 se registrara sobre el Día 0. Respuestas: los protocolos casi siempre son iguales; a veces
+  se agregan pre-servicios (no en todos). **Se trabaja un solo grupo a la vez** y la manga reconoce el grupo de cada vaca.
+  La lista de números para comparar quedó como se propuso.
+- Un protocolo = campaña con `plan.protocolo` ({tipo IATF|FIV, programa, deExcel, grupos}) y días con `prot`
+  ({etapa, grupo, tipo: preservicio|dia0|dia|inseminacion|transferencia}). Plantillas (`PLANTILLAS`): IATF Día 0, Día 8,
+  IATF (Día 10); FIV de receptoras Día 0, Día 8, Transferencia (Día 17); los días se pueden cambiar al armarlo.
+  Sin migración: va en `campanas.plan` y `jornadas.actividades.protocolo`. Reglas en `packages/reglas/src/protocolo.ts`.
+- **Seguir un protocolo del Excel** (JORNADA › Campañas › «Protocolos del Excel en curso» o el selector de la manga):
+  `protocoloDesdeExcel` arma sus grupos (por el Día 0 de cada uno, del detalle «Grupo N (color)»), los pre-servicios ya
+  hechos y el Día 8 y la IATF que faltan; `programa` = el del Excel, así lo de la manga va al mismo trabajo de REPRODUCCIÓN.
+- La manga: «Día del protocolo» en la barra (`SelectorDiaManga`). Cambiar de día: si ya hay una jornada abierta de ese día
+  se va a esa; si la jornada actual no tiene pasadas (o no era de ningún protocolo) pasa a ser la de ese día; si tiene
+  pasadas se crea otra. La lista del día (`listaDelDia`, en App `jornadasEf`): pre-servicio = todas; Día 0 de un grupo =
+  las que no entraron en otro grupo; Día 8 y servicio = las que entraron (trabajadas) en el Día 0 de ese grupo. Una vaca que
+  no es del día (otro grupo, refugada, sin Día 0) se avisa en rojo con el porqué (`porQueNoEsDelDia`: «Es del Grupo 2
+  (azul): su Día 8 es el 28/10/2026») y queda «vino sin aplicar» (se puede «Trabajar de todos modos»).
+- Cada pasada de un día del protocolo es un evento de REPRODUCCIÓN (`eventosProtocoloManga`, en App `eventosEf`): Día 0
+  (Trabajada con «Calificación: …» y toro asignado, Refugada), días de solo el check (Trabajada), no trabajada (Vino sin
+  aplicar, con motivo), se escapó (Se pasó); los servicios los da `reproDeManga` (con el grupo en el detalle). «No asistió»
+  para las de la lista que no pasaron, cuando todas las jornadas de ese día terminaron o pasó su fecha. Lo de la manga
+  reemplaza lo mismo del Excel (`claveEvento`: animal, trabajo, etapa y grupo).
+- Comparación (`compararDias`, `embudoGrupos`; `ComparacionProtocolo`): en la campaña, en el Avance de la jornada y en
+  REPRODUCCIÓN › IATF/FIV (en lugar de la tabla de asistencia). Filas: en lista, vinieron, trabajadas, vino sin aplicar,
+  vinieron sin ser de ese día (no cuentan en la lista ni en el refugo), refugadas, se pasó, no asistió, refugo (n y %),
+  calificación (Día 0), inseminadas por toro; refugo del Día 0 de todo el protocolo (cada vaca una vez: con el Excel real
+  40 de 283) y, por grupo, del Día 0 a la preñez. Los que tienen baja no cuentan.
+- La línea de tiempo del protocolo (campaña): cada día con «Abrir en la manga», «+ Agregar un día de pre-servicio» (y
+  quitarlo si no tiene nada) y el día sugerido para hoy (`diaParaHoy`). El gráfico de la vaca en la manga proyecta los días
+  que le faltan según el plan de su grupo. Recorrido: `scratchpad/rec/rec0913.py`.

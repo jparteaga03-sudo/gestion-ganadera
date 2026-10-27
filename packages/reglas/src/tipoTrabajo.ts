@@ -3,6 +3,7 @@
 // dice qué datos se registran en la manga, o solo el check de «trabajado / pasó por la manga». Reglas puras: el
 // catálogo, qué se carga en la manga por la unión de los trabajos, las jornadas viejas (sin trabajos) como trabajos,
 // lo sanitario de cada pasada, la tropa recomendada por rangos de peso y los datos extra que se ven en la manga.
+import type { EtapaDia, ProtocoloCampana } from './protocolo.ts';
 import type { Fecha } from './texto.ts';
 import { fmt, sumarDias } from './texto.ts';
 
@@ -286,11 +287,15 @@ export interface DiaPlan {
   /** Qué se hace ese día, en palabras. */
   detalle: string;
   trabajos: TrabajoJornada[];
+  /** Protocolo (v0.9.13): qué etapa es este día (Día 0, Día 8, IATF…) y de qué grupo. */
+  prot?: EtapaDia | null;
 }
 
 export interface PlanCampana {
   dias: DiaPlan[];
   ver?: VerManga;
+  /** La campaña es un protocolo IATF o FIV (con sus grupos); lo de la manga va a su trabajo de REPRODUCCIÓN. */
+  protocolo?: ProtocoloCampana | null;
 }
 
 /** El día del plan que corresponde a una fecha (o el próximo pendiente). */
@@ -318,7 +323,7 @@ export interface Programado {
 export function trabajosProgramados(e: {
   hoy: Fecha;
   campanas: { id: string; nombre: string; desde: Fecha | null; estado: string; plan?: PlanCampana | null }[];
-  jornadas: { campanaId?: string | null; fecha: Fecha }[];
+  jornadas: { campanaId?: string | null; fecha: Fecha; actividades?: { protocolo?: EtapaDia | null } }[];
   recordatorios: { id: string; fecha: Fecha; texto: string; hecho: boolean }[];
 }): Programado[] {
   const L: Programado[] = [];
@@ -328,8 +333,11 @@ export function trabajosProgramados(e: {
     const suyas = e.jornadas.filter((j) => j.campanaId === c.id);
     const dias = c.plan?.dias ?? [];
     for (const d of dias) {
-      if (suyas.some((j) => j.fecha === d.fecha) || d.fecha < semana) continue;
-      L.push({ clave: `c:${c.id}:${d.fecha}`, tipo: 'campana-dia', fecha: d.fecha, nombre: c.nombre, detalle: d.detalle || d.trabajos.map(nombreTrabajo).join(' + '), campanaId: c.id, dia: d });
+      // un día de un protocolo ya tiene su jornada si hay una de esa etapa y grupo (aunque se haya hecho otro día)
+      const k = d.prot ? `${d.prot.tipo === 'inseminacion' ? 'Inseminación' : d.prot.tipo === 'transferencia' ? 'Transferencia' : d.prot.etapa}|${d.prot.grupo}` : '';
+      const deEsa = (j: (typeof suyas)[number]) => { const x = j.actividades?.protocolo; return !!x && `${x.tipo === 'inseminacion' ? 'Inseminación' : x.tipo === 'transferencia' ? 'Transferencia' : x.etapa}|${x.grupo}` === k; };
+      if ((d.prot ? suyas.some(deEsa) : suyas.some((j) => j.fecha === d.fecha)) || d.fecha < semana) continue;
+      L.push({ clave: `c:${c.id}:${d.fecha}${k ? ':' + k : ''}`, tipo: 'campana-dia', fecha: d.fecha, nombre: c.nombre, detalle: d.detalle || d.trabajos.map(nombreTrabajo).join(' + '), campanaId: c.id, dia: d });
     }
     if (!dias.length && !suyas.length) L.push({ clave: `c:${c.id}`, tipo: 'campana', fecha: c.desde, nombre: c.nombre, detalle: 'Campaña sin jornadas todavía', campanaId: c.id });
   }

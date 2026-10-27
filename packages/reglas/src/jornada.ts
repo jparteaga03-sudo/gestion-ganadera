@@ -10,6 +10,7 @@ import { diasEntre, fmt, sumarDias } from './texto.ts';
 import { aplicaRepro } from './campos.ts';
 import type { TrabajoJornada, VerManga } from './tipoTrabajo.ts';
 import { nombreTrabajo, soloCheck, trabajadaEn, trabajosDe } from './tipoTrabajo.ts';
+import type { ProtocoloJornada } from './protocolo.ts';
 import { servicioEstimado, textoGestacion } from './gestacion.ts';
 
 export interface ActividadesJornada {
@@ -27,6 +28,8 @@ export interface ActividadesJornada {
   trabajos?: TrabajoJornada[];
   /** Datos extra que se ven en la manga. */
   ver?: VerManga;
+  /** Día del protocolo de esta jornada (campaña que es un protocolo): etapa y grupo. */
+  protocolo?: ProtocoloJornada | null;
 }
 
 /** Quiénes están en la lista. Sin lotes ni animales = todos los activos. */

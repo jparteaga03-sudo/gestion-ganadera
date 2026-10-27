@@ -4,6 +4,7 @@ import { hoyLocal } from '../packages/reglas/src/texto.ts';
 import { aplicaRepro } from '../packages/reglas/src/campos.ts';
 import { indiceFamilia, ultimoParto } from '../packages/reglas/src/familia.ts';
 import { ESTADO_PENDIENTE, pendienteConfirmacion, reproDeManga } from '../packages/reglas/src/reproManga.ts';
+import { claveEvento, eventosProtocoloManga, listaDelDia, situacionesDia0 } from '../packages/reglas/src/protocolo.ts';
 import { aspiracionesDeSesiones, transferenciasDeSesiones } from '../packages/reglas/src/asocebu.ts';
 import type { SesionAso } from './datos/asocebu.ts';
 import { leerSesionesFiv } from './datos/asocebu.ts';
@@ -169,14 +170,37 @@ export default function App() {
         vieneDe: null, origen: 'ASOCEBÚ · Embriones FIV', datos: x.viables === null ? {} : { viables: x.viables },
       });
     }
-    const base = deSesiones.length ? [...eventos, ...deSesiones] : eventos;
+    const base0 = deSesiones.length ? [...eventos, ...deSesiones] : eventos;
     const deManga = trabajos.filter((t) => (t.tipo === 'servicio' || t.tipo === 'diagnostico') && t.origen.startsWith('Manga'));
-    if (!deManga.length) return base;
-    const nombreCampana = new Map(campanas.map((c) => [c.id, c.nombre]));
-    const programa = new Map(jornadas.map((j) => [j.nombre, j.campanaId ? nombreCampana.get(j.campanaId) ?? j.nombre : j.nombre]));
-    const m = reproDeManga(deManga, (n) => programa.get(n) ?? n, base.map((e) => ({ id: e.id, animalId: e.animalId, fecha: e.fecha, tipo: e.tipo, toro: e.toro })));
-    return [...base, ...m.map((x) => ({ ...x, importacionId: '', fechaAprox: false, donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: '', detalle: 'Registrado en la manga', datos: {} }))];
-  }, [eventos, trabajos, jornadas, campanas, sesionesFiv]);
+    const conProt = jornadas.some((j) => j.actividades.protocolo && j.campanaId);
+    if (!deManga.length && !conProt) return base0;
+    const porCampana = new Map(campanas.map((c) => [c.id, c]));
+    // el trabajo de REPRODUCCIÓN de cada jornada: el del protocolo (el del Excel si lo sigue), si no el de la campaña o la jornada
+    const programa = new Map(jornadas.map((j) => {
+      const c = j.campanaId ? porCampana.get(j.campanaId) : undefined;
+      return [j.nombre, c?.plan?.protocolo?.programa ?? c?.nombre ?? j.nombre];
+    }));
+    const grupoDe = new Map(jornadas.filter((j) => j.actividades.protocolo).map((j) => [j.nombre, j.actividades.protocolo!.grupo]));
+    // v0.9.13: cada pasada de un día del protocolo es un evento de ese día (y «No asistió» al terminar el día)
+    const aProt = (e: EventoRepro) => ({ id: e.id, animal: e.animalId, programa: e.programa, tipo: e.tipo, titulo: e.titulo, resultado: e.resultado, detalle: e.detalle, fecha: e.fecha, toro: e.toro, vieneDe: e.vieneDe });
+    const deDias = conProt ? eventosProtocoloManga({ jornadas, pasadas, campanas, miembros, base: base0.map(aProt), hoy }) : [];
+    const m = reproDeManga(deManga, (n) => programa.get(n) ?? n, base0.map((e) => ({ id: e.id, animalId: e.animalId, fecha: e.fecha, tipo: e.tipo, toro: e.toro })));
+    const nuevos: EventoRepro[] = [
+      ...m.map((x) => {
+        const jn = deManga.find((t) => 'manga-' + t.id === x.id)?.trabajo ?? '';
+        const g = x.tipo !== 'diagnostico' ? grupoDe.get(jn) ?? '' : '';
+        return { ...x, importacionId: '', fechaAprox: false, donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: '', detalle: [g, 'Registrado en la manga'].filter(Boolean).join(' · '), datos: {} };
+      }),
+      ...deDias.map((x) => ({
+        id: x.id, animalId: x.animal, importacionId: '', fecha: x.fecha, fechaAprox: false, tipo: x.tipo, titulo: x.titulo, resultado: x.resultado, toro: x.toro,
+        donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: '', programa: x.programa, detalle: x.detalle, vieneDe: null, origen: x.origen, datos: {},
+      })),
+    ];
+    // lo de la manga reemplaza lo mismo del Excel (mismo animal, trabajo, etapa y grupo), si después se escribió también ahí
+    const deLaManga = new Set(nuevos.filter((e) => e.tipo !== 'diagnostico').map((e) => claveEvento(aProt(e))));
+    const base = deLaManga.size ? base0.filter((e) => e.tipo === 'diagnostico' || e.tipo === 'control' || !deLaManga.has(claveEvento(aProt(e))) || e.id.startsWith('manga-')) : base0;
+    return [...base, ...nuevos];
+  }, [eventos, trabajos, jornadas, campanas, sesionesFiv, pasadas, miembros, hoy]);
   // servida y sin diagnóstico: «Pendiente de confirmación» con la fecha del servicio (no se guarda: se calcula)
   const animalesEf = useMemo(() => {
     const por = new Map<string, EventoRepro[]>();
@@ -212,8 +236,19 @@ export default function App() {
     if (!jornadas.some((j) => j.campanaId)) return jornadas;
     const por = new Map<string, string[]>();
     for (const m of miembros) por.set(m.campanaId, [...(por.get(m.campanaId) ?? []), m.animalId]);
-    return jornadas.map((j) => (j.campanaId ? { ...j, alcance: { lotes: [], animales: por.get(j.campanaId) ?? [] } } : j));
-  }, [jornadas, miembros]);
+    // un día de un protocolo: las de ese grupo que entraron en su Día 0 (o todas, en un pre-servicio)
+    const sitDe = new Map<string, ReturnType<typeof situacionesDia0>>();
+    const aProt = (e: EventoRepro) => ({ id: e.id, animal: e.animalId, programa: e.programa, tipo: e.tipo, titulo: e.titulo, resultado: e.resultado, detalle: e.detalle, fecha: e.fecha, toro: e.toro, vieneDe: e.vieneDe });
+    return jornadas.map((j) => {
+      if (!j.campanaId) return j;
+      const todos = por.get(j.campanaId) ?? [];
+      const x = j.actividades.protocolo;
+      const prog = x ? campanas.find((c) => c.id === j.campanaId)?.plan?.protocolo?.programa : undefined;
+      if (!x || !prog) return { ...j, alcance: { lotes: [], animales: todos } };
+      if (!sitDe.has(prog)) sitDe.set(prog, situacionesDia0(eventosEf.filter((e) => e.programa === prog).map(aProt), prog));
+      return { ...j, alcance: { lotes: [], animales: listaDelDia(x, todos, sitDe.get(prog)!) } };
+    });
+  }, [jornadas, miembros, campanas, eventosEf]);
   // cada tropa con el mismo color en toda la app (píldoras de las tablas)
   useMemo(() => fijarTropas(animales.map((a) => a.lote)), [animales]);
   const datos: Datos = { info, animales: animalesEf, alertas, asocebu, importaciones, eventos: eventosEf, toros, sanidad, productos, trabajos, jornadas: jornadasEf, pasadas, silenciadas, campanas, miembros, partos, planes, hoy };

@@ -17,7 +17,7 @@ import type { AlertaSilenciada, Animal, EventoRepro, EventoSanidad, EventoTrabaj
 type Fila = Record<string, unknown>;
 
 /** Versión de la app que hizo la importación (las de la 0.1 leían columnas fijas). */
-export const VERSION_APP = '0.9.12';
+export const VERSION_APP = '0.9.13';
 
 /** Identificador único (UUID v4) con crypto.getRandomValues. */
 export function nuevoId(): string {
@@ -593,8 +593,9 @@ export function miembroDeFila(f: Fila): MiembroCampana {
 }
 
 /** Cambios a una jornada que existe (solo lo que se manda). */
-export function datosJornadaCambio(id: string, cambios: Partial<Pick<Jornada, 'nombre' | 'tipo' | 'fecha' | 'actividades' | 'alcance' | 'nota' | 'estado' | 'cerradaEn'>>): DatosJornada {
+export function datosJornadaCambio(id: string, cambios: Partial<Pick<Jornada, 'nombre' | 'tipo' | 'fecha' | 'actividades' | 'alcance' | 'nota' | 'estado' | 'cerradaEn' | 'campanaId'>>): DatosJornada {
   const j: Fila = { id };
+  if (cambios.campanaId !== undefined) j.campana_id = cambios.campanaId;
   if (cambios.nombre !== undefined) j.nombre = cambios.nombre;
   if (cambios.tipo !== undefined) j.tipo = cambios.tipo;
   if (cambios.fecha !== undefined) j.fecha = cambios.fecha;

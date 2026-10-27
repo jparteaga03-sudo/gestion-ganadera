@@ -34,6 +34,8 @@ import { ESTADO_PENDIENTE, detallePendiente } from '../../../packages/reglas/src
 import MangaAsocebu from '../asocebu/MangaAsocebu.tsx';
 import { AvisosAlertaManga, BotonAlertaManga } from './AlertasManga.tsx';
 import type { TabHistorial } from './Historiales.tsx';
+import { SelectorDiaManga, situacionDelPrograma } from './Protocolo.tsx';
+import { porQueNoEsDelDia } from '../../../packages/reglas/src/protocolo.ts';
 import { AvisoTerneroAlPie, LineaToroAsignado, BloqueCria, BloqueGestacion, LineaAspiracion, LineaGenealogia, LineaProtocolo, PanelHistorial, TABS_HISTORIAL, estadoAsocebu } from './Historiales.tsx';
 import type { Animal, EventoTrabajo } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
@@ -57,6 +59,8 @@ interface Props {
   irAvance: () => void;
   cerrarJornada: () => Promise<void>;
   reabrirJornada: () => Promise<void>;
+  /** Cambiar el día del protocolo puede abrir otra jornada (la de ese día). */
+  irAJornada?: (id: string) => void;
 }
 
 const horaAhora = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, '0'); return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
@@ -76,7 +80,7 @@ export function resumenPasada(d: DatosPasada): string {
 
 type Banda = { n: 'verde' | 'ambar' | 'rojo' | 'neutra'; t: string; d: string };
 
-export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJornada, reabrirJornada }: Props) {
+export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJornada, reabrirJornada, irAJornada }: Props) {
   const hoy = datos.hoy;
   // TIPO DE TRABAJO (v0.9): la manga carga la unión de los trabajos de la jornada (las jornadas viejas se leen igual)
   const ts = useMemo(() => trabajosDe(j), [j]);
@@ -97,7 +101,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const tsA = useMemo(() => (actual ? trabajosDePasada(j, actual.datos) : ts), [j, actual, ts]);
   const actA = useMemo(() => cargasDe(tsA), [tsA]);
   /** El gráfico de asistencia solo va cuando lo de hoy es un protocolo reproductivo (IATF o FIV). */
-  const esProtocolo = tsA.some((t) => t.clase === 'reproductivo' && ['dia0', 'preservicio', 'inseminacion', 'transferencia'].includes(t.sub));
+  const esProtocolo = !!j.actividades.protocolo || tsA.some((t) => t.clase === 'reproductivo' && ['dia0', 'preservicio', 'inseminacion', 'transferencia'].includes(t.sub));
   const [descForm, setDescForm] = useState<string | null>(null);
   const [aislado, setAislado] = useState<{ clase: ClaseTrabajo; sub?: string } | 'nuevo' | null>(null);
   // v0.9.8: sonido y animación al leer un animal (se pueden apagar)
@@ -166,6 +170,13 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const campana = j.campanaId ? datos.campanas.find((c) => c.id === j.campanaId) ?? null : null;
   const miembrosCampana = useMemo(() => (j.campanaId ? datos.miembros.filter((m) => m.campanaId === j.campanaId) : []), [datos.miembros, j.campanaId]);
   const destinos = useMemo(() => new Map(miembrosCampana.filter((m) => m.tropaDestino).map((m) => [m.animalId, m.tropaDestino])), [miembrosCampana]);
+  // v0.9.13: el día del protocolo de esta jornada (etapa y grupo) y cómo le fue a cada vaca en su Día 0
+  const protJ = campana?.plan?.protocolo ? j.actividades.protocolo ?? null : null;
+  const sitProt = useMemo(() => (protJ && campana ? situacionDelPrograma(datos, campana.plan!.protocolo!.programa) : null), [protJ, campana, datos.eventos]);
+  const deLaCampana = useMemo(() => new Set(miembrosCampana.map((m) => m.animalId)), [miembrosCampana]);
+  const [avisoDia, setAvisoDia] = useState('');
+  useEffect(() => { if (!avisoDia) return; const t = setTimeout(() => setAvisoDia(''), 6000); return () => clearTimeout(t); }, [avisoDia]);
+  const noEsDelDia = (id: string) => (protJ && sitProt && campana ? porQueNoEsDelDia(id, protJ, deLaCampana, sitProt, campana.plan!.dias) : '');
   const toros = useMemo(() => indiceToros(datos.toros), [datos.toros]);
   /** Tropas para dividir: las del trabajo y las de la campaña. */
   const tropasManga = useMemo(() => [...new Set([...(dividir?.tropas ?? []), ...(campana?.tropas ?? [])])], [dividir, campana]);
@@ -319,11 +330,14 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     }
     const toroCampana = toroDe(a.id)?.toro ?? '';
     const pre = preasignada(a.id);
+    const ajena = !!protJ && !conBaja(a) && !enLista(j, a);
     const p: Pasada = {
       id: nuevoId(), jornadaId: j.id, animalId: a.id, hora: horaAhora(), orden: (suyas[suyas.length - 1]?.orden ?? 0) + 1,
       datos: {
-        ...datosVacios(leido, por, !enLista(j, a)), hechos: hechosAlPasar(ts),
-        ...(act.servicio && toroCampana ? { servicio: { toro: toroCampana } } : {}),
+        ...datosVacios(leido, por, !enLista(j, a)), hechos: ajena ? [] : hechosAlPasar(ts),
+        // día de un protocolo: la que no es de la lista del día (otro grupo, refugada…) queda «vino sin aplicar» (se puede trabajar igual)
+        ...(ajena ? { noTrab: { motivo: `No es de este día: ${noEsDelDia(a.id) || 'no está en la lista'}` } } : {}),
+        ...(act.servicio && toroCampana && !ajena ? { servicio: { toro: toroCampana } } : {}),
         ...(tropasManga.length && pre ? { tropa: pre, tropaPor: 'antes' as const } : {}),
         ...(extraPasada.current?.id === a.id ? { alta: true } : {}),
       },
@@ -339,7 +353,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     setOpuTxt({ a: '', v: '' });
     const cuando = `N.º ${num(p.orden)} de hoy · ${p.hora.slice(0, 5)}`;
     if (conBaja(a)) setBanda({ n: 'rojo', t: `No aplica: tiene baja (${a.estado.toLowerCase()})`, d: cuando });
-    else if (!enLista(j, a)) setBanda({ n: 'rojo', t: j.campanaId ? `No aplica: no es de la campaña (tropa ${a.lote || 'sin tropa'})` : `No aplica: es de otra tropa (${a.lote || 'sin tropa'})`, d: cuando });
+    else if (!enLista(j, a)) setBanda({ n: 'rojo', t: protJ ? `No aplica hoy: ${noEsDelDia(a.id) || 'no está en la lista del día'}` : j.campanaId ? `No aplica: no es de la campaña (tropa ${a.lote || 'sin tropa'})` : `No aplica: es de otra tropa (${a.lote || 'sin tropa'})`, d: cuando });
     else setBanda({ n: 'verde', t: cuando, d: `Nuevo animal: …${partesChip(a)[1]}` });
     sonar(conBaja(a) || !enLista(j, a) ? 'error' : 'nuevo');
     void guardar(p);
@@ -647,13 +661,14 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   return (
     <div className="pagina ancha manga-pagina">
       <section className="barra-jornada compacta">
-        <span className="nombre">{j.nombre}</span>
+        <span className={'nombre' + (protJ ? ' corto' : '')} title={j.nombre}>{protJ && campana ? campana.nombre : j.nombre}</span>
+        {(protJ || esProtocolo) && j.estado === 'abierta' && <SelectorDiaManga datos={datos} jornada={j} recargar={recargar} irA={(id, t) => { setAvisoDia(t); if (id !== j.id) irAJornada?.(id); }} />}
         <span className="estado" style={j.estado === 'abierta' ? { background: '#D1F0DF', color: '#0F5132' } : { background: '#e8edf2', color: '#4a5868' }}>{j.estado === 'abierta' ? 'En curso' : 'Cerrada'}</span>
-        <span className="tropas-jornada">
+        {!protJ && <span className="tropas-jornada">
           {j.alcance.lotes.length
             ? j.alcance.lotes.map((l) => <span key={l} className="tropa" style={{ '--c': colorTropa(l, lotesTodos) } as CSSProperties}>{l}</span>)
             : <span className="sub">{j.alcance.animales.length ? `${num(j.alcance.animales.length)} animales elegidos` : 'todos los activos'}</span>}
-        </span>
+        </span>}
         <span className="pildora ok"><span className="n">{num(resumen.vinieron)}</span><span className="t">Vinieron</span></span>
         <span className={'pildora ' + (faltanN ? 'ambar' : 'ok')}><span className="n">{num(faltanN)}</span><span className="t">Faltan</span></span>
         <span className="pildora"><span className="n">{num(resumen.trabajadas)}</span><span className="t">Trab.</span></span>
@@ -662,7 +677,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         {act.calif && <span className={'pildora ' + (resumen.refugadas ? 'rojo' : '')}><span className="n">{num(resumen.refugadas)}</span><span className="t">Refugo</span></span>}
         {act.peso && resumen.promedio !== null && <span className="pildora azul"><span className="n">{fmtN(resumen.promedio)}</span><span className="t">kg prom.</span></span>}
         {act.leche && <span className="pildora azul"><span className="n">{fmtN(resumen.leche.litros)}</span><span className="t">L · {num(resumen.leche.enProduccion)} vacas</span></span>}
-        {resumen.fueraDeLista > 0 && <span className="pildora rojo"><span className="n">{num(resumen.fueraDeLista)}</span><span className="t">Otra tropa</span></span>}
+        {resumen.fueraDeLista > 0 && <span className="pildora rojo"><span className="n">{num(resumen.fueraDeLista)}</span><span className="t">{protJ ? "No son de hoy" : "Otra tropa"}</span></span>}
         <span className="progreso">
           <span className="pista"><span style={{ width: `${pct}%` }} /></span>
           <span style={{ fontSize: 13, fontWeight: 700 }}>{pct} %</span>
@@ -696,6 +711,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
           </div>
         </div>
       </section>
+      {avisoDia && <div className="aviso ok" onClick={() => setAvisoDia('')}><span>{avisoDia} Lo que se registre va a ese día del protocolo.</span></div>}
       {esProtocolo && historialSinGrupos(datos.eventos) && (
         <div className="aviso atencion"><strong>Los toros asignados del Excel todavía no están leídos.</strong><span>Ve a REPRODUCCIÓN y toca «Volver a pasar el historial» (tu historial se pasó con una versión anterior). Lo de la manga no se toca.</span></div>
       )}
@@ -791,7 +807,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                 <BloqueGestacion a={animal} eventos={repro} trabajos={trabajosPor.get(animal.id) ?? []} hoy={j.fecha} diagHoy={d.diag ?? null} />
                 <LineaToroAsignado animal={animal} asignado={toroDe(animal.id)} opciones={opcionesToro} fecha={j.fecha} jornada={j.nombre} datos={datos} recargar={recargar}
                   mostrar={!actA.servicio && (esProtocolo || !!toroDe(animal.id))} enUso={d.servicio?.toro || d.toro || ''} />
-                {esProtocolo && <LineaProtocolo eventos={repro} hoy={j.fecha} />}
+                {esProtocolo && <LineaProtocolo eventos={repro} hoy={j.fecha} plan={campana?.plan?.protocolo ? { programa: campana.plan.protocolo.programa, dias: campana.plan.dias } : null} />}
                 <div className="botones-historial">
                   {TABS_HISTORIAL.map((t) => <button key={t.k} onClick={() => setHistorial(t.k)}>{t.t} <span className="ed">ver y editar</span></button>)}
                 </div>
@@ -977,7 +993,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
             <div className="caja-pasada ambar">
               <span className="t">{d.noTrab!.escapo ? 'Se escapó de la manga' : `No se trabajó: ${d.noTrab!.motivo}`}</span>
               <span className="l">{d.noTrab!.escapo ? 'Queda la asistencia. Si vuelve a pasar hoy, léela de nuevo y se trabaja.' : /^No (inseminada|transferida)/.test(d.noTrab!.motivo) ? 'Queda solo la asistencia. Si fue un error, toca «Sí se trabajó: deshacer».' : 'Queda la asistencia. Para trabajarla igual, toca «Trabajar de todos modos».'}</span>
-              <div><button className="boton chico" onClick={() => { const t = actA.servicio ? toroDe(actual.animalId)?.toro : ''; cambiar(actual, { noTrab: null, ...(t ? { servicio: { toro: t } } : {}) }); enfocarSiguiente('scan'); }}>{/^No (inseminada|transferida)/.test(d!.noTrab!.motivo) ? 'Sí se trabajó: deshacer' : 'Trabajar de todos modos'}</button></div>
+              <div><button className="boton chico" onClick={() => { const t = actA.servicio ? toroDe(actual.animalId)?.toro : ''; cambiar(actual, { noTrab: null, ...(actual.datos.hechos?.length ? {} : { hechos: hechosAlPasar(tsA) }), ...(t ? { servicio: { toro: t } } : {}) }); enfocarSiguiente('scan'); }}>{/^No (inseminada|transferida)/.test(d!.noTrab!.motivo) ? 'Sí se trabajó: deshacer' : 'Trabajar de todos modos'}</button></div>
             </div>
           )}
           {actual && d && descForm !== null && (

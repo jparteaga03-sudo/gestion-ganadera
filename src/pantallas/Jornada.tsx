@@ -18,6 +18,7 @@ import { DetalleCampana, ListaCampanas } from './jornada/Campanas.tsx';
 import type { InicialJornada } from './jornada/TipoTrabajo.tsx';
 import { NuevoTrabajo } from './jornada/TipoTrabajo.tsx';
 import { EditarTrabajosJornada } from './jornada/EditarPlan.tsx';
+import { abrirDia } from './jornada/Protocolo.tsx';
 
 interface Props {
   datos: Datos;
@@ -126,6 +127,7 @@ export default function JornadaPantalla({ datos, ir, recargar, vistaInicial = ''
         <Manga
           datos={datos} jornada={activa} recargar={recargar} irAvance={() => setVista('avance')}
           cerrarJornada={() => cerrar(activa)} reabrirJornada={() => reabrir(activa)}
+          irAJornada={(id) => { setActivaId(id); setVista('manga'); }}
         />
       </>
     );
@@ -147,8 +149,8 @@ export default function JornadaPantalla({ datos, ir, recargar, vistaInicial = ''
       </>
     );
   }
-  if (vista === 'campanas') return <>{subnav}<ListaCampanas datos={datos} nueva={() => setVista('nuevaCampana')} abrir={(id) => { setCampanaId(id); setVista('campana'); }} /></>;
   const campanaCreada = async (id: string) => { await recargar(); setCampanaId(id); setVista('campana'); };
+  if (vista === 'campanas') return <>{subnav}<ListaCampanas datos={datos} nueva={() => setVista('nuevaCampana')} abrir={(id) => { setCampanaId(id); setVista('campana'); }} creada={campanaCreada} /></>;
   if (vista === 'campana' && campana) {
     return (
       <>
@@ -157,6 +159,17 @@ export default function JornadaPantalla({ datos, ir, recargar, vistaInicial = ''
           datos={datos} campana={campana} recargar={recargar} volver={() => setVista('campanas')}
           nuevaJornada={(dia) => { setInicial({ campana, dia: dia ?? null }); setVista('nueva'); }}
           abrirJornada={(id) => { setActivaId(id); setVista('manga'); }}
+          abrirDia={async (d) => {
+            try {
+              const r = await abrirDia(datos, campana, d, null);
+              if (!r) return;
+              await recargar();
+              setActivaId(r.id);
+              setVista('manga');
+            } catch (err) {
+              setAviso({ ok: false, t: 'No se abrió la manga: ' + api.textoError(err) });
+            }
+          }}
         />
       </>
     );

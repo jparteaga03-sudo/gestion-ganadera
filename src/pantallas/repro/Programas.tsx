@@ -1,6 +1,7 @@
 // Trabajos de reproducción (IATF, FIV, aspiraciones, controles, diagnósticos): se elige uno en la lista desplegable
 // y se ve primero su resumen (lo que se inseminó, transfirió o aspiró, destacado; el refugo y la asistencia de cada
 // día) y después la lista de sus animales.
+import { ComparacionTrabajo } from '../jornada/Protocolo.tsx';
 import { textoCuenta, tieneBaja } from '../../componentes/marcaBaja.ts';
 import { useMemo, useState } from 'react';
 import type { DiaAsistencia, Refugo, ResumenPrograma } from '../../../packages/reglas/src/historial.ts';
@@ -153,7 +154,9 @@ export function Trabajo({ p, eventos, porId, hoy, toros }: { p: ResumenPrograma;
         </div>
       )}
       <ResumenArriba p={p} eventos={eventos} toros={toros} />
-      {p.asistencia.length > 0 && <TablaAsistencia p={p} />}
+      {(p.tipo === 'IATF' || p.tipo === 'FIV') && p.asistencia.some((d) => d.etiqueta === 'Día 0')
+        ? <ComparacionTrabajo programa={p.nombre} tipo={p.tipo} eventos={eventos} porId={porId} hoy={hoy} />
+        : p.asistencia.length > 0 && <TablaAsistencia p={p} />}
       {soloAsistencia ? <AsistenciaPorAnimal p={p} eventos={eventos} porId={porId} /> : <ResultadosPrograma p={p} eventos={eventos} porId={porId} toros={toros} />}
     </div>
   );

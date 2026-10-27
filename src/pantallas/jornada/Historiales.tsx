@@ -3,7 +3,8 @@
 // donante y receptora, hijos) y el estado de registro en ASOCEBÚ.
 import { useState } from 'react';
 import type { Familia } from '../../../packages/reglas/src/familia.ts';
-import type { ClaseTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import type { ClaseTrabajo, DiaPlan } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import { deEtapa, grupoDeDetalle, ordenarDias } from '../../../packages/reglas/src/protocolo.ts';
 import { DIAS_GESTACION, leerGestacion, servicioEstimado } from '../../../packages/reglas/src/gestacion.ts';
 import { ESTADOS_REPRO, aplicaRepro, leerFecha } from '../../../packages/reglas/src/campos.ts';
 import * as api from '../../datos/api.ts';
@@ -231,7 +232,7 @@ export function estadoAsocebu(a: Animal, registros: RegistroAsocebuBD[], revisad
  * su Día 0) en gris punteado. Al pasar el mouse por un punto se ve lo que pasó ese día. Verde trabajada, gris vino sin
  * aplicar, rojo refugo o vacía, ámbar se pasó, hueco no asistió, azul preñada.
  */
-export function LineaProtocolo({ eventos, hoy }: { eventos: EventoRepro[]; hoy?: string }) {
+export function LineaProtocolo({ eventos, hoy, plan }: { eventos: EventoRepro[]; hoy?: string; /** El plan del protocolo que se sigue en la manga (sus días y pre-servicios). */ plan?: { programa: string; dias: DiaPlan[] } | null }) {
   // lo de la manga de hoy (la inseminación de esta jornada) se suma al protocolo en que está la vaca, no lo reemplaza
   const deHoy = eventos.filter((e) => e.id.startsWith('manga-') && !!hoy && e.fecha === hoy);
   const porPrograma = new Map<string, EventoRepro[]>();
@@ -262,7 +263,18 @@ export function LineaProtocolo({ eventos, hoy }: { eventos: EventoRepro[]; hoy?:
   const proyectados: { etapa: string; fecha: string }[] = [];
   const d0 = [...dias].reverse().find((e) => etiquetaDia(e) === 'Día 0' && e.resultado === 'Trabajada');
   const refugada = dias.some((e) => etiquetaDia(e) === 'Día 0' && e.resultado === REFUGADA) && !d0;
-  if (enCurso && d0?.fecha && !refugada && !dias.some((e) => e.tipo === 'transferencia')) {
+  const grupo = d0 ? grupoDeDetalle(d0.detalle) : '';
+  const conPlan = !!plan && plan.programa === nombre;
+  if (conPlan && enCurso && !refugada) {
+    // los días que faltan según el plan del protocolo (su grupo y los pre-servicios agregados)
+    for (const d of ordenarDias(plan!.dias.filter((x) => x.prot && (x.prot.tipo === 'preservicio' || !d0 || x.prot.grupo === grupo)))) {
+      if (evs.some((e) => deEtapa({ ...e, animal: e.animalId }, d.prot!))) continue;
+      if (d.prot!.tipo === 'dia0' && d0) continue;
+      if (d.fecha < (hoy ?? '') && d.prot!.tipo !== 'dia0') continue;
+      proyectados.push({ etapa: d.prot!.etapa, fecha: d.fecha });
+    }
+    if (d0?.fecha && plan!.dias.some((x) => x.prot?.tipo === 'inseminacion')) proyectados.push({ etapa: 'Diagnóstico', fecha: sumarDias(d0.fecha, 45) });
+  } else if (enCurso && d0?.fecha && !refugada && !dias.some((e) => e.tipo === 'transferencia')) {
     if (!dias.some((e) => (etiquetaDia(e) === 'Día 8' || e.tipo === 'inseminacion') && e.fecha! >= d0.fecha!)) proyectados.push({ etapa: 'Día 8', fecha: sumarDias(d0.fecha, 8) });
     if (!dias.some((e) => e.tipo === 'inseminacion')) proyectados.push({ etapa: 'IATF (Día 10)', fecha: sumarDias(d0.fecha, 10) });
     proyectados.push({ etapa: 'Diagnóstico', fecha: sumarDias(d0.fecha, 45) });
@@ -271,7 +283,7 @@ export function LineaProtocolo({ eventos, hoy }: { eventos: EventoRepro[]; hoy?:
   return (
     <div className="grafico-protocolo" aria-label={`Asistencias a ${nombre}`}>
       <div className="gp-cabeza">
-        <span className="gp-nombre" title={nombre}>{nombre}</span>
+        <span className="gp-nombre" title={nombre}>{nombre}{grupo ? ` · ${grupo}` : ''}</span>
         <span className={'gp-estado' + (enCurso ? ' curso' : '')}>{enCurso ? 'En curso' : conDiag ? 'Terminado' : 'Sin terminar'}</span>
         <span className="gp-leyenda"><i className="p-ok" />Trabajada <i className="p-gris" />Vino sin aplicar <i className="p-refugo" />Refugo <i className="p-paso" />Se pasó <i className="p-falto" />No asistió</span>
       </div>

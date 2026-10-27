@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { EvProt } from '../src/protocolo.ts';
+import {
+  PLANTILLAS, claveEtapa, compararDias, diaParaHoy, diasDePlantilla, embudoGrupos, eventosProtocoloManga, grupoDeDetalle, listaDelDia,
+  porQueNoEsDelDia, protocoloDesdeExcel, situacionesDia0,
+} from '../src/protocolo.ts';
+import type { Pasada } from '../src/jornada.ts';
+
+const P = 'IATF N.º 8 (2026)';
+let n = 0;
+const ev = (animal: string, tipo: string, etapa: string, fecha: string, resultado: string, detalle = '', toro = ''): EvProt =>
+  ({ id: 'e' + n++, animal, programa: P, tipo, titulo: tipo === 'inseminacion' ? `IATF · toro ${toro}` : `${P} · ${etapa}`, resultado, detalle, fecha, toro, vieneDe: null });
+
+// Excel: grupo 1 (Día 0 19/10: a, b trabajadas, c refugada), grupo 2 (Día 0 20/10: d trabajada; a vino sin aplicar)
+const excel: EvProt[] = [
+  ev('a', 'protocolo', 'Día 0', '2026-10-19', 'Trabajada', 'Grupo 1 (rojo) · Calificación: Buena · Toro asignado: Tsunami', 'Tsunami'),
+  ev('b', 'protocolo', 'Día 0', '2026-10-19', 'Trabajada', 'Grupo 1 (rojo) · Calificación: Regular'),
+  ev('c', 'protocolo', 'Día 0', '2026-10-19', 'Refugada', 'Grupo 1 (rojo) · Calificación: Refugo · Motivo: Sin cuerpo lúteo'),
+  ev('d', 'protocolo', 'Día 0', '2026-10-20', 'Trabajada', 'Grupo 2 (verde) · Calificación: Buena'),
+  ev('a', 'protocolo', 'Día 0', '2026-10-20', 'Vino sin aplicar', 'Grupo 2 (verde) · Vino, pero se trabajó en otro grupo'),
+  ev('e', 'protocolo', 'Día 0', '2026-10-20', 'No asistió', 'Grupo 2 (verde)'),
+];
+
+test('grupo del detalle', () => {
+  assert.equal(grupoDeDetalle('Grupo 1 (rojo) · Calificación: Buena'), 'Grupo 1 (rojo)');
+  assert.equal(grupoDeDetalle('Grupo 12'), 'Grupo 12');
+  assert.equal(grupoDeDetalle('Calificación: Buena'), '');
+});
+
+test('un protocolo del Excel se arma por grupos con los días que faltan', () => {
+  const r = protocoloDesdeExcel(P, 'IATF', excel);
+  assert.deepEqual(r.protocolo.grupos, [{ nombre: 'Grupo 1 (rojo)', dia0: '2026-10-19' }, { nombre: 'Grupo 2 (verde)', dia0: '2026-10-20' }]);
+  assert.deepEqual(r.dias.map((d) => `${d.fecha} ${d.detalle}`), [
+    '2026-10-19 Día 0 · Grupo 1 (rojo)', '2026-10-20 Día 0 · Grupo 2 (verde)', '2026-10-27 Día 8 · Grupo 1 (rojo)',
+    '2026-10-28 Día 8 · Grupo 2 (verde)', '2026-10-29 IATF (Día 10) · Grupo 1 (rojo)', '2026-10-30 IATF (Día 10) · Grupo 2 (verde)',
+  ]);
+  assert.equal(r.dias[2].trabajos[0].sub, 'preservicio');
+  assert.equal(r.dias[2].trabajos[0].detalle, 'Día 8');
+  assert.equal(r.dias[4].trabajos[0].sub, 'inseminacion');
+  assert.deepEqual(r.animales.sort(), ['a', 'b', 'c', 'd', 'e']);
+  // el de hoy (Día 8 del grupo 1)
+  assert.equal(diaParaHoy(r.dias, '2026-10-27')!.detalle, 'Día 8 · Grupo 1 (rojo)');
+  const hechos = new Set(['Día 0|Grupo 1 (rojo)', 'Día 0|Grupo 2 (verde)']);
+  assert.equal(diaParaHoy(r.dias, '2026-10-26', hechos)!.detalle, 'Día 8 · Grupo 1 (rojo)', 'el próximo');
+  assert.equal(diaParaHoy(r.dias, '2026-10-26')!.detalle, 'Día 0 · Grupo 2 (verde)', 'el atrasado sin hacer');
+});
+
+test('la lista de cada día y por qué una vaca no es del día', () => {
+  const r = protocoloDesdeExcel(P, 'IATF', excel);
+  const sit = situacionesDia0(excel, P);
+  assert.equal(sit.get('a')!.grupo, 'Grupo 1 (rojo)', 'trabajada manda sobre «vino sin aplicar»');
+  const d8g1 = r.dias[2].prot!;
+  assert.deepEqual(listaDelDia(d8g1, r.animales, sit).sort(), ['a', 'b']);
+  assert.deepEqual(listaDelDia(r.dias[3].prot!, r.animales, sit), ['d']);
+  const miembros = new Set(r.animales);
+  assert.equal(porQueNoEsDelDia('a', d8g1, miembros, sit, r.dias), '');
+  assert.equal(porQueNoEsDelDia('d', d8g1, miembros, sit, r.dias), 'Es del Grupo 2 (verde): su Día 8 es el 28/10/2026');
+  assert.equal(porQueNoEsDelDia('c', d8g1, miembros, sit, r.dias), 'Refugada en el Día 0 (Refugo): no sigue en el protocolo');
+  assert.equal(porQueNoEsDelDia('e', d8g1, miembros, sit, r.dias), 'No pasó por el Día 0: no entró al protocolo');
+  assert.equal(porQueNoEsDelDia('z', d8g1, miembros, sit, r.dias), 'No es de este protocolo');
+});
+
+const pasada = (id: string, jornadaId: string, animalId: string, orden: number, d: Partial<Pasada['datos']> = {}): Pasada =>
+  ({ id, jornadaId, animalId, hora: '08:0' + orden, orden, datos: { leido: '', por: '', peso: null, cc: null, calif: null, nota: '', noTrab: null, fueraDeLista: false, ...d } });
+
+test('lo de la manga queda en su día y grupo; las que no vinieron, «No asistió» al terminar', () => {
+  const r = protocoloDesdeExcel(P, 'IATF', excel);
+  const c = { id: 'c1', plan: { dias: r.dias, protocolo: r.protocolo } };
+  const j = { id: 'j1', nombre: 'IATF 8 · Día 8 · Grupo 1', fecha: '2026-10-27', estado: 'abierta' as const, campanaId: 'c1', actividades: { protocolo: { campanaId: 'c1', ...r.dias[2].prot! } } };
+  const pas = [pasada('p1', 'j1', 'a', 1), pasada('p2', 'j1', 'd', 2, { fueraDeLista: true, noTrab: { motivo: 'No es de este grupo' } })];
+  const miembros = r.animales.map((a) => ({ campanaId: 'c1', animalId: a }));
+  let m = eventosProtocoloManga({ jornadas: [j], pasadas: pas, campanas: [c], miembros, base: excel, hoy: '2026-10-27' });
+  assert.equal(m.length, 2, 'abierta: todavía sin «No asistió»');
+  assert.equal(m[0].titulo, `${P} · Día 8`);
+  assert.equal(m[0].resultado, 'Trabajada');
+  assert.equal(m[0].detalle, 'Grupo 1 (rojo)');
+  assert.equal(m[1].resultado, 'Vino sin aplicar');
+  m = eventosProtocoloManga({ jornadas: [{ ...j, estado: 'cerrada' }], pasadas: pas, campanas: [c], miembros, base: excel, hoy: '2026-10-27' });
+  const na = m.filter((e) => e.resultado === 'No asistió');
+  assert.deepEqual(na.map((e) => e.animal), ['b']);
+  // comparar los días
+  const cols = compararDias(r.dias, [...excel, ...m], '2026-10-27');
+  const d0g1 = cols.find((x) => x.clave === 'Día 0|Grupo 1 (rojo)')!;
+  assert.equal(d0g1.vinieron, 3); assert.equal(d0g1.trabajadas, 2); assert.equal(d0g1.refugadas, 1);
+  assert.deepEqual(d0g1.refugo, { n: 1, pct: 33.3 });
+  assert.deepEqual(d0g1.calif, { Buena: 1, Regular: 1, Refugo: 1 });
+  const d0g2 = cols.find((x) => x.clave === 'Día 0|Grupo 2 (verde)')!;
+  assert.equal(d0g2.enLista, 2, 'd y e (a es del grupo 1)'); assert.equal(d0g2.noAsistieron, 1); assert.equal(d0g2.sinAplicar, 0); assert.equal(d0g2.otroGrupo, 1);
+  assert.deepEqual(d0g2.refugo, { n: 0, pct: 0 }, 'la que entró en otro grupo no es refugo');
+  const d8 = cols.find((x) => x.clave === 'Día 8|Grupo 1 (rojo)')!;
+  assert.equal(d8.estado, 'hoy'); assert.equal(d8.trabajadas, 1); assert.equal(d8.noAsistieron, 1);
+  assert.equal(d8.otroGrupo, 1, 'd es del grupo 2'); assert.equal(d8.enLista, 2); assert.equal(d8.sinAplicar, 0);
+  assert.equal(cols.find((x) => x.clave === 'Inseminación|Grupo 1 (rojo)')!.estado, 'pendiente');
+  // embudo del grupo 1: 2 entraron, 1 vino al Día 8
+  const emb = embudoGrupos(r.dias, [...excel, ...m], P);
+  assert.equal(emb[0].entraron, 2);
+  assert.deepEqual(emb[0].dias, [{ etapa: 'Día 8', fecha: '2026-10-27', trabajadas: 1, perdidas: 1 }]);
+});
+
+test('el Día 0 en la manga da el grupo; refugo y descarte no entran', () => {
+  const dias = diasDePlantilla(PLANTILLAS.IATF, [{ nombre: 'Grupo 1', dia0: '2026-11-02' }, { nombre: 'Grupo 2', dia0: '2026-11-03' }], [{ etapa: 'Pre-servicio 1', dias: 7 }]);
+  assert.deepEqual(dias.map((d) => `${d.fecha} ${d.detalle}`).slice(0, 3), ['2026-10-26 Pre-servicio 1', '2026-11-02 Día 0 · Grupo 1', '2026-11-03 Día 0 · Grupo 2']);
+  const c = { id: 'c2', plan: { dias, protocolo: { tipo: 'IATF' as const, programa: 'IATF nueva', deExcel: false, grupos: [] } } };
+  const j = { id: 'j0', nombre: 'Día 0 G1', fecha: '2026-11-02', estado: 'cerrada' as const, campanaId: 'c2', actividades: { protocolo: { campanaId: 'c2', ...dias[1].prot! } } };
+  const pas = [pasada('q1', 'j0', 'x', 1, { calif: 'Buena', toro: 'Amoled' }), pasada('q2', 'j0', 'y', 2, { calif: 'Descarte', noTrab: { motivo: 'Vieja', refugo: true } })];
+  const miembros = ['x', 'y', 'w'].map((a) => ({ campanaId: 'c2', animalId: a }));
+  const m = eventosProtocoloManga({ jornadas: [j], pasadas: pas, campanas: [c], miembros, base: [], hoy: '2026-11-02' });
+  const x = m.find((e) => e.animal === 'x')!;
+  assert.equal(x.resultado, 'Trabajada'); assert.equal(x.detalle, 'Grupo 1 · Calificación: Buena · Toro asignado: Amoled'); assert.equal(x.toro, 'Amoled');
+  assert.equal(m.find((e) => e.animal === 'y')!.resultado, 'Refugada');
+  assert.equal(m.find((e) => e.animal === 'w')!.resultado, 'No asistió');
+  const sit = situacionesDia0(m, 'IATF nueva');
+  assert.equal(sit.get('x')!.grupo, 'Grupo 1');
+  // la lista del Día 0 del grupo 2: la que ya entró en el grupo 1 no; la refugada sí puede entrar
+  assert.deepEqual(listaDelDia(dias[2].prot!, ['x', 'y', 'w'], sit), ['y', 'w']);
+  assert.equal(claveEtapa(dias[dias.length - 1].prot!), 'Inseminación|Grupo 2');
+});
