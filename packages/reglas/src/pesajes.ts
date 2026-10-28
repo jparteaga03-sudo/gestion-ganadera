@@ -490,41 +490,51 @@ export function enlazarDestetes(p: PlanillaDestetes, animales: AnimalDestete[]):
   return salida;
 
   function porOtraIdentificacion(texto: string): { clave: string; como: string } | null {
-    const partes = partesIdentificacion(texto);
-    const hallados = new Map<string, string>();
-    for (const tk of partes) {
+    const hallados = new Map<string, { a: AnimalDestete; como: string }>();
+    for (const tk of partesIdentificacion(texto)) {
       const r = unoDe(tk);
-      if (r) hallados.set(r.clave, hallados.has(r.clave) ? hallados.get(r.clave)! : r.como);
+      if (r && !hallados.has(r.a.clave)) hallados.set(r.a.clave, r);
     }
-    // todas las partes que se encontraron tienen que ser del mismo animal
-    if (hallados.size !== 1) return null;
-    const [clave, como] = [...hallados.entries()][0];
-    return { clave, como };
+    let l = [...hallados.values()];
+    // «72 (4702-A)», «171 - 280»: si una parte da un ternero y otra una vaca adulta, vale el ternero
+    if (l.length > 1 && l.some((x) => joven(x.a))) l = l.filter((x) => joven(x.a));
+    return l.length === 1 ? { clave: l[0].a.clave, como: l[0].como } : null;
   }
-  function unico(l: AnimalDestete[]): AnimalDestete | null {
+  function joven(a: AnimalDestete): boolean {
+    return !/MULTIPARA|^TORO$/.test(normTitulo(a.categoria ?? '').trim());
+  }
+  /** Entre varios, los jóvenes (el archivo es de destetes); después el activo, la cría o el de la tropa de destetes. */
+  function unico(l: AnimalDestete[], soloJovenes = false): AnimalDestete | null {
+    const j = l.filter(joven);
+    if (soloJovenes || j.length) l = j;
     if (l.length === 1) return l[0];
     const vivos = l.filter((a) => a.estado === 'Activo');
     if (vivos.length === 1) return vivos[0];
     const crias = vivos.filter((a) => /LACTANTE|DESTETE|TORILLO/.test(normTitulo(a.categoria ?? '')) || /DESTETE/.test(normTitulo(a.lote)));
     return crias.length === 1 ? crias[0] : null;
   }
-  function unoDe(tk: string): { clave: string; como: string } | null {
-    const c = tk.replace(/\s+/g, '');
-    if (esAreteA(c)) { const a = unico(porArete.get(norm(c)) ?? []); if (a) return { clave: a.clave, como: 'arete ASOCEBÚ' }; }
-    const reg = unico(animales.filter((a) => (a.registros ?? []).some((r) => r && r.toUpperCase().replace(/\s+/g, '') === c)));
-    if (reg) return { clave: reg.clave, como: 'registro' };
-    const lomo = unico(animales.filter((a) => a.lomo && a.lomo.toUpperCase().replace(/\s+/g, '') === c));
-    if (lomo) return { clave: lomo.clave, como: 'lomo' };
+  function alnum(v: string) { return v.toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+  // registro sin ceros a la izquierda en el número: «REIL-74» = «REIL-074»
+  function regNorm(v: string) { return v.toUpperCase().replace(/\s+/g, '').replace(/-0+(\d)/g, '-$1'); }
+  function unoDe(tk: string): { a: AnimalDestete; como: string } | null {
+    const c = tk.replace(/\s+/g, '').toUpperCase();
+    if (esAreteA(c)) { const a = unico(porArete.get(norm(c)) ?? []); if (a) return { a, como: 'arete ASOCEBÚ' }; }
+    const reg = unico(animales.filter((a) => (a.registros ?? []).some((r) => r && regNorm(r) === regNorm(c))));
+    if (reg) return { a: reg, como: 'registro' };
     if (/^\d+$/.test(c)) {
       const t = unico(porTernero.get(numNorm(c)) ?? []);
-      if (t) return { clave: t.clave, como: 'N.º de ternero' };
-      if (c.length === 4) {
-        // los últimos 4 del chip solo entre las crías (lactantes, destetes, torillos): nunca van a una vaca adulta
-        const esCria = (a: AnimalDestete) => /LACTANTE|DESTETE|TORILLO/.test(normTitulo(a.categoria ?? '')) || /DESTETE/.test(normTitulo(a.lote));
-        const u = unico(animales.filter((a) => esCria(a) && (a.eid ?? '').replace(/\D/g, '').endsWith(c)));
-        if (u) return { clave: u.clave, como: 'últimos 4 del chip' };
+      if (t) return { a: t, como: 'N.º de ternero' };
+      // el número del arete ASOCEBÚ escrito sin la «A» (7254 = 7254-A)
+      const ar = unico(porArete.get(norm(c)) ?? []);
+      if (ar) return { a: ar, como: 'arete ASOCEBÚ (sin la A)' };
+      // los últimos números del chip (3 o 4), solo entre los jóvenes: nunca una vaca adulta ni un toro
+      if (c.length >= 3 && c.length <= 4) {
+        const u = unico(animales.filter((a) => (a.eid ?? '').replace(/\D/g, '').length >= 10 && (a.eid ?? '').replace(/\D/g, '').endsWith(c.padStart(4, '0'))), true);
+        if (u) return { a: u, como: 'últimos números del chip' };
       }
     }
+    const lomo = unico(animales.filter((a) => a.lomo && alnum(a.lomo) === alnum(c)));
+    if (lomo) return { a: lomo, como: 'lomo' };
     return null;
   }
 }

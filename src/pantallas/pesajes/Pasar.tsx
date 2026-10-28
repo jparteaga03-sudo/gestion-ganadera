@@ -13,6 +13,9 @@ import { leerLibro } from '../../importar/leerExcel.ts';
 import { num } from '../../util.ts';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
 import { rango } from '../repro/comun.tsx';
+import { ChipAnimal } from '../Identidad.tsx';
+import { conBaja } from '../../datos/identidad.ts';
+import type { Animal } from '../../datos/tipos.ts';
 
 interface Props {
   datos: Datos;
@@ -201,6 +204,7 @@ export function PasarPesos({ datos, imp, hayDatos, volver, listo, fallo, soloDes
                 {sinEnlazar.length > 0 && <div className="suave">Sin enlazar: {sinEnlazar.slice(0, 40).join(', ')}{sinEnlazar.length > 40 ? '…' : ''}</div>}
               </span>
             )}
+            {destetes?.p && enlace && <TernerosDelArchivo p={destetes.p} enlace={enlace} animales={datos.animales} />}
           </div>}
 
           <div>
@@ -281,5 +285,52 @@ export function PasarPesos({ datos, imp, hayDatos, volver, listo, fallo, soloDes
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * Cada fila del archivo de destetes con el animal que se encontró (v0.9.18): cómo se encontró, los que no se encontraron
+ * (en ámbar, con el porqué) y los que tienen baja (muertos, vendidos: en rojo; sus pesos se guardan igual, son su historia).
+ */
+function TernerosDelArchivo({ p, enlace, animales }: { p: PlanillaDestetes; enlace: Map<number, { clave: string | null; como: string }>; animales: Animal[] }) {
+  const [ver, setVer] = useState<'todos' | 'sin' | 'baja' | 'otra'>('todos');
+  const porId = useMemo(() => new Map(animales.map((a) => [a.id, a])), [animales]);
+  const filas = useMemo(() => {
+    const veces = new Map<string, number>();
+    for (const f of p.filas) { const k = enlace.get(f.fila)?.clave; if (k) veces.set(k, (veces.get(k) ?? 0) + 1); }
+    return p.filas.map((f) => {
+      const en = enlace.get(f.fila);
+      const a = en?.clave ? porId.get(en.clave) : undefined;
+      return { fila: f.fila, escrito: f.ternero, a, como: en?.como ?? '', repetido: !!a && (veces.get(a.id) ?? 0) > 1 };
+    });
+  }, [p, enlace, porId]);
+  const otra = (x: { a?: Animal; como: string }) => !!x.a && x.como !== 'N.º de ternero' && x.como !== 'arete ASOCEBÚ';
+  const n = { sin: filas.filter((x) => !x.a).length, baja: filas.filter((x) => x.a && conBaja(x.a)).length, otra: filas.filter(otra).length };
+  const vis = filas.filter((x) => ver === 'todos' || (ver === 'sin' ? !x.a : ver === 'baja' ? !!x.a && conBaja(x.a) : otra(x)));
+  return (
+    <details className="terneros-archivo" open={n.sin > 0 || n.baja > 0}>
+      <summary>Ver cada ternero del archivo ({num(filas.length)}): {num(n.sin)} sin encontrar · {num(n.baja)} con baja (en rojo) · {num(n.otra)} encontrados por otro dato</summary>
+      <div className="fila" style={{ gap: 8, margin: '8px 0' }}>
+        <select value={ver} onChange={(e) => setVer(e.currentTarget.value as typeof ver)} aria-label="Ver terneros del archivo" style={{ maxWidth: 'none' }}>
+          <option value="todos">Todos ({num(filas.length)})</option>
+          <option value="sin">Sin encontrar ({num(n.sin)})</option>
+          <option value="baja">Con baja: muertos, vendidos o descartados ({num(n.baja)})</option>
+          <option value="otra">Encontrados por otro dato: chip, lomo, registro ({num(n.otra)})</option>
+        </select>
+      </div>
+      <TablaDatos<(typeof filas)[number]>
+        filas={vis} clave={(x) => String(x.fila)} alto="min(50vh, 460px)" animal={(x) => x.a}
+        filaClase={(x) => (!x.a ? 'fila-sin-encontrar' : '')}
+        columnas={[
+          { titulo: 'Fila', num: true, valor: (x) => x.fila },
+          { titulo: 'Escrito en tu Excel', valor: (x) => x.escrito, celda: (x) => <strong>{x.escrito}</strong> },
+          { titulo: 'Animal', valor: (x) => x.a?.eid ?? '', celda: (x) => (x.a ? <ChipAnimal a={x.a} /> : <span className="suave">—</span>) },
+          { titulo: 'Cómo se encontró', valor: (x) => (x.a ? x.como : 'Sin encontrar: ' + x.como), celda: (x) => (x.a ? <>{x.como}{x.repetido && <div className="rojo-txt">Está más de una vez en tu archivo</div>}</> : <span className="rojo-txt">No se encontró: {x.como}</span>) },
+          { titulo: 'Categoría', valor: (x) => x.a?.categoria ?? '' },
+          { titulo: 'Tropa', valor: (x) => x.a?.lote ?? '' },
+          { titulo: 'Estado', valor: (x) => x.a?.estado ?? '' },
+        ]}
+      />
+    </details>
   );
 }

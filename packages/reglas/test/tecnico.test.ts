@@ -54,3 +54,24 @@ test('destetes: identificaciones compuestas se enlazan por sus partes', async ()
   assert.equal(r.get(3)!.clave, 'y');
   assert.equal(r.get(4)!.clave, 'y');
 });
+
+test('destetes: últimos números del chip solo entre jóvenes, y la parte del ternero gana a la vaca', async () => {
+  const { enlazarDestetes } = await import('../src/pesajes.ts');
+  const an = [
+    { clave: 'cria', ternero: '', areteA: '', estado: 'Activo', lote: 'DESTETES', eid: '982000456570451', lomo: '', categoria: 'Destete' },
+    { clave: 'vaca', ternero: '', areteA: '', estado: 'Activo', lote: 'L.A.', eid: '982000456571128', lomo: '72', categoria: 'Multípara' },
+    { clave: 't72', ternero: '72', areteA: '4702-A', estado: 'Activo', lote: 'DESTETES', eid: '', lomo: '', categoria: 'Destete' },
+    { clave: 'reil', ternero: '29', areteA: '', estado: 'Activo', lote: 'DESTETES', eid: '', lomo: '', categoria: 'Destete', registros: ['REIL-074'] },
+  ];
+  const p = { hoja: 'H', columnas: [], ultimaFecha: null, filas: [
+    { fila: 2, ternero: '451', raza: '', celdas: [] },
+    { fila: 3, ternero: '1128', raza: '', celdas: [] },
+    { fila: 4, ternero: '72 (4702-A)', raza: '', celdas: [] },
+    { fila: 5, ternero: 'REIL-74', raza: '', celdas: [] },
+  ] };
+  const r = enlazarDestetes(p, an);
+  assert.equal(r.get(2)!.clave, 'cria');
+  assert.equal(r.get(3)!.clave, null, 'una vaca adulta nunca por los últimos números');
+  assert.equal(r.get(4)!.clave, 't72');
+  assert.equal(r.get(5)!.clave, 'reil');
+});

@@ -1525,3 +1525,8 @@ button.linea-preg:hover { background: #fff; }
 .resultado-aislado button { flex: 1; height: 42px; font-size: 16px; font-weight: 800; border-radius: 8px; border: 2px solid var(--borde-fuerte); background: #fff; cursor: pointer; }
 .resultado-aislado button.on.p { background: var(--verde-ok); border-color: var(--verde-ok); color: #fff; }
 .resultado-aislado button.on.v { background: var(--ambar); border-color: var(--ambar); color: #fff; }
+
+/* v0.9.18: terneros del archivo de destetes */
+.terneros-archivo { margin-top: 10px; }
+.terneros-archivo summary { cursor: pointer; font-weight: 600; }
+.tabla tbody tr.fila-sin-encontrar td { background: #FFF6E0; }

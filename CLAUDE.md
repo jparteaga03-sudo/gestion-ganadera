@@ -1107,3 +1107,14 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   «72 (4702-A)», «PV-04 -279») con registro, lomo, N.º de ternero o los últimos 4 del chip (solo entre crías); todas las
   partes encontradas tienen que dar el mismo animal. Con el archivo real: 234 de 258 (antes 210); 780 pesos y asistencias.
   Ojo: 75 de 163 terneros pesan más de 10 kg menos el 02/09 que el 23/08 (se le avisó al dueño).
+
+## Destetes: todos los terneros encontrados y lista con bajas en rojo (28/10/2026; v0.9.19)
+- Con el archivo del 28/10 la app encontraba 234 de 256. Lo que faltaba: números que son los **últimos 3 o 4 del chip**
+  (451, 0903, 8598, 1128…), arete ASOCEBÚ escrito sin la A (7254), registro sin el cero (REIL-74 = REIL-074), lomo con o
+  sin guion (INS82 = INS-82) y partes que daban una vaca adulta (72 era el lomo de una vaca; 72 (4702-A) es el ternero).
+  `enlazarDestetes` → `unoDe` por parte: arete -A, registro (`regNorm`), N.º de ternero, arete sin A, últimos números del
+  chip **solo entre jóvenes** (nunca Multípara ni Toro), lomo (`alnum`); entre varios, los jóvenes (`joven`), el activo, la
+  cría. Resultado: 254 de 256 (quedan 4703-A, repetido en la base en los terneros 73 y 74, y un S/N); 832 pesos y asistencias.
+- `TernerosDelArchivo` (pesajes/Pasar.tsx): cada fila del archivo con su animal, cómo se encontró, «está más de una vez en tu
+  archivo», los sin encontrar en ámbar con el porqué y los que tienen baja en rojo (`TablaDatos animal`); sus pesos se
+  guardan igual (son su historia). Filtro Todos / Sin encontrar / Con baja / Encontrados por otro dato.
