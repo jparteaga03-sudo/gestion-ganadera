@@ -75,3 +75,13 @@ test('destetes: últimos números del chip solo entre jóvenes, y la parte del t
   assert.equal(r.get(4)!.clave, 't72');
   assert.equal(r.get(5)!.clave, 'reil');
 });
+
+test('Día 0: solo Buena y Regular son trabajadas', async () => {
+  const { situacionDia0 } = await import('../src/tipoTrabajo.ts');
+  const d = (x: object) => ({ noTrab: null, calif: null, peso: null, cc: null, ...x });
+  assert.equal(situacionDia0(d({ calif: 'Buena', cc: 3 })).tipo, 'trabajada');
+  assert.deepEqual(situacionDia0(d({ cc: 3, diag: { resultado: 'Preñada' } })), { tipo: 'refugada', motivo: 'Preñada' });
+  assert.deepEqual(situacionDia0(d({ cc: 3 })), { tipo: 'refugada', motivo: 'Sin calificación' });
+  assert.deepEqual(situacionDia0(d({ calif: 'Refugo', noTrab: { refugo: true, motivo: 'Ovarios inactivos' } })), { tipo: 'refugada', motivo: 'Ovarios inactivos' });
+  assert.equal(situacionDia0(d({ noTrab: { motivo: 'Se escapó', escapo: true } })).tipo, 'sin');
+});

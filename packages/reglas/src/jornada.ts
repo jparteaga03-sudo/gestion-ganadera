@@ -9,7 +9,7 @@ import type { Fecha } from './texto.ts';
 import { diasEntre, fmt, sumarDias } from './texto.ts';
 import { aplicaRepro } from './campos.ts';
 import type { TrabajoJornada, VerManga } from './tipoTrabajo.ts';
-import { nombreTrabajo, soloCheck, trabajadaEn, trabajosDe } from './tipoTrabajo.ts';
+import { esJornadaDia0, nombreTrabajo, situacionDia0, soloCheck, trabajadaEn, trabajosDe } from './tipoTrabajo.ts';
 import type { ProtocoloJornada } from './protocolo.ts';
 import { servicioEstimado, textoGestacion } from './gestacion.ts';
 
@@ -308,6 +308,9 @@ export interface ResumenJornada {
   diag: { prenadas: number; vacias: number };
   /** Pasaron por la manga y hoy tienen baja (murieron, se vendieron o descartaron): no cuentan en nada de arriba. */
   conBaja: string[];
+  /** Día 0 (v0.9.20): solo Buena y Regular son trabajadas; las demás que vinieron, refugadas con su motivo. */
+  dia0: boolean;
+  refugadasLista: { animalId: string; motivo: string }[];
 }
 
 export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJornada[]): ResumenJornada {
@@ -329,6 +332,8 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
   const porTrabajo: Record<string, number> = Object.fromEntries(ts.map((t) => [t.id, 0]));
   const porTropa: Record<string, number> = {};
   const diag = { prenadas: 0, vacias: 0 };
+  const dia0 = esJornadaDia0(j);
+  const refugadasLista: { animalId: string; motivo: string }[] = [];
   for (const p of ultimaDe.values()) {
     const d = p.datos;
     for (const t of ts) if (trabajadaEn(t, d)) porTrabajo[t.id]++;
@@ -336,11 +341,16 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
     if (d.diag?.resultado === 'Preñada') diag.prenadas++;
     else if (d.diag?.resultado === 'Vacía') diag.vacias++;
     if (d.fueraDeLista) fueraDeLista++;
-    if (d.noTrab && !d.noTrab.refugo) noTrabajadas++;
+    if (dia0) {
+      const sit = situacionDia0(d);
+      if (sit.tipo === 'trabajada') trabajadas++;
+      else if (sit.tipo === 'sin') noTrabajadas++;
+      else { refugadas++; refugadasLista.push({ animalId: p.animalId, motivo: sit.motivo }); }
+    } else if (d.noTrab && !d.noTrab.refugo) noTrabajadas++;
     else trabajadas++;
     if (d.calif) {
       porCalif[d.calif] = (porCalif[d.calif] ?? 0) + 1;
-      if (esRefugo(d.calif)) refugadas++;
+      if (!dia0 && esRefugo(d.calif)) refugadas++;
       if (d.calif === 'Descarte') descartes++;
       if (califConMotivo(d.calif) || d.calif === 'Preñada') {
         const m = d.calif === 'Preñada' ? 'Preñada' : d.noTrab?.motivo?.trim() || 'Sin motivo';
@@ -378,7 +388,7 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
     pesados, promedio: pesados ? Math.round((suma / pesados) * 10) / 10 : null,
     leche: { enProduccion: lProd, secas: lSecas, litros: Math.round(litrosT * 10) / 10, promedio: lProd ? Math.round((litrosT / lProd) * 100) / 100 : null },
     porLote: [...lotes.entries()].map(([lote, r]) => ({ lote, ...r })).sort((x, y) => y.enLista - x.enLista),
-    porTrabajo, porTropa, diag, conBaja,
+    porTrabajo, porTropa, diag, conBaja, dia0, refugadasLista,
   };
 }
 

@@ -17,7 +17,7 @@ import { ChipAnimal, coincideAnimal, textoAnimal } from '../Identidad.tsx';
 import { Buscador, pct } from '../repro/comun.tsx';
 import { BotonExcel } from '../sanidad/comun.tsx';
 import { resumenPasada } from './Manga.tsx';
-import { cargasDe, trabajosDe } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import { cargasDe, esJornadaDia0, trabajosDe } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { abrirInformeLeche } from '../leche/informe.ts'; // v0.9.4 informe del control lechero
 import { turnosControl } from '../../../packages/reglas/src/leche.ts';
 import { ComparacionProtocolo } from './Protocolo.tsx';
@@ -88,10 +88,13 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
         <div className="tarjeta dato"><span className="etiqueta">Vinieron</span><span className="valor">{num(r.vinieron)}</span><span className="detalle">{pct0} de la lista{r.fueraDeLista ? ` · ${num(r.fueraDeLista)} fuera de lista` : ''}{r.conBaja.length ? ` · Sin contar ${num(r.conBaja.length)} con baja` : ''}</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Faltan</span><span className="valor" style={{ color: r.faltan.length ? 'var(--rojo)' : undefined }}>{num(r.faltan.length)}</span><span className="detalle">En lista y todavía no pasaron</span></div>
         {conLeche && <div className="tarjeta dato"><span className="etiqueta">Leche del día</span><span className="valor">{num(r.leche.litros, 1)} L</span><span className="detalle">{num(r.leche.enProduccion)} en producción · {num(r.leche.secas)} secas{r.leche.promedio !== null ? ` · ${num(r.leche.promedio, 1)} L por vaca` : ''}</span></div>}
-        <div className="tarjeta dato"><span className="etiqueta">Trabajadas</span><span className="valor">{num(r.trabajadas)}</span><span className="detalle">{num(r.noTrabajadas)} vinieron sin trabajarse</span></div>
-        {j.actividades.calif && <div className="tarjeta dato"><span className="etiqueta">Calificación</span><span className="valor">{num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))}</span><span className="detalle">Entran a servicio · {num(r.refugadas)} refugo · {num(r.descartes)} descarte</span></div>}
+        <div className="tarjeta dato"><span className="etiqueta">Trabajadas</span><span className="valor">{num(r.trabajadas)}</span><span className="detalle">{r.dia0 ? 'Calificadas Buena o Regular: entran al protocolo' : `${num(r.noTrabajadas)} vinieron sin trabajarse`}</span></div>
+        {r.dia0 && <div className="tarjeta dato"><span className="etiqueta">Refugadas</span><span className="valor" style={{ color: r.refugadas ? 'var(--rojo)' : undefined }}>{num(r.refugadas)}</span><span className="detalle">{r.vinieron ? `${pct(r.refugadas, r.trabajadas + r.refugadas)} de las que vinieron a trabajarse` : ''}{r.noTrabajadas ? ` · ${num(r.noTrabajadas)} no se trabajaron` : ''}</span></div>}
+        {j.actividades.calif && !r.dia0 && <div className="tarjeta dato"><span className="etiqueta">Calificación</span><span className="valor">{num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))}</span><span className="detalle">Entran a servicio · {num(r.refugadas)} refugo · {num(r.descartes)} descarte</span></div>}
         {j.actividades.peso && <div className="tarjeta dato"><span className="etiqueta">Pesadas</span><span className="valor">{num(r.pesados)}</span><span className="detalle">{r.promedio !== null ? `promedio ${num(r.promedio, 1)} kg` : ''}</span></div>}
       </div>
+
+      {r.dia0 && r.refugadasLista.length > 0 && <ListaRefugadas lista={r.refugadasLista} porId={porId} pasadas={suyas} />}
 
       {(() => {
         // v0.9.13: en un día de protocolo, los números de todos sus días lado a lado
@@ -216,7 +219,7 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
  * libre (desde – hasta, escrito a mano) para saber cuántos se trabajaron en la mañana y cuántos en la tarde, y la lista
  * filtrable por tropa, trabajadas o no, y por cada columna (▾).
  */
-function Asistentes({ suyas, porId, j }: { suyas: Pasada[]; porId: Map<string, Animal>; j: { nombre: string; fecha: string } }) {
+function Asistentes({ suyas, porId, j }: { suyas: Pasada[]; porId: Map<string, Animal>; j: Jornada }) {
   const [desdeTxt, setDesdeTxt] = useState('');
   const [hastaTxt, setHastaTxt] = useState('');
   const [agrupar, setAgrupar] = useState<'tropa' | 'destino'>('tropa');
@@ -233,7 +236,7 @@ function Asistentes({ suyas, porId, j }: { suyas: Pasada[]; porId: Map<string, A
   const hayDestino = ultimas.some((p) => !!p.datos.tropa);
   const grupoDe = (p: Pasada) => (agrupar === 'destino' ? p.datos.tropa || 'Sin tropa asignada' : porId.get(p.animalId)?.lote || 'Sin tropa');
   const enRango = ultimas.filter((p) => errorHora || enHorario(p.hora, desde || '', hasta || ''));
-  const trab = (p: Pasada) => pasadaTrabajada(p);
+  const trab = (p: Pasada) => pasadaTrabajada(p, j);
   const porGrupo = useMemo(() => {
     const m = new Map<string, { vinieron: number; trabajadas: number; primera: string; ultima: string }>();
     for (const p of enRango) {
@@ -271,11 +274,11 @@ function Asistentes({ suyas, porId, j }: { suyas: Pasada[]; porId: Map<string, A
       {errorHora && <span className="rojo-txt">Escribe la hora como 07:00 o 7 (24 horas).</span>}
       <div className="rejilla">
         <div className="tarjeta dato"><span className="etiqueta">Vinieron {desde || hasta ? [desde ? `desde las ${desde}` : '', hasta ? `hasta las ${hasta}` : ''].filter(Boolean).join(' ') : 'en todo el día'}</span><span className="valor">{num(enRango.length)}</span><span className="detalle">de {num(ultimas.length)} que pasaron</span></div>
-        <div className="tarjeta dato"><span className="etiqueta">Trabajadas en ese horario</span><span className="valor">{num(totT)}</span><span className="detalle">{num(enRango.length - totT)} vinieron sin trabajarse</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Trabajadas en ese horario</span><span className="valor">{num(totT)}</span><span className="detalle">{num(enRango.length - totT)} {esJornadaDia0(j) ? 'refugadas o sin trabajar' : 'vinieron sin trabajarse'}</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Primera y última</span><span className="valor" style={{ fontSize: 22 }}>{enRango.length ? `${enRango[0].hora.slice(0, 5)} – ${enRango[enRango.length - 1].hora.slice(0, 5)}` : '—'}</span><span className="detalle">hora de la pasada</span></div>
       </div>
       <table className="tabla-mini tabla-tropas">
-        <thead><tr><th>{agrupar === 'destino' ? 'Va a' : 'Tropa'}</th><th className="num">Vinieron</th><th className="num">Trabajadas</th><th className="num">Sin trabajar</th><th>Horario</th><th /></tr></thead>
+        <thead><tr><th>{agrupar === 'destino' ? 'Va a' : 'Tropa'}</th><th className="num">Vinieron</th><th className="num">Trabajadas</th><th className="num">{esJornadaDia0(j) ? 'Refugadas o sin trabajar' : 'Sin trabajar'}</th><th>Horario</th><th /></tr></thead>
         <tbody>
           {porGrupo.map((x) => (
             <tr key={x.g} className={tropas.includes(x.g) ? 'sel' : ''}>
@@ -314,6 +317,30 @@ function Asistentes({ suyas, porId, j }: { suyas: Pasada[]; porId: Map<string, A
         { titulo: 'Diagnóstico', valor: (p) => p.datos.diag?.resultado ?? '' },
         { titulo: 'Qué se cargó', valor: (p) => resumenPasada(p.datos) },
       ]} />
+    </div>
+  );
+}
+
+/** Día 0 (pedido del 28/10/2026): las refugadas aparte de las trabajadas, con su motivo y conteo por motivo. */
+function ListaRefugadas({ lista, porId, pasadas }: { lista: { animalId: string; motivo: string }[]; porId: Map<string, Animal>; pasadas: Pasada[] }) {
+  const hora = new Map(pasadas.map((p) => [p.animalId, p]));
+  const porMotivo = new Map<string, number>();
+  for (const x of lista) { const k = x.motivo.replace(/^Descarte: .*/, 'Descarte'); porMotivo.set(k, (porMotivo.get(k) ?? 0) + 1); }
+  return (
+    <div className="panel refugadas-dia0">
+      <span className="etiqueta-seccion">Refugadas en el Día 0: {num(lista.length)} (no cuentan como trabajadas)</span>
+      <div className="por-toro">{[...porMotivo.entries()].sort((a, b) => b[1] - a[1]).map(([m, n]) => <span key={m}>{m}: <strong>{num(n)}</strong></span>)}</div>
+      <TablaDatos<{ animalId: string; motivo: string }>
+        filas={lista} clave={(x) => x.animalId} alto="min(40vh, 380px)" animal={(x) => porId.get(x.animalId)}
+        columnas={[
+          { titulo: 'Hora', valor: (x) => hora.get(x.animalId)?.hora.slice(0, 5) ?? '' },
+          { titulo: 'Animal', valor: (x) => porId.get(x.animalId)?.eid ?? '', celda: (x) => { const a = porId.get(x.animalId); return a ? <ChipAnimal a={a} /> : x.animalId; } },
+          { titulo: 'Tropa', valor: (x) => porId.get(x.animalId)?.lote ?? '' },
+          { titulo: 'Motivo', valor: (x) => x.motivo, clase: (x) => (x.motivo === 'Sin calificación' ? 'resultado falta' : 'resultado mal') },
+          { titulo: 'Qué se cargó', valor: (x) => { const p = hora.get(x.animalId); return p ? resumenPasada(p.datos) : ''; } },
+        ]}
+      />
+      {lista.some((x) => x.motivo === 'Sin calificación') && <span className="suave">«Sin calificación»: pasó por la manga sin BUENA ni REGULAR. Si entra al protocolo, vuelve a leerla y califícala.</span>}
     </div>
   );
 }

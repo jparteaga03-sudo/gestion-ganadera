@@ -1118,3 +1118,13 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
 - `TernerosDelArchivo` (pesajes/Pasar.tsx): cada fila del archivo con su animal, cómo se encontró, «está más de una vez en tu
   archivo», los sin encontrar en ámbar con el porqué y los que tienen baja en rojo (`TablaDatos animal`); sus pesos se
   guardan igual (son su historia). Filtro Todos / Sin encontrar / Con baja / Encontrados por otro dato.
+
+## Día 0: solo Buena y Regular son trabajadas (28/10/2026; v0.9.20)
+- Pedido del dueño (Día 0 con peso, CC, diagnóstico y dividir tropas): las refugadas, las preñadas y las que pasaron sin
+  calificar se contaban como trabajadas. Ahora en un Día 0 (`esJornadaDia0`: jornada con calificación o etapa dia0) solo
+  BUENA o REGULAR es trabajada (`situacionDia0` en tipoTrabajo.ts): Refugo / Preñada / Descarte, diagnóstico Preñada sin
+  calificar y «Sin calificación» = refugadas con motivo; no trabajar / se escapó = sin trabajar.
+- Se aplica en `resumirJornada` (trabajadas, refugadas, `refugadasLista`, `dia0`), `pasadaTrabajada(p, j)` (Avance,
+  campañas y selección por trabajos) y en los eventos del protocolo (`eventosProtocoloManga`: Día 0 sin Buena/Regular =
+  Refugada, con «Motivo: Preñada» o «Sin calificación»). AVANCE: tarjetas Trabajadas y Refugadas (con %), y la lista
+  aparte «Refugadas en el Día 0» con conteo por motivo (`ListaRefugadas`).

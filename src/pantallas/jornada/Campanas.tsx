@@ -254,7 +254,7 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
     const m = new Map<string, Map<string, boolean>>();
     for (const j of jornadas) {
       const x = new Map<string, boolean>();
-      for (const p of datos.pasadas.filter((p) => p.jornadaId === j.id)) x.set(p.animalId, pasadaTrabajada(p));
+      for (const p of datos.pasadas.filter((p) => p.jornadaId === j.id)) x.set(p.animalId, pasadaTrabajada(p, j));
       m.set(j.id, x);
     }
     return m;

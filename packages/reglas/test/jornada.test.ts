@@ -78,7 +78,9 @@ test('resumen en tiempo real: en lista, vinieron, faltan, por calificación y po
   assert.equal(r.enLista, 3, '0419, 0427 y 0455 (el muerto y el de otro lote no)');
   assert.equal(r.vinieron, 3);
   assert.deepEqual(r.faltan, ['0455']);
-  assert.equal(r.trabajadas, 3, 'la última pasada de 0427 fue trabajada');
+  // Día 0 (28/10/2026): solo Buena y Regular son trabajadas; la refugada va aparte
+  assert.equal(r.trabajadas, 2, 'la última pasada de 0427 fue trabajada (Regular); 0437 refugada');
+  assert.deepEqual(r.refugadasLista, [{ animalId: '0437', motivo: 'Preñada' }]);
   assert.equal(r.noTrabajadas, 0);
   assert.equal(r.refugadas, 1);
   assert.equal(r.fueraDeLista, 1);

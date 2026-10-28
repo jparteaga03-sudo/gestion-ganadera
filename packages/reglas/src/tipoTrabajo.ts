@@ -370,6 +370,28 @@ export interface DatosHechos {
   aborto?: { fecha: string } | null;
 }
 
+/**
+ * Día 0 (pedido del 28/10/2026): solo cuentan como trabajadas las que reciben calificación BUENA o REGULAR (las que
+ * entran al protocolo). Las calificadas Refugo, Preñada o Descarte, las que se diagnosticaron preñadas y las que pasaron
+ * sin calificación (solo peso, condición o diagnóstico) son refugadas, con su motivo; «no trabajar» y «se escapó» no
+ * son ni una cosa ni la otra.
+ */
+export type SituacionDia0 = { tipo: 'trabajada' | 'refugada' | 'sin'; motivo: string };
+export function situacionDia0(d: DatosHechos & { noTrab: { refugo?: boolean; motivo?: string; escapo?: boolean } | null; descarte?: { motivo: string } | null }): SituacionDia0 {
+  if (d.noTrab && !d.noTrab.refugo) return { tipo: 'sin', motivo: d.noTrab.motivo ?? '' };
+  const cal = d.calif ?? (d.descarte?.motivo ? 'Descarte' : null);
+  if (cal === 'Buena' || cal === 'Regular') return { tipo: 'trabajada', motivo: '' };
+  if (cal === 'Preñada' || (!cal && d.diag?.resultado === 'Preñada')) return { tipo: 'refugada', motivo: 'Preñada' };
+  if (cal) {
+    const m = (d.noTrab?.motivo || d.descarte?.motivo || '').trim();
+    return { tipo: 'refugada', motivo: cal === 'Descarte' ? `Descarte${m ? ': ' + m : ''}` : m || 'Refugo sin motivo' };
+  }
+  return { tipo: 'refugada', motivo: 'Sin calificación' };
+}
+/** ¿La jornada es un Día 0 (lleva calificación para el servicio)? */
+export const esJornadaDia0 = (j: { tipo: string; actividades: ActividadesViejas & { protocolo?: { tipo?: string } | null } }): boolean =>
+  j.actividades.protocolo?.tipo === 'dia0' || trabajosDe(j).some((t) => t.datos.includes('calif') || (t.clase === 'reproductivo' && t.sub === 'dia0'));
+
 /** ¿Se le hizo este trabajo en la pasada? (el refugo cuenta como trabajado; «no trabajar» y «se escapó», no). */
 export function trabajadaEn(t: TrabajoJornada, d: DatosHechos): boolean {
   if (d.noTrab && !d.noTrab.refugo) return false;
