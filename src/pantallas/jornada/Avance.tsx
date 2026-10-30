@@ -17,6 +17,7 @@ import { ChipAnimal, coincideAnimal, textoAnimal } from '../Identidad.tsx';
 import { Buscador, pct } from '../repro/comun.tsx';
 import { BotonExcel } from '../sanidad/comun.tsx';
 import { resumenPasada } from './Manga.tsx';
+import { useAlertasManga } from './AlertasManga.tsx';
 import { cargasDe, esJornadaDia0, trabajosDe } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { abrirInformeLeche } from '../leche/informe.ts'; // v0.9.4 informe del control lechero
 import { turnosControl } from '../../../packages/reglas/src/leche.ts';
@@ -95,6 +96,7 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
       </div>
 
       {r.dia0 && r.refugadasLista.length > 0 && <ListaRefugadas lista={r.refugadasLista} porId={porId} pasadas={suyas} />}
+      <NotasDeLaJornada pasadas={suyas} porId={porId} />
 
       {(() => {
         // v0.9.13: en un día de protocolo, los números de todos sus días lado a lado
@@ -341,6 +343,30 @@ function ListaRefugadas({ lista, porId, pasadas }: { lista: { animalId: string; 
         ]}
       />
       {lista.some((x) => x.motivo === 'Sin calificación') && <span className="suave">«Sin calificación»: pasó por la manga sin BUENA ni REGULAR. Si entra al protocolo, vuelve a leerla y califícala.</span>}
+    </div>
+  );
+}
+
+/** v0.9.21: las notas para la próxima pasada que se dejaron en esta jornada (y si ya se vieron). */
+function NotasDeLaJornada({ pasadas, porId }: { pasadas: Pasada[]; porId: Map<string, Animal> }) {
+  const todas = useAlertasManga();
+  const ids = new Set(pasadas.map((p) => p.id));
+  const l = todas.filter((n) => ids.has(n.pasadaId)).sort((x, y) => x.creadoEn.localeCompare(y.creadoEn));
+  if (!l.length) return null;
+  const pend = l.filter((n) => !n.vista).length;
+  return (
+    <div className="panel notas-jornada">
+      <span className="etiqueta-seccion">Notas dejadas en esta jornada para la próxima pasada: {num(l.length)}{pend ? ` (${num(pend)} sin ver)` : ''}</span>
+      <TablaDatos<(typeof l)[number]>
+        filas={l} clave={(n) => n.id} alto="min(40vh, 360px)" animal={(n) => porId.get(n.animalId)}
+        columnas={[
+          { titulo: 'Hora', valor: (n) => n.creadoEn.slice(11, 16) },
+          { titulo: 'Animal', valor: (n) => porId.get(n.animalId)?.eid ?? '', celda: (n) => { const a = porId.get(n.animalId); return a ? <ChipAnimal a={a} /> : n.animalId; } },
+          { titulo: 'Tropa', valor: (n) => porId.get(n.animalId)?.lote ?? '' },
+          { titulo: 'Nota', valor: (n) => n.texto, celda: (n) => <strong>{n.texto}</strong> },
+          { titulo: 'Estado', valor: (n) => (n.vista ? `Vista${n.vistaEn ? ' el ' + fmt(n.vistaEn.slice(0, 10)) : ''}` : 'Pendiente'), clase: (n) => 'resultado ' + (n.vista ? 'ok' : 'falta') },
+        ]}
+      />
     </div>
   );
 }

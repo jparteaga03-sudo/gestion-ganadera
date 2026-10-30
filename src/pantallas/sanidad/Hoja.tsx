@@ -1,5 +1,6 @@
 // Hoja de vida sanitaria: se busca el animal por cualquier identificación y se ve todo lo aplicado, los tratamientos y
 // las pruebas, con lo que importa hoy arriba (brucelosis, cepa 19, retiro y refuerzos pendientes).
+import { CasosDelAnimal } from './Casos.tsx';
 import { useMemo, useState } from 'react';
 import { edadCepa19, edadMeses, refuerzos, ultimaPrueba } from '../../../packages/reglas/src/sanidad.ts';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
@@ -82,6 +83,7 @@ export function PestanaHoja({ datos, ix }: { datos: Datos; ix: IndiceSanidad }) 
                 </span>
               ))}
             </div>
+            <CasosDelAnimal datos={datos} animalId={elegido.id} />
             <HojaSanitaria eventos={ix.porAnimal.get(elegido.id) ?? []} nombre={ix.nombre} />
           </div>
         )}

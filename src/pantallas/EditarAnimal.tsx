@@ -11,7 +11,9 @@ import { fmt } from '../../packages/reglas/src/texto.ts';
 import { num } from '../util.ts';
 import type { Datos } from '../App.tsx';
 import * as api from '../datos/api.ts';
-import { cambiosParaGuardar, datosGestacionEstimada, datosSilenciar } from '../datos/convertir.ts';
+import { cambiosParaGuardar, datosAnotados, datosGestacionEstimada, datosSilenciar } from '../datos/convertir.ts';
+import { infoAnimales } from '../datos/infoAnimal.ts';
+import { textoProductivo } from '../../packages/reglas/src/productivo.ts';
 import { DIAS_GESTACION, leerGestacion, servicioEstimado, textoGestacion } from '../../packages/reglas/src/gestacion.ts';
 import { sumarDias } from '../../packages/reglas/src/texto.ts';
 import type { Animal } from '../datos/tipos.ts';
@@ -53,7 +55,27 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
   const silenciadas = datos.silenciadas.filter((s) => s.animalId === animalId);
   const [baja, setBaja] = useState<FormBaja | null>(modo && a && a.estado === 'Activo'
     ? { tipo: modo === 'venta' ? 'Vendido' : modo === 'muerte' ? 'Muerto' : 'Descarte', fecha: fmt(datos.hoy), causa: '', destino: '', comprador: '', peso: '', precio: '' } : null);
+  // v0.9.21: corregir a mano el estado productivo (solo vacas de ordeño), con motivo
+  const [prod, setProd] = useState<{ estado: 'En producción' | 'Seca'; fecha: string; motivo: string } | null>(null);
   if (!a) return null;
+  const infoProd = infoAnimales(datos).get(a.id)?.productivo ?? null;
+  const guardarProductivo = async () => {
+    if (!prod) return;
+    const f = leerFecha(prod.fecha.trim());
+    if (!f) { setMsg({ ok: false, t: 'Escribe la fecha como dd/mm/aaaa.' }); return; }
+    if (!prod.motivo.trim()) { setMsg({ ok: false, t: 'Escribe el motivo de la corrección.' }); return; }
+    setGuardando(true);
+    try {
+      await api.guardarTrabajos(datosAnotados([{ animalId: a.id, fecha: f, tipo: 'estadoProductivo', texto: prod.estado, nota: prod.motivo.trim(), resultado: prod.estado }], 'Corrección del estado productivo', 'estado_productivo', datos.info?.ultimaImportacion?.id ?? datos.importaciones[0]?.id ?? null, { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' }));
+      await recargar();
+      setProd(null);
+      setMsg({ ok: true, t: `Estado productivo: ${prod.estado} desde el ${fmt(f)}.` });
+    } catch (err) {
+      setMsg({ ok: false, t: 'No se guardó: ' + api.textoError(err) });
+    } finally {
+      setGuardando(false);
+    }
+  };
   const equipo = { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' };
 
   const calcular = (): { cambio: Partial<Animal>; errores: Record<string, string>; avisos: string[] } => {
@@ -261,6 +283,32 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
             </div>
           )}
         </section>
+
+        {infoProd && (
+          <section className="panel" style={{ gap: 8 }}>
+            <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="etiqueta-seccion">Estado productivo (vaca de ordeño)</span>
+              {!prod && <button className="boton chico" onClick={() => setProd({ estado: infoProd.estado === 'Seca' ? 'En producción' : 'Seca', fecha: fmt(datos.hoy), motivo: '' })}>Corregir…</button>}
+            </div>
+            <span><strong>{textoProductivo(infoProd, fmt)}</strong>{infoProd.fuente ? <span className="suave"> · Según: {infoProd.fuente.toLowerCase()}</span> : null}</span>
+            {prod && (
+              <div className="form-notrab">
+                <div className="lotes-elegir">
+                  {(['En producción', 'Seca'] as const).map((e) => <button key={e} type="button" className={prod.estado === e ? 'on' : ''} onClick={() => setProd({ ...prod, estado: e })}>{e}</button>)}
+                </div>
+                <div className="rejilla-editar">
+                  <label className="campo-editar"><span className="k">Desde</span><input type="text" value={prod.fecha} placeholder="dd/mm/aaaa" onChange={(e) => setProd({ ...prod, fecha: e.currentTarget.value })} /></label>
+                  <label className="campo-editar ancho"><span className="k">Motivo</span><input type="text" value={prod.motivo} placeholder="Por ejemplo: se secó en el campo, no pasó por la manga" onChange={(e) => setProd({ ...prod, motivo: e.currentTarget.value })} /></label>
+                </div>
+                <div className="acciones">
+                  <button className="principal" disabled={guardando} onClick={() => void guardarProductivo()}>Guardar el estado</button>
+                  <button className="boton" onClick={() => setProd(null)}>Cancelar</button>
+                </div>
+                <span className="suave">La función Ordeño no cambia. Queda registrado con su motivo.</span>
+              </div>
+            )}
+          </section>
+        )}
 
         <section className="panel" style={{ gap: 8 }}>
           <span className="etiqueta-seccion">Alertas</span>

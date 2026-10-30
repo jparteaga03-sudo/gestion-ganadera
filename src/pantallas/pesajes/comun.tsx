@@ -1,7 +1,7 @@
 // Piezas comunes de PESAJES: índice de animales y datos de trabajos, la hoja de pesos de un animal (también va en la
 // ficha) y los textos de cada tipo de dato.
 import type { EventoTrabajoResumen } from '../../../packages/reglas/src/pesajes.ts';
-import { gananciaDiaria, pesosDe, ultimoPeso } from '../../../packages/reglas/src/pesajes.ts';
+import { TIPOS_FUERA_DE_PESAJES, gananciaDiaria, pesosDe, ultimoPeso } from '../../../packages/reglas/src/pesajes.ts';
 import { diasEntre, fmt } from '../../../packages/reglas/src/texto.ts';
 import { GraficoLinea } from '../../componentes/Graficos.tsx';
 import type { Datos } from '../../App.tsx';
@@ -22,7 +22,7 @@ export function indicePesos(datos: Datos): IndicePesos {
   const porId = new Map(datos.animales.map((a) => [a.id, a]));
   const porAnimal = new Map<string, EventoTrabajo[]>();
   // la leche tiene su módulo (PRODUCCIÓN LECHERA); el toro asignado es de reproducción
-  const trabajos = datos.trabajos.filter((e) => e.tipo !== 'leche' && e.tipo !== 'toro' && e.tipo !== 'aspiracion');
+  const trabajos = datos.trabajos.filter((e) => !TIPOS_FUERA_DE_PESAJES.has(e.tipo));
   for (const e of trabajos) porAnimal.set(e.animalId, [...(porAnimal.get(e.animalId) ?? []), e]);
   return {
     porId, porAnimal,

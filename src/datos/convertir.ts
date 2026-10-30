@@ -17,7 +17,7 @@ import type { AlertaSilenciada, Animal, EventoRepro, EventoSanidad, EventoTrabaj
 type Fila = Record<string, unknown>;
 
 /** Versión de la app que hizo la importación (las de la 0.1 leían columnas fijas). */
-export const VERSION_APP = '0.9.20';
+export const VERSION_APP = '0.9.21';
 
 /** Identificador único (UUID v4) con crypto.getRandomValues. */
 export function nuevoId(): string {
@@ -219,6 +219,22 @@ export function datosGestacionEstimada(animalId: string, palpacion: string, dias
 }
 
 /**
+ * v0.9.21: datos anotados en la app fuera de la manga (estado productivo corregido con el lápiz, casos sanitarios
+ * abiertos o resueltos desde SANIDAD). Origen «Manga · …» para que sobrevivan a una importación nueva y sigan al animal.
+ */
+export function datosAnotados(l: { animalId: string; fecha: string; tipo: string; texto: string; nota: string; resultado?: string; datos?: Record<string, unknown> }[], origen: string, accion: string, imp: string | null, equipo: Equipo): DatosTrabajos {
+  const cuando = ahoraLocal();
+  const comun = comunDe(equipo, cuando);
+  return {
+    cuando, usuario: '', importacion_id: imp ?? '', anular_origen: '', accion,
+    eventos: l.map((x) => ({
+      ...comun, id: nuevoId(), animal_id: x.animalId, importacion_id: imp, fecha: x.fecha, fecha_aprox: 0, tipo: x.tipo, trabajo: '', valor: null,
+      texto: x.texto, nota: x.nota, resultado: x.resultado ?? '', origen: `Manga · ${origen}`, ...(x.datos ? { datos: JSON.stringify(x.datos) } : {}),
+    })),
+  };
+}
+
+/**
  * Toros asignados (desde REPRODUCCIÓN › Toros asignados o la manga): un evento «toro» por vaca con origen «Manga …» (así
  * sobrevive a una importación nueva). Un toro vacío quita la asignación.
  */
@@ -291,6 +307,7 @@ export function eventoSanidadDeFila(f: Fila): EventoSanidad {
     id: txt(f.id), animalId: txt(f.animal_id), importacionId: txt(f.importacion_id), productoId: txt(f.producto_id), fecha: fecha(f.fecha),
     fechaAprox: Number(f.fecha_aprox) === 1, tipo: txt(f.tipo), producto: txt(f.producto), trabajo: txt(f.trabajo), resultado: txt(f.resultado),
     motivo: txt(f.motivo), dosis: txt(f.dosis), repetirDias: numONull(f.repetir_dias), detalle: txt(f.detalle), origen: txt(f.origen),
+    datos: json<Record<string, unknown> | null>(f.datos, null),
   };
 }
 
@@ -638,6 +655,7 @@ export function datosPasada(j: Jornada, p: Pasada, equipo: Equipo): DatosPasadaG
   const eventos_sanidad: Fila[] = sanidadDePasada(j, p, trabajosDePasada(j, p.datos)).map((ev) => ({
     ...comun, id: nuevoId(), animal_id: ev.animal, importacion_id: null, producto_id: ev.productoId, fecha: ev.fecha, fecha_aprox: 0,
     tipo: ev.tipo, producto: ev.producto, trabajo: ev.trabajo, resultado: '', motivo: ev.motivo, dosis: ev.dosis, detalle: ev.detalle, origen: ev.origen,
+    ...(ev.datos ? { datos: JSON.stringify(ev.datos) } : {}),
   }));
   return {
     cuando, usuario: '',

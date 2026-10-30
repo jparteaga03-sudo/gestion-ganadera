@@ -91,6 +91,13 @@ export interface DatosPasada {
   diag?: { resultado: 'Preñada' | 'Vacía'; dias?: number | null; metodo?: 'Palpación rectal' | 'Ecografía'; fecha?: Fecha | null } | null;
   /** Aborto anotado como trabajo aislado (v0.9.16): fecha y nota. */
   aborto?: { fecha: Fecha; nota: string } | null;
+  /** v0.9.21, trabajos aislados: secado (queda Seca), celo observado, revisión ginecológica (un hallazgo abre un caso),
+   *  diagnóstico de enfermedad o problema (abre un caso) y curaciones. `trabajo` = el id del trabajo aislado. */
+  secado?: { fecha: Fecha; nota: string } | null;
+  celo?: { fecha: Fecha; nota: string } | null;
+  gineco?: { fecha: Fecha; hallazgo: string; nota: string; caso: string | null } | null;
+  casos?: { id: string; trabajo: string; enfermedad: string; parte: string; nota: string }[];
+  curaciones?: { id: string; trabajo: string; parte: string; producto: string; caso: string | null }[];
   /** Marcada en la manga como candidata a descarte (con su motivo), sea cual sea el trabajo de la jornada. */
   descarte?: { motivo: string } | null;
   /** Trabajos aislados de esta pasada (fuera de lo planeado para la jornada): cualquier trabajo del catálogo. */
@@ -253,6 +260,19 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
   if (trabajada && d.toro?.trim()) evs.push({ ...base, tipo: 'toro', valor: null, texto: d.toro.trim(), nota: '', resultado: 'Asignado' });
   if (trabajada && d.servicio?.toro.trim()) evs.push({ ...base, tipo: 'servicio', valor: null, texto: d.servicio.toro.trim(), resultado: 'Inseminada', nota: tec ? `Inseminó: ${tec}` : '', datos: { tipo: 'inseminacion', ...(tec ? { tecnico: tec } : {}) } });
   if (trabajada && d.transferencia?.embrion.trim()) evs.push({ ...base, tipo: 'servicio', valor: null, texto: d.transferencia.embrion.trim(), resultado: 'Transferida', nota: tec ? `Transfirió: ${tec}` : '', datos: { tipo: 'transferencia', ...(tec ? { tecnico: tec } : {}) } });
+  // v0.9.21: secado, celo, revisión ginecológica, casos, curaciones y tratamientos hormonales
+  if (trabajada && d.secado?.fecha) evs.push({ ...base, fecha: d.secado.fecha, tipo: 'secado', valor: null, texto: 'Seca', nota: d.secado.nota, resultado: 'Seca' });
+  if (trabajada && d.celo?.fecha) evs.push({ ...base, fecha: d.celo.fecha, tipo: 'celo', valor: null, texto: 'Celo observado', nota: d.celo.nota, resultado: '' });
+  if (trabajada && d.gineco?.hallazgo) {
+    evs.push({ ...base, fecha: d.gineco.fecha, tipo: 'ginecologia', valor: null, texto: d.gineco.hallazgo, nota: d.gineco.nota, resultado: '', ...(d.gineco.caso ? { datos: { caso: d.gineco.caso } } : {}) });
+    if (d.gineco.caso) evs.push({ ...base, fecha: d.gineco.fecha, tipo: 'caso', valor: null, texto: d.gineco.hallazgo, nota: d.gineco.nota, resultado: 'Abierto', datos: { caso: d.gineco.caso, parte: 'Aparato reproductor' } });
+  }
+  if (trabajada) for (const c of d.casos ?? []) evs.push({ ...base, tipo: 'caso', valor: null, texto: c.enfermedad, nota: c.nota, resultado: 'Abierto', datos: { caso: c.id, parte: c.parte } });
+  if (trabajada) for (const c of d.curaciones ?? []) evs.push({ ...base, tipo: 'curacion', valor: null, texto: c.producto, nota: c.parte, resultado: '', datos: { parte: c.parte, producto: c.producto, ...(c.caso ? { caso: c.caso } : {}) } });
+  if (trabajada) {
+    const hechos = new Set(d.hechos ?? []);
+    for (const t of d.extras ?? []) if (t.hormonal && t.producto?.nombre && hechos.has(t.id)) evs.push({ ...base, tipo: 'hormonal', valor: null, texto: t.producto.nombre, nota: [t.producto.dosis, t.motivo].filter(Boolean).join(' · '), resultado: '', ...(t.caso ? { datos: { caso: t.caso } } : {}) });
+  }
   if (trabajada && d.diag?.resultado) {
     const dias = d.diag.resultado === 'Preñada' && d.diag.dias ? d.diag.dias : null;
     const fd = d.diag.fecha || j.fecha;

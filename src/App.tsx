@@ -215,7 +215,7 @@ export default function App() {
       });
     }
     const base0 = deSesiones.length ? [...eventos, ...deSesiones] : eventos;
-    const deManga = trabajos.filter((t) => (t.tipo === 'servicio' || t.tipo === 'diagnostico' || t.tipo === 'aborto' || t.tipo === 'aspiracion') && t.origen.startsWith('Manga'));
+    const deManga = trabajos.filter((t) => (t.tipo === 'servicio' || t.tipo === 'diagnostico' || t.tipo === 'aborto' || t.tipo === 'aspiracion' || t.tipo === 'celo' || t.tipo === 'ginecologia' || t.tipo === 'hormonal') && t.origen.startsWith('Manga'));
     const conProt = jornadas.some((j) => j.actividades.protocolo && j.campanaId);
     if (!deManga.length && !conProt) return conAbortosDetectados(base0, animales, partos);
     const porCampana = new Map(campanas.map((c) => [c.id, c]));
@@ -241,7 +241,7 @@ export default function App() {
         if (tecnico) datosEv.tecnico = tecnico;
         if (ovocitos?.aspirados != null) datosEv.aspirados = ovocitos.aspirados;
         if (ovocitos?.viables != null) datosEv.viables = ovocitos.viables;
-        return { ...resto, importacionId: '', fechaAprox: false, donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: '', detalle: [g, tecnico ? `${rotuloTecnico(x.tipo)}: ${tecnico}` : '', obs ? `Observación: ${obs}` : '', 'Registrado en la manga'].filter(Boolean).join(' · '), datos: datosEv };
+        return { ...resto, importacionId: '', fechaAprox: false, donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: '', detalle: [g, tecnico ? `${rotuloTecnico(x.tipo)}: ${tecnico}` : '', (x.tipo === 'celo' || x.tipo === 'revision' || x.tipo === 'tratamiento') && tm?.nota ? tm.nota : '', obs ? `Observación: ${obs}` : '', 'Registrado en la manga'].filter(Boolean).join(' · '), datos: datosEv };
       }),
       ...deDias.map((x) => ({
         id: x.id, animalId: x.animal, importacionId: '', fecha: x.fecha, fechaAprox: false, tipo: x.tipo, titulo: x.titulo, resultado: x.resultado, toro: x.toro,

@@ -2,6 +2,7 @@
 // del Día 0 (Buena, Regular, Refugo, Preñada). En la versión 0.4.1 salen de tu Excel (se pasan una vez, columna por
 // columna, con la fecha de cada pesaje) y de la manga (JORNADA DE TRABAJO, desde la 0.5.0). Desde la 0.9: los PLANES DE
 // PESAJE (un grupo que se pesa cada tantos días, con su tablero) y los paneles se filtran por fechas y por trabajo.
+import { TIPOS_FUERA_DE_PESAJES } from '../../packages/reglas/src/pesajes.ts';
 import { useMemo, useState } from 'react';
 import { fmt, sumarDias, toDate } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
@@ -40,7 +41,7 @@ export default function Pesajes({ datos, ir, recargar }: Props) {
   const nombresTrabajo = useMemo(() => {
     const m = new Map<string, string>();
     for (const e of datos.trabajos) {
-      if (e.tipo === 'leche' || e.tipo === 'toro' || e.tipo === 'aspiracion' || !e.trabajo) continue;
+      if (TIPOS_FUERA_DE_PESAJES.has(e.tipo) || !e.trabajo) continue;
       if ((m.get(e.trabajo) ?? '') < (e.fecha ?? '')) m.set(e.trabajo, e.fecha ?? '');
       else if (!m.has(e.trabajo)) m.set(e.trabajo, '');
     }

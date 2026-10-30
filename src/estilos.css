@@ -1530,3 +1530,19 @@ button.linea-preg:hover { background: #fff; }
 .terneros-archivo { margin-top: 10px; }
 .terneros-archivo summary { cursor: pointer; font-weight: 600; }
 .tabla tbody tr.fila-sin-encontrar td { background: #FFF6E0; }
+
+/* v0.9.21: aviso de guardado del trabajo aislado y estado productivo en la manga */
+.aviso-guardado { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 10px; background: #E7F6EC; border: 1px solid #9AD3AE; color: #166534; animation: guardado-entra 0.35s ease-out, guardado-sale 0.5s ease-in 2.7s forwards; }
+.aviso-guardado span { display: flex; flex-direction: column; }
+.aviso-guardado b { font-size: 15px; }
+.aviso-guardado i { font-style: normal; font-size: 13px; color: #1F5133; }
+@keyframes guardado-entra { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes guardado-sale { to { opacity: 0; transform: translateY(-4px); } }
+.loseta.productivo { --c: #64748B; }
+.loseta.productivo.prod { --c: #15803D; }
+.loseta.productivo.seca { --c: #B45309; }
+
+.caso-linea { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-left: 3px solid #94A3B8; background: #F8FAFC; border-radius: 6px; }
+.caso-linea.abierto { border-left-color: #B42318; background: #FEF3F2; }
+.para-secar { display: inline-flex; align-items: center; gap: 6px; }
+.para-secar label { display: inline-flex; align-items: center; gap: 4px; }

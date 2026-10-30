@@ -19,6 +19,8 @@ import { historialSinGrupos, historialViejo } from './Reproduccion.tsx';
 import { LIMITE_ABIERTOS } from '../../packages/reglas/src/leche.ts';
 import { alertasLeche } from './leche/estado.ts';
 import Preguntar from './Preguntar.tsx';
+import { casosAbiertos } from '../datos/infoAnimal.ts';
+import { useAlertasManga } from './jornada/AlertasManga.tsx';
 import { BotonResumenHato } from './ResumenHato.tsx';
 import { PREFIJO_TROPA } from '../datos/preguntar.ts';
 import { estadosPlanes, pedirAbrirPlan } from './pesajes/planesComun.ts';
@@ -299,6 +301,8 @@ export default function Inicio({ datos, ir, recargar }: Props) {
       {/* alertas (más chicas, debajo de los números) */}
       <section className="inicio-alertas">
         <AlertasVacunasInicio datos={datos} ir={ir} />
+        {/* v0.9.21: casos sanitarios abiertos y notas de la manga sin ver */}
+        <AvisosCasosYNotas datos={datos} ir={ir} />
         {planes.filter((x) => x.estado.nivel === 'atrasado' || x.estado.nivel === 'hoy').map((x) => (
           <button key={x.plan.id} className={'alerta-chica ' + (x.estado.nivel === 'atrasado' ? 'roja' : 'ambar')} onClick={() => abrirPlan(x.plan.id)}>
             <b>Toca pesar «{x.plan.nombre}»</b> · {x.estado.texto} · {num(x.plan.animales.length)} animales
@@ -356,5 +360,27 @@ function Respaldos({ datos, respaldar, respaldando, msg }: {
       </div>
       {msg && <div className={'aviso ' + (msg.ok ? 'ok' : 'error')} style={{ marginTop: 12 }}>{msg.txt}</div>}
     </div>
+  );
+}
+
+/** v0.9.21: «3 casos sanitarios abiertos» y «7 notas pendientes para la próxima pasada»; cada uno abre su lista en ANIMALES. */
+function AvisosCasosYNotas({ datos, ir }: { datos: Datos; ir: (p: Pantalla, x?: string) => void }) {
+  const notas = useAlertasManga();
+  const activos = new Set(datos.animales.filter((a) => a.estado === 'Activo').map((a) => a.id));
+  const pend = notas.filter((n) => !n.vista && activos.has(n.animalId));
+  const casos = casosAbiertos(datos);
+  return (
+    <>
+      {casos.length > 0 && (
+        <button className="alerta-chica roja" onClick={() => ir('animales', 'casos')}>
+          <b>{num(casos.length)} {casos.length === 1 ? 'caso sanitario abierto' : 'casos sanitarios abiertos'}</b> · {[...new Set(casos.map((c) => c.enfermedad))].slice(0, 4).join(', ')} · Siguen hasta marcarlos «Resuelto» en SANIDAD
+        </button>
+      )}
+      {pend.length > 0 && (
+        <button className="alerta-chica ambar" onClick={() => ir('animales', 'notas')}>
+          <b>{num(pend.length)} {pend.length === 1 ? 'nota pendiente' : 'notas pendientes'} para la próxima pasada</b> · {num(new Set(pend.map((n) => n.animalId)).size)} animales · Toca para ver la lista
+        </button>
+      )}
+    </>
   );
 }

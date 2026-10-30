@@ -12,13 +12,14 @@ export type ClaseTrabajo = 'reproductivo' | 'sanitario' | 'pesaje' | 'leche' | '
 /** Datos que un trabajo puede registrar en la manga. */
 export type DatoTrabajo =
   | 'calif' | 'toro' | 'peso' | 'cc' | 'leche' | 'opu' | 'servicio' | 'transferencia' | 'diagnostico' | 'aplicacion' | 'asocebu'
-  | 'baja' | 'alta' | 'tropa' | 'aborto';
+  | 'baja' | 'alta' | 'tropa' | 'aborto' | 'secado' | 'celo' | 'gineco' | 'enfermedad' | 'curacion';
 
 export const NOMBRE_DATO: Record<DatoTrabajo, string> = {
   calif: 'Calificación (Buena, Regular, Refugo, Descarte)', toro: 'Toro o semen asignado', peso: 'Peso', cc: 'Condición corporal',
   leche: 'Leche mañana y tarde', opu: 'Ovocitos totales y viables', servicio: 'Toro o semen usado', transferencia: 'Embrión transferido',
   diagnostico: 'Resultado (preñada o vacía)', aplicacion: 'Aplicado (producto y dosis)', asocebu: 'Revisión ASOCEBÚ', baja: 'Baja (venta o descarte)',
   alta: 'Alta del animal nuevo', tropa: 'Tropa nueva', aborto: 'Fecha y nota del aborto',
+  secado: 'Secado', celo: 'Celo observado', gineco: 'Revisión ginecológica', enfermedad: 'Diagnóstico de enfermedad o problema', curacion: 'Curación',
 };
 
 export interface RangoPeso {
@@ -52,6 +53,9 @@ export interface TrabajoJornada {
   /** Alta: lo que llevan los animales nuevos por defecto. */
   procedencia?: string;
   marca?: string;
+  /** v0.9.21: tratamiento hormonal (reproductivo, va a SANIDAD) y el caso abierto al que se une un tratamiento. */
+  hormonal?: boolean;
+  caso?: string | null;
 }
 
 /** Datos extra que se ven en la manga (además de lo fijo): columnas del animal y participación en trabajos. */
@@ -68,6 +72,8 @@ export interface SubTrabajo {
   datos: DatoTrabajo[];
   /** Datos que se pueden agregar o quitar. */
   opcionales: DatoTrabajo[];
+  /** Solo como trabajo aislado de un animal en la manga (no aparece al armar una jornada). */
+  soloAislado?: boolean;
 }
 
 export interface ClaseCatalogo {
@@ -90,12 +96,21 @@ export const CATALOGO_TRABAJOS: ClaseCatalogo[] = [
       { sub: 'diagnostico', nombre: 'Diagnóstico de preñez', ayuda: 'Preñada o vacía.', datos: ['diagnostico'], opcionales: ['diagnostico', 'cc'] },
       { sub: 'aspiracion', nombre: 'Aspiración (OPU)', ayuda: 'Ovocitos totales y viables de cada donante.', datos: ['opu'], opcionales: ['opu'] },
       // solo como trabajo aislado (v0.9.16): no aparece al armar una jornada
-      { sub: 'aborto', nombre: 'Aborto', ayuda: 'Fecha y nota del aborto. Dos abortos la dejan como candidata a descarte.', datos: ['aborto'], opcionales: ['aborto'] },
+      { sub: 'aborto', nombre: 'Aborto', ayuda: 'Fecha y nota del aborto. Dos abortos la dejan como candidata a descarte.', datos: ['aborto'], opcionales: ['aborto'], soloAislado: true },
+      // v0.9.21: más trabajos aislados reproductivos
+      { sub: 'celo', nombre: 'Celo observado', ayuda: 'Fecha y nota (por ejemplo, celo con moco claro).', datos: ['celo'], opcionales: ['celo'], soloAislado: true },
+      { sub: 'gineco', nombre: 'Revisión ginecológica', ayuda: 'Lo que se encontró. Si es un problema, abre un caso en SANIDAD hasta que se resuelva.', datos: ['gineco'], opcionales: ['gineco'], soloAislado: true },
+      { sub: 'hormonal', nombre: 'Tratamiento hormonal', ayuda: 'Producto, dosis y motivo. Va a SANIDAD como tratamiento hormonal y a la hoja de vida reproductiva.', datos: ['aplicacion'], opcionales: [], soloAislado: true },
     ],
   },
   {
     clase: 'sanitario', nombre: 'Sanitario', ayuda: 'Vacuna, desparasitación, suplemento o vitamina, tratamiento o prueba (producto y dosis del catálogo).',
-    subs: TIPOS_PRODUCTO_SAN.map((t) => ({ sub: t, nombre: t, ayuda: t === 'Prueba' ? 'En la manga solo se marca la muestra tomada; el resultado se anota después en SANIDAD › Resultados de pruebas.' : 'Queda en SANIDAD de cada animal que pasa (se puede desmarcar si no se aplicó).', datos: ['aplicacion'] as DatoTrabajo[], opcionales: [] })),
+    subs: [
+      ...TIPOS_PRODUCTO_SAN.map((t) => ({ sub: t, nombre: t, ayuda: t === 'Prueba' ? 'En la manga solo se marca la muestra tomada; el resultado se anota después en SANIDAD › Resultados de pruebas.' : 'Queda en SANIDAD de cada animal que pasa (se puede desmarcar si no se aplicó).', datos: ['aplicacion'] as DatoTrabajo[], opcionales: [] as DatoTrabajo[] })),
+      // v0.9.21: solo como trabajo aislado
+      { sub: 'enfermedad', nombre: 'Diagnóstico de enfermedad o problema', ayuda: 'Abre un caso en SANIDAD con su alerta hasta que se marque «Resuelto». No hace falta registrar un tratamiento.', datos: ['enfermedad'] as DatoTrabajo[], opcionales: [] as DatoTrabajo[], soloAislado: true },
+      { sub: 'curacion', nombre: 'Curación', ayuda: 'Parte del cuerpo y producto usado (la fecha se pone sola).', datos: ['curacion'] as DatoTrabajo[], opcionales: [] as DatoTrabajo[], soloAislado: true },
+    ],
   },
   {
     clase: 'pesaje', nombre: 'Pesaje', ayuda: 'Peso y condición corporal.',
@@ -103,7 +118,10 @@ export const CATALOGO_TRABAJOS: ClaseCatalogo[] = [
   },
   {
     clase: 'leche', nombre: 'Control lechero', ayuda: 'Litros de la mañana y de la tarde (o «Seca»).',
-    subs: [{ sub: 'control', nombre: 'Control lechero', ayuda: 'Litros de la mañana y de la tarde.', datos: ['leche'], opcionales: ['leche', 'cc'] }],
+    subs: [
+      { sub: 'control', nombre: 'Control lechero', ayuda: 'Litros de la mañana y de la tarde.', datos: ['leche'], opcionales: ['leche', 'cc'] },
+      { sub: 'secado', nombre: 'Secado', ayuda: 'La vaca queda Seca desde esa fecha (sigue siendo de ordeño).', datos: ['secado'], opcionales: ['secado'], soloAislado: true },
+    ],
   },
   {
     clase: 'asocebu', nombre: 'ASOCEBÚ', ayuda: 'Revisión de ASOCEBÚ (registro, tatuaje, evaluación) en la manga.',
@@ -148,6 +166,7 @@ export function nuevoTrabajo(clase: ClaseTrabajo, sub?: string, id = idTrabajo()
 
 /** Nombre que se ve: «Vacuna · Aftosa», «Pre-servicio · Día 8». */
 export function nombreTrabajo(t: TrabajoJornada): string {
+  if (t.clase === 'sanitario' && (t.sub === 'enfermedad' || t.sub === 'curacion')) return subDe(t.clase, t.sub).nombre;
   if (t.clase === 'sanitario') return (t.producto?.nombre ? `${t.sub} · ${t.producto.nombre}` : t.sub) + (t.motivo?.trim() ? ` (${t.motivo.trim()})` : '');
   const base = subDe(t.clase, t.sub).nombre;
   return t.detalle?.trim() ? `${base} · ${t.detalle.trim()}` : base;
@@ -260,6 +279,8 @@ export interface EventoSanidadManga {
   detalle: string;
   /** Tratamiento: el motivo (lo que tiene el animal). */
   motivo: string;
+  /** v0.9.21: tratamiento hormonal, caso al que se une. */
+  datos?: Record<string, unknown>;
 }
 
 /**
@@ -273,9 +294,10 @@ export function sanidadDePasada(
 ): EventoSanidadManga[] {
   if (p.datos.noTrab && !p.datos.noTrab.refugo) return [];
   const hechos = new Set(p.datos.hechos ?? []);
-  return ts.filter((t) => t.clase === 'sanitario' && t.producto?.nombre && hechos.has(t.id)).map((t) => ({
-    animal: p.animalId, fecha: j.fecha, tipo: tipoEventoSanidad(t.sub), productoId: t.producto!.id, producto: t.producto!.nombre,
-    dosis: t.producto!.dosis, trabajo: j.nombre, origen: `Manga · ${j.nombre} · ${p.hora.slice(0, 5)}`, detalle: t.sub, motivo: t.motivo?.trim() ?? '',
+  return ts.filter((t) => (t.clase === 'sanitario' || t.hormonal) && t.producto?.nombre && hechos.has(t.id)).map((t) => ({
+    animal: p.animalId, fecha: j.fecha, tipo: t.hormonal ? 'tratamiento' : tipoEventoSanidad(t.sub), productoId: t.producto!.id, producto: t.producto!.nombre,
+    dosis: t.producto!.dosis, trabajo: j.nombre, origen: `Manga · ${j.nombre} · ${p.hora.slice(0, 5)}`, detalle: t.hormonal ? 'Tratamiento hormonal' : t.sub, motivo: t.motivo?.trim() ?? '',
+    ...(t.hormonal || t.caso ? { datos: { ...(t.hormonal ? { hormonal: true } : {}), ...(t.caso ? { caso: t.caso } : {}) } } : {}),
   }));
 }
 
@@ -368,6 +390,11 @@ export interface DatosHechos {
   alta?: boolean;
   asocebu?: unknown;
   aborto?: { fecha: string } | null;
+  secado?: { fecha: string } | null;
+  celo?: { fecha: string } | null;
+  gineco?: { hallazgo: string } | null;
+  casos?: unknown[];
+  curaciones?: unknown[];
 }
 
 /**
@@ -396,7 +423,7 @@ export const esJornadaDia0 = (j: { tipo: string; actividades: ActividadesViejas 
 export function trabajadaEn(t: TrabajoJornada, d: DatosHechos): boolean {
   if (d.noTrab && !d.noTrab.refugo) return false;
   if ((d.hechos ?? []).includes(t.id)) return true;
-  if (t.clase === 'sanitario' || soloCheck(t)) return false;
+  if ((t.clase === 'sanitario' && !t.datos.includes('enfermedad') && !t.datos.includes('curacion')) || soloCheck(t)) return false;
   return t.datos.some((x) => {
     switch (x) {
       case 'calif': return !!d.calif;
@@ -413,6 +440,11 @@ export function trabajadaEn(t: TrabajoJornada, d: DatosHechos): boolean {
       case 'alta': return !!d.alta;
       case 'asocebu': return !!d.asocebu;
       case 'aborto': return !!d.aborto?.fecha;
+      case 'secado': return !!d.secado?.fecha;
+      case 'celo': return !!d.celo?.fecha;
+      case 'gineco': return !!d.gineco?.hallazgo;
+      case 'enfermedad': return !!d.casos?.length;
+      case 'curacion': return !!d.curaciones?.length;
       default: return false;
     }
   });

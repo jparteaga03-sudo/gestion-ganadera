@@ -328,6 +328,8 @@ export interface ContextoVaca {
   fechaServicio: Fecha | null;
   partoProbable: Fecha | null;
   estadoRepro: string;
+  /** v0.9.21: secados (trabajo aislado, «Secar ahora») y correcciones a mano del estado productivo. */
+  cambios?: { fecha: Fecha; estado: 'produccion' | 'seca' }[];
 }
 
 /** produccion: su último control fue «En producción»; parida: parió después de su último control (aún sin control). */
@@ -362,7 +364,11 @@ export function vacaEnLeche(evs: EventoLeche[], ctx: ContextoVaca, ref: Fecha): 
   const l = evs.filter((e) => e.fecha && e.fecha <= ref).sort((a, b) => a.fecha!.localeCompare(b.fecha!));
   const ultimo = l[l.length - 1] ?? null;
   const parto = ultimoPartoHasta(ctx.partos, ref);
-  const estado: EstadoLactancia = !ultimo ? (parto ? 'parida' : 'sin control') : parto && parto > ultimo.fecha! ? 'parida' : ultimo.texto === ESTADO_PRODUCCION ? 'produccion' : 'seca';
+  let estado: EstadoLactancia = !ultimo ? (parto ? 'parida' : 'sin control') : parto && parto > ultimo.fecha! ? 'parida' : ultimo.texto === ESTADO_PRODUCCION ? 'produccion' : 'seca';
+  // v0.9.21: un secado o una corrección a mano después del último control (y del parto) manda
+  const cambio = (ctx.cambios ?? []).filter((c) => c.fecha <= ref).sort((a, b) => a.fecha.localeCompare(b.fecha)).pop();
+  const cambioManda = !!cambio && (!ultimo || cambio.fecha >= ultimo.fecha!) && (!parto || cambio.fecha >= parto);
+  if (cambioManda) estado = cambio!.estado === 'seca' ? 'seca' : ultimo || parto ? 'produccion' : 'sin control';
   const lact: EventoLeche[] = [];
   if (estado === 'produccion') {
     for (let i = l.length - 1; i >= 0; i--) {
@@ -393,6 +399,7 @@ export function vacaEnLeche(evs: EventoLeche[], ctx: ContextoVaca, ref: Fecha): 
   if (pp && parto && pp <= parto) pp = null; // es el parto que ya tuvo
   let secaDesde: Fecha | null = null;
   if (estado === 'seca') for (let i = l.length - 1; i >= 0 && l[i].texto !== ESTADO_PRODUCCION; i--) secaDesde = l[i].fecha;
+  if (estado === 'seca' && cambioManda) secaDesde = cambio!.fecha;
   return {
     estado, ultimo, parto, del, delControl: ultimo && parto ? diasEnLeche(parto, ultimo.fecha!) : null,
     lactancia: lact, maximoLactancia: maximo, promedioLactancia: valores.length ? red(valores.reduce((a, b) => a + b, 0) / valores.length) : null,

@@ -25,7 +25,7 @@ export interface EventoReproManga {
   id: string;
   animalId: string;
   fecha: Fecha | null;
-  tipo: 'inseminacion' | 'transferencia' | 'diagnostico' | 'control' | 'aspiracion';
+  tipo: 'inseminacion' | 'transferencia' | 'diagnostico' | 'control' | 'aspiracion' | 'celo' | 'revision' | 'tratamiento';
   titulo: string;
   resultado: string;
   toro: string;
@@ -52,10 +52,18 @@ export function reproDeManga(
 ): EventoReproManga[] {
   const out: EventoReproManga[] = [];
   const servs = servicios.filter((s) => (s.tipo === 'inseminacion' || s.tipo === 'transferencia') && s.fecha).map((s) => ({ ...s }));
-  const orden = [...trabajos].filter((t) => t.fecha && (t.tipo === 'servicio' || t.tipo === 'diagnostico' || t.tipo === 'aborto' || t.tipo === 'aspiracion')).sort((a, b) => a.fecha!.localeCompare(b.fecha!) || (a.tipo === 'servicio' ? -1 : 1));
+  const orden = [...trabajos].filter((t) => t.fecha && (t.tipo === 'servicio' || t.tipo === 'diagnostico' || t.tipo === 'aborto' || t.tipo === 'aspiracion' || t.tipo === 'celo' || t.tipo === 'ginecologia' || t.tipo === 'hormonal')).sort((a, b) => a.fecha!.localeCompare(b.fecha!) || (a.tipo === 'servicio' ? -1 : 1));
   for (const t of orden) {
     const programa = programaDe(t.trabajo) || t.trabajo;
     const tecnico = String((t.datos as { tecnico?: unknown } | null | undefined)?.tecnico ?? '').trim();
+    // v0.9.21: celo observado, revisión ginecológica y tratamiento hormonal (en la hoja de vida reproductiva; no cambian
+    // el estado: resultado vacío para que no cuenten como diagnóstico)
+    if (t.tipo === 'celo' || t.tipo === 'ginecologia' || t.tipo === 'hormonal') {
+      const tipo = t.tipo === 'celo' ? 'celo' : t.tipo === 'ginecologia' ? 'revision' : 'tratamiento';
+      const titulo = t.tipo === 'celo' ? 'Celo observado' : t.tipo === 'ginecologia' ? `Revisión ginecológica · ${t.texto}` : `Tratamiento hormonal · ${t.texto}`;
+      out.push({ id: 'manga-' + t.id, animalId: t.animalId, fecha: t.fecha, tipo, titulo, resultado: '', toro: '', programa, origen: t.origen, vieneDe: null });
+      continue;
+    }
     if (t.tipo === 'aspiracion') {
       // aspiración de la manga (v0.9.17): entra a REPRODUCCIÓN › Aspiraciones como las de la planilla de donantes
       const x = (t.datos ?? {}) as { aspirados?: number | null; viables?: number | null };

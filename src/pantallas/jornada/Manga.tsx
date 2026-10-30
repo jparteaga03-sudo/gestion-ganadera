@@ -43,13 +43,16 @@ import Ficha from '../Ficha.tsx';
 import { historialSinGrupos } from '../Reproduccion.tsx';
 import { conBaja } from '../Identidad.tsx';
 import { gananciaTxt } from '../pesajes/comun.tsx';
-import { COLOR_CATEGORIA, COLOR_ESTADO, COLOR_FUNCION, colorRepro, colorTropa } from '../../colores.ts';
+import { COLOR_CATEGORIA, COLOR_FUNCION, colorRepro, colorTropa } from '../../colores.ts';
 import { cargasDe, hechosAlPasar, nombreCorto, nombreTrabajo, soloCheck, trabajadaEn, trabajosDe, tropaPorPeso, txtRango } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import type { TrabajoJornada } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { cambiosParaGuardar } from '../../datos/convertir.ts';
 import { EditorAnimal } from '../editorContexto.ts';
 import { useTrabajos } from './Campanas.tsx';
 import { AgregarAislado, AltaManga, CampoTecnico, TrabajosManga, VerExtras } from './MangaTrabajos.tsx';
+import type { AvisoGuardado } from './MangaTrabajos.tsx';
+import { infoAnimales } from '../../datos/infoAnimal.ts';
+import { casoAbierto, textoCaso } from '../../../packages/reglas/src/casos.ts';
 import { esLoteAislado, esPruebaBrucelosis, indiceSanidad, retirosHoy } from '../sanidad/comun.tsx';
 
 interface Props {
@@ -76,7 +79,12 @@ export function resumenPasada(d: DatosPasada): string {
   if (d.noTrab && !d.noTrab.refugo) return (d.noTrab.escapo ? 'Se escapó' : 'No se trabajó: ' + d.noTrab.motivo.toLowerCase());
   const p = [d.calif ? (califConMotivo(d.calif) || d.calif === 'Preñada' ? `${d.calif}${d.noTrab?.motivo ? ' (' + d.noTrab.motivo.toLowerCase() + ')' : ''}` : d.calif) : '', d.peso !== null ? fmtN(d.peso) + ' kg' : '', d.cc !== null ? 'CC ' + fmtN(d.cc) : '', d.leche?.seca ? 'Seca' : d.leche && (d.leche.am !== null || d.leche.pm !== null) ? `${fmtN(Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 10) / 10)} L` : '', d.toro ? `Toro ${d.toro}` : '', d.opu && d.opu.aspirados !== null ? `${fmtN(d.opu.aspirados)} ovocitos (${fmtN(d.opu.viables)} viables)` : '',
     d.servicio?.toro ? `IA ${d.servicio.toro}` : '', d.transferencia?.embrion ? `TE ${d.transferencia.embrion}` : '', d.diag?.resultado ?? '', d.tropa ? `→ ${d.tropa}` : '',
-    d.baja ? `Baja: ${d.baja.toLowerCase()}` : '', d.alta ? 'Alta' : '', d.hechos?.length ? `${d.hechos.length} ✓` : ''].filter(Boolean);
+    d.baja ? `Baja: ${d.baja.toLowerCase()}` : '', d.alta ? 'Alta' : '',
+    // v0.9.21: trabajos aislados nuevos
+    d.secado ? `Secada el ${fmt(d.secado.fecha)}` : '', d.celo ? 'Celo observado' : '', d.gineco ? `Revisión: ${d.gineco.hallazgo.toLowerCase()}` : '', d.aborto ? 'Aborto' : '',
+    ...(d.casos ?? []).map((c) => `Caso: ${c.enfermedad.toLowerCase()}`), ...(d.curaciones ?? []).map((c) => `Curación (${c.parte.toLowerCase()})`),
+    ...(d.extras ?? []).filter((t) => t.hormonal).map((t) => `Hormonal: ${t.producto?.nombre ?? ''}`),
+    d.hechos?.length ? `${d.hechos.length} ✓` : ''].filter(Boolean);
   return p.join(' · ') || 'Vino';
 }
 
@@ -106,6 +114,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const esProtocolo = !!j.actividades.protocolo || tsA.some((t) => t.clase === 'reproductivo' && ['dia0', 'preservicio', 'inseminacion', 'transferencia'].includes(t.sub));
   const [descForm, setDescForm] = useState<string | null>(null);
   const [aislado, setAislado] = useState<{ clase: ClaseTrabajo; sub?: string } | 'nuevo' | null>(null);
+  // v0.9.21: aviso animado de a qué módulo fue el trabajo aislado
+  const [avisoGuardado, setAvisoGuardado] = useState<AvisoGuardado | null>(null);
   // v0.9.8: sonido y animación al leer un animal (se pueden apagar)
   const [sonido, setSonido] = useState(() => { try { return localStorage.getItem('manga-sonido') !== 'no'; } catch { return true; } });
   const [llegada, setLlegada] = useState(0);
@@ -155,6 +165,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     return m;
   }, [datos.trabajos]);
   const animal = actual ? porId.get(actual.animalId) ?? null : null;
+  const infoA = animal ? infoAnimales(datos).get(animal.id) ?? null : null;
   const lecheAnt = useLecheAnterior(animal, datos, j.fecha); // v0.9.5 control anterior bajo cada casilla de leche
   const familia = useMemo(() => indiceFamilia(datos.animales), [datos.animales]);
   const reproPor = useMemo(() => {
@@ -380,11 +391,16 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   };
 
   /** Un trabajo aislado para este animal: queda en su pasada (lo sanitario y el solo check, ya marcados como hechos). */
-  const agregarAislado = (t: TrabajoJornada, valores: Partial<DatosPasada> = {}) => {
+  const agregarAislado = (t: TrabajoJornada, valores: Partial<DatosPasada> = {}, aviso?: AvisoGuardado) => {
     if (!actual) return;
-    const marcar = t.clase === 'sanitario' || soloCheck(t);
-    // v0.9.16: lo que se escribió en el trabajo aislado (peso y CC, palpación o ecografía, aborto) queda en la pasada
-    cambiar(actual, { extras: [...(actual.datos.extras ?? []), t], hechos: marcar ? [...(actual.datos.hechos ?? []), t.id] : actual.datos.hechos, noTrab: actual.datos.noTrab?.refugo ? actual.datos.noTrab : null, ...valores });
+    const marcar = t.clase === 'sanitario' || soloCheck(t) || !!t.producto;
+    // v0.9.16: lo que se escribió en el trabajo aislado (peso y CC, palpación o ecografía, aborto) queda en la pasada;
+    // v0.9.21: los casos y las curaciones se suman a los que ya tenía la pasada
+    const v: Partial<DatosPasada> = { ...valores };
+    if (valores.casos) v.casos = [...(actual.datos.casos ?? []), ...valores.casos];
+    if (valores.curaciones) v.curaciones = [...(actual.datos.curaciones ?? []), ...valores.curaciones];
+    cambiar(actual, { extras: [...(actual.datos.extras ?? []), t], hechos: marcar ? [...(actual.datos.hechos ?? []), t.id] : actual.datos.hechos, noTrab: actual.datos.noTrab?.refugo ? actual.datos.noTrab : null, ...v });
+    if (aviso) { setAvisoGuardado(aviso); setTimeout(() => setAvisoGuardado((x) => (x === aviso ? null : x)), 3200); }
     if (valores.peso !== undefined) setPesoTxt(fmtN(valores.peso));
     if (valores.cc !== undefined) setCcTxt(fmtN(valores.cc));
     setAislado(null);
@@ -400,7 +416,16 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   };
   const quitarAislado = (id: string) => {
     if (!actual) return;
-    cambiar(actual, { extras: (actual.datos.extras ?? []).filter((x) => x.id !== id), hechos: (actual.datos.hechos ?? []).filter((x) => x !== id) });
+    // v0.9.21: quitar el trabajo aislado quita también lo que dejó (secado, celo, revisión, caso, curación)
+    const t = (actual.datos.extras ?? []).find((x) => x.id === id);
+    const limpiar: Partial<DatosPasada> = {};
+    if (t?.sub === 'secado') limpiar.secado = null;
+    if (t?.sub === 'celo') limpiar.celo = null;
+    if (t?.sub === 'gineco') limpiar.gineco = null;
+    if (t?.sub === 'aborto') limpiar.aborto = null;
+    if (t?.sub === 'enfermedad') limpiar.casos = (actual.datos.casos ?? []).filter((c) => c.trabajo !== id);
+    if (t?.sub === 'curacion') limpiar.curaciones = (actual.datos.curaciones ?? []).filter((c) => c.trabajo !== id);
+    cambiar(actual, { extras: (actual.datos.extras ?? []).filter((x) => x.id !== id), hechos: (actual.datos.hechos ?? []).filter((x) => x !== id), ...limpiar });
     enfocarScan();
   };
   /** Desde un historial: anotar algo en la pasada de hoy (lo sanitario pide el producto). */
@@ -630,6 +655,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     for (const r of retiros.filter((x) => x.animal === a.id)) L.push({ t: `Retiro por ${ixSan.nombre(r.producto)}: ${[r.leche && `leche hasta ${fmt(r.leche)}`, r.carne && `carne hasta ${fmt(r.carne)}`].filter(Boolean).join(' · ')}`, n: 'rojo' });
     const c = candidatas.get(a.id);
     if (c && !conBaja(a)) L.unshift({ t: `Candidata a descarte desde el ${fmt(c.fecha)} (${c.trabajo}): ${c.motivo}`, n: 'rojo' });
+    // v0.9.21: casos sanitarios abiertos (hasta que se marquen resueltos)
+    for (const c of (infoAnimales(datos).get(a.id)?.casos ?? []).filter(casoAbierto)) L.push({ t: `Caso abierto: ${textoCaso(c, fmt)}${c.nota ? ` · ${c.nota}` : ''}`, n: 'rojo' });
     for (const t of datos.alertas.get(a.id) ?? []) L.push({ t, n: 'ambar' });
     return L;
   };
@@ -653,17 +680,20 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const d = actual?.datos;
   const noTrabajada = !!d?.noTrab && !d.noTrab.refugo;
   const estadoTrabajo = (t: TrabajoJornada, x: DatosPasada): string => {
-    if (t.clase === 'sanitario') return (x.hechos ?? []).includes(t.id) ? `Hecho: ${t.producto?.dosis || 'aplicado'}` : 'Pendiente · No se aplicó';
+    if (t.clase === 'sanitario' && !t.datos.includes('enfermedad') && !t.datos.includes('curacion')) return (x.hechos ?? []).includes(t.id) ? `Hecho: ${t.producto?.dosis || 'aplicado'}` : 'Pendiente · No se aplicó';
     if (soloCheck(t)) return (x.hechos ?? []).includes(t.id) ? 'Hecho' : 'Pendiente · Toca si se trabajó';
     const v = t.datos.map((k) => k === 'calif' ? x.calif ?? '' : k === 'peso' ? (x.peso !== null ? `${fmtN(x.peso)} kg` : '') : k === 'cc' ? (x.cc !== null ? `CC ${fmtN(x.cc)}` : '')
       : k === 'toro' ? (x.toro ?? '') : k === 'leche' ? (x.leche?.seca ? 'seca' : x.leche && (x.leche.am !== null || x.leche.pm !== null) ? `${fmtN(Math.round(((x.leche.am ?? 0) + (x.leche.pm ?? 0)) * 10) / 10)} L` : '')
         : k === 'opu' ? (x.opu && x.opu.aspirados !== null ? `${fmtN(x.opu.aspirados)} ovocitos` : '') : k === 'servicio' ? (x.servicio?.toro ?? '') : k === 'transferencia' ? (x.transferencia?.embrion ?? '')
           : k === 'diagnostico' ? (x.diag?.resultado ? `${x.diag.resultado}${x.diag.metodo ? ` (${x.diag.metodo.toLowerCase()})` : ''}${x.diag.fecha && x.diag.fecha !== j.fecha ? ` el ${fmt(x.diag.fecha)}` : ''}` : '')
-            : k === 'aborto' ? (x.aborto?.fecha ? `el ${fmt(x.aborto.fecha)}` : '') : k === 'tropa' ? (x.tropa ?? '') : k === 'baja' ? (x.baja ?? '') : k === 'alta' ? (x.alta ? 'nuevo' : '') : k === 'asocebu' ? (x.asocebu ? 'revisado' : '') : '').filter(Boolean);
+            : k === 'aborto' ? (x.aborto?.fecha ? `el ${fmt(x.aborto.fecha)}` : '') : k === 'secado' ? (x.secado?.fecha ? `seca desde el ${fmt(x.secado.fecha)}` : '')
+              : k === 'celo' ? (x.celo?.fecha ? `el ${fmt(x.celo.fecha)}` : '') : k === 'gineco' ? (x.gineco ? `${x.gineco.hallazgo}${x.gineco.caso ? ' · caso abierto' : ''}` : '')
+                : k === 'enfermedad' ? (x.casos ?? []).filter((c) => c.trabajo === t.id).map((c) => `${c.enfermedad}${c.parte ? ` (${c.parte})` : ''}`).join(', ')
+                  : k === 'curacion' ? (x.curaciones ?? []).filter((c) => c.trabajo === t.id).map((c) => `${c.parte}: ${c.producto}`).join(', ') : k === 'tropa' ? (x.tropa ?? '') : k === 'baja' ? (x.baja ?? '') : k === 'alta' ? (x.alta ? 'nuevo' : '') : k === 'asocebu' ? (x.asocebu ? 'revisado' : '') : '').filter(Boolean);
     return trabajadaEn(t, x) ? `Hecho: ${v.join(' · ') || '✓'}` : 'Pendiente';
   };
   const tareas = d ? [
-    ...tsA.filter((t) => t.clase !== 'asistencia').map((t) => ({ k: t.id, label: nombreTrabajo(t), modulo: t.clase, hecha: trabajadaEn(t, d), estado: estadoTrabajo(t, d), aislado: (d.extras ?? []).some((x) => x.id === t.id), check: soloCheck(t) || t.clase === 'sanitario' })),
+    ...tsA.filter((t) => t.clase !== 'asistencia').map((t) => ({ k: t.id, label: nombreTrabajo(t), modulo: t.clase, hecha: trabajadaEn(t, d), estado: estadoTrabajo(t, d), aislado: (d.extras ?? []).some((x) => x.id === t.id), check: soloCheck(t) || (t.clase === 'sanitario' && !t.datos.includes('enfermedad') && !t.datos.includes('curacion')) })),
     { k: 'asis', label: 'Asistencia', modulo: 'Jornada', hecha: true, estado: `Hecho: ${actual!.hora.slice(0, 5)}`, aislado: false, check: false },
   ] : [];
   const pesoAnt = animal ? ultimoPesoAntes((trabajosPor.get(animal.id) ?? []).map((e) => ({ ...e, animal: e.animalId })), j.fecha) : null;
@@ -808,12 +838,18 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   <span className={'loseta' + (d.fueraDeLista ? ' alerta' : '')} style={{ '--c': colorTropa(animal.lote, lotesTodos) } as CSSProperties}>
                     <span className="k">Tropa{d.fueraDeLista ? ' · ¡no es de esta jornada!' : ''}</span><span className="v">{animal.lote || 'sin tropa'}</span>
                   </span>
-                  <span className="loseta" style={{ '--c': COLOR_ESTADO[animal.estado] ?? '#64748B' } as CSSProperties}><span className="k">Estado</span><span className="v">{animal.estado}</span></span>
                   <span className="loseta" style={{ '--c': COLOR_CATEGORIA[animal.categoria] ?? '#64748B' } as CSSProperties}><span className="k">Categoría</span><span className="v">{animal.categoria}</span></span>
                   <span className="loseta" style={{ '--c': COLOR_FUNCION[animal.funciones[0]] ?? '#64748B' } as CSSProperties}>
                     <span className="k">Funciones</span>
                     <span className="v">{animal.funciones.length ? animal.funciones.map((f) => <span key={f} className="fun" style={{ '--c': COLOR_FUNCION[f] ?? '#64748B' } as CSSProperties}>{f}</span>) : 'sin función'}</span>
                   </span>
+                  {/* v0.9.21: estado productivo de las vacas de ordeño (la función no cambia aunque esté seca) */}
+                  {infoA?.productivo && (
+                    <span className={'loseta productivo ' + (infoA.productivo.estado === 'Seca' ? 'seca' : infoA.productivo.estado === 'En producción' ? 'prod' : 'sin')}>
+                      <span className="k">Estado productivo{infoA.productivo.desde ? ` · Desde el ${fmt(infoA.productivo.desde)}` : ''}</span>
+                      <span className="v">{infoA.productivo.estado}</span>
+                    </span>
+                  )}
                   {animal.estadoRepro && <span className="loseta" style={{ '--c': colorRepro(animal.estadoRepro) } as CSSProperties}><span className="k">Reproductivo{detallePendiente(animal, hoy) ? ` · ${detallePendiente(animal, hoy)}` : ''}</span><span className="v">{animal.estadoRepro === ESTADO_PENDIENTE ? 'PENDIENTE DE CONFIRMACIÓN' : animal.estadoRepro}</span></span>}
                   {campana && destinos.get(animal.id) && <span className="loseta destino" style={{ '--c': colorTropa(destinos.get(animal.id)!, [...lotesTodos, ...campana.tropas]) } as CSSProperties}><span className="k">Va a la tropa</span><span className="v">{destinos.get(animal.id)}</span></span>}
                 </div>
@@ -858,8 +894,15 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
           </div>
           {/* v0.9.15: el día del protocolo, lo que se hace (fijo) y los trabajos extra de ese día */}
           {protJ && <PasoProtocolo datos={datos} jornada={j} recargar={recargar} />}
+          {avisoGuardado && (
+            <div className="aviso-guardado" role="status" key={avisoGuardado.texto}>
+              <svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M4 10.5l4 4L16 6" /></svg>
+              <span><b>Guardado en {avisoGuardado.modulo}</b><i>{avisoGuardado.texto}</i></span>
+            </div>
+          )}
           {actual && d && aislado && (
-            <AgregarAislado productos={datos.productos} inicial={aislado === 'nuevo' ? null : aislado} agregar={agregarAislado} porAnimal fecha={j.fecha} cerrar={() => { setAislado(null); enfocarScan(); }} />
+            <AgregarAislado productos={datos.productos} inicial={aislado === 'nuevo' ? null : aislado} agregar={agregarAislado} porAnimal fecha={j.fecha} cerrar={() => { setAislado(null); enfocarScan(); }}
+              casosAbiertos={[...(infoA?.casos ?? []).filter(casoAbierto).map((c) => ({ id: c.id, texto: textoCaso(c, fmt) })), ...(d.casos ?? []).map((c) => ({ id: c.id, texto: `${c.enfermedad}${c.parte ? ` (${c.parte})` : ''} · Hoy` })), ...(d.gineco?.caso ? [{ id: d.gineco.caso, texto: `${d.gineco.hallazgo} · Hoy` }] : [])].filter((x, i, l) => l.findIndex((y) => y.id === x.id) === i)} />
           )}
           {actual && d && !noTrabajada && (
             <>

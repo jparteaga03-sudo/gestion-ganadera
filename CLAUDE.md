@@ -1128,3 +1128,29 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   campañas y selección por trabajos) y en los eventos del protocolo (`eventosProtocoloManga`: Día 0 sin Buena/Regular =
   Refugada, con «Motivo: Preñada» o «Sin calificación»). AVANCE: tarjetas Trabajadas y Refugadas (con %), y la lista
   aparte «Refugadas en el Día 0» con conteo por motivo (`ListaRefugadas`).
+
+## Correcciones de la piloto del 29/10/2026 (v0.9.21)
+- **Las funciones son inamovibles**: una vaca con función Ordeño sigue siendo de ordeño aunque esté seca. **Estado
+  productivo** (solo función Ordeño; `packages/reglas/src/productivo.ts`): En producción / Seca «desde dd/mm/aaaa», o «Sin
+  dato». Lo cambian solos: control con litros → En producción; control «Seca», trabajo aislado «Secado» o «Secar ahora» →
+  Seca; parto → En producción. Se corrige en el lápiz con motivo (evento `estadoProductivo`, origen «Manga · Corrección
+  del estado productivo», `datosAnotados` en convertir.ts). PRODUCCIÓN LECHERA lo usa (`ContextoVaca.cambios`). También
+  «Días desde el parto» y «Días abierta» (`diasAbierta`).
+- `src/datos/infoAnimal.ts` (`infoAnimales`, con caché): estado productivo, último parto, días desde el parto, días
+  abierta, preñez de hoy y casos de cada animal; una sola fuente para ANIMALES, la manga, INICIO y SANIDAD.
+- ANIMALES: columnas Estado productivo, Días desde el parto, Días abierta, Gestación hoy, Días al parto, Nota para la
+  próxima pasada y Caso sanitario abierto; filtros «Con nota pendiente», «Con caso abierto» y el botón «Para secar»
+  (ordeño o LECHERIA, no secas, preñadas con 7 meses o más, editable). Entradas `ir('animales', 'notas'|'casos'|'secar')`.
+- Notas para la próxima pasada: en el AVANCE («Notas dejadas en esta jornada») y en INICIO («N notas pendientes»).
+- Trabajo aislado (subtrabajos `soloAislado`, no salen al crear una jornada): Reproductivo = Palpación o ecografía,
+  Aborto, Celo observado, Revisión ginecológica (hallazgo de `HALLAZGOS_GINECO`; un problema abre un caso) y Tratamiento
+  hormonal (va a SANIDAD como tratamiento con `datos.hormonal` y retiro, y a REPRODUCCIÓN); Sanitario suma «Diagnóstico
+  de enfermedad o problema» y «Curación»; Leche suma «Secado». El botón dice «Guardar» y un aviso animado dice en qué
+  módulo quedó (`AvisoGuardado`).
+- **Casos sanitarios** (`packages/reglas/src/casos.ts`, sin gravedad): evento `caso` abre, `casoCerrado` cierra
+  («Resuelto» con fecha y nota), una baja lo cierra sola; tratamientos (`eventos_sanidad.datos.caso`) y curaciones
+  (`curacion`) se unen al caso abierto. Alerta roja en la manga, INICIO, ANIMALES y SANIDAD › Animales enfermos
+  (`sanidad/Casos.tsx`, también «+ Anotar un problema»); en la hoja de vida sanitaria.
+- Tipos nuevos de `eventos_trabajo`: secado, celo, ginecologia, caso, casoCerrado, curacion, hormonal, estadoProductivo
+  (fuera de PESAJES: `TIPOS_FUERA_DE_PESAJES`). Sin migración ni cambios en Rust.
+- Manga: sin la loseta «Estado» (queda el aviso rojo de baja); loseta «Estado productivo» en las vacas de ordeño.

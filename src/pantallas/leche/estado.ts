@@ -19,12 +19,12 @@ export interface FilaVaca {
 type DatosLeche = Pick<Datos, 'animales' | 'partos' | 'eventos' | 'trabajos'>;
 
 // índices por arreglo (se recalculan solo cuando cambian los datos)
-const cacheCtx = new WeakMap<object, { partos: unknown; eventos: unknown; m: Map<string, ContextoVaca> }>();
+const cacheCtx = new WeakMap<object, { partos: unknown; eventos: unknown; trabajos: unknown; m: Map<string, ContextoVaca> }>();
 
 /** El contexto reproductivo de cada vaca: fechas de parto (hijos y NACIMIENTOS) y su hoja de vida reproductiva. */
 export function contextos(d: DatosLeche): Map<string, ContextoVaca> {
   const ya = cacheCtx.get(d.animales);
-  if (ya && ya.partos === d.partos && ya.eventos === d.eventos) return ya.m;
+  if (ya && ya.partos === d.partos && ya.eventos === d.eventos && ya.trabajos === d.trabajos) return ya.m;
   const porId = new Map(d.animales.map((a) => [a.id, a]));
   const fam = indiceFamilia(d.animales);
   const partos = new Map<string, Fecha[]>();
@@ -33,12 +33,19 @@ export function contextos(d: DatosLeche): Map<string, ContextoVaca> {
   for (const p of d.partos ?? []) add(p.madreId, p.fecha);
   const repro = new Map<string, ContextoVaca['repro']>();
   for (const e of d.eventos) repro.set(e.animalId, [...(repro.get(e.animalId) ?? []), { fecha: e.fecha, tipo: e.tipo, resultado: e.resultado }]);
+  // v0.9.21: secados y correcciones a mano del estado productivo
+  const cambios = new Map<string, NonNullable<ContextoVaca['cambios']>>();
+  for (const e of d.trabajos) {
+    if (!e.fecha) continue;
+    const est = e.tipo === 'secado' ? 'seca' : e.tipo === 'estadoProductivo' ? (e.texto === 'Seca' ? 'seca' : e.texto === 'En producción' ? 'produccion' : null) : null;
+    if (est) cambios.set(e.animalId, [...(cambios.get(e.animalId) ?? []), { fecha: e.fecha, estado: est }]);
+  }
   const m = new Map<string, ContextoVaca>();
   for (const a of d.animales) {
     if (a.sexo === 'Macho') continue;
-    m.set(a.id, { partos: partos.get(a.id) ?? [], repro: repro.get(a.id) ?? [], fechaServicio: a.fechaServicio, partoProbable: a.partoProbable, estadoRepro: a.estadoRepro ?? '' });
+    m.set(a.id, { partos: partos.get(a.id) ?? [], repro: repro.get(a.id) ?? [], fechaServicio: a.fechaServicio, partoProbable: a.partoProbable, estadoRepro: a.estadoRepro ?? '', cambios: cambios.get(a.id) ?? [] });
   }
-  cacheCtx.set(d.animales, { partos: d.partos, eventos: d.eventos, m });
+  cacheCtx.set(d.animales, { partos: d.partos, eventos: d.eventos, trabajos: d.trabajos, m });
   return m;
 }
 

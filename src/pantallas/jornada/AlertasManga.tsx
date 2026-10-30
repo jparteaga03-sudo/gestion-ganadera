@@ -16,6 +16,9 @@ async function recargarAlertas() {
   try { cache = await api.alertasManga(); } catch { cache = []; }
   subs.forEach((f) => f());
 }
+/** v0.9.21: la lista de alertas de la manga para cualquier pantalla (Avance, INICIO, ANIMALES). */
+export function useAlertasManga(): AlertaManga[] { return useAlertas(); }
+
 function useAlertas(): AlertaManga[] {
   const [, setN] = useState(0);
   useEffect(() => {

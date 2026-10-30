@@ -12,6 +12,8 @@ import { CabeceraSub, Submodulos } from '../componentes/Dibujos.tsx';
 import TablaDatos from '../componentes/TablaDatos.tsx';
 import { ChipAnimal, textoAnimal } from './Identidad.tsx';
 import { PestanaBrucelosis } from './sanidad/Brucelosis.tsx';
+import { CasosSanitarios } from './sanidad/Casos.tsx';
+import { casosAbiertos } from '../datos/infoAnimal.ts';
 import { enOrdeno, esLoteAislado, esPruebaBrucelosis, indiceSanidad, relativo, retirosHoy } from './sanidad/comun.tsx';
 import { PestanaHoja } from './sanidad/Hoja.tsx';
 import type { PestanaSan } from './sanidad/Panel.tsx';
@@ -73,8 +75,9 @@ export default function Sanidad({ datos, ir, recargar }: Props) {
     const pos = [...ultimaPrueba(ix.resumen.filter((r) => esPruebaBrucelosis(ix, r.e))).values()].filter((e) => e.resultado === 'Positivo' && ix.esActual(e.animal));
     const fuera = pos.filter((e) => !esLoteAislado(ix.porId.get(e.animal)?.lote ?? '')).length;
     const trat = datos.sanidad.filter((e) => e.tipo === 'tratamiento' && !esPreventivo(e.producto) && e.fecha && diasEntre(e.fecha, hoy) <= 30 && ix.esActual(e.animalId));
-    linea.enfermos = `${num(pos.length)} positivas a brucelosis${fuera ? ` (${num(fuera)} fuera del lote aislado)` : ''} · ${num(new Set(trat.map((e) => e.animalId)).size)} en tratamiento`;
-    if (pos.length) { insignia.enfermos = num(pos.length); alerta.enfermos = fuera > 0 || pos.some((e) => enOrdeno(ix.porId.get(e.animal))); }
+    const casos = casosAbiertos(datos);
+    linea.enfermos = `${num(casos.length)} casos abiertos · ${num(pos.length)} positivas a brucelosis${fuera ? ` (${num(fuera)} fuera del lote aislado)` : ''} · ${num(new Set(trat.map((e) => e.animalId)).size)} en tratamiento`;
+    if (pos.length || casos.length) { insignia.enfermos = num(pos.length + casos.length); alerta.enfermos = casos.length > 0 || fuera > 0 || pos.some((e) => enOrdeno(ix.porId.get(e.animal))); }
     const pend = datos.sanidad.filter((e) => e.tipo === 'prueba' && pruebaPendiente(e.resultado));
     linea.resultados = pend.length ? `${num(pend.length)} pruebas esperan su resultado · ${num(new Set(pend.map((e) => e.trabajo)).size)} trabajos` : 'Ninguna prueba espera resultado';
     if (pend.length) { insignia.resultados = num(pend.length); alerta.resultados = true; }
@@ -84,7 +87,7 @@ export default function Sanidad({ datos, ir, recargar }: Props) {
     if (sinRetiro) { insignia.productos = `Faltan ${num(sinRetiro)}`; alerta.productos = true; }
     linea.resumen = 'Lo que hay que mirar hoy y en los próximos 30 días';
     return { linea, insignia, alerta };
-  }, [datos.sanidad, datos.productos, datos.hoy, ix, obligatorias]);
+  }, [datos.sanidad, datos.productos, datos.hoy, datos.trabajos, datos.animales, ix, obligatorias]);
 
   if (!datos.animales.length) {
     return (
@@ -162,6 +165,7 @@ export default function Sanidad({ datos, ir, recargar }: Props) {
         )}
         {vista === 'enfermos' && (
           <>
+            <CasosSanitarios datos={datos} recargar={recargar} />
             <PestanaBrucelosis datos={datos} ix={ix} />
             <EnTratamiento datos={datos} ix={ix} />
           </>

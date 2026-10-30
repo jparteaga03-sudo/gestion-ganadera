@@ -116,6 +116,8 @@ export interface EventoSanidad {
   repetirDias: number | null;
   detalle: string;
   origen: string;
+  /** v0.9.21: tratamiento hormonal y caso al que se une. */
+  datos?: Record<string, unknown> | null;
 }
 
 /** Un dato de un trabajo de manga que no es reproductivo ni sanitario: peso, condición corporal, calificación o asistencia. */

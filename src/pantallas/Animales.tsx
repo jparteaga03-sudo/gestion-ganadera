@@ -34,6 +34,11 @@ import { Etiqueta, colorDeTropa } from '../componentes/Etiqueta.tsx';
 import { BotonExcel } from './sanidad/comun.tsx';
 import { num } from '../util.ts';
 import Ficha from './Ficha.tsx';
+import { infoAnimales, textoGestacionHoy } from '../datos/infoAnimal.ts';
+import { textoProductivo } from '../../packages/reglas/src/productivo.ts';
+import { casoAbierto, textoCaso } from '../../packages/reglas/src/casos.ts';
+import { useAlertasManga } from './jornada/AlertasManga.tsx';
+import type { AlertaManga } from '../datos/api.ts';
 import PegarConIdentificacion from './PegarConIdentificacion.tsx';
 
 type Edicion = ReturnType<typeof useEdicion<Animal>>;
@@ -49,24 +54,33 @@ interface Props {
 /** Activos de entrada; los dados de baja (muertes, descartes y ventas) se ven al elegirlo. */
 type Vista = 'activos' | 'bajas' | 'todos';
 type Solo = '' | 'revisar' | 'cambios';
-type Grupo = 'lotes' | 'categorias' | 'sexos' | 'razas' | 'repro' | 'carimbos' | 'registros' | 'funciones' | 'alertas' | 'estados';
+type Grupo = 'lotes' | 'categorias' | 'sexos' | 'razas' | 'repro' | 'carimbos' | 'registros' | 'funciones' | 'productivo' | 'notas' | 'casos' | 'alertas' | 'estados';
 /** Lista vacía = sin filtro (todo marcado, como en Excel); NINGUNO = todo desmarcado. */
 type Sel = Record<Grupo, string[]>;
 const NINGUNO = '\u0000ninguno';
 const SIN_ALERTAS = 'Sin alertas';
-const selVacia = (): Sel => ({ lotes: [], categorias: [], sexos: [], razas: [], repro: [], carimbos: [], registros: [], funciones: [], alertas: [], estados: [] });
-interface Fechas { sinCorralDesde: string; partoDesde: string; partoHasta: string }
+const selVacia = (): Sel => ({ lotes: [], categorias: [], sexos: [], razas: [], repro: [], carimbos: [], registros: [], funciones: [], productivo: [], notas: [], casos: [], alertas: [], estados: [] });
+const CON_NOTA = 'Con nota pendiente', SIN_NOTA = 'Sin nota';
+const CON_CASO = 'Con caso abierto', SIN_CASO = 'Sin caso abierto';
+const NO_ORDENO = 'No es de ordeño';
+/** Ordena números en la planilla (el texto de la celda se compara como texto). */
+const ordenNum = (n: number | null) => (n === null ? '~' : String(Math.round(n * 10) + 100000).padStart(9, '0'));
+interface Fechas { sinCorralDesde: string; partoDesde: string; partoHasta: string; /** «Para secar»: meses de gestación desde (vacío = sin filtro). */ secar?: string }
 interface Producto { clave: string; texto: string; desde: string | null }
 
 /** El filtro con que se abre ANIMALES: una pregunta de INICIO, una tropa o un tipo de alerta. */
 function filtroInicial(entrada: string, datos: Datos): { vista: Vista; sel: Sel; fechas: Fechas; producto: Producto | null } {
-  const r = { vista: 'activos' as Vista, sel: selVacia(), fechas: { sinCorralDesde: '', partoDesde: '', partoHasta: '' }, producto: null as Producto | null };
+  const r = { vista: 'activos' as Vista, sel: selVacia(), fechas: { sinCorralDesde: '', partoDesde: '', partoHasta: '', secar: '' } as Fechas, producto: null as Producto | null };
   if (entrada.startsWith(PREFIJO_TROPA)) { r.sel.lotes = [entrada.slice(PREFIJO_TROPA.length)]; return r; }
+  // v0.9.21: desde INICIO, las notas pendientes de la manga, los casos abiertos o las vacas para secar
+  if (entrada === 'notas') { r.sel.notas = [CON_NOTA]; return r; }
+  if (entrada === 'casos') { r.sel.casos = [CON_CASO]; return r; }
+  if (entrada === 'secar') { r.fechas.secar = '7'; return r; }
   if (entrada.startsWith(PREFIJO_PREGUNTA)) {
     const it = interpretarPregunta(entrada.slice(PREFIJO_PREGUNTA.length), contextoPregunta(datos));
     if (!it.ok || it.tipo !== 'animales') return r;
     const f: FiltroPregunta = it.filtro;
-    r.sel = { lotes: f.lotes, categorias: f.categorias, sexos: f.sexos, razas: f.razas, repro: f.repro, carimbos: f.carimbos, registros: f.registros, funciones: f.funciones, alertas: f.alertas, estados: f.estados };
+    r.sel = { ...selVacia(), lotes: f.lotes, categorias: f.categorias, sexos: f.sexos, razas: f.razas, repro: f.repro, carimbos: f.carimbos, registros: f.registros, funciones: f.funciones, alertas: f.alertas, estados: f.estados };
     if (f.estados.length) r.vista = 'bajas';
     r.fechas = { sinCorralDesde: f.sinCorralDesde ?? '', partoDesde: f.partoDesde ?? '', partoHasta: f.partoHasta ?? '' };
     if (f.producto) r.producto = { clave: f.producto, texto: f.productoTexto, desde: f.productoDesde };
@@ -158,6 +172,10 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
 
   const lotes = useMemo(() => [...new Set(datos.animales.map((a) => a.lote).filter(Boolean))].sort(), [datos.animales]);
 
+  // v0.9.21: lo calculado de cada animal (estado productivo, parto, gestación, casos) y las notas de la manga sin ver
+  const info = useMemo(() => infoAnimales(datos), [datos.animales, datos.eventos, datos.trabajos, datos.sanidad, datos.partos, datos.hoy]);
+  const notasManga = useAlertasManga();
+  const notasPor = useMemo(() => { const m = new Map<string, AlertaManga[]>(); for (const n of notasManga) if (!n.vista) m.set(n.animalId, [...(m.get(n.animalId) ?? []), n]); return m; }, [notasManga]);
   const columnas: ColumnaPlanilla<Animal>[] = useMemo(() => [
     ...CAMPOS_ANIMAL.map((def): ColumnaPlanilla<Animal> => ({
       clave: def.clave,
@@ -176,7 +194,15 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
     { clave: 'madre', titulo: 'Madre enlazada', ancho: 230, ayuda: 'Se calcula con la madre escrita (chip o lomo).', texto: (a) => madreDe(a) },
     { clave: 'baja', titulo: 'Baja (fecha · causa)', ancho: 230, ayuda: 'De la hoja MUERTES-VENTAS. En la 0.5 se da de baja desde la app.', texto: (a) => (a.estado === 'Activo' ? '' : [a.bajaFecha ? fmt(a.bajaFecha) + (a.bajaFechaAprox ? ' aprox.' : '') : '', a.bajaCausa].filter(Boolean).join(' · ') || a.baja) },
     { clave: 'alertas', titulo: 'Alertas', ancho: 280, ayuda: 'Se calculan solas y siguen hasta corregir la causa.', texto: (a) => (alertas.get(a.id) ?? []).join(' · ') },
-  ], [lotes, datos.hoy, madreDe, alertas]);
+    // v0.9.21: lo que la app calcula (no se escribe): estado productivo, días desde el parto, días abierta, gestación, notas y casos
+    { clave: 'productivo', titulo: 'Estado productivo', ancho: 200, ayuda: 'Solo vacas de ordeño: En producción o Seca, desde cuándo. Cambia solo con los controles, el secado y los partos; se corrige con el lápiz.', texto: (a) => { const p = info.get(a.id)?.productivo; return p ? textoProductivo(p, fmt) : ''; } },
+    { clave: 'diasParto', titulo: 'Días desde el parto', ancho: 120, ayuda: 'Desde el último parto conocido (sus crías y NACIMIENTOS).', texto: (a) => { const x = info.get(a.id)?.diasParto; return x === null || x === undefined ? '' : String(x); }, orden: (a) => ordenNum(info.get(a.id)?.diasParto ?? null) },
+    { clave: 'diasAbierta', titulo: 'Días abierta', ancho: 110, ayuda: 'Del último parto al servicio que la preñó; si no está preñada, del parto a hoy.', texto: (a) => { const x = info.get(a.id)?.diasAbierta; return x === null || x === undefined ? '' : String(x); }, orden: (a) => ordenNum(info.get(a.id)?.diasAbierta ?? null) },
+    { clave: 'gestacion', titulo: 'Gestación hoy', ancho: 170, ayuda: 'Meses y días de gestación a hoy (del servicio que la preñó o la estimación del veterinario).', texto: (a) => { const p = info.get(a.id)?.prenez; return p ? textoGestacionHoy(p.dias) : ''; }, orden: (a) => ordenNum(info.get(a.id)?.prenez?.dias ?? null) },
+    { clave: 'diasAlParto', titulo: 'Días al parto', ancho: 110, ayuda: 'Días que faltan para el parto esperado (negativo = ya pasó la fecha).', texto: (a) => { const p = info.get(a.id)?.prenez; return p ? String(p.faltan) : ''; }, orden: (a) => ordenNum(info.get(a.id)?.prenez?.faltan ?? null) },
+    { clave: 'notaManga', titulo: 'Nota para la próxima pasada', ancho: 240, ayuda: 'Notas dejadas en la manga que todavía no se vieron.', texto: (a) => (notasPor.get(a.id) ?? []).map((n) => n.texto).join(' · ') },
+    { clave: 'caso', titulo: 'Caso sanitario abierto', ancho: 240, ayuda: 'Enfermedades o problemas abiertos hasta que se marquen «Resuelto».', texto: (a) => (info.get(a.id)?.casos ?? []).filter(casoAbierto).map((c) => textoCaso(c, fmt)).join(' · ') },
+  ], [lotes, datos.hoy, madreDe, alertas, info, notasPor]);
 
   const marca = useCallback((a: Animal): MarcaFila => ({
     nuevo: !base.has(a.id),
@@ -203,9 +229,12 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
     { k: 'carimbos', t: 'Carimbo (año de nacimiento)', v: (a) => [String(carimboDe(a) ?? VACIAS)] },
     { k: 'registros', t: 'Registro', v: (a) => [a.tipoRegistro || 'Sin registro'] },
     { k: 'funciones', t: 'Funciones', v: (a) => (a.funciones.length ? a.funciones : [VACIAS]) },
+    { k: 'productivo', t: 'Estado productivo (ordeño)', v: (a) => [info.get(a.id)?.productivo?.estado ?? NO_ORDENO] },
+    { k: 'notas', t: 'Nota para la próxima pasada', v: (a) => [notasPor.has(a.id) ? CON_NOTA : SIN_NOTA] },
+    { k: 'casos', t: 'Caso sanitario', v: (a) => [(info.get(a.id)?.casos ?? []).some(casoAbierto) ? CON_CASO : SIN_CASO] },
     { k: 'alertas', t: 'Alertas', v: (a) => { const l = extras.get(a.id)?.alertas ?? []; return l.length ? [...new Set(l.map(tipoAlerta))] : [SIN_ALERTAS]; } },
     { k: 'estados', t: 'Estado', v: (a) => [a.estado || VACIAS] },
-  ], [extras]);
+  ], [extras, info, notasPor]);
 
   const enVista = useCallback((a: Animal) => {
     const nuevo = !base.has(a.id);
@@ -230,6 +259,13 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
     }
     if (fechas.partoDesde && (!a.partoProbable || a.partoProbable < fechas.partoDesde)) return false;
     if (fechas.partoHasta && (!a.partoProbable || a.partoProbable > fechas.partoHasta)) return false;
+    // «Para secar»: vacas de ordeño o de LECHERIA que no están secas (en producción o sin dato), preñadas y con N meses o más de gestación
+    if (fechas.secar) {
+      const i = info.get(a.id);
+      const meses = Number(fechas.secar.replace(',', '.')) || 7;
+      const lecheria = /LECHER/i.test(a.lote) || !!i?.productivo;
+      if (!lecheria || i?.productivo?.estado === 'Seca' || !i?.prenez || i.prenez.dias < meses * 30.4) return false;
+    }
     const x = extras.get(a.id);
     if (fechas.sinCorralDesde && x?.ultimaVez && x.ultimaVez >= fechas.sinCorralDesde) return false;
     if (producto) {
@@ -237,9 +273,9 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
       if (!(x?.productos ?? []).some((p) => n(p.producto).includes(producto.clave) && (!producto.desde || (!!p.fecha && p.fecha >= producto.desde)))) return false;
     }
     return true;
-  }, [encontrados, q, enVista, solo, conProblemas, ed, base, GRUPOS, sel, fechas, extras, producto]);
+  }, [encontrados, q, enVista, solo, conProblemas, ed, base, GRUPOS, sel, fechas, extras, producto, info]);
   const filtro = useCallback((a: Animal) => cumple(a), [cumple]);
-  const hayFiltrosPanel = Object.values(sel).some((l) => l.length) || !!fechas.sinCorralDesde || !!fechas.partoDesde || !!fechas.partoHasta || !!producto;
+  const hayFiltrosPanel = Object.values(sel).some((l) => l.length) || !!fechas.sinCorralDesde || !!fechas.partoDesde || !!fechas.partoHasta || !!fechas.secar || !!producto;
   // clave vacía = sin filtros: la planilla muestra todas las filas en el orden de tu Excel
   const claveFiltro = q.trim() + '|' + vista + '|' + solo + (hayFiltrosPanel ? '|' + JSON.stringify([sel, fechas, producto]) : '');
   const filtradas = useMemo(() => filas.filter((a) => !ed.anulados.has(a.id) && cumple(a)), [filas, ed.anulados, cumple]);
@@ -278,7 +314,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
     setSel({ ...sel, [g]: sig.length === 0 ? [NINGUNO] : todas.every((x) => sig.includes(x)) ? [] : sig });
   };
   const soloEsta = (g: Grupo, v: string) => setSel({ ...sel, [g]: sel[g].length === 1 && sel[g][0] === v ? [] : [v] });
-  const quitarFiltros = () => { setSel(selVacia()); setFechas({ sinCorralDesde: '', partoDesde: '', partoHasta: '' }); setProducto(null); };
+  const quitarFiltros = () => { setSel(selVacia()); setFechas({ sinCorralDesde: '', partoDesde: '', partoHasta: '', secar: '' }); setProducto(null); };
   const textoFiltros = (() => {
     const p: string[] = [];
     for (const g of GRUPOS) {
@@ -288,6 +324,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
     }
     if (fechas.partoDesde || fechas.partoHasta) p.push(`parto probable ${fechas.partoDesde ? 'desde el ' + fmt(fechas.partoDesde) : ''}${fechas.partoHasta ? ' hasta el ' + fmt(fechas.partoHasta) : ''}`.replace('  ', ' '));
     if (fechas.sinCorralDesde) p.push('sin venir al corral desde el ' + fmt(fechas.sinCorralDesde));
+    if (fechas.secar) p.push(`para secar: no secas, con ${fechas.secar} meses o más de gestación`);
     if (producto) p.push(`recibieron «${producto.texto}»${producto.desde ? ' desde el ' + fmt(producto.desde) : ''}`);
     return p.join(' · ');
   })();
@@ -469,7 +506,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
 
   const maxTropa = Math.max(1, ...porTropa.map(([, n]) => n));
   const selMover = seleccion.filter((id) => !ed.anulados.has(id));
-  const nFiltros = Object.values(sel).filter((l) => l.length).length + (fechas.sinCorralDesde ? 1 : 0) + (fechas.partoDesde || fechas.partoHasta ? 1 : 0) + (producto ? 1 : 0);
+  const nFiltros = Object.values(sel).filter((l) => l.length).length + (fechas.sinCorralDesde ? 1 : 0) + (fechas.partoDesde || fechas.partoHasta ? 1 : 0) + (fechas.secar ? 1 : 0) + (producto ? 1 : 0);
   const cabeza = (
     <section className="anim-cabeza">
       <div className="anim-total">
@@ -528,6 +565,10 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
         <label>Sin venir al corral desde<input type="date" value={fechas.sinCorralDesde} onChange={(e) => setFechas({ ...fechas, sinCorralDesde: e.currentTarget.value })} /></label>
         <label>Parto probable desde<input type="date" value={fechas.partoDesde} onChange={(e) => setFechas({ ...fechas, partoDesde: e.currentTarget.value })} /></label>
         <label>hasta<input type="date" value={fechas.partoHasta} onChange={(e) => setFechas({ ...fechas, partoHasta: e.currentTarget.value })} /></label>
+        <span className="para-secar">
+          <button type="button" className={'boton chico' + (fechas.secar ? ' activo' : '')} onClick={() => setFechas({ ...fechas, secar: fechas.secar ? '' : '7' })} title="Vacas de ordeño o de LECHERIA que todavía no están secas, preñadas y con esos meses o más de gestación">Para secar</button>
+          {fechas.secar && <label>desde<input value={fechas.secar} inputMode="decimal" aria-label="Meses de gestación para secar" style={{ width: 52 }} onChange={(e) => setFechas({ ...fechas, secar: e.currentTarget.value })} />meses</label>}
+        </span>
         {producto && (
           <span className="pill por">Recibieron «{producto.texto}»{producto.desde ? ` desde el ${fmt(producto.desde)}` : ''} <button className="quitar" onClick={() => setProducto(null)} aria-label="Quitar el filtro del producto">×</button></span>
         )}
