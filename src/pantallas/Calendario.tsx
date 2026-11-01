@@ -17,6 +17,7 @@ import { fechasQueVienen } from '../../packages/reglas/src/planes.ts';
 import { agruparNacimientos, agruparServicios, nacimientosParaCdn, NOMBRE_METODO, serviciosParaCds } from '../../packages/reglas/src/asocebu.ts';
 import { indiceFamilia } from '../../packages/reglas/src/familia.ts';
 import { esServicio, etiquetaDia } from '../../packages/reglas/src/historial.ts';
+import { esDia8 } from '../../packages/reglas/src/protocolo.ts';
 import { refuerzos } from '../../packages/reglas/src/sanidad.ts';
 import { diasEntre, fmt, sumarDias, toDate } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
@@ -101,7 +102,7 @@ export default function Calendario({ datos, ir }: Props) {
         if (d0 < sumarDias(hoy, -15)) continue;
         const cerca = (e: (typeof evs)[number], n: number) => !!e.fecha && Math.abs(diasEntre(sumarDias(d0, n), e.fecha)) <= 1;
         const hechos = varios
-          ? [...new Set(evs.filter((e) => (etiquetaDia(e) === 'Día 8' && cerca(e, 8)) || (etiquetaDia(e) === 'Inseminación' && cerca(e, 10))).map((e) => etiquetaDia(e)))]
+          ? [...new Set(evs.filter((e) => (esDia8(etiquetaDia(e)) && cerca(e, 8)) || (etiquetaDia(e) === 'Inseminación' && cerca(e, 10))).map((e) => etiquetaDia(e)))]
           : [...new Set(evs.map((e) => etiquetaDia(e)))];
         enCurso.push({
           nombre: varios ? `${nombre} · Día 0 del ${fmt(d0)}` : nombre, dia0: d0, hechos,

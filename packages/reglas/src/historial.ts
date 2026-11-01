@@ -401,7 +401,7 @@ export function tipoDePrograma(nombre: string, evs: EventoParaResumen[]): TipoPr
 
 /** Lo que se destaca de cada trabajo: inseminación, transferencia o aspiración. */
 export const esServicio = (e: { tipo: string }) => e.tipo === 'inseminacion' || e.tipo === 'transferencia' || e.tipo === 'aspiracion';
-const rangoEtiqueta = (t: string) => (t.startsWith('Pre-servicio') ? 1 : t === 'Día 0' || t === 'FIV' ? 2 : t === 'Día 8' ? 3 : 4);
+const rangoEtiqueta = (t: string) => (t.startsWith('Pre-servicio') ? 1 : t === 'Día 0' || t === 'FIV' ? 2 : t === 'Día 8' || t.startsWith('Retiro de implantes') ? 3 : 4);
 
 /** Etapa del protocolo de un evento: «Pre-servicio día 1», «Día 0», «Inseminación», «Transferencia», «Aspiración»… */
 export const etiquetaDia = (e: { tipo: string; titulo: string }) =>

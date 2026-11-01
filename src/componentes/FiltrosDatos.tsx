@@ -15,9 +15,11 @@ interface Props<T> {
   /** Grupos en orden; los primeros `abiertos` se ven de entrada, el resto con «Más filtros». */
   grupos: string[];
   abiertos?: number;
+  /** Más chico: cada grupo en una línea, con su título a la izquierda (formulario de la jornada). */
+  compacto?: boolean;
 }
 
-export default function FiltrosDatos<T>({ filas, dims, filtros, setFiltros, grupos, abiertos = 2 }: Props<T>) {
+export default function FiltrosDatos<T>({ filas, dims, filtros, setFiltros, grupos, abiertos = 2, compacto = false }: Props<T>) {
   const [abierto, setAbierto] = useState<string | null>(null);
   const [mas, setMas] = useState(false);
   const activos = dims.filter((d) => !filtroVacio(filtros[d.clave]));
@@ -29,7 +31,7 @@ export default function FiltrosDatos<T>({ filas, dims, filtros, setFiltros, grup
   };
   const visibles = mas ? grupos : grupos.slice(0, abiertos);
   return (
-    <div className="filtros-datos">
+    <div className={'filtros-datos' + (compacto ? ' fd-compacto' : '')}>
       <div className="fd-cabeza">
         <span className="fd-total"><strong>{num(quedan)}</strong> de {num(filas.length)} animales</span>
         {activos.map((d) => (

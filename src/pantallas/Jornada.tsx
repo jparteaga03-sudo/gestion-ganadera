@@ -19,6 +19,8 @@ import type { InicialJornada } from './jornada/TipoTrabajo.tsx';
 import { NuevoTrabajo } from './jornada/TipoTrabajo.tsx';
 import { EditarTrabajosJornada } from './jornada/EditarPlan.tsx';
 import { abrirDia } from './jornada/Protocolo.tsx';
+import type { QueEliminar } from './jornada/Eliminar.tsx';
+import { DialogoEliminar } from './jornada/Eliminar.tsx';
 
 interface Props {
   datos: Datos;
@@ -40,6 +42,7 @@ export default function JornadaPantalla({ datos, ir, recargar, recargarManga, vi
   const [aviso, setAviso] = useState<{ ok: boolean; t: string } | null>(null);
   const [campanaId, setCampanaId] = useState<string | null>(null);
   const [inicial, setInicial] = useState<InicialJornada | null>(null);
+  const [eliminar, setEliminar] = useState<QueEliminar | null>(null);
   const equipo = { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' };
   const resumenDe = useMemo(() => new Map(jornadas.map((j) => [j.id, resumirJornada(j, datos.pasadas, datos.animales)])), [jornadas, datos.pasadas, datos.animales]);
   const activa = jornadas.find((x) => x.id === activaId) ?? abiertas[0] ?? null;
@@ -180,7 +183,7 @@ export default function JornadaPantalla({ datos, ir, recargar, recargarManga, vi
     );
   }
   const campanaCreada = async (id: string) => { await recargar(); setCampanaId(id); setVista('campana'); };
-  if (vista === 'campanas') return <>{subnav}<ListaCampanas datos={datos} nueva={() => setVista('nuevaCampana')} abrir={(id) => { setCampanaId(id); setVista('campana'); }} creada={campanaCreada} /></>;
+  if (vista === 'campanas') return <>{subnav}<ListaCampanas datos={datos} nueva={() => setVista('nuevaCampana')} abrir={(id) => { setCampanaId(id); setVista('campana'); }} creada={campanaCreada} recargar={recargar} /></>;
   if (vista === 'campana' && campana) {
     return (
       <>
@@ -242,6 +245,14 @@ export default function JornadaPantalla({ datos, ir, recargar, recargarManga, vi
           <button className="boton primario" onClick={() => setVista('nueva')}>+ Nueva jornada o campaña</button>
         </div>
         {aviso && <div className={'aviso ' + (aviso.ok ? 'ok' : 'error')} onClick={() => setAviso(null)}><span>{aviso.t}</span></div>}
+        {eliminar && (
+          <DialogoEliminar datos={datos} que={eliminar} cerrar={() => setEliminar(null)} listo={async (t) => {
+            if (activaId && eliminar.jornadas.includes(activaId)) setActivaId(null);
+            setEliminar(null);
+            await recargar();
+            setAviso({ ok: true, t });
+          }} />
+        )}
 
         <section className="panel">
           <span className="etiqueta-seccion">En curso</span>
@@ -264,8 +275,9 @@ export default function JornadaPantalla({ datos, ir, recargar, recargarManga, vi
                   <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                     <button className="boton chico primario" onClick={() => { setActivaId(x.id); setVista('manga'); }}>Abrir la manga</button>
                     <button className="boton chico" onClick={() => { setActivaId(x.id); setVista('avance'); }}>Avance</button>
-                    <button className="boton chico" onClick={() => { setActivaId(x.id); setVista('editar'); }}>Editar trabajos</button>
+                    <button className="boton chico" onClick={() => { setActivaId(x.id); setVista('editar'); }}>Editar</button>
                     <button className="boton chico" onClick={() => cerrar(x)}>Terminar</button>
+                    <button className="boton chico eliminar" onClick={() => setEliminar({ jornadas: [x.id] })} title="Eliminar esta jornada (por ejemplo, una de prueba)">Eliminar</button>
                   </span>
                 </div>
               );
@@ -286,7 +298,8 @@ export default function JornadaPantalla({ datos, ir, recargar, recargarManga, vi
               { titulo: 'Qué se cargó', valor: (x) => { const r = resumenDe.get(x.id)!; return [Object.entries(r.porCalif).map(([k, n]) => `${k} ${num(n)}`).join(' · '), r.pesados ? `${num(r.pesados)} pesos (promedio ${num(r.promedio ?? 0, 1)} kg)` : ''].filter(Boolean).join(' · '); } },
               { titulo: '', sinFiltro: true, valor: () => '', celda: (x) => <>
                 <button className="boton chico" onClick={() => { setActivaId(x.id); setVista('avance'); }}>Avance</button>{' '}
-                <button className="boton chico" onClick={() => reabrir(x)}>Volver a abrir</button>
+                <button className="boton chico" onClick={() => reabrir(x)}>Volver a abrir</button>{' '}
+                <button className="boton chico eliminar" onClick={() => setEliminar({ jornadas: [x.id] })} title="Eliminar esta jornada">Eliminar</button>
               </> },
             ]} />
           )}

@@ -6,7 +6,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import type { Campana } from '../../../packages/reglas/src/campanas.ts';
 import type { EvProt, GrupoProtocolo, PasoPlantilla, ProtocoloCampana } from '../../../packages/reglas/src/protocolo.ts';
 import {
-  PLANTILLAS, claveEtapa, compararDias, deEtapa, diaDeEtapa, diaParaHoy, diasDePlantilla, embudoGrupos, etiquetaEtapa, listaDelDia, ordenarDias,
+  PLANTILLAS, RETIRO_IMPLANTES, claveEtapa, compararDias, deEtapa, diaDeEtapa, diaParaHoy, diasDePlantilla, embudoGrupos, listaDelDia, ordenarDias,
   protocoloDesdeExcel, situacionesDia0, textoEtapa,
 } from '../../../packages/reglas/src/protocolo.ts';
 import { refugoDia0, resumirProgramas } from '../../../packages/reglas/src/historial.ts';
@@ -512,7 +512,7 @@ export function ComparacionTrabajo({ programa, tipo, eventos, porId, hoy }: { pr
  */
 export function ArmarProtocolo({ tipo, hoy, armar }: { tipo: 'IATF' | 'FIV'; hoy: string; armar: (dias: DiaPlan[], p: Omit<ProtocoloCampana, 'programa'>) => void }) {
   const [grupos, setGrupos] = useState<{ nombre: string; f: string }[]>([{ nombre: 'Grupo 1', f: fmt(hoy) }]);
-  const [pasos, setPasos] = useState<PasoPlantilla[]>(() => PLANTILLAS[tipo].map((p) => ({ ...p })));
+  const [pasos, setPasos] = useState<PasoPlantilla[]>(() => PLANTILLAS[tipo].map((p) => ({ ...p, etapa: p.tipo === 'dia' && p.dias === 8 ? RETIRO_IMPLANTES : p.etapa })));
   const [pre, setPre] = useState<{ etapa: string; dias: string }[]>([]);
   const [error, setError] = useState('');
   const [listo, setListo] = useState('');
@@ -534,7 +534,7 @@ export function ArmarProtocolo({ tipo, hoy, armar }: { tipo: 'IATF' | 'FIV'; hoy
     <div className="armar-protocolo panel raya">
       <span className="etiqueta-seccion">Armar las fechas del protocolo {tipo}</span>
       <div className="ap-fila">
-        <span className="k">Día 0 de cada grupo</span>
+        <span className="k">Fecha del Día 0</span>
         {grupos.map((g, i) => (
           <span key={i} className="ap-grupo">
             <input value={g.nombre} aria-label={`Nombre del grupo ${i + 1}`} onChange={(e) => setGrupos(grupos.map((x, k) => (k === i ? { ...x, nombre: e.currentTarget.value } : x)))} style={{ maxWidth: 150 }} />
@@ -547,9 +547,9 @@ export function ArmarProtocolo({ tipo, hoy, armar }: { tipo: 'IATF' | 'FIV'; hoy
       <div className="ap-fila">
         <span className="k">Días desde el Día 0</span>
         {pasos.filter((p) => p.tipo !== 'dia0').map((p) => (
-          <label key={p.etapa} className="ap-paso">{etiquetaEtapa(p) === p.etapa ? p.etapa : p.etapa.replace(/\s*\(Día \d+\)$/, '')}
+          <label key={p.tipo + p.dias} className="ap-paso">{p.etapa.replace(/\s*\(Día \d+\)$/, '')}
             <input type="number" min={1} value={p.dias} aria-label={`Días de ${p.etapa}`} style={{ maxWidth: 70 }}
-              onChange={(e) => { const v = Number(e.currentTarget.value); setPasos(pasos.map((x) => (x === p ? { ...x, dias: v, etapa: x.tipo === 'dia' ? `Día ${v}` : x.etapa.replace(/\(Día \d+\)/, `(Día ${v})`) } : x))); }} />
+              onChange={(e) => { const v = Number(e.currentTarget.value); setPasos(pasos.map((x) => (x === p ? { ...x, dias: v, etapa: x.tipo === 'dia' && !/\(Día \d+\)/.test(x.etapa) ? `Día ${v}` : x.etapa.replace(/\(Día \d+\)/, `(Día ${v})`) } : x))); }} />
           </label>
         ))}
       </div>

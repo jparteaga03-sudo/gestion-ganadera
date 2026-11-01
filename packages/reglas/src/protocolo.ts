@@ -50,6 +50,15 @@ export interface PasoPlantilla {
   dias: number;
 }
 
+/**
+ * El Día 8 de los protocolos que se arman en la app se llama así (pedido del 01/11/2026). Los del Excel siguen como
+ * «Día 8» (así se llaman sus columnas y así se reconocen sus días): la plantilla queda con «Día 8».
+ */
+export const RETIRO_IMPLANTES = 'Retiro de implantes (Día 8)';
+
+/** ¿Es el Día 8 (retiro de implantes)? Sirve para los del Excel («Día 8») y los nuevos («Retiro de implantes (Día 8)»). */
+export const esDia8 = (etapa: string): boolean => /^D[ií]a 8$|^Retiro de implantes/i.test(etapa.trim());
+
 /** Los protocolos de siempre (decisión del 26/10/2026: casi siempre son iguales; a veces se agregan pre-servicios). */
 export const PLANTILLAS: Record<'IATF' | 'FIV', PasoPlantilla[]> = {
   IATF: [

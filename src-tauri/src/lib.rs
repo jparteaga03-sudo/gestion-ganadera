@@ -1120,6 +1120,80 @@ async fn anular_pasada(estado: State<'_, Estado>, datos: Value) -> Result<Value,
     aplicar_anular_pasada(&mut con, &datos, &dispositivo)
 }
 
+/// Elimina jornadas o una campaña (v0.9.22): no se borran, se anulan con todo lo cargado en ellas (pasadas, datos de la
+/// manga, lo sanitario y las alertas dejadas en esas pasadas); una campaña, también sus animales y todas sus jornadas.
+fn aplicar_anular_jornadas(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
+    let cuando = texto_de(datos, "cuando");
+    let usuario = texto_de(datos, "usuario");
+    let motivo = texto_de(datos, "motivo");
+    let campana = texto_de(datos, "campana");
+    let q = Quien { cuando: &cuando, usuario: &usuario, dispositivo };
+    let mut ids: Vec<String> = lista_de(datos, "jornadas").iter().filter_map(|v| v.as_str().map(String::from)).collect();
+    let tx = con.transaction().map_err(e)?;
+    let mut miembros = 0usize;
+    if !campana.is_empty() {
+        let n = tx
+            .execute("UPDATE campanas SET anulado = 1, modificado_en = ?2 WHERE id = ?1 AND anulado = 0", params![campana, cuando])
+            .map_err(e)?;
+        if n == 0 {
+            return Err("No se encontró la campaña".into());
+        }
+        miembros = tx
+            .execute("UPDATE campana_animales SET anulado = 1, modificado_en = ?2 WHERE campana_id = ?1 AND anulado = 0", params![campana, cuando])
+            .map_err(e)?;
+        for f in filas(&tx, "SELECT id FROM jornadas WHERE campana_id = ?1 AND anulado = 0", params![campana])? {
+            if let Some(id) = f.get("id").and_then(Value::as_str) {
+                ids.push(id.to_string());
+            }
+        }
+    }
+    ids.sort();
+    ids.dedup();
+    if ids.is_empty() && campana.is_empty() {
+        return Err("Nada que eliminar".into());
+    }
+    let (mut jornadas, mut pasadas, mut eventos, mut sanidad, mut alertas) = (0usize, 0usize, 0usize, 0usize, 0usize);
+    for id in &ids {
+        let de_pasadas = "pasada_id IN (SELECT id FROM pasadas WHERE jornada_id = ?1 AND anulado = 0)";
+        let ev = tx
+            .execute(&format!("UPDATE eventos_trabajo SET anulado = 1, modificado_en = ?2 WHERE anulado = 0 AND {de_pasadas}"), params![id, cuando])
+            .map_err(e)?;
+        let sa = tx
+            .execute(&format!("UPDATE eventos_sanidad SET anulado = 1, modificado_en = ?2 WHERE anulado = 0 AND {de_pasadas}"), params![id, cuando])
+            .map_err(e)?;
+        let al = tx
+            .execute(&format!("UPDATE alertas_manga SET anulado = 1, modificado_en = ?2 WHERE anulado = 0 AND {de_pasadas}"), params![id, cuando])
+            .map_err(e)?;
+        let pa = tx
+            .execute("UPDATE pasadas SET anulado = 1, modificado_en = ?2 WHERE jornada_id = ?1 AND anulado = 0", params![id, cuando])
+            .map_err(e)?;
+        let n = tx
+            .execute("UPDATE jornadas SET anulado = 1, modificado_en = ?2 WHERE id = ?1 AND anulado = 0", params![id, cuando])
+            .map_err(e)?;
+        if n == 0 && campana.is_empty() {
+            return Err("No se encontró la jornada".into());
+        }
+        auditar(&tx, &q, "jornada_anulada", "jornadas", id, &json!({ "pasadas": pa, "eventos": ev, "sanidad": sa, "alertas": al, "campana": campana, "motivo": motivo }))?;
+        jornadas += n;
+        pasadas += pa;
+        eventos += ev;
+        sanidad += sa;
+        alertas += al;
+    }
+    if !campana.is_empty() {
+        auditar(&tx, &q, "campana_anulada", "campanas", &campana, &json!({ "animales": miembros, "jornadas": jornadas, "motivo": motivo }))?;
+    }
+    tx.commit().map_err(e)?;
+    Ok(json!({ "jornadas": jornadas, "pasadas": pasadas, "eventos": eventos, "sanidad": sanidad, "alertas": alertas, "campana": if campana.is_empty() { 0 } else { 1 } }))
+}
+
+#[tauri::command]
+async fn anular_jornadas(estado: State<'_, Estado>, datos: Value) -> Result<Value, String> {
+    let mut con = estado.bd.lock().map_err(e)?;
+    let dispositivo = config(&con, "dispositivo_id")?.unwrap_or_default();
+    aplicar_anular_jornadas(&mut con, &datos, &dispositivo)
+}
+
 /// Desactivar una alerta que no corresponde (con motivo) o volver a activarla (anula la desactivación).
 fn aplicar_alerta(con: &mut Connection, datos: &Value, dispositivo: &str) -> Result<Value, String> {
     let cuando = texto_de(datos, "cuando");
@@ -1695,6 +1769,7 @@ pub fn run() {
             guardar_jornada,
             guardar_pasada,
             anular_pasada,
+            anular_jornadas,
             guardar_alerta,
             guardar_productos,
             guardar_refuerzo,
@@ -2073,6 +2148,49 @@ mod pruebas {
         let r = aplicar_importacion(&mut con, &datos, "eq", None).unwrap();
         assert_eq!(r["mangaSinAnimal"], 5, "2 pasadas y 3 eventos sin animal en el Excel nuevo");
         assert!(OTRAS_TABLAS.contains(&"jornadas") && OTRAS_TABLAS.contains(&"pasadas"));
+    }
+
+    #[test]
+    fn eliminar_jornadas_y_campanas_anula_todo_lo_cargado() {
+        let mut con = base_en_memoria();
+        con.pragma_update(None, "foreign_keys", 1).unwrap();
+        insertar(&con, "animales", animal("a1", "Nelore").as_object().unwrap()).unwrap();
+        importacion_i1(&con);
+        insertar(&con, "animales", animal("a2", "Gyr").as_object().unwrap()).unwrap();
+        aplicar_jornada(&mut con, &json!({ "cuando": "c", "jornada": jornada("j1") }), "eq").unwrap();
+        let vacuna = json!({ "id": "s1", "cabana_id": "el-reino", "animal_id": "a1", "fecha": "2026-10-20", "fecha_aprox": 0, "tipo": "aplicacion",
+            "producto": "Aftosa", "trabajo": "Día 0", "dosis": "2 ml", "origen": "Manga", "creado_en": "c" });
+        aplicar_pasada(&mut con, &json!({ "cuando": "c1", "pasada": pasada("p1", "a1", 1),
+            "eventos": [ev_manga("m1", "a1", "p1", "asistencia", Value::Null), ev_manga("m2", "a1", "p1", "peso", json!(412.0))], "eventos_sanidad": [vacuna] }), "eq").unwrap();
+        aplicar_pasada(&mut con, &json!({ "cuando": "c2", "pasada": pasada("p2", "a2", 2), "eventos": [ev_manga("m3", "a2", "p2", "asistencia", Value::Null)] }), "eq").unwrap();
+        // un peso del Excel (sin pasada) no se toca
+        aplicar_trabajos(&mut con, &json!({ "cuando": "c3", "anular_origen": "", "eventos": [ev_trabajo("t1", "a1", "peso", json!(400.0))] }), "eq").unwrap();
+        let r = aplicar_anular_jornadas(&mut con, &json!({ "cuando": "c4", "jornadas": ["j1"], "motivo": "de prueba" }), "eq").unwrap();
+        assert_eq!(r["jornadas"], 1);
+        assert_eq!(r["pasadas"], 2);
+        assert_eq!(r["eventos"], 3);
+        assert_eq!(r["sanidad"], 1);
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM jornadas WHERE anulado = 0").unwrap(), 0);
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM eventos_trabajo WHERE anulado = 0").unwrap(), 1, "solo queda el del Excel");
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM auditoria WHERE accion = 'jornada_anulada'").unwrap(), 1);
+        assert!(aplicar_anular_jornadas(&mut con, &json!({ "cuando": "c5", "jornadas": ["j1"] }), "eq").is_err(), "ya estaba eliminada");
+        // una campaña: sus animales y sus jornadas
+        let camp = json!({ "id": "k1", "cabana_id": "el-reino", "nombre": "Prueba", "tipo": "Vacunación", "desde": "2026-10-20", "tropas": "[]", "estado": "abierta", "creado_en": "c" });
+        let miembro = json!({ "id": "km1", "cabana_id": "el-reino", "campana_id": "k1", "animal_id": "a1", "tropa_destino": "", "toro": "", "creado_en": "c" });
+        aplicar_campana(&mut con, &json!({ "cuando": "c6", "campana": camp, "animales": [miembro] }), "eq").unwrap();
+        let mut j2 = jornada("j2");
+        j2["campana_id"] = json!("k1");
+        aplicar_jornada(&mut con, &json!({ "cuando": "c7", "jornada": j2 }), "eq").unwrap();
+        let mut p3 = pasada("p3", "a1", 1);
+        p3["jornada_id"] = json!("j2");
+        aplicar_pasada(&mut con, &json!({ "cuando": "c8", "pasada": p3, "eventos": [ev_manga("m4", "a1", "p3", "asistencia", Value::Null)] }), "eq").unwrap();
+        let r = aplicar_anular_jornadas(&mut con, &json!({ "cuando": "c9", "jornadas": [], "campana": "k1", "motivo": "" }), "eq").unwrap();
+        assert_eq!(r["campana"], 1);
+        assert_eq!(r["jornadas"], 1);
+        assert_eq!(r["pasadas"], 1);
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM campanas WHERE anulado = 0").unwrap(), 0);
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM campana_animales WHERE anulado = 0").unwrap(), 0);
+        assert!(aplicar_anular_jornadas(&mut con, &json!({ "cuando": "d", "jornadas": [] }), "eq").is_err(), "nada que eliminar");
     }
 
     #[test]

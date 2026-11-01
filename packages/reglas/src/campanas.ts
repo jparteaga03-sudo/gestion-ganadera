@@ -131,6 +131,26 @@ export function trabajosElegibles(e: Entrada): TrabajoElegible[] {
   return [...m.values()].sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? '') || a.nombre.localeCompare(b.nombre));
 }
 
+/** Tipos de trabajo para elegirlos en listas (v0.9.22): una lista desplegable por tipo, en este orden. */
+export const TIPOS_DE_TRABAJO = ['IATF', 'FIV', 'Aspiraciones', 'Diagnósticos de preñez', 'Pesajes', 'Sanitarios', 'Controles lecheros', 'Otras jornadas', 'Otras campañas', 'Otros trabajos'] as const;
+export type TipoDeTrabajo = (typeof TIPOS_DE_TRABAJO)[number];
+
+/** De qué tipo es un trabajo (por su módulo y su nombre): IATF, FIV, pesajes, sanitarios… */
+export function tipoDeTrabajo(t: Pick<TrabajoElegible, 'nombre' | 'modulo'>): TipoDeTrabajo {
+  const n = t.nombre.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+  if (/aspira|\bopu\b/.test(n)) return 'Aspiraciones';
+  if (/\bfiv\b|transfer|receptora|\bte\b/.test(n)) return 'FIV';
+  if (/iatf|insemina|\bia\b|dia 0|dia 8|protocolo/.test(n)) return 'IATF';
+  if (/diagnost|ecograf|palpa|prenez|tacto|confirmacion/.test(n)) return 'Diagnósticos de preñez';
+  if (t.modulo === 'Producción lechera' || /lecher|ordeno|leche/.test(n)) return 'Controles lecheros';
+  if (t.modulo === 'Pesajes' || /pesaje|\bpeso|destete/.test(n)) return 'Pesajes';
+  if (t.modulo === 'Sanidad' || /vacun|aftosa|brucel|rabia|clostrid|despara|ivermec|doramec|tratamiento|sanitari|vitamin|mineral|hemolab|tuberculin/.test(n)) return 'Sanitarios';
+  if (t.modulo === 'Reproducción') return 'Diagnósticos de preñez';
+  if (t.modulo === 'Jornada') return 'Otras jornadas';
+  if (t.modulo === 'Campaña') return 'Otras campañas';
+  return 'Otros trabajos';
+}
+
 /**
  * Selección por trabajos: «trabajados» = los que fueron trabajados en al menos uno de los elegidos; «no trabajados» =
  * los que no fueron trabajados en ninguno (aunque hayan venido). Sin trabajos elegidos, no filtra.
