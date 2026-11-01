@@ -3,6 +3,8 @@
 App de escritorio para registrar y trazar el ganado de registro de la Cabaña El Reino (Santa Cruz, Bolivia).
 Funciona sin internet: los datos quedan en una base SQLite en la computadora donde se instala.
 
+**Versión 0.9.22 (prueba piloto):** partos con la madre mal escrita en el Excel, errores de diagnóstico y servicios imposibles detectados; terneros separados de la madre; Día 0 sin calificación ya no es refugo; secar desde la manga; tropa editable con lista; sanitario aislado ordenado; sonidos más fuertes; formulario de jornadas compacto y editable después de crear; eliminar jornadas y campañas; quiénes faltan con su última pasada y módulo ASISTENCIAS; ANIMALES con más columnas y Excel con estilos y gráfico; baja que se borraba al guardar.
+
 **Versión 0.9.12 (prueba piloto):** aviso en INICIO, REPRODUCCIÓN y la manga cuando el historial del Excel se pasó con una versión anterior (sin los grupos de la IATF ni los toros asignados).
 
 **Versión 0.9.10:** toro asignado solo a la derecha y en una línea; botón «NO INSEMINADA» (o «NO TRANSFERIDA») con motivo que deja solo la asistencia; botón «Marcar candidata a descarte» junto a «Ver ficha completa» (0.9.11).
