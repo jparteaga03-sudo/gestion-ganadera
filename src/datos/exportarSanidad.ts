@@ -7,6 +7,8 @@ import { fmt } from '../../packages/reglas/src/texto.ts';
 import type { Celda } from './exportar.ts';
 import { TITULOS_ID, fecha, hoja, identificacion, porcentaje } from './exportar.ts';
 import { conBaja } from './identidad.ts';
+import type { HojaX } from './xlsxEstilo.ts';
+import { libroConEstilo } from './xlsxEstilo.ts';
 import type { Animal, EventoSanidad } from './tipos.ts';
 
 const aBytes = (wb: XLSX.WorkBook) => new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx', compression: true }) as ArrayBuffer);
@@ -62,13 +64,13 @@ export function excelTrabajoSanitario(
 
 /** Una lista de animales a Excel: las columnas de identificación y las que se pasen (fechas como fechas). */
 export function excelLista(hojas: { nombre: string; titulos: string[]; filas: { a: Animal | undefined; resto: (string | number | { fecha: string | null })[] }[] }[]): Uint8Array {
-  const wb = XLSX.utils.book_new();
-  for (const h of hojas) {
+  // v0.9.22: con el escritor con estilos (encabezado en color, chip congelado, filtros de Excel y filas alternadas);
+  // el contenido es el mismo de antes. Una hoja sin filas igual lleva sus títulos.
+  return libroConEstilo(hojas.map((h): HojaX => {
     const A: Celda[][] = [[...TITULOS_ID, ...h.titulos]];
     for (const f of h.filas) A.push([...identificacion(f.a), ...f.resto.map((v) => (typeof v === 'object' && v !== null ? fecha(v.fecha) : v))]);
-    XLSX.utils.book_append_sheet(wb, hoja(A, [18, 16, 10, 8, 14, 12, 16, 16, ...h.titulos.map(() => 18)]), h.nombre.slice(0, 31));
-  }
-  return aBytes(wb);
+    return { nombre: h.nombre.slice(0, 31), filas: A, anchos: [18, 16, 10, 8, 14, 12, 16, 16, ...h.titulos.map(() => 18)], encabezado: 0, congelarCols: 1, cebra: true, apaisada: true };
+  }));
 }
 
 export const nombreArchivo = (base: string, hoy: string) => `${base} - ${fmt(hoy).replaceAll('/', '-')}`.replace(/[<>:"/\\|?*]/g, '-').trim() + '.xlsx';

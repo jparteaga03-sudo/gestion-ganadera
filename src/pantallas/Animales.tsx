@@ -35,6 +35,9 @@ import { BotonExcel } from './sanidad/comun.tsx';
 import { num } from '../util.ts';
 import Ficha from './Ficha.tsx';
 import { infoAnimales, textoGestacionHoy } from '../datos/infoAnimal.ts';
+import type { InfoAnimal } from '../datos/infoAnimal.ts';
+import { datosTabla, textoEdad } from '../datos/tablaAnimales.ts';
+import type { DatoTabla } from '../datos/tablaAnimales.ts';
 import { textoProductivo } from '../../packages/reglas/src/productivo.ts';
 import { casoAbierto, textoCaso } from '../../packages/reglas/src/casos.ts';
 import { useAlertasManga } from './jornada/AlertasManga.tsx';
@@ -123,6 +126,47 @@ function crearResolverMadre(animales: Animal[]) {
   };
 }
 
+/** Columnas que calcula la app (v0.9.22): números con su orden numérico y fechas ordenadas por fecha. */
+function columnasCalculadas(extra: Map<string, DatoTabla>, info: Map<string, InfoAnimal>): ColumnaPlanilla<Animal>[] {
+  const x = (a: Animal) => extra.get(a.id);
+  const n = (v: number | null | undefined, dec = 0) => (v === null || v === undefined ? '' : dec ? v.toFixed(dec).replace('.', ',').replace(/,0+$/, '') : String(v));
+  const numCol = (clave: string, titulo: string, ancho: number, ayuda: string, v: (d: DatoTabla) => number | null, dec = 0): ColumnaPlanilla<Animal> =>
+    ({ clave, titulo, ancho, ayuda, texto: (a) => { const d = x(a); return d ? n(v(d), dec) : ''; }, orden: (a) => { const d = x(a); return ordenNum(d ? v(d) : null); } });
+  const fechaCol = (clave: string, titulo: string, ancho: number, ayuda: string, v: (a: Animal) => string | null | undefined): ColumnaPlanilla<Animal> =>
+    ({ clave, titulo, ancho, ayuda, texto: (a) => { const f = v(a); return f ? fmt(f) : ''; }, orden: (a) => v(a) ?? '' });
+  const txtCol = (clave: string, titulo: string, ancho: number, ayuda: string, v: (d: DatoTabla) => string): ColumnaPlanilla<Animal> =>
+    ({ clave, titulo, ancho, ayuda, texto: (a) => { const d = x(a); return d ? v(d) : ''; } });
+  // que el título se lea entero
+  const ancho = (c: ColumnaPlanilla<Animal>) => ({ ...c, ancho: Math.max(c.ancho, Math.round(c.titulo.length * 7.6) + 36) });
+  return ([
+    { clave: 'edad', titulo: 'Edad', ancho: 130, ayuda: 'Desde la fecha de nacimiento hasta hoy.', texto: (a) => textoEdad(x(a)?.edadDias ?? null), orden: (a) => ordenNum(x(a)?.edadDias ?? null) },
+    numCol('ultPeso', 'Último peso (kg)', 100, 'El peso más nuevo (manga, PESAJES o tu Excel).', (d) => d.ultPeso, 1),
+    fechaCol('fechaPeso', 'Fecha del último peso', 110, 'Cuándo se pesó por última vez.', (a) => x(a)?.fechaPeso),
+    numCol('ganancia', 'Ganancia diaria (kg/día)', 120, 'Entre los dos últimos pesos (con al menos 7 días de diferencia).', (d) => d.gananciaDia, 2),
+    numCol('ultCC', 'Última condición corporal', 110, 'La condición corporal más nueva (1 a 5).', (d) => d.ultCC, 1),
+    fechaCol('fechaCC', 'Fecha de la última CC', 110, 'Cuándo se tomó la última condición corporal.', (a) => x(a)?.fechaCC),
+    fechaCol('servFecha', 'Último servicio: fecha', 110, 'Inseminación, transferencia o monta más nueva de la hoja de vida.', (a) => x(a)?.servFecha),
+    txtCol('servMetodo', 'Último servicio: método', 110, 'IATF, IA, FIV, TE o monta natural.', (d) => d.servMetodo),
+    txtCol('servToro', 'Último servicio: toro', 150, 'Toro o semen del último servicio.', (d) => d.servToro),
+    txtCol('servTrabajo', 'Último servicio: trabajo', 170, 'El trabajo (IATF, FIV, campaña) del último servicio.', (d) => d.servTrabajo),
+    txtCol('diagResultado', 'Último diagnóstico', 150, 'Resultado del último diagnóstico o control reproductivo.', (d) => d.diagResultado),
+    fechaCol('diagFecha', 'Fecha del último diagnóstico', 120, 'Cuándo fue el último diagnóstico o control.', (a) => x(a)?.diagFecha),
+    fechaCol('partoEsperado', 'Parto esperado', 110, 'Del servicio que la preñó (o la estimación al palpar).', (a) => info.get(a.id)?.prenez?.parto),
+    numCol('partos', 'N.º de partos', 90, 'Partos conocidos (sus crías y NACIMIENTOS).', (d) => d.partos),
+    fechaCol('ultParto', 'Último parto', 110, 'El parto más nuevo conocido.', (a) => info.get(a.id)?.ultimoParto),
+    txtCol('alPie', 'Ternero al pie', 200, 'Hijo vivo que todavía es lactante y no se separó de la madre.', (d) => d.alPie),
+    txtCol('hijos', 'Hijos', 120, 'Hijos paridos (y genéticos si es donante): vivos y muertos.', (d) => d.hijos),
+    numCol('abortos', 'Abortos', 80, 'Anotados o detectados (preñada que salió vacía sin parir).', (d) => d.abortos),
+    numCol('sinTernero', 'Servicios seguidos sin ternero', 130, 'Los últimos servicios que no dieron ternero (3 = candidata a descarte).', (d) => d.sinTernero),
+    txtCol('candidata', 'Candidata a descarte', 220, 'Marcada a mano (manga o tu Excel) o por la regla de 2 abortos o 3 servicios sin ternero.', (d) => d.candidata),
+    txtCol('toroAsignado', 'Toro asignado', 150, 'Toro o semen elegido para su próximo servicio.', (d) => d.toroAsignado),
+    txtCol('ultCalif', 'Última calificación (Día 0)', 170, 'Buena, Regular, Refugo o Descarte del último Día 0.', (d) => d.ultCalif),
+    fechaCol('ultManga', 'Última vez en la manga', 110, 'La fecha de la última jornada en la que pasó por la manga.', (a) => x(a)?.ultMangaFecha),
+    txtCol('ultMangaJornada', 'Último trabajo en la manga', 220, 'La jornada o campaña de su última pasada.', (d) => d.ultMangaJornada),
+    numCol('diasSinVenir', 'Días sin venir al corral', 110, 'Desde la última vez que se lo trabajó (manga o tu Excel).', (d) => d.diasSinManga),
+  ] as ColumnaPlanilla<Animal>[]).map(ancho);
+}
+
 export default function Animales({ datos, ir, recargar, edicion, filtroAlertaInicial }: Props) {
   const { ed } = edicion;
   const [q, setQ] = useState('');
@@ -174,6 +218,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
 
   // v0.9.21: lo calculado de cada animal (estado productivo, parto, gestación, casos) y las notas de la manga sin ver
   const info = useMemo(() => infoAnimales(datos), [datos.animales, datos.eventos, datos.trabajos, datos.sanidad, datos.partos, datos.hoy]);
+  const extra = useMemo(() => datosTabla(datos), [datos.animales, datos.eventos, datos.trabajos, datos.partos, datos.jornadas, datos.pasadas, datos.hoy]);
   const notasManga = useAlertasManga();
   const notasPor = useMemo(() => { const m = new Map<string, AlertaManga[]>(); for (const n of notasManga) if (!n.vista) m.set(n.animalId, [...(m.get(n.animalId) ?? []), n]); return m; }, [notasManga]);
   const columnas: ColumnaPlanilla<Animal>[] = useMemo(() => [
@@ -202,7 +247,9 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
     { clave: 'diasAlParto', titulo: 'Días al parto', ancho: 110, ayuda: 'Días que faltan para el parto esperado (negativo = ya pasó la fecha).', texto: (a) => { const p = info.get(a.id)?.prenez; return p ? String(p.faltan) : ''; }, orden: (a) => ordenNum(info.get(a.id)?.prenez?.faltan ?? null) },
     { clave: 'notaManga', titulo: 'Nota para la próxima pasada', ancho: 240, ayuda: 'Notas dejadas en la manga que todavía no se vieron.', texto: (a) => (notasPor.get(a.id) ?? []).map((n) => n.texto).join(' · ') },
     { clave: 'caso', titulo: 'Caso sanitario abierto', ancho: 240, ayuda: 'Enfermedades o problemas abiertos hasta que se marquen «Resuelto».', texto: (a) => (info.get(a.id)?.casos ?? []).filter(casoAbierto).map((c) => textoCaso(c, fmt)).join(' · ') },
-  ], [lotes, datos.hoy, madreDe, alertas, info, notasPor]);
+    // v0.9.22 (pedido del 01/11/2026): la mayor cantidad de datos relevantes; todo lo calcula la app (solo lectura)
+    ...columnasCalculadas(extra, info),
+  ], [lotes, datos.hoy, madreDe, alertas, info, notasPor, extra]);
 
   const marca = useCallback((a: Animal): MarcaFila => ({
     nuevo: !base.has(a.id),
@@ -532,7 +579,14 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
           </button>
           <BotonExcel texto={`Exportar Excel (${num(filtradas.length)})`} armar={() => ({
             nombre: nombreArchivo('Animales' + (vista === 'bajas' ? ' dados de baja' : vista === 'activos' ? ' activos' : ''), datos.hoy),
-            datos: excelAnimales(columnas.map((c) => c.titulo), filtradas.map((a) => columnas.map((c) => c.texto(a))), columnas.map((c) => Math.max(8, Math.round(c.ancho / 7)))),
+            datos: excelAnimales({
+              hoy: datos.hoy,
+              vista: vista === 'bajas' ? 'Dados de baja' : vista === 'activos' ? 'Activos' : 'Todos',
+              filtros: [textoFiltros, q.trim() ? `Búsqueda «${q.trim()}»` : '', solo === 'revisar' ? 'Solo para revisar' : solo === 'cambios' ? 'Solo con cambios sin guardar' : ''].filter(Boolean).join(' · '),
+              columnas: columnas.map((c) => ({ clave: c.clave, titulo: c.titulo, ancho: c.ancho })),
+              filas: filtradas.map((a) => columnas.map((c) => c.texto(a))),
+              animales: filtradas,
+            }),
           })} />
           <button className="boton chico" disabled={!selMover.length} onClick={() => { setDestino(''); setDialogo('mover'); }} title="Selecciona filas en la planilla (clic en el N.º, Mayús+clic para varias)">
             Mover {selMover.length > 1 ? `${num(selMover.length)} seleccionados` : 'a otra tropa'}…
