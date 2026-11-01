@@ -56,3 +56,27 @@ export function rgdParaGuardar(toros: Toro[], pares: { nombre: string; rgd: stri
   }
   return { cambios, nuevos };
 }
+
+/** «Coromandel (RGD REI-41)» o «Coromandel (sin RGD)» (como se elige en la lista de la manga) → «Coromandel». */
+export const nombreToroLimpio = (x: string) => x.replace(/\s*\((?:RGD\s[^)]*|sin RGD)\)\s*$/i, '').trim();
+
+/**
+ * Toros escritos en la manga que todavía no están en el catálogo (pedido del 01/11/2026): se agregan solos a
+ * REPRODUCCIÓN › Toros, sin RGD. No se repiten por mayúsculas, acentos, espacios ni alias (`toroKey`); «A / B» son dos.
+ */
+export function torosNuevos(toros: Toro[], textos: string[], equipo: { cabanaId: string; dispositivoId: string }, cuando: string, nuevoId: () => string): Record<string, string | number | null>[] {
+  const out: Record<string, string | number | null>[] = [];
+  const vistos = new Set<string>();
+  for (const t of textos) {
+    for (const parte of (t ?? '').split(' / ')) {
+      const nombre = nombreToroLimpio(parte).replace(/\s+/g, ' ');
+      const sinAcento = nombre.normalize('NFD').replace(/[̀-ͯ]/g, '');
+      const clave = toroKey(sinAcento);
+      if (clave.length < 2 || /^(SIN|NINGUNO|NO|NA)$/.test(clave) || vistos.has(clave)) continue;
+      vistos.add(clave);
+      if (buscarToro(toros, nombre) || buscarToro(toros, sinAcento)) continue;
+      out.push({ id: nuevoId(), cabana_id: equipo.cabanaId, clave, nombre, escrito_como: JSON.stringify([nombre]), veces: 0, rgd: null, tipo: 'semen', creado_en: cuando, creado_por: '', dispositivo_id: equipo.dispositivoId, anulado: 0 });
+    }
+  }
+  return out;
+}

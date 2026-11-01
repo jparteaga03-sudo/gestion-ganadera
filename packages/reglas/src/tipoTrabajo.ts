@@ -46,6 +46,8 @@ export interface TrabajoJornada {
   detalle?: string;
   /** Tratamiento: por qué se trata (lo que tiene el animal). */
   motivo?: string;
+  /** Sanitario (trabajo aislado, 01/11/2026): vía de aplicación. */
+  via?: string;
   /** Dividir tropas: tropas nuevas o existentes, rangos de peso y lo asignado antes de empezar (animal → tropa). */
   tropas?: string[];
   rangos?: RangoPeso[];
@@ -120,7 +122,7 @@ export const CATALOGO_TRABAJOS: ClaseCatalogo[] = [
     clase: 'leche', nombre: 'Control lechero', ayuda: 'Litros de la mañana y de la tarde (o «Seca»).',
     subs: [
       { sub: 'control', nombre: 'Control lechero', ayuda: 'Litros de la mañana y de la tarde.', datos: ['leche'], opcionales: ['leche', 'cc'] },
-      { sub: 'secado', nombre: 'Secado', ayuda: 'La vaca queda Seca desde esa fecha (sigue siendo de ordeño).', datos: ['secado'], opcionales: ['secado'], soloAislado: true },
+      { sub: 'secado', nombre: 'Secar a esta vaca', ayuda: 'Queda Seca desde hoy, con su motivo (sigue siendo de ordeño).', datos: ['secado'], opcionales: ['secado'], soloAislado: true },
     ],
   },
   {
@@ -296,8 +298,8 @@ export function sanidadDePasada(
   const hechos = new Set(p.datos.hechos ?? []);
   return ts.filter((t) => (t.clase === 'sanitario' || t.hormonal) && t.producto?.nombre && hechos.has(t.id)).map((t) => ({
     animal: p.animalId, fecha: j.fecha, tipo: t.hormonal ? 'tratamiento' : tipoEventoSanidad(t.sub), productoId: t.producto!.id, producto: t.producto!.nombre,
-    dosis: t.producto!.dosis, trabajo: j.nombre, origen: `Manga · ${j.nombre} · ${p.hora.slice(0, 5)}`, detalle: t.hormonal ? 'Tratamiento hormonal' : t.sub, motivo: t.motivo?.trim() ?? '',
-    ...(t.hormonal || t.caso ? { datos: { ...(t.hormonal ? { hormonal: true } : {}), ...(t.caso ? { caso: t.caso } : {}) } } : {}),
+    dosis: t.producto!.dosis, trabajo: j.nombre, origen: `Manga · ${j.nombre} · ${p.hora.slice(0, 5)}`, detalle: [t.hormonal ? 'Tratamiento hormonal' : t.sub, t.via ? `Vía ${t.via.toLowerCase()}` : ''].filter(Boolean).join(' · '), motivo: t.motivo?.trim() ?? '',
+    ...(t.hormonal || t.caso || t.via ? { datos: { ...(t.hormonal ? { hormonal: true } : {}), ...(t.caso ? { caso: t.caso } : {}), ...(t.via ? { via: t.via } : {}) } } : {}),
   }));
 }
 
@@ -399,21 +401,22 @@ export interface DatosHechos {
 
 /**
  * Día 0 (pedido del 28/10/2026): solo cuentan como trabajadas las que reciben calificación BUENA o REGULAR (las que
- * entran al protocolo). Las calificadas Refugo, Preñada o Descarte, las que se diagnosticaron preñadas y las que pasaron
- * sin calificación (solo peso, condición o diagnóstico) son refugadas, con su motivo; «no trabajar» y «se escapó» no
- * son ni una cosa ni la otra.
+ * entran al protocolo). Refugadas = solo las que se calificaron Refugo, Preñada o Descarte (pedido del 01/11/2026: en
+ * una jornada que además pesa, diagnostica o divide tropas, la que pasó sin calificación no es refugo: vino, se le
+ * hicieron los otros trabajos y no entró al protocolo; una diagnosticada preñada sin calificar, igual). «No trabajar»
+ * y «se escapó» no son ni una cosa ni la otra.
  */
-export type SituacionDia0 = { tipo: 'trabajada' | 'refugada' | 'sin'; motivo: string };
+export type SituacionDia0 = { tipo: 'trabajada' | 'refugada' | 'vino' | 'sin'; motivo: string };
 export function situacionDia0(d: DatosHechos & { noTrab: { refugo?: boolean; motivo?: string; escapo?: boolean } | null; descarte?: { motivo: string } | null }): SituacionDia0 {
   if (d.noTrab && !d.noTrab.refugo) return { tipo: 'sin', motivo: d.noTrab.motivo ?? '' };
   const cal = d.calif ?? (d.descarte?.motivo ? 'Descarte' : null);
   if (cal === 'Buena' || cal === 'Regular') return { tipo: 'trabajada', motivo: '' };
-  if (cal === 'Preñada' || (!cal && d.diag?.resultado === 'Preñada')) return { tipo: 'refugada', motivo: 'Preñada' };
-  if (cal) {
+  if (cal === 'Preñada') return { tipo: 'refugada', motivo: 'Preñada' };
+  if (cal || d.noTrab?.refugo) {
     const m = (d.noTrab?.motivo || d.descarte?.motivo || '').trim();
     return { tipo: 'refugada', motivo: cal === 'Descarte' ? `Descarte${m ? ': ' + m : ''}` : m || 'Refugo sin motivo' };
   }
-  return { tipo: 'refugada', motivo: 'Sin calificación' };
+  return { tipo: 'vino', motivo: d.diag?.resultado === 'Preñada' ? 'Preñada' : 'Sin calificación' };
 }
 /** ¿La jornada es un Día 0 (lleva calificación para el servicio)? */
 export const esJornadaDia0 = (j: { tipo: string; actividades: ActividadesViejas & { protocolo?: { tipo?: string } | null } }): boolean =>
@@ -424,6 +427,8 @@ export function trabajadaEn(t: TrabajoJornada, d: DatosHechos): boolean {
   if (d.noTrab && !d.noTrab.refugo) return false;
   if ((d.hechos ?? []).includes(t.id)) return true;
   if ((t.clase === 'sanitario' && !t.datos.includes('enfermedad') && !t.datos.includes('curacion')) || soloCheck(t)) return false;
+  // Día 0 (pedido del 01/11/2026): el peso o la condición solos no lo dan por hecho; hace falta la calificación
+  if (t.datos.includes('calif')) return !!d.calif;
   return t.datos.some((x) => {
     switch (x) {
       case 'calif': return !!d.calif;

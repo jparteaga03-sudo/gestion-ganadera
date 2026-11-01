@@ -314,12 +314,13 @@ export function eventosProtocoloManga(e: {
       let resultado = '';
       const det: string[] = [x.grupo];
       if (d.noTrab?.escapo) resultado = SE_PASO;
-      else if (d.noTrab?.refugo || (x.tipo === 'dia0' && cal !== 'Buena' && cal !== 'Regular')) resultado = REFUGADA; // Día 0: solo Buena y Regular entran
+      else if (d.noTrab?.refugo || (x.tipo === 'dia0' && !!cal && cal !== 'Buena' && cal !== 'Regular')) resultado = REFUGADA; // Día 0: solo Buena y Regular entran
+      else if (x.tipo === 'dia0' && !cal) resultado = SIN_APLICAR; // sin calificar (solo otros trabajos): no es refugo (01/11/2026)
       else if (d.noTrab) resultado = SIN_APLICAR;
       else if (x.tipo === 'inseminacion' || x.tipo === 'transferencia') continue; // servida (o todavía sin cargar): lo da reproDeManga (con la observación)
       else resultado = TRABAJADA;
       if (x.tipo === 'dia0' && cal) det.push(`Calificación: ${cal}`);
-      else if (x.tipo === 'dia0' && resultado === REFUGADA && !d.noTrab) det.push(d.diag?.resultado === 'Preñada' ? 'Motivo: Preñada' : 'Motivo: Sin calificación');
+      else if (x.tipo === 'dia0' && resultado === SIN_APLICAR && !d.noTrab) det.push(d.diag?.resultado === 'Preñada' ? 'No entró al protocolo: Preñada' : 'No entró al protocolo: Sin calificación');
       if (d.noTrab?.motivo && !d.noTrab.escapo) det.push(`Motivo: ${d.noTrab.motivo.replace(/^No (inseminada|transferida): /i, '')}`);
       if (d.obs?.trim()) det.push(`Observación: ${d.obs.trim()}`);
       if (d.fueraDeLista) det.push('Fuera de la lista del día');

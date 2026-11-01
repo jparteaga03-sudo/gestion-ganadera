@@ -98,7 +98,7 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
         <div className="tarjeta dato"><span className="etiqueta">Faltan</span><span className="valor" style={{ color: r.faltan.length ? 'var(--rojo)' : undefined }}>{num(r.faltan.length)}</span><span className="detalle">En lista y todavía no pasaron{faltasTropa.faltan.length > r.faltan.length ? ` · ${num(faltasTropa.faltan.length - r.faltan.length)} más de las otras tropas que vinieron` : ''}</span></div>
         {conLeche && <div className="tarjeta dato"><span className="etiqueta">Leche del día</span><span className="valor">{num(r.leche.litros, 1)} L</span><span className="detalle">{num(r.leche.enProduccion)} en producción · {num(r.leche.secas)} secas{r.leche.promedio !== null ? ` · ${num(r.leche.promedio, 1)} L por vaca` : ''}</span></div>}
         <div className="tarjeta dato"><span className="etiqueta">Trabajadas</span><span className="valor">{num(r.trabajadas)}</span><span className="detalle">{r.dia0 ? 'Calificadas Buena o Regular: entran al protocolo' : `${num(r.noTrabajadas)} vinieron sin trabajarse`}</span></div>
-        {r.dia0 && <div className="tarjeta dato"><span className="etiqueta">Refugadas</span><span className="valor" style={{ color: r.refugadas ? 'var(--rojo)' : undefined }}>{num(r.refugadas)}</span><span className="detalle">{r.vinieron ? `${pct(r.refugadas, r.trabajadas + r.refugadas)} de las que vinieron a trabajarse` : ''}{r.noTrabajadas ? ` · ${num(r.noTrabajadas)} no se trabajaron` : ''}</span></div>}
+        {r.dia0 && <div className="tarjeta dato"><span className="etiqueta">Refugadas</span><span className="valor" style={{ color: r.refugadas ? 'var(--rojo)' : undefined }}>{num(r.refugadas)}</span><span className="detalle">{r.vinieron ? `${pct(r.refugadas, r.trabajadas + r.refugadas)} de las que vinieron a trabajarse` : ''}{r.noTrabajadas ? ` · ${num(r.noTrabajadas)} no se trabajaron` : ''}{r.sinEntrarLista.length ? ` · ${num(r.sinEntrarLista.length)} vinieron sin calificar (no entran al protocolo y no son refugo)` : ''}</span></div>}
         {j.actividades.calif && !r.dia0 && <div className="tarjeta dato"><span className="etiqueta">Calificación</span><span className="valor">{num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))}</span><span className="detalle">Entran a servicio · {num(r.refugadas)} refugo · {num(r.descartes)} descarte</span></div>}
         {j.actividades.peso && <div className="tarjeta dato"><span className="etiqueta">Pesadas</span><span className="valor">{num(r.pesados)}</span><span className="detalle">{r.promedio !== null ? `promedio ${num(r.promedio, 1)} kg` : ''}</span></div>}
       </div>
@@ -312,7 +312,7 @@ function ListaRefugadas({ lista, porId, pasadas }: { lista: { animalId: string; 
   for (const x of lista) { const k = x.motivo.replace(/^Descarte: .*/, 'Descarte'); porMotivo.set(k, (porMotivo.get(k) ?? 0) + 1); }
   return (
     <div className="panel refugadas-dia0">
-      <span className="etiqueta-seccion">Refugadas en el Día 0: {num(lista.length)} (no cuentan como trabajadas)</span>
+      <span className="etiqueta-seccion">Refugadas en el Día 0: {num(lista.length)} (las que marcaste Refugo, Preñada o Descarte; no cuentan como trabajadas)</span>
       <div className="por-toro">{[...porMotivo.entries()].sort((a, b) => b[1] - a[1]).map(([m, n]) => <span key={m}>{m}: <strong>{num(n)}</strong></span>)}</div>
       <TablaDatos<{ animalId: string; motivo: string }>
         filas={lista} clave={(x) => x.animalId} alto="min(40vh, 380px)" animal={(x) => porId.get(x.animalId)}
@@ -324,7 +324,6 @@ function ListaRefugadas({ lista, porId, pasadas }: { lista: { animalId: string; 
           { titulo: 'Qué se cargó', valor: (x) => { const p = hora.get(x.animalId); return p ? resumenPasada(p.datos) : ''; } },
         ]}
       />
-      {lista.some((x) => x.motivo === 'Sin calificación') && <span className="suave">«Sin calificación»: pasó por la manga sin BUENA ni REGULAR. Si entra al protocolo, vuelve a leerla y califícala.</span>}
     </div>
   );
 }
