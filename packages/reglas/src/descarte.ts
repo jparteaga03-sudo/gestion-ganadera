@@ -16,6 +16,23 @@ export interface Candidata {
   fecha: string | null;
   trabajo: string;
   motivo: string;
+  /** v0.9.22: algo que contradice el motivo (p. ej. «Ojo: parió el 18/08/2026 — revisar»). No la saca de la lista. */
+  aviso?: string;
+}
+
+/** Motivos de descarte por no preñar (repetidora, vacía, infértil, abortos, servicios sin ternero…). */
+export const MOTIVO_REPRODUCTIVO = /repet|no pre[ñn]|vac[ií]a|inf[eé]rtil|abort|sin ternero|anestro|no cicl|no queda/i;
+
+/**
+ * Una candidata por no preñar que parió hace poco (o después de la marca) se avisa: «Ojo: parió el dd/mm/aaaa —
+ * revisar». Cuenta un parto en los 400 días antes de la marca (lo que tarda una gestación y un poco más) o después.
+ */
+export function avisoPartoReciente(c: Candidata, partos: string[]): string {
+  if (!MOTIVO_REPRODUCTIVO.test(c.motivo) || !partos.length) return '';
+  const u = [...partos].sort().pop()!;
+  if (c.fecha && Date.parse(c.fecha) - Date.parse(u) > 400 * 864e5) return '';
+  const [y, m, d] = u.split('-');
+  return `Ojo: parió el ${d}/${m}/${y} — revisar si sigue siendo candidata`;
 }
 
 /**

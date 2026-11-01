@@ -4,6 +4,7 @@
 // Cada submódulo de trabajos filtra por fechas y por trabajo y compara cada trabajo con su producción real de terneros.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { indiceFamilia } from '../../packages/reglas/src/familia.ts';
+import { BotonAnularRegistro, RevisarRegistros, filasRevision } from './repro/Revision.tsx';
 import { resumirProgramas } from '../../packages/reglas/src/historial.ts';
 import type { NombreDibujo, Tarjeta } from '../componentes/Dibujos.tsx';
 import { CabeceraSub, Submodulos } from '../componentes/Dibujos.tsx';
@@ -38,7 +39,7 @@ interface Props {
   recargar: () => Promise<void>;
 }
 
-type Sub = 'asignados' | 'hoja' | 'iatf' | 'fiv' | 'monta' | 'aspiraciones' | 'embriones' | 'controles' | 'partos' | 'toros' | 'partida' | 'donantes';
+type Sub = 'revisar' | 'asignados' | 'hoja' | 'iatf' | 'fiv' | 'monta' | 'aspiraciones' | 'embriones' | 'controles' | 'partos' | 'toros' | 'partida' | 'donantes';
 
 const SUBS: Record<Sub, { t: string; dibujo: NombreDibujo; color: string }> = {
   hoja: { t: 'Historial reproductivo de un animal', dibujo: 'lupa', color: '#2F6FC0' },
@@ -52,6 +53,7 @@ const SUBS: Record<Sub, { t: string; dibujo: NombreDibujo; color: string }> = {
   partos: { t: 'Historial de partos', dibujo: 'parto', color: '#C98A12' },
   toros: { t: 'Catálogo de toros', dibujo: 'catalogo', color: '#7C2D12' },
   partida: { t: 'Preñadas sin servicio (revisar)', dibujo: 'pregunta', color: '#B42318' },
+  revisar: { t: 'Registros para revisar', dibujo: 'alerta', color: '#B54708' },
   donantes: { t: 'Donantes y acasalamiento', dibujo: 'arbol', color: '#4D7C0F' },
 };
 type Aviso = { ok: boolean; texto: string; ruta?: string };
@@ -86,6 +88,7 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
   const nPartos = useMemo(() => partosDeDatos(datos, familia, porId).filter((p) => p.criaId).length, [datos, familia, porId]);
   const partida = useMemo(() => datos.eventos.filter((e) => e.tipo === 'punto_partida'), [datos.eventos]);
   const imp = datos.importaciones.find((i) => i.id === datos.info?.ultimaImportacion?.id) ?? datos.importaciones[0] ?? null;
+  const nRevisar = useMemo(() => filasRevision(datos, porId).filter((f) => f.tipo !== 'Anulado por ti').length, [datos, porId]);
   const delExcel = useMemo(() => datos.eventos.filter((e) => e.origen.startsWith('Excel')).length, [datos.eventos]);
 
   if (!datos.animales.length) {
@@ -168,6 +171,7 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
     T('partos', `${num(nPartos)} partos con su cría`),
     T('toros', `${num(datos.toros.length)} toros con sus preñeces e hijos`, sinRgd ? { insignia: `${num(sinRgd)} sin RGD`, alerta: true } : {}),
     T('partida', `${num(partida.length)} preñadas sin su servicio en el Excel`, partida.length ? { insignia: num(partida.length), alerta: true } : {}),
+    T('revisar', nRevisar ? 'Errores de diagnóstico, servicios imposibles y partos sin servicio' : 'Nada para revisar', nRevisar ? { insignia: num(nRevisar), alerta: true } : {}),
     T('donantes', nAsp ? 'Donantes, aspiraciones y toros recomendados' : 'Pasa tu planilla TRABAJOS_DONANTES'),
   ];
   const avisoGrupos = !historialViejo(datos.eventos) && historialSinGrupos(datos.eventos) && (
@@ -227,6 +231,7 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
       {sub === 'asignados' && <TorosAsignados datos={datos} recargar={recargar} />}
       {sub === 'toros' && <PestanaToros toros={datos.toros} eventos={datos.eventos} animales={datos.animales} recargar={recargar} />}
       {sub === 'partida' && <PestanaPartida partida={partida} porId={porId} />}
+      {sub === 'revisar' && <RevisarRegistros datos={datos} porId={porId} recargar={recargar} />}
       {sub === 'donantes' && imp && <PestanaDonantes datos={datos} imp={imp} porId={porId} recargar={recargar} avisar={setAviso} />}
     </div>
     </EventosReproTodos.Provider></TrabajosRepro.Provider>
@@ -321,7 +326,7 @@ function PestanaHoja({ datos, imp, porAnimal, toros, recargar, avisar }: {
                 listo={async (texto) => { await recargar(); setAnotar(false); avisar({ ok: true, texto }); }}
               />
             )}
-            <HojaDeVida eventos={porAnimal.get(elegido.id) ?? []} toros={toros} />
+            <HojaDeVida eventos={porAnimal.get(elegido.id) ?? []} toros={toros} accion={(e) => (e.datos?.imposible ? <BotonAnularRegistro e={e} datos={datos} recargar={recargar} alListo={(t) => avisar({ ok: true, texto: t })} /> : null)} />
           </div>
         )}
       </div>

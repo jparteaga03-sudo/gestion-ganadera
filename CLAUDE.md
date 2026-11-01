@@ -1175,3 +1175,37 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   formulario es mensual), así que un grupo inseminado en noviembre va en otra CDS. El mismo servicio en la manga y en el
   Excel (otro nombre de trabajo) va una sola vez (`serviciosParaCds` deduplica por clave). Inseminaciones de matrices con
   registro sin toro anotado se avisan en Comunicaciones de servicio (`serviciosSinToro`); antes quedaban fuera en silencio.
+## Partos contra la hoja de vida: madres mal escritas, errores de diagnóstico y servicios imposibles (01/11/2026; v0.9.22)
+- **Madre mal escrita en el Excel** (IMG 62-65): el ternero 253 tenía la madre «985000456586032» (es 982…6032) y el 252
+  «984000456571087» (es 982…1087, con GRAH-741 en la columna del lomo). `indiceFamilia` (familia.ts) ahora prueba, si el
+  chip no existe, un chip con **un solo número distinto** (`unNumeroDistinto`) y el **registro** (RGD, RGN, L.A., arete)
+  escrito en la columna del lomo; solo si da UNA hembra adulta posible (`madrePosible`: 18 meses mayor si se saben las
+  fechas). Queda en `familia.madreCorregida` → aviso «Corrige tu Excel» en la manga (cría y madre) y en REPRODUCCIÓN ›
+  Registros para revisar; el importador avisa «Chip de la madre mal escrito» (madreTxt «(en tu Excel la madre dice …)»).
+  Con el Excel real: 5 terneros (251, 252, 253, 255, 256, todos de LACTANTES LECHERIA). Funciona sin volver a importar.
+- **Revisión de la hoja de vida contra los partos** (`packages/reglas/src/revisionRepro.ts`, en App `conRevisionRepro`
+  antes de `conAbortosDetectados`; nada guardado cambia):
+  - Error de diagnóstico: VACÍA y parió 240 días o menos después → el evento queda «Preñada (error de diagnóstico)», título
+    «Error de diagnóstico: se anotó vacía», con la explicación y `datos.errorDiagnostico`; se enlaza (vieneDe y toro) al
+    servicio que cuadra (IA o monta 265–300 días antes del parto, TE 250–295). Ya no suma aborto ni servicio improductivo.
+  - Registro imposible: un servicio anotado menos de 240 días antes de un parto y después del servicio que la preñó (o sin
+    servicio que cuadre) → tipo `control`, resultado «Registro imposible», `datos.imposible` = tipo original. No cuenta en
+    estadísticas, candidatas ni análisis. «Anular este registro…» (`BotonAnularRegistro`, repro/Revision.tsx): evento de
+    trabajo `reproAnulado` con el motivo y `datos.clave` = animal|tipo|fecha (`claveAnulacion`; sobrevive a volver a pasar
+    el Excel; sin migración ni Rust).
+  - Parto sin servicio que cuadre en una vaca en control (servicio o diagnóstico en los 300 días antes): evento `monta`
+    «Servicio no registrado (monta natural)» en parto − 283 días, aprox., padre desconocido (`datos.sinServicio`).
+  - REPRODUCCIÓN › **Registros para revisar** (`RevisarRegistros`): errores de diagnóstico, imposibles (con Anular), partos
+    sin servicio, madres mal escritas y lo anulado. Con el Excel real: 25 errores de diagnóstico, 4 registros imposibles, 20
+    partos sin servicio; abortos detectados 135 → 123. En la manga, la lista de partos dice de qué servicio vino cada uno
+    (`textoServicioDelParto`). NACIMIENTOS propone el servicio que cuadra con la fecha del parto; si ninguno cuadra, monta
+    natural con padre desconocido (`propuestaDelServicio` → `noRegistrado`).
+- **Candidata por no preñar que parió** (IMG 68, …1051: «Repetidora (no preña)» marcada en la manga el 22/10/2026 —es un
+  motivo de `MOTIVOS_DESCARTE`— y parió el 18/08/2026): `avisoPartoReciente` (descarte.ts) agrega a la candidata
+  «Ojo: parió el dd/mm/aaaa — revisar si sigue siendo candidata» si el motivo es reproductivo (`MOTIVO_REPRODUCTIVO`) y
+  hubo un parto en los 400 días antes de la marca o después. No la saca: se ve en la manga, CANDIDATAS (columna y tarjeta
+  «Para revisar») e INICIO.
+- **Ternero al pie** (IMG 78-79): `terneroSeparado` = marcado «Separado de la madre» (campo nuevo de la planilla y el
+  editor, columna `separado_madre` que ya existía) o en una tropa de lechería (LACTANTES LECHERIA). `terneroAlPie` los
+  deja fuera (aviso de la manga, filtro «Ternero al pie», análisis del protocolo); el bloque de cría dice «No tiene: su
+  ternero …287 se separó de ella (está en LACTANTES LECHERIA)».

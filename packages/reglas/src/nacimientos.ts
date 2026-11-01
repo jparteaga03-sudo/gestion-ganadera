@@ -6,6 +6,7 @@ import type { Familia } from './familia.ts';
 import { esLoteLecheria } from './familia.ts';
 import type { Fecha } from './texto.ts';
 import { diasEntre, sumarDias } from './texto.ts';
+import { cuadraConParto } from './revisionRepro.ts';
 
 export const TIPOS_PARTO = ['Normal', 'Asistido (distócico)', 'Cesárea', 'Aborto', 'Mortinato', 'Mellizos'];
 /** Sin cría que nazca viva por definición. */
@@ -138,12 +139,14 @@ export interface ServicioMadre {
 }
 
 /** Lo que se propone del último servicio antes del parto: padre, método (IA, TE o FIV) y donante. */
-export function propuestaDelServicio(servicios: ServicioMadre[], fechaParto: Fecha): { padre: string; metodo: string; donante: string; fecha: string | null } {
-  const antes = servicios.filter((s) => s.fecha && s.fecha <= fechaParto && (s.tipo === 'inseminacion' || s.tipo === 'transferencia'))
+export function propuestaDelServicio(servicios: ServicioMadre[], fechaParto: Fecha): { padre: string; metodo: string; donante: string; fecha: string | null; noRegistrado?: boolean } {
+  const antes = servicios.filter((s) => s.fecha && s.fecha <= fechaParto && (s.tipo === 'inseminacion' || s.tipo === 'transferencia' || s.tipo === 'monta'))
     .sort((a, b) => (a.fecha ?? '').localeCompare(b.fecha ?? ''));
-  const s = antes[antes.length - 1];
-  if (!s) return { padre: '', metodo: '', donante: '', fecha: null };
-  const metodo = s.tipo === 'transferencia' ? (s.donante ? 'FIV' : 'TE') : 'IA';
+  // v0.9.22: el servicio que cuadra con la gestación (IA 265–300 días, TE 250–295); si hay servicios pero ninguno cuadra,
+  // fue un servicio no registrado (un toro que se escapó): monta natural, padre desconocido
+  const s = antes.filter((x) => cuadraConParto(x.tipo, x.fecha!, fechaParto)).pop();
+  if (!s) return antes.length ? { padre: '', metodo: 'MN', donante: '', fecha: null, noRegistrado: true } : { padre: '', metodo: '', donante: '', fecha: null };
+  const metodo = s.tipo === 'transferencia' ? (s.donante ? 'FIV' : 'TE') : s.tipo === 'monta' ? 'MN' : 'IA';
   return { padre: s.toro, metodo, donante: s.donante, fecha: s.fecha };
 }
 

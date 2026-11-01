@@ -654,7 +654,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     if (pos && pos.resultado === 'Positivo') L.push({ t: `Positiva a brucelosis (${fmt(pos.fecha)})${esLoteAislado(a.lote) ? '' : ' · No está en el lote aislado'}`, n: 'rojo' });
     for (const r of retiros.filter((x) => x.animal === a.id)) L.push({ t: `Retiro por ${ixSan.nombre(r.producto)}: ${[r.leche && `leche hasta ${fmt(r.leche)}`, r.carne && `carne hasta ${fmt(r.carne)}`].filter(Boolean).join(' · ')}`, n: 'rojo' });
     const c = candidatas.get(a.id);
-    if (c && !conBaja(a)) L.unshift({ t: `Candidata a descarte desde el ${fmt(c.fecha)} (${c.trabajo}): ${c.motivo}`, n: 'rojo' });
+    if (c && !conBaja(a)) L.unshift({ t: `Candidata a descarte desde el ${fmt(c.fecha)} (${c.trabajo}): ${c.motivo}${c.aviso ? ` · ${c.aviso}` : ''}`, n: 'rojo' });
     // v0.9.21: casos sanitarios abiertos (hasta que se marquen resueltos)
     for (const c of (infoAnimales(datos).get(a.id)?.casos ?? []).filter(casoAbierto)) L.push({ t: `Caso abierto: ${textoCaso(c, fmt)}${c.nota ? ` · ${c.nota}` : ''}`, n: 'rojo' });
     for (const t of datos.alertas.get(a.id) ?? []) L.push({ t, n: 'ambar' });
