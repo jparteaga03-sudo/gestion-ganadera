@@ -13,8 +13,8 @@ import { excelLista, nombreArchivo } from '../../datos/exportarSanidad.ts';
 import { num } from '../../util.ts';
 import { textoCuenta } from '../../componentes/marcaBaja.ts';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
-import { ChipAnimal, coincideAnimal, textoAnimal } from '../Identidad.tsx';
-import { Buscador, pct } from '../repro/comun.tsx';
+import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
+import { pct } from '../repro/comun.tsx';
 import { BotonExcel } from '../sanidad/comun.tsx';
 import { resumenPasada } from './Manga.tsx';
 import { useAlertasManga } from './AlertasManga.tsx';
@@ -23,6 +23,9 @@ import { abrirInformeLeche } from '../leche/informe.ts'; // v0.9.4 informe del c
 import { turnosControl } from '../../../packages/reglas/src/leche.ts';
 import { ComparacionProtocolo } from './Protocolo.tsx';
 import { textoEtapa } from '../../../packages/reglas/src/protocolo.ts';
+import { animalesEnFecha, faltasDeJornada, textoHace } from '../../../packages/reglas/src/asistencias.ts';
+import { useCambiosTropa, usePresencias } from '../../datos/asistencias.ts';
+import FaltanJornada from './FaltanJornada.tsx';
 
 interface Props {
   datos: Datos;
@@ -33,13 +36,15 @@ interface Props {
 }
 
 export default function Avance({ datos, jornada: j, recargar, irManga, volver }: Props) {
-  const [q, setQ] = useState('');
   const [aviso, setAviso] = useState('');
   const porId = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
   const suyas = useMemo(() => datos.pasadas.filter((p) => p.jornadaId === j.id).sort((x, y) => x.orden - y.orden), [datos.pasadas, j.id]);
-  const r = useMemo(() => resumirJornada(j, suyas, datos.animales), [j, suyas, datos.animales]);
-  const faltan = r.faltan.map((id) => porId.get(id)!).filter(Boolean).filter((a) => !q.trim() || coincideAnimal(a, q));
-  const [verFaltan, setVerFaltan] = useState(false);
+  // v0.9.22: cada animal en la tropa que tenía el día de la jornada (al terminarla, los que se dividieron cambiaron de tropa)
+  const { cambios } = useCambiosTropa(datos);
+  const animalesDia = useMemo(() => animalesEnFecha(datos.animales, j.fecha, cambios), [datos.animales, j.fecha, cambios]);
+  const r = useMemo(() => resumirJornada(j, suyas, animalesDia), [j, suyas, animalesDia]);
+  const faltasTropa = useMemo(() => faltasDeJornada(j, suyas, animalesDia), [j, suyas, animalesDia]);
+  const { ultima } = usePresencias(datos);
   const pct0 = r.enLista ? pct(r.vinieron - r.fueraDeLista, r.enLista) : '—';
   const conLeche = useMemo(() => cargasDe(trabajosDe(j)).leche, [j]);
   // v0.9.5 turnos del control lechero: ¿vinieron las mismas vacas a la mañana y a la tarde?
@@ -75,7 +80,10 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
                   resto: [p.hora, p.datos.calif ?? '', p.datos.peso ?? '', p.datos.cc ?? '', p.datos.noTrab && !p.datos.noTrab.refugo ? p.datos.noTrab.motivo : p.datos.noTrab?.refugo ? `${p.datos.calif ?? 'Refugo'}: ${p.datos.noTrab.motivo}` : '', p.datos.nota, p.datos.obs ?? '', p.datos.fueraDeLista ? 'Sí' : '', p.datos.por],
                 })),
               },
-              { nombre: 'Faltan', titulos: ['Motivo'], filas: r.faltan.map((id) => ({ a: porId.get(id), resto: ['No vino'] })) },
+              {
+                nombre: 'Faltan', titulos: ['Tropa ese día', 'De la lista', 'Última vez en la manga', 'En qué trabajo', 'Hace'],
+                filas: faltasTropa.faltan.map((f) => { const u = ultima.get(f.animalId); return { a: porId.get(f.animalId), resto: [f.tropa, f.deLaLista ? 'Sí' : 'No (otra tropa que vino)', { fecha: u?.fecha ?? null }, u?.trabajo ?? 'Nunca pasó por la manga', textoHace(u?.fecha, datos.hoy)] }; }),
+              },
             ]),
           })} />
           {conLeche && r.leche.enProduccion + r.leche.secas > 0 && <button className="boton chico primario" onClick={() => abrirInformeLeche(datos, j.fecha, j.nombre)}>Informe del control lechero (PDF)</button>}
@@ -87,7 +95,7 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
       <div className="rejilla">
         <div className="tarjeta dato"><span className="etiqueta">En lista</span><span className="valor">{num(r.enLista)}</span><span className="detalle">{j.alcance.lotes.length ? j.alcance.lotes.join(', ') : 'todos los activos'}</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Vinieron</span><span className="valor">{num(r.vinieron)}</span><span className="detalle">{pct0} de la lista{r.fueraDeLista ? ` · ${num(r.fueraDeLista)} fuera de lista` : ''}{r.conBaja.length ? ` · Sin contar ${num(r.conBaja.length)} con baja` : ''}</span></div>
-        <div className="tarjeta dato"><span className="etiqueta">Faltan</span><span className="valor" style={{ color: r.faltan.length ? 'var(--rojo)' : undefined }}>{num(r.faltan.length)}</span><span className="detalle">En lista y todavía no pasaron</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Faltan</span><span className="valor" style={{ color: r.faltan.length ? 'var(--rojo)' : undefined }}>{num(r.faltan.length)}</span><span className="detalle">En lista y todavía no pasaron{faltasTropa.faltan.length > r.faltan.length ? ` · ${num(faltasTropa.faltan.length - r.faltan.length)} más de las otras tropas que vinieron` : ''}</span></div>
         {conLeche && <div className="tarjeta dato"><span className="etiqueta">Leche del día</span><span className="valor">{num(r.leche.litros, 1)} L</span><span className="detalle">{num(r.leche.enProduccion)} en producción · {num(r.leche.secas)} secas{r.leche.promedio !== null ? ` · ${num(r.leche.promedio, 1)} L por vaca` : ''}</span></div>}
         <div className="tarjeta dato"><span className="etiqueta">Trabajadas</span><span className="valor">{num(r.trabajadas)}</span><span className="detalle">{r.dia0 ? 'Calificadas Buena o Regular: entran al protocolo' : `${num(r.noTrabajadas)} vinieron sin trabajarse`}</span></div>
         {r.dia0 && <div className="tarjeta dato"><span className="etiqueta">Refugadas</span><span className="valor" style={{ color: r.refugadas ? 'var(--rojo)' : undefined }}>{num(r.refugadas)}</span><span className="detalle">{r.vinieron ? `${pct(r.refugadas, r.trabajadas + r.refugadas)} de las que vinieron a trabajarse` : ''}{r.noTrabajadas ? ` · ${num(r.noTrabajadas)} no se trabajaron` : ''}</span></div>}
@@ -166,34 +174,8 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
 
       <Asistentes suyas={suyas} porId={porId} j={j} />
 
-      <div className="fila" style={{ alignItems: 'stretch' }}>
-        <div className="panel" style={{ flex: '1 1 320px' }}>
-          <span className="etiqueta-seccion">La lista por tropa (incluye a los que vinieron de otras tropas)</span>
-          <TablaDatos sinCuenta alto="420px" filas={r.porLote} clave={(l) => l.lote} vacio="La lista está vacía." columnas={[
-            { titulo: 'Lote', valor: (l) => l.lote || 'Sin lote' },
-            { titulo: 'En lista', num: true, valor: (l) => l.enLista, celda: (l) => num(l.enLista) },
-            { titulo: 'Vinieron', num: true, valor: (l) => l.vinieron, celda: (l) => num(l.vinieron) },
-            { titulo: 'Faltan', num: true, valor: (l) => l.enLista - l.vinieron, celda: (l) => num(l.enLista - l.vinieron), clase: (l) => (l.enLista - l.vinieron ? 'resultado mal' : '') },
-          ]} />
-        </div>
-        <div className="panel" style={{ flex: '2 1 420px' }}>
-          <div className="fila" style={{ alignItems: 'center', justifyContent: 'space-between' }}>
-            <span className="etiqueta-seccion">Faltan ({num(r.faltan.length)})</span>
-            <button className="boton chico" onClick={() => setVerFaltan(!verFaltan)}>{verFaltan ? 'Ocultar' : 'Ver quiénes'}</button>
-          </div>
-          {verFaltan && (
-            <>
-              <div style={{ maxWidth: 420 }}><Buscador q={q} setQ={setQ} /></div>
-              <TablaDatos filas={faltan} clave={(a) => a.id} vacio="Ninguno." columnas={[
-                { titulo: 'Animal', valor: (a) => textoAnimal(a), celda: (a) => <ChipAnimal a={a} /> },
-                { titulo: 'Lote', valor: (a) => a.lote },
-                { titulo: 'Categoría', valor: (a) => a.categoria },
-                { titulo: 'Raza', valor: (a) => a.raza },
-              ]} />
-            </>
-          )}
-        </div>
-      </div>
+      {/* v0.9.22: la lista por tropa sin números negativos y quiénes faltan (de la lista y de las otras tropas que vinieron) */}
+      <FaltanJornada datos={datos} j={j} animalesDia={animalesDia} cambios={cambios} />
 
       <div className="panel">
         <span className="etiqueta-seccion">Pasadas: {textoCuenta(suyas, (p) => porId.get(p.animalId))}</span>

@@ -1154,3 +1154,36 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
 - Tipos nuevos de `eventos_trabajo`: secado, celo, ginecologia, caso, casoCerrado, curacion, hormonal, estadoProductivo
   (fuera de PESAJES: `TIPOS_FUERA_DE_PESAJES`). Sin migración ni cambios en Rust.
 - Manga: sin la loseta «Estado» (queda el aviso rojo de baja); loseta «Estado productivo» en las vacas de ordeño.
+
+## Quiénes faltan y ASISTENCIAS (01/11/2026; v0.9.22, IMG_85)
+- Pedido del dueño: en el AVANCE, «Faltan (20)» se veía en blanco (había que tocar «Ver quiénes») y «La lista por tropa» daba
+  números negativos (−335) en las tropas que vinieron sin estar elegidas; después de terminar una jornada que divide tropas,
+  cada animal contaba en su tropa NUEVA. Sistemas extensivos: quiere ver quiénes faltan (también de las otras tropas que
+  vinieron), la última vez que pasó cada uno y en qué trabajo, y un módulo de asistencias y cambios de tropa para los informes.
+- Reglas (`packages/reglas/src/asistencias.ts`, pruebas en `asistencias.test.ts`): `presencias` (pasadas de la manga + lo
+  del Excel que prueba que vino: pesos, CC, calificación, asistencias que no son «No asistió», días de protocolo, servicios,
+  diagnósticos, controles; lo de la manga no se cuenta dos veces), `ultimasPresencias`, `textoHace`; `cambiosDeTropa` (de la
+  auditoría: ediciones de animales con «lote» antes y después; «Al terminar la jornada/campaña «…»» si una pasada iba a esa
+  tropa con «Va a…» en los 7 días anteriores o un miembro de campaña tenía esa tropa de destino; si no, «A mano»),
+  `tropaEnFecha` / `animalesEnFecha` (la tropa de ese día = la de antes del primer cambio guardado desde esa fecha),
+  `resumenCambiosPorTropa`, `faltasDeJornada` (por tropa sin negativos: en la tropa, en la lista, vinieron de la lista,
+  vinieron fuera de lista, faltan de la lista, faltan del resto de las tropas de las que vino alguien; y la lista de faltan
+  con `deLaLista`), `faltasSeguidas` (jornadas terminadas, sueltas y con tropas o animales elegidos, en que estaba en la
+  lista y no vino, desde su última presencia).
+- Sin migración. Rust: `listar` acepta `auditoria_lotes` (`SQL_AUDITORIA_LOTES`, solo lectura, con prueba); `api.auditoriaTropas`
+  (si la app es vieja devuelve vacío); `simulado.ts` guarda la auditoría de `guardar_cambios`. `src/datos/asistencias.ts`:
+  `useCambiosTropa` (se vuelve a leer cuando cambian los animales), `usePresencias`, `excelHojas`.
+- AVANCE: cada animal en la tropa que tenía el día de la jornada (`animalesEnFecha` → `resumirJornada`); tarjeta Faltan con
+  «N más de las otras tropas que vinieron»; `jornada/FaltanJornada.tsx`: «La lista por tropa» nueva y «Quiénes faltan» siempre a
+  la vista (De la lista / De las otras tropas que vinieron / Todos, «Sin venir hace más de N días», buscador), con última vez
+  en la manga, hace cuántos días, en qué trabajo y faltas seguidas; Excel; **«Dejar aviso «Paradero por confirmar»»** a los que
+  se ven (alerta de la manga sin pasada: sale arriba de su ficha cuando vuelva a pasar, hasta «Visto»; no se repite si ya tiene
+  uno pendiente). La hoja «Faltan» del Excel de la jornada trae tropa, si era de la lista, última vez y trabajo.
+- Módulo **ASISTENCIAS** (`src/pantallas/Asistencias.tsx`, pantalla `asistencias`, en la barra lateral de INICIO):
+  Última asistencia (activos, filtro de tropa y días sin venir, veces en el último año, faltas seguidas, aviso de paradero,
+  Excel; tocar una fila abre su historial), Sin venir hace tiempo (lo mismo desde 90 días, con los que nunca pasaron),
+  Historial de un animal (cada vez que vino, jornadas de la app a las que faltó, cambios de tropa; Excel de 3 hojas) y Cambios
+  de tropa (por mes o desde/hasta, por tropa de o a, por cómo; resumen por tropa entraron/salieron/diferencia; Excel).
+- Límites: volver a importar el Excel no deja auditoría por animal (un cambio de tropa hecho en el Excel no se ve) y los
+  animales importados de nuevo cambian de id (sus cambios viejos salen «Animal que ya no está en la base»). Recorrido:
+  `scratchpad/rec/av/rec_av.py` (0 errores).

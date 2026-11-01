@@ -16,6 +16,8 @@ const NO_SE_ANULAN = new Set(['productos_sanitarios', 'jornadas', 'pasadas', 'al
 const TABLAS_ASOCEBU = ['asocebu_documentos', 'asocebu_estados', 'embriones_fiv', 'asocebu_plantillas'];
 const esManga = (f: Fila) => String(f.origen ?? '').startsWith('Manga');
 const config: Record<string, string> = {};
+/** Auditoría de los cambios de ANIMALES (como la tabla auditoria; v0.9.22 la lee ASISTENCIAS para los cambios de tropa). */
+const auditoria: Fila[] = [];
 const archivosRespaldo: { nombre: string; bytes: number; modificado: number }[] = [];
 
 function respaldar(nombre: string): string {
@@ -57,6 +59,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
           funciones: JSON.stringify(vivos('funciones').filter((f) => f.animal_id === a.id && !f.hasta).map((f) => f.funcion)),
         }));
       }
+      if (t === 'auditoria_lotes') return auditoria.filter((f) => String(f.detalle).includes('"lote"'));
       if (t in tablas) return t === 'importaciones' ? [...tablas[t]].reverse() : vivos(t);
       throw new Error('Tabla desconocida: ' + t);
     }
@@ -121,7 +124,9 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       for (const c of (d.cambios as { id: string; despues: Fila }[]) ?? []) {
         const a = anim.find((x) => x.id === c.id && !x.anulado);
         if (!a) throw new Error('No se encontró el animal ' + c.id);
+        const antes = (c as { antes?: Fila }).antes ?? {};
         Object.assign(a, c.despues);
+        auditoria.push({ id: auditoria.length + 1, fecha: String(d.cuando ?? ''), usuario: String(d.usuario ?? ''), accion: 'editar', tabla: 'animales', registro_id: c.id, detalle: JSON.stringify({ antes, despues: c.despues }) });
         cambiados++;
       }
       for (const f of (d.funcionesCerrar as { animal_id: string; funcion: string }[]) ?? []) {
