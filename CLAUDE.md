@@ -1209,3 +1209,28 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   editor, columna `separado_madre` que ya existía) o en una tropa de lechería (LACTANTES LECHERIA). `terneroAlPie` los
   deja fuera (aviso de la manga, filtro «Ternero al pie», análisis del protocolo); el bloque de cría dice «No tiene: su
   ternero …287 se separó de ella (está en LACTANTES LECHERIA)».
+## ANIMALES con más datos, Excel con estilos y gráfico, aviso de descarga (01/11/2026; v0.9.22)
+- Pedido del dueño: la tabla de ANIMALES con la mayor cantidad de datos relevantes (sin quitar nada) y un Excel con buen
+  aspecto (se lo manda a su jefe), con el gráfico de animales por tropa; animación al descargar en ANIMALES y en el AVANCE.
+- `src/datos/tablaAnimales.ts` (`datosTabla`, con caché como infoAnimal.ts): edad, último peso y su fecha, ganancia diaria
+  (dos últimos pesos con 7 días o más entre ellos), última CC y su fecha, último servicio (fecha, método, toro, trabajo),
+  último diagnóstico y su fecha, N.º de partos, ternero al pie (con su número y nacimiento), hijos vivos/muertos, abortos,
+  servicios seguidos sin ternero, candidata a descarte (`candidatasDe`), toro asignado, última calificación (Día 0), última
+  vez en la manga y en qué jornada, días sin venir al corral. En Animales.tsx `columnasCalculadas` (solo lectura; números
+  y fechas ordenan como tales; el ancho alcanza para leer el título). El «punto de partida» del historial lleva la fecha de
+  la importación y ya no cuenta como venida al corral (también en el filtro «Días sin venir», preguntar.ts).
+- `src/datos/xlsxEstilo.ts` (`libroConEstilo`): escritor propio de .xlsx (SheetJS comunitario no escribe estilos ni
+  gráficos). Arma el OOXML (hojas, estilos por papel de fila: titulo, subtitulo, seccion, encabezado, cebra, total, clave,
+  nota × formato general/fecha/%/entero/decimal; textos compartidos; fila y columna congeladas; autoFilter con
+  `_xlnm._FilterDatabase`; títulos repetidos al imprimir; celdas combinadas; gráfico de barras DrawingML con caché de
+  valores) y lo comprime con `XLSX.CFB` (el zip de SheetJS). Mismas celdas que exportar.ts (`{ t: 'n', v, z: 'dd/mm/yyyy' }`
+  = fecha, `z: '0%'`, `z: '#,##0'`). Verificado con SheetJS, openpyxl y LibreOffice (render con el gráfico y los colores).
+- `excelAnimales` (exportarAnimales.ts): hoja «Resumen» (cabaña, fecha, vista, filtros en palabras, lo principal, por tropa
+  con hembras/machos y gráfico a la derecha, por categoría, por raza, estado reproductivo) y hoja «Animales» con todas
+  las columnas de la tabla (chip congelado, filtros, filas alternadas; fechas y números de las columnas de
+  `FECHAS`/`NUMEROS` como tales; chip y registros como texto). `excelLista` (exportarSanidad.ts: Avance de la jornada,
+  listas de SANIDAD y otras) usa el mismo escritor: mismo contenido, con encabezado en color, chip congelado y filtros.
+- `src/componentes/avisoDescarga.ts` (sin React, un elemento en el body): «Preparando tu Excel…» (hoja con flecha que baja
+  y barra que corre) → «✓ Descargado: nombre.xlsx · Está en tu carpeta Descargas» (o la ruta en el escritorio), o el error.
+  Lo llama `api.guardarArchivo` (y `guardarExcel`, que ahora pasa por ella), así lo tienen todas las descargas;
+  `BotonExcel` lo muestra antes de armar el Excel (`dejarPintar`). Recorrido: `scratchpad/rec/rec_excel.py`.

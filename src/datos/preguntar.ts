@@ -31,7 +31,8 @@ export function extrasDeAnimales(d: DatosPregunta, alertas: Map<string, string[]
     o.productos.push({ producto: [e.producto, nombre.get(e.productoId) ?? ''].filter(Boolean).join(' · '), fecha: e.fecha });
   }
   // un día de protocolo al que faltó no cuenta como venida al corral
-  for (const e of d.eventos) { const o = x(e.animalId); if (o && !/falt|no asist|pendiente|se pas/i.test(e.resultado)) o.ultimaVez = mayor(o.ultimaVez, e.fecha); }
+  // v0.9.22: el «punto de partida» lleva la fecha de la importación: no es una venida al corral
+  for (const e of d.eventos) { const o = x(e.animalId); if (o && e.tipo !== 'punto_partida' && e.tipo !== 'recomendacion' && !/falt|no asist|pendiente|se pas/i.test(e.resultado)) o.ultimaVez = mayor(o.ultimaVez, e.fecha); }
   const fechaJ = new Map(d.jornadas.map((j) => [j.id, j.fecha]));
   for (const p of d.pasadas) { const o = x(p.animalId); if (o) o.ultimaVez = mayor(o.ultimaVez, fechaJ.get(p.jornadaId)); }
   const activos = new Set(d.animales.filter((a) => a.estado === 'Activo').map((a) => a.id));

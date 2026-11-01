@@ -15,6 +15,7 @@ import type {
 import type { ReglaVacuna } from '../../packages/reglas/src/vacunasObligatorias.ts';
 import { reglaAFila, reglaDeFila } from '../../packages/reglas/src/vacunasObligatorias.ts';
 import { simulado } from './simulado.ts';
+import { descargaEmpieza, descargaFallo, descargaLista } from '../componentes/avisoDescarga.ts';
 
 export const enEscritorio = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -222,19 +223,24 @@ export function guardarToros(datos: DatosToros): Promise<{ cambiados: number }> 
 }
 
 /** Guarda un Excel exportado: en la app, en la carpeta Descargas sin pisar otro (devuelve la ruta); en el navegador, lo descarga. */
-export async function guardarExcel(nombre: string, datos: Uint8Array): Promise<string> {
-  if (enEscritorio) return invoke<string>('guardar_archivo', { nombre, datos: Array.from(datos) });
-  const url = URL.createObjectURL(new Blob([new Uint8Array(datos)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = nombre;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-  return 'Descargas · ' + nombre;
+export function guardarExcel(nombre: string, datos: Uint8Array): Promise<string> {
+  return guardarArchivo(nombre, datos, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
 
 /** Guarda un archivo cualquiera (imagen, PDF…) en Descargas; en el navegador, lo descarga. */
 export async function guardarArchivo(nombre: string, datos: Uint8Array, tipo: string): Promise<string> {
+  // v0.9.22: aviso animado «Preparando…» → «✓ Descargado: nombre» en todas las descargas
+  descargaEmpieza(nombre);
+  try {
+    const ruta = await guardarSinAviso(nombre, datos, tipo);
+    descargaLista(nombre, ruta);
+    return ruta;
+  } catch (err) {
+    descargaFallo(textoError(err));
+    throw err;
+  }
+}
+async function guardarSinAviso(nombre: string, datos: Uint8Array, tipo: string): Promise<string> {
   if (enEscritorio) return invoke<string>('guardar_archivo', { nombre, datos: Array.from(datos) });
   const url = URL.createObjectURL(new Blob([new Uint8Array(datos)], { type: tipo }));
   const a = document.createElement('a');

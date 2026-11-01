@@ -5,6 +5,7 @@ import type { EdadCepa19, EventoSanidadResumen, Retiro } from '../../../packages
 import { CLAVE_PRUEBA_BRUCELOSIS, CLAVE_VACUNA_BRUCELOSIS, OPCIONES_REPETIR, edadCepa19, edadMeses, retirosVigentes, textoRepetir } from '../../../packages/reglas/src/sanidad.ts';
 import { diasEntre, fmt } from '../../../packages/reglas/src/texto.ts';
 import * as api from '../../datos/api.ts';
+import { dejarPintar, descargaEmpieza, descargaFallo } from '../../componentes/avisoDescarga.ts';
 import { normTitulo } from '../../../packages/reglas/src/columnas.ts';
 import type { Datos } from '../../App.tsx';
 import { conBaja } from '../../datos/identidad.ts';
@@ -167,11 +168,15 @@ export function BotonExcel({ texto = 'Descargar Excel', armar }: { texto?: strin
     setG(true);
     setMsg(null);
     try {
+      // v0.9.22: el aviso animado sale antes de armar el Excel (uno grande tarda unos segundos)
+      descargaEmpieza('archivo.xlsx');
+      await dejarPintar();
       const x = armar();
       const ruta = await api.guardarExcel(x.nombre, x.datos);
       setMsg({ ok: true, t: 'Excel guardado: ' + ruta });
     } catch (err) {
       setMsg({ ok: false, t: 'No se pudo guardar el Excel: ' + api.textoError(err) });
+      descargaFallo(api.textoError(err));
     } finally {
       setG(false);
     }
