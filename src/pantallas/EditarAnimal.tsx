@@ -45,6 +45,13 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
   const inicial = useMemo(() => (a ? Object.fromEntries(CAMPOS_ANIMAL.map((d) => [d.clave, d.clave === 'funciones' ? '' : d.texto(a as unknown as AnimalCampos)])) : {}), [a]);
   const [txt, setTxt] = useState<Record<string, string>>(inicial);
   const [funciones, setFunciones] = useState<string[]>(a?.funciones ?? []);
+  // pedido del 01/11/2026: el lote se elige de TODAS las tropas que existen (o se escribe una nueva)
+  const lotesTodos = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const x of datos.animales) if (x.lote?.trim()) n.set(x.lote.trim(), (n.get(x.lote.trim()) ?? 0) + (x.estado === 'Activo' ? 1 : 0));
+    return [...n.entries()].sort((p, q) => q[1] - p[1] || p[0].localeCompare(q[0])).map(([l, k]) => ({ lote: l, n: k }));
+  }, [datos.animales]);
+  const [loteNuevo, setLoteNuevo] = useState(false);
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -199,6 +206,29 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
       );
     }
     const cambiado = (txt[clave] ?? '') !== inicial[clave];
+    if (clave === 'lote') {
+      const v = txt.lote ?? '';
+      const existe = lotesTodos.some((x) => x.lote === v);
+      return (
+        <label key={clave} className={'campo-editar' + (errores[clave] ? ' error' : cambiado ? ' cambiado' : '')} title={d.ayuda}>
+          <span className="k">{d.titulo}</span>
+          {loteNuevo || (v && !existe) ? (
+            <span className="fila" style={{ gap: 6 }}>
+              <input type="text" autoFocus={loteNuevo} value={v} placeholder="Nombre de la tropa nueva" aria-label="Tropa nueva" onChange={(e) => setTxt({ ...txt, lote: e.currentTarget.value.toUpperCase() })} style={{ flex: 1, minWidth: 0 }} />
+              <button type="button" className="boton chico" onClick={() => { setLoteNuevo(false); setTxt({ ...txt, lote: inicial.lote ?? '' }); }}>Elegir de la lista</button>
+            </span>
+          ) : (
+            <select value={v} aria-label="Lote" onChange={(e) => { const x = e.currentTarget.value; if (x === '__nueva') { setLoteNuevo(true); setTxt({ ...txt, lote: '' }); } else setTxt({ ...txt, lote: x }); }}>
+              {!v && <option value="">—</option>}
+              {lotesTodos.map((x) => <option key={x.lote} value={x.lote}>{x.lote}{x.n ? ` (${x.n})` : ''}</option>)}
+              <option value="__nueva">+ Otra tropa (escribirla)…</option>
+            </select>
+          )}
+          {cambiado && <span className="suave">Antes: {inicial.lote || '—'}</span>}
+          {errores[clave] && <span className="err">{errores[clave]}</span>}
+        </label>
+      );
+    }
     return (
       <label key={clave} className={'campo-editar' + (errores[clave] ? ' error' : cambiado ? ' cambiado' : '')} title={d.ayuda}>
         <span className="k">{d.titulo}</span>

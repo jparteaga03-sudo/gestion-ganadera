@@ -499,6 +499,9 @@ td.resultado.falta { color: var(--ambar); }
 .tarea .label { font-size: 17px; font-weight: 700; }
 .tarea .estado { font-size: 13px; font-weight: 700; color: var(--texto-2); }
 .tarea.hecha .estado { color: #0f5132; }
+.tarea.refugada { background: #fdecea; border-color: #f1b0a8; }
+.tarea.refugada .ico { background: var(--rojo, #b42318); }
+.tarea.refugada .estado { color: #8a1c12; font-weight: 600; }
 .tarea .modulo-t { font-size: 12px; color: var(--texto-2); }
 .calif-botones { display: flex; gap: 6px; }
 .calif-botones button { flex: 1 1 0; min-height: 48px; border-radius: 8px; border: 2px solid; background: #fff; font-size: 18px; font-weight: 800; cursor: pointer; font-family: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; }
@@ -1521,6 +1524,14 @@ button.linea-preg:hover { background: #fff; }
 .campos-aislado label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 700; color: var(--texto-2); }
 .campos-aislado input, .campos-aislado select { height: 38px; font-size: 16px; padding: 0 10px; border: 1px solid var(--borde-fuerte); border-radius: 8px; font-family: inherit; }
 .campos-aislado .ancho { grid-column: 1 / -1; }
+.campos-aislado > * { min-width: 0; }
+.campos-aislado label > input, .campos-aislado label > select { width: 100%; box-sizing: border-box; }
+.campos-aislado label .suave { font-weight: 400; font-size: 12px; }
+.campos-aislado .dosis-unidad { display: flex; gap: 6px; }
+.campos-aislado .dosis-unidad input { flex: 1 1 auto; min-width: 0; }
+.campos-aislado .dosis-unidad select { flex: 0 0 110px; }
+.campos-aislado .fecha-auto { font-size: 13px; color: var(--texto-2); background: #fff; border: 1px solid #d6e2ec; border-radius: 8px; padding: 6px 10px; }
+.campos-aislado .fecha-auto b { color: var(--texto, #1d2733); font-family: var(--mono); }
 .resultado-aislado { display: flex; gap: 8px; }
 .resultado-aislado button { flex: 1; height: 42px; font-size: 16px; font-weight: 800; border-radius: 8px; border: 2px solid var(--borde-fuerte); background: #fff; cursor: pointer; }
 .resultado-aislado button.on.p { background: var(--verde-ok); border-color: var(--verde-ok); color: #fff; }
@@ -1546,3 +1557,8 @@ button.linea-preg:hover { background: #fff; }
 .caso-linea.abierto { border-left-color: #B42318; background: #FEF3F2; }
 .para-secar { display: inline-flex; align-items: center; gap: 6px; }
 .para-secar label { display: inline-flex; align-items: center; gap: 4px; }
+
+/* «SECAR A ESTA VACA» en la manga (01/11/2026) */
+.secar-vaca .boton-secar { background: #fff4e5; border-color: #c2410c; color: #9a3412; font-weight: 800; letter-spacing: .02em; }
+.secar-vaca .secada { display: inline-flex; gap: 8px; align-items: center; color: #9a3412; font-weight: 700; }
+.secar-vaca input { height: 34px; min-width: 260px; border: 1px solid var(--borde-fuerte); border-radius: 8px; padding: 0 8px; font: inherit; }

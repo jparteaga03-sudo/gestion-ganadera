@@ -1154,3 +1154,33 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
 - Tipos nuevos de `eventos_trabajo`: secado, celo, ginecologia, caso, casoCerrado, curacion, hormonal, estadoProductivo
   (fuera de PESAJES: `TIPOS_FUERA_DE_PESAJES`). Sin migración ni cambios en Rust.
 - Manga: sin la loseta «Estado» (queda el aviso rojo de baja); loseta «Estado productivo» en las vacas de ordeño.
+
+## Manga: Día 0 sin calificar, refugo con motivo, secar, sanitario aislado, lote, sonidos y toros nuevos (01/11/2026)
+- **Día 0 combinado con otros trabajos** (IMG_61): solo es refugo lo que el dueño marca Refugo, Preñada o Descarte. La que
+  pasa sin calificación (solo se pesó, se diagnosticó o se cambió de tropa) **no es refugo**: `situacionDia0` → tipo
+  `vino` («Sin calificación», o «Preñada» si se diagnosticó preñada sin calificar). `resumirJornada` la pone en
+  `sinEntrarLista` (píldora «Sin calif.» en la manga y nota en la tarjeta Refugadas del Avance); en REPRODUCCIÓN queda
+  «Vino sin aplicar» con «No entró al protocolo: …» (`eventosProtocoloManga`), no «Refugada».
+- **Tarea Día 0** (IMG_80): `trabajadaEn` de un trabajo con calificación solo es hecho con calificación (el peso o la CC
+  solos dicen «Falta la calificación»). Calificada Refugo/Preñada/Descarte: tarea en rojo con ✕ y «Refugo: Metritis · peso
+  · CC» al lado (no el ✓ verde).
+- **Motivos de refugo** (IMG_67, `MOTIVOS_REFUGO`): Preñada, Recién parida, Condición corporal baja, Ovarios inactivos,
+  Anestro profundo, Metritis, Canal estrecho, Enferma o en tratamiento, Temperamento peligroso, Animal geriátrico. Sin «Sin
+  cuerpo lúteo», «Problema de útero o vagina» ni «Vieja o sin dientes» (lo guardado así se sigue leyendo).
+- **Secar** (IMG_66): el trabajo aislado Control lechero de un animal es solo «Secar a esta vaca» con su motivo
+  (sugerencias `MOTIVOS_SECADO`) y la fecha de hoy fija (`secado.nota` = «Motivo: …»). En el control lechero de la manga,
+  botón «SECAR A ESTA VACA» (motivo, «Secar hoy», «Deshacer»): deja `secado` y la leche «Seca».
+- **Pesaje aislado** (IMG_59): ya tenía peso y CC separados (v0.9.16); ahora muestra «Fecha del registro: dd/mm/aaaa».
+- **Sanitario aislado** (IMG_77): un solo campo de producto con sugerencias del catálogo (si coincide es ese; si no, se
+  agrega a SANIDAD › Productos con clave `MANUAL-…` al guardar, `nuevoProducto` de la manga), dosis con unidad
+  (`UNIDADES_DOSIS`), vía de aplicación (`VIAS_APLICACION` → `TrabajoJornada.via`, en el detalle y `datos.via` del
+  evento), motivo con sugerencias (obligatorio en tratamiento), retiro de leche y de carne (si el producto del catálogo no
+  lo tiene, se le anota; si lo tiene, se muestra), fecha visible y el aviso de en qué módulo quedó.
+- **Lote con el lápiz** (IMG_76, EditarAnimal en la manga y en ANIMALES): lista con todas las tropas que existen (con
+  cuántos activos) y «+ Otra tropa (escribirla)…»; muestra «Antes: …»; se guarda y audita como cualquier cambio.
+- **Toros escritos en la manga** (IMG_92): el toro asignado o del servicio que no está en el catálogo se agrega solo a
+  REPRODUCCIÓN › Toros sin RGD (`torosNuevos` en src/datos/toros.ts, `torosAlCatalogo` en src/datos/torosCatalogo.ts;
+  auditoría «toro_nuevo»). No se repite por mayúsculas, acentos, espacios, alias ni «(sin RGD)»; «A / B» son dos.
+- **Sonidos** más fuertes y estridentes (ondas cuadrada + sierra, compresor, ganancia alta): nuevo = cuatro notas que suben;
+  ya pasó = dos pitidos iguales; no es de la jornada / con baja / no está = alarma grave que baja (tres golpes).
+- Recorrido: `scratchpad/rec/m_qa5.py` (capturas en `scratchpad/manga-qa/capturas/m*.png`).

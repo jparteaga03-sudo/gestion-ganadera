@@ -16,7 +16,7 @@ import type { TrabajoElegible } from '../../../packages/reglas/src/campanas.ts';
 import type { TrabajoJornada, VerManga } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import type { AnimalCampos } from '../../../packages/reglas/src/campos.ts';
 import { CAMPOS_ANIMAL, CATEGORIAS, RAZAS_APP, SEXOS, funcionesSugeridas, identificacionDe, leerFecha, tipoRegistroDe } from '../../../packages/reglas/src/campos.ts';
-import { fmt, hoyLocal, sumarDias } from '../../../packages/reglas/src/texto.ts';
+import { fmt, hoyLocal, mayusculaInicial, sumarDias } from '../../../packages/reglas/src/texto.ts';
 
 import type { Animal } from '../../datos/tipos.ts';
 import { nuevoId } from '../../datos/convertir.ts';
@@ -259,6 +259,16 @@ export function AltaManga({ leido, trabajo, fecha, lotes, crear, cancelar }: {
 /** Lo que dice el aviso animado al guardar un trabajo aislado: a qué módulo fue (v0.9.21). */
 export type AvisoGuardado = { modulo: string; texto: string };
 
+/** Unidades y vías para lo sanitario (trabajo aislado). */
+export const UNIDADES_DOSIS = ['ml', 'cc', 'g', 'mg', 'dosis', 'bolo', 'comprimidos', 'pomo'];
+export const VIAS_APLICACION = ['Subcutánea', 'Intramuscular', 'Intravenosa', 'Oral', 'Pour-on (sobre el lomo)', 'Tópica', 'Intramamaria', 'Intrauterina', 'Intranasal', 'Intradérmica'];
+const normProducto = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9%]+/g, ' ').trim();
+/** Días escritos: null si está vacío; undefined si no es un número entero ≥ 0. */
+const leerDias = (x: string): number | null | undefined => { const t = x.trim(); if (!t) return null; return /^\d{1,3}$/.test(t) ? Number(t) : undefined; };
+
+/** Motivos sugeridos al secar una vaca (se puede escribir cualquier otro). */
+export const MOTIVOS_SECADO = ['60 días antes del parto', 'Baja producción', 'Mastitis', 'Enferma o en tratamiento', 'Condición corporal baja', 'Fin de la lactancia'];
+
 /**
  * Trabajo aislado en la manga (v0.9.8): cualquier trabajo del catálogo (reproductivo, sanitario, pesaje, leche, ASOCEBÚ,
  * baja…) para el animal que está en la manga, aunque no sea de lo planeado para la jornada. Queda en su pasada.
@@ -267,7 +277,7 @@ export type AvisoGuardado = { modulo: string; texto: string };
  * enfermedad o problema (abre un caso) y la curación; el control lechero suma el secado. El botón es «Guardar» y avisa
  * a qué módulo va.
  */
-export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = 'Trabajo aislado para este animal', boton = 'Guardar', porAnimal = false, fecha = hoyLocal(), casosAbiertos = [] }: {
+export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = 'Trabajo aislado para este animal', boton = 'Guardar', porAnimal = false, fecha = hoyLocal(), casosAbiertos = [], nuevoProducto }: {
   productos: ProductoSanitario[]; agregar: (t: TrabajoJornada, valores?: Partial<DatosPasada>, aviso?: AvisoGuardado) => void; cerrar: () => void; inicial?: { clase: ClaseTrabajo; sub?: string } | null;
   /** Para un trabajo extra de todo un día del protocolo (v0.9.15). */
   titulo?: string; boton?: string;
@@ -275,12 +285,21 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = '
   porAnimal?: boolean; fecha?: string;
   /** Casos sanitarios abiertos del animal (para unirles un tratamiento o una curación). */
   casosAbiertos?: { id: string; texto: string }[];
+  /**
+   * Pedido del 01/11/2026: un producto escrito que no está en el catálogo se agrega a SANIDAD › Productos (con los días
+   * de retiro si se anotaron); a uno del catálogo sin retiro se le anota. Devuelve el id del producto (o null).
+   */
+  nuevoProducto?: (p: { id: string | null; nombre: string; tipo: string; retiroLeche: number | null; retiroCarne: number | null }) => Promise<string | null>;
 }) {
   const [clase, setClase] = useState<ClaseTrabajo | null>(inicial?.clase ?? null);
   const [sub, setSub] = useState<string>(inicial?.sub ?? '');
-  const [prod, setProd] = useState('');
   const [prodTxt, setProdTxt] = useState('');
   const [dosis, setDosis] = useState('');
+  const [unidad, setUnidad] = useState('ml');
+  const [via, setVia] = useState('');
+  const [retL, setRetL] = useState('');
+  const [retC, setRetC] = useState('');
+  const [guardando, setGuardando] = useState(false);
   const [detalle, setDetalle] = useState('');
   const [motivo, setMotivo] = useState('');
   const [error, setError] = useState('');
@@ -301,37 +320,54 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = '
   // un animal suelto: lo reproductivo de la manga no tiene protocolos (Día 0, inseminación, transferencia, aspiración)
   const REPRO_ANIMAL = ['diagnostico', 'aborto', 'celo', 'gineco', 'hormonal'];
   const cl = !cl0 ? null : porAnimal
-    ? { ...cl0, subs: (cl0.clase === 'reproductivo' ? cl0.subs.filter((x) => REPRO_ANIMAL.includes(x.sub)).sort((a, b) => REPRO_ANIMAL.indexOf(a.sub) - REPRO_ANIMAL.indexOf(b.sub)) : cl0.subs).map((x) => (x.sub === 'diagnostico' ? { ...x, nombre: 'Palpación rectal o ecografía', ayuda: 'Fecha, cómo se diagnosticó y el resultado.' } : x)) }
+    ? { ...cl0, subs: (cl0.clase === 'reproductivo' ? cl0.subs.filter((x) => REPRO_ANIMAL.includes(x.sub)).sort((a, b) => REPRO_ANIMAL.indexOf(a.sub) - REPRO_ANIMAL.indexOf(b.sub))
+      // pedido del 01/11/2026: en un animal suelto, de la leche solo hace falta secarla (con su motivo; la fecha es la de hoy)
+      : cl0.clase === 'leche' ? cl0.subs.filter((x) => x.sub === 'secado').map((x) => ({ ...x, nombre: 'Secar a esta vaca', ayuda: 'Queda Seca desde hoy. La función Ordeño no cambia.' }))
+        : cl0.subs).map((x) => (x.sub === 'diagnostico' ? { ...x, nombre: 'Palpación rectal o ecografía', ayuda: 'Fecha, cómo se diagnosticó y el resultado.' } : x)) }
     : { ...cl0, subs: cl0.subs.filter((x) => !x.soloAislado) };
   const s = cl ? cl.subs.find((x) => x.sub === sub) ?? cl.subs[0] : null;
   const repro = clase === 'reproductivo';
   const conProducto = clase === 'sanitario' && !!s && s.sub !== 'enfermedad' && s.sub !== 'curacion' || (repro && s?.sub === 'hormonal');
   const conValores = porAnimal && !!s && (clase === 'pesaje' || (repro && s.sub !== 'hormonal') || (clase === 'leche' && s.sub === 'secado') || (clase === 'sanitario' && (s.sub === 'enfermedad' || s.sub === 'curacion')));
-  const conFecha = conValores && (repro || clase === 'leche');
+  const conFecha = conValores && repro;
+  // un solo campo de producto: se escribe y sugiere del catálogo; si coincide con uno del catálogo, es ese
+  const prodCat = useMemo(() => { const k = normProducto(prodTxt); return k ? productos.find((p) => normProducto(p.nombre) === k) ?? null : null; }, [productos, prodTxt]);
   const ordenados = useMemo(() => {
     const tipo = s?.sub === 'hormonal' ? 'hormon' : (s?.sub ?? '').toLowerCase();
     return [...productos].sort((a, b) => Number((b.tipo ?? '').toLowerCase().includes(tipo)) - Number((a.tipo ?? '').toLowerCase().includes(tipo)) || a.nombre.localeCompare(b.nombre));
   }, [productos, s?.sub]);
   const elegirClase = (c: ClaseTrabajo) => {
     setClase(c);
-    setSub(c === 'reproductivo' && porAnimal ? 'diagnostico' : claseDe(c).subs.filter((x) => porAnimal || !x.soloAislado)[0].sub);
+    setSub(c === 'reproductivo' && porAnimal ? 'diagnostico' : c === 'leche' && porAnimal ? 'secado' : claseDe(c).subs.filter((x) => porAnimal || !x.soloAislado)[0].sub);
     setError('');
   };
-  const listo = () => {
-    if (!clase || !s) return;
+  const listo = async () => {
+    if (!clase || !s || guardando) return;
     const t = nuevoTrabajo(clase, s.sub);
     let aviso: AvisoGuardado = { modulo: clase === 'sanitario' ? 'SANIDAD' : clase === 'reproductivo' ? 'REPRODUCCIÓN' : clase === 'pesaje' ? 'PESAJES' : clase === 'leche' ? 'PRODUCCIÓN LECHERA' : clase === 'asocebu' ? 'ASOCEBÚ' : clase === 'baja' ? 'BAJAS' : 'JORNADA', texto: s.nombre };
     if (conProducto) {
-      const p = productos.find((x) => x.id === prod);
-      const nombre = p?.nombre ?? prodTxt.trim();
+      const p = prodCat;
+      const nombre = p?.nombre ?? prodTxt.trim().toUpperCase();
       if (!nombre) { setError('Elige o escribe el producto.'); return; }
       const tipo = s.sub === 'hormonal' ? 'Tratamiento' : s.sub;
       if ((tipo === 'Tratamiento') && !motivo.trim()) { setError('Escribe el motivo del tratamiento (qué tiene el animal).'); return; }
-      t.producto = { id: p?.id ?? null, nombre, tipo, dosis: dosis.trim() || p?.dosis || '' };
+      const rl = leerDias(retL), rc = leerDias(retC);
+      if (rl === undefined || rc === undefined) { setError('Días de retiro: escribe un número de días (0 si no tiene).'); return; }
+      const dTxt = dosis.trim() ? (/^[\d.,]+$/.test(dosis.trim()) ? `${dosis.trim()} ${unidad}` : dosis.trim()) : '';
+      let id = p?.id ?? null;
+      // al catálogo: el producto escrito que no estaba, o los días de retiro que le faltaban
+      if (nuevoProducto && tipo !== 'Prueba' && (!p || (rl !== null && p.retiroLeche === null) || (rc !== null && p.retiroCarne === null))) {
+        setGuardando(true);
+        try { id = (await nuevoProducto({ id, nombre, tipo, retiroLeche: rl, retiroCarne: rc })) ?? id; }
+        catch (err) { setError('No se pudo agregar el producto al catálogo: ' + String(err)); setGuardando(false); return; }
+        setGuardando(false);
+      }
+      t.producto = { id, nombre, tipo, dosis: dTxt || p?.dosis || '' };
+      if (via) t.via = via;
       if (motivo.trim()) t.motivo = motivo.trim();
       if (caso) t.caso = caso;
       if (s.sub === 'hormonal') { t.hormonal = true; t.nombre = `Tratamiento hormonal · ${nombre}`; aviso = { modulo: 'SANIDAD y REPRODUCCIÓN', texto: `Tratamiento hormonal: ${nombre}` }; }
-      else aviso = { modulo: 'SANIDAD', texto: `${s.nombre}: ${nombre}${caso ? ' · Unido al caso abierto' : ''}` };
+      else aviso = { modulo: 'SANIDAD', texto: `${s.nombre}: ${nombre}${t.producto.dosis ? ` · ${t.producto.dosis}` : ''}${via ? ` · Vía ${via.toLowerCase()}` : ''}${caso ? ' · Unido al caso abierto' : ''}${!p && nuevoProducto && tipo !== 'Prueba' ? ' · Agregado al catálogo de productos' : ''}` };
     }
     if (detalle.trim() && !conValores) t.detalle = detalle.trim();
     if (!conValores) { agregar(t, {}, aviso); return; }
@@ -354,17 +390,22 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = '
     }
     if (s.sub === 'curacion') {
       if (!parte) { setError('Elige la parte del cuerpo.'); return; }
-      const p = productos.find((x) => x.id === prod);
+      const p = prodCat;
       const nombre = p?.nombre ?? prodTxt.trim();
       if (!nombre) { setError('Elige o escribe el producto que se usó.'); return; }
       t.nombre = `Curación · ${parte}`;
       agregar(t, { curaciones: [{ id: nuevoId(), trabajo: t.id, parte, producto: nombre, caso: caso || null }] }, { modulo: 'SANIDAD', texto: `Curación: ${parte} con ${nombre}${caso ? ' · Unida al caso abierto' : ''}` });
       return;
     }
+    if (s.sub === 'secado') {
+      const m = motivo.trim();
+      t.nombre = 'Secar a esta vaca';
+      agregar(t, { secado: { fecha, nota: m ? `Motivo: ${m}` : '' } }, { modulo: 'PRODUCCIÓN LECHERA', texto: `Seca desde el ${fmt(fecha)}${m ? ` · ${m}` : ''} (sigue siendo de ordeño)` });
+      return;
+    }
     const f = leerFecha(fechaA.trim());
     if (!f) { setError('Escribe la fecha como dd/mm/aaaa.'); return; }
     if (f > hoyLocal()) { setError('La fecha no puede ser de después de hoy.'); return; }
-    if (s.sub === 'secado') { agregar(t, { secado: { fecha: f, nota: detalle.trim() } }, { modulo: 'PRODUCCIÓN LECHERA', texto: `Seca desde el ${fmt(f)} (sigue siendo de ordeño)` }); return; }
     if (s.sub === 'aborto') { agregar(t, { aborto: { fecha: f, nota: detalle.trim() } }, { modulo: 'REPRODUCCIÓN', texto: `Aborto el ${fmt(f)}` }); return; }
     if (s.sub === 'celo') { agregar(t, { celo: { fecha: f, nota: detalle.trim() } }, { modulo: 'REPRODUCCIÓN', texto: `Celo observado el ${fmt(f)}` }); return; }
     if (s.sub === 'gineco') {
@@ -391,14 +432,14 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = '
     </label>
   );
   const listaProductos = (
-    <>
-      <select value={prod} aria-label="Producto" onChange={(e) => setProd(e.currentTarget.value)} style={{ flex: '1 1 220px' }}>
-        <option value="">Elige el producto del catálogo…</option>
-        {ordenados.map((p) => <option key={p.id} value={p.id}>{p.nombre}{p.tipo ? ` (${p.tipo.toLowerCase()})` : ''}</option>)}
-      </select>
-      {!prod && <input value={prodTxt} placeholder="o escríbelo" aria-label="Producto escrito" onChange={(e) => setProdTxt(e.currentTarget.value)} style={{ flex: '1 1 160px' }} />}
-    </>
+    <label className="ancho">Producto
+      <input value={prodTxt} list="productos-aislado" autoFocus placeholder="Escribe o elige del catálogo" aria-label="Producto" onChange={(e) => setProdTxt(e.currentTarget.value)} />
+      <datalist id="productos-aislado">{ordenados.map((p) => <option key={p.id} value={p.nombre}>{p.tipo ? mayusculaInicial(p.tipo) : ''}</option>)}</datalist>
+      <span className="suave">{!prodTxt.trim() ? '' : prodCat ? `Del catálogo${prodCat.tipo ? ` · ${mayusculaInicial(prodCat.tipo)}` : ''}${prodCat.dosis ? ` · Dosis habitual ${prodCat.dosis}` : ''}` : nuevoProducto ? 'No está en el catálogo: se agrega al guardar.' : 'No está en el catálogo.'}</span>
+    </label>
   );
+  const esPrueba = s?.sub === 'Prueba';
+  const retiroTxt = (n: number | null) => (n === null ? 'Falta anotarlo' : n === 0 ? 'No tiene' : `${n} ${n === 1 ? 'día' : 'días'}`);
   return (
     <div className="aislado-manga" role="dialog" aria-label="Trabajo aislado">
       <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
@@ -415,20 +456,55 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = '
       )}
       {s && <span className="suave">{s.ayuda}</span>}
       {conProducto && (
-        <div className="fila" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <div className="campos-aislado sanitario">
           {listaProductos}
-          <input value={dosis} placeholder="Dosis (ej. 5 ml)" aria-label="Dosis" onChange={(e) => setDosis(e.currentTarget.value)} style={{ flex: '0 1 140px' }} />
-          {(s?.sub === 'Tratamiento' || s?.sub === 'hormonal') && (
-            <input value={motivo} placeholder={s?.sub === 'hormonal' ? 'Motivo: para qué (ej. metritis, sincronizar celo, quiste)' : 'Motivo del tratamiento: qué tiene (ej. mastitis, pietín, diarrea)'} aria-label="Motivo del tratamiento" onChange={(e) => setMotivo(e.currentTarget.value)} style={{ flex: '1 1 100%' }} />
+          {!esPrueba && (
+            <>
+              <label>Dosis
+                <span className="dosis-unidad">
+                  <input value={dosis} inputMode="decimal" placeholder={prodCat?.dosis || 'Ej. 5'} aria-label="Dosis" onChange={(e) => setDosis(e.currentTarget.value)} />
+                  <select value={unidad} aria-label="Unidad de la dosis" onChange={(e) => setUnidad(e.currentTarget.value)}>{UNIDADES_DOSIS.map((u) => <option key={u}>{u}</option>)}</select>
+                </span>
+              </label>
+              <label>Vía de aplicación
+                <select value={via} aria-label="Vía de aplicación" onChange={(e) => setVia(e.currentTarget.value)}>
+                  <option value="">Sin indicar</option>{VIAS_APLICACION.map((v) => <option key={v}>{v}</option>)}
+                </select>
+              </label>
+            </>
           )}
+          {(s?.sub === 'Tratamiento' || s?.sub === 'hormonal') && (
+            <label className="ancho">{s?.sub === 'hormonal' ? 'Para qué (motivo)' : 'Motivo del tratamiento (qué tiene)'}
+              <input value={motivo} list="motivos-tratamiento" placeholder={s?.sub === 'hormonal' ? 'Ej. metritis, sincronizar celo, quiste' : 'Ej. mastitis, pietín, diarrea'} aria-label="Motivo del tratamiento" onChange={(e) => setMotivo(e.currentTarget.value)} />
+              <datalist id="motivos-tratamiento">{ENFERMEDADES.filter((x) => x !== 'Otro').map((x) => <option key={x} value={x} />)}</datalist>
+            </label>
+          )}
+          {!esPrueba && (!nuevoProducto || (prodCat && prodCat.retiroLeche !== null && prodCat.retiroCarne !== null) ? (prodCat && (
+            <span className="suave ancho">Retiro (del catálogo): Leche {retiroTxt(prodCat.retiroLeche)} · Carne {retiroTxt(prodCat.retiroCarne)}</span>
+          )) : (
+            <>
+              <label>Retiro de leche (días)<input value={retL} inputMode="numeric" placeholder={prodCat?.retiroLeche != null ? String(prodCat.retiroLeche) : 'Opcional'} aria-label="Días de retiro de leche" onChange={(e) => setRetL(e.currentTarget.value)} /></label>
+              <label>Retiro de carne (días)<input value={retC} inputMode="numeric" placeholder={prodCat?.retiroCarne != null ? String(prodCat.retiroCarne) : 'Opcional'} aria-label="Días de retiro de carne" onChange={(e) => setRetC(e.currentTarget.value)} /></label>
+            </>
+          ))}
           {elegirCaso}
+          <span className="fecha-auto ancho">Fecha: <b>{fmt(fecha)}</b> · Queda en SANIDAD{s?.sub === 'hormonal' ? ' y en REPRODUCCIÓN' : ''}.</span>
+        </div>
+      )}
+      {conValores && clase === 'leche' && s?.sub === 'secado' && (
+        <div className="campos-aislado">
+          <label className="ancho">Motivo del secado
+            <input value={motivo} autoFocus list="motivos-secado" placeholder="Ej. 60 días antes del parto, baja producción, mastitis" aria-label="Motivo del secado" onChange={(e) => setMotivo(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') void listo(); }} />
+            <datalist id="motivos-secado">{MOTIVOS_SECADO.map((x) => <option key={x} value={x} />)}</datalist>
+          </label>
+          <span className="fecha-auto ancho">Fecha: <b>{fmt(fecha)}</b> (hoy, se pone sola)</span>
         </div>
       )}
       {conValores && clase === 'pesaje' && (
         <div className="campos-aislado">
-          <label>Peso (kg)<input value={pesoA} inputMode="decimal" autoFocus placeholder="Ej. 412" aria-label="Peso del trabajo aislado" onChange={(e) => setPesoA(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') listo(); }} /></label>
-          <label>Condición corporal (1 a 5)<input value={ccA} inputMode="decimal" placeholder="Ej. 3,2" aria-label="Condición corporal del trabajo aislado" onChange={(e) => setCcA(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') listo(); }} /></label>
-          <span className="suave ancho">Se guardan en PESAJES (peso y condición corporal) con la fecha de hoy.</span>
+          <label>Peso (kg)<input value={pesoA} inputMode="decimal" autoFocus placeholder="Ej. 412" aria-label="Peso del trabajo aislado" onChange={(e) => setPesoA(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') void listo(); }} /></label>
+          <label>Condición corporal (1 a 5)<input value={ccA} inputMode="decimal" placeholder="Ej. 3,2" aria-label="Condición corporal del trabajo aislado" onChange={(e) => setCcA(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') void listo(); }} /></label>
+          <span className="fecha-auto ancho">Fecha del registro: <b>{fmt(fecha)}</b> · Se guardan en PESAJES (peso y condición corporal).</span>
         </div>
       )}
       {conValores && clase === 'sanitario' && s?.sub === 'enfermedad' && (
@@ -453,7 +529,7 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = '
               <option value="">Elige…</option>{PARTES_CUERPO.map((x) => <option key={x}>{x}</option>)}
             </select>
           </label>
-          <div className="fila ancho" style={{ gap: 8, flexWrap: 'wrap' }}>{listaProductos}</div>
+          {listaProductos}
           {elegirCaso}
           <span className="suave ancho">La fecha se pone sola (la de hoy).</span>
         </div>
@@ -483,15 +559,14 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = '
             </label>
           )}
           {s?.sub === 'gineco' && hallazgo && hallazgo !== SIN_HALLAZGOS && <span className="suave ancho">Abre un caso en SANIDAD con su alerta, hasta que se marque «Resuelto».</span>}
-          {s?.sub === 'secado' && <span className="suave ancho">Queda Seca desde esa fecha. La función Ordeño no cambia.</span>}
         </div>
       )}
-      {clase && !conProducto && clase !== 'pesaje' && !(conValores && s?.sub === 'diagnostico') && (
+      {clase && !conProducto && clase !== 'pesaje' && !(conValores && s?.sub === 'diagnostico') && s?.sub !== 'secado' && (
         <input value={detalle} placeholder={s?.sub === 'aborto' ? 'Nota (opcional): qué se vio, cuántos meses tenía…' : conValores ? 'Nota (opcional)' : 'Detalle (opcional)'} aria-label="Detalle del trabajo aislado" onChange={(e) => setDetalle(e.currentTarget.value)} />
       )}
       {clase === 'pesaje' && !conValores && <input value={detalle} placeholder="Detalle (opcional)" aria-label="Detalle del trabajo aislado" onChange={(e) => setDetalle(e.currentTarget.value)} />}
       {error && <span className="rojo-txt">{error}</span>}
-      <button type="button" className="boton primario" disabled={!clase} onClick={listo}>{boton}</button>
+      <button type="button" className="boton primario" disabled={!clase || guardando} onClick={() => void listo()}>{guardando ? 'Guardando…' : boton}</button>
     </div>
   );
 }

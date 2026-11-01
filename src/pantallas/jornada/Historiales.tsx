@@ -1,6 +1,7 @@
 // La ficha corta de la manga: los cuatro botones (reproducción, sanidad, pesos, leche) abren su historial encima de la
 // manga, sin perder la pasada; la línea de asistencias al último protocolo; la familia (ternero al pie, madre, padre,
 // donante y receptora, hijos) y el estado de registro en ASOCEBÚ.
+import { torosAlCatalogo } from '../../datos/torosCatalogo.ts';
 import { useState } from 'react';
 import type { Familia } from '../../../packages/reglas/src/familia.ts';
 import type { ClaseTrabajo, DiaPlan } from '../../../packages/reglas/src/tipoTrabajo.ts';
@@ -449,6 +450,7 @@ export function LineaToroAsignado({ animal, asignado, opciones, fecha, jornada, 
   const guardar = async (toro: string) => {
     try {
       await api.guardarTrabajos(datosToroAsignado([{ animalId: animal.id, toro }], fecha, `Manga · ${jornada}`, datos.info?.ultimaImportacion?.id ?? datos.importaciones[0]?.id ?? null, { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' }));
+      if (toro.trim()) await torosAlCatalogo(datos.toros, [toro], { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' });
       await recargar();
       setEditando(false);
       setError('');

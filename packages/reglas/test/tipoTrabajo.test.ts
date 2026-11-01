@@ -93,6 +93,7 @@ test('«trabajado en» un trabajo de una jornada con varios', () => {
   assert.equal(trabajadaEn(pesaje, pasada('p', 'a', { peso: 300 }).datos), true);
   assert.equal(trabajadaEn(pesaje, pasada('p', 'a', {}).datos), false);
   assert.equal(trabajadaEn(dia0, pasada('p', 'a', { calif: 'Refugo', noTrab: { motivo: 'Preñada', refugo: true } }).datos), true, 'el refugo se trabajó');
+  assert.equal(trabajadaEn(dia0, pasada('p', 'a', { peso: 410, cc: 3 }).datos), false, 'Día 0: sin calificación no está hecho (01/11/2026)');
   const el = trabajosElegibles({
     jornadas: [{ id: 'j1', nombre: j.nombre, fecha: j.fecha, actividades: j.actividades }], campanas: [], repro: [], sanidad: [], trabajos: [],
     pasadas: [pasada('p1', 'a1', { hechos: ['v1'], peso: 300 }), pasada('p2', 'a2', { peso: 280 })],

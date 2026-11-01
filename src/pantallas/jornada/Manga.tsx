@@ -21,9 +21,11 @@ import { ultimaPrueba } from '../../../packages/reglas/src/sanidad.ts';
 import { fmt, mayusculaInicial } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import * as api from '../../datos/api.ts';
-import { datosCampanaCambio, datosPasada, nuevoId } from '../../datos/convertir.ts';
+import { ahoraLocal, datosCampanaCambio, datosPasada, nuevoId } from '../../datos/convertir.ts';
+import { normTitulo } from '../../../packages/reglas/src/columnas.ts';
 import { partesChip, registroDe } from '../../datos/identidad.ts';
 import { indiceToros } from '../../datos/toros.ts';
+import { torosAlCatalogo } from '../../datos/torosCatalogo.ts';
 import { indiceFamilia } from '../../../packages/reglas/src/familia.ts';
 import { estadosActuales } from '../../../packages/reglas/src/asocebu.ts';
 import { leerAsocebu } from '../../datos/asocebu.ts';
@@ -49,7 +51,7 @@ import type { TrabajoJornada } from '../../../packages/reglas/src/tipoTrabajo.ts
 import { cambiosParaGuardar } from '../../datos/convertir.ts';
 import { EditorAnimal } from '../editorContexto.ts';
 import { useTrabajos } from './Campanas.tsx';
-import { AgregarAislado, AltaManga, CampoTecnico, TrabajosManga, VerExtras } from './MangaTrabajos.tsx';
+import { AgregarAislado, AltaManga, CampoTecnico, MOTIVOS_SECADO, TrabajosManga, VerExtras } from './MangaTrabajos.tsx';
 import type { AvisoGuardado } from './MangaTrabajos.tsx';
 import { infoAnimales } from '../../datos/infoAnimal.ts';
 import { casoAbierto, textoCaso } from '../../../packages/reglas/src/casos.ts';
@@ -145,6 +147,9 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   })();
   // v0.9.4: pregunta de secar (menos de 6 L/día) abierta para esta pasada; las que respondieron «No»
   const [preguntaSecar, setPreguntaSecar] = useState<string | null>(null);
+  // «SECAR A ESTA VACA» con su motivo (01/11/2026): la pasada en la que se abrió y el motivo escrito
+  const [secarEn, setSecarEn] = useState<string | null>(null);
+  const [secarMotivo, setSecarMotivo] = useState('');
   const [noSecar, setNoSecar] = useState<Set<string>>(new Set());
   const [opuTxt, setOpuTxt] = useState({ a: '', v: '' });
   const amRef = useRef<HTMLInputElement>(null);
@@ -206,27 +211,48 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const extraPasada = useRef<{ id: string } | null>(null);
   useEffect(() => { enfocarScan(); }, [enfocarScan]);
 
-  /** Un sonido corto al leer: dos tonos que suben = animal nuevo; dos iguales = ya pasó hoy; uno grave = no aplica o no está. */
+  /**
+   * Sonido al leer (pedido del 01/11/2026: más estridente y fuerte, que se oiga en la manga): cuatro notas que suben =
+   * animal nuevo de la jornada; dos pitidos iguales = ya pasó hoy; alarma grave que baja (tres golpes) = no es de la
+   * jornada, tiene baja o no está. Ondas cuadradas y de sierra mezcladas, con un compresor para que suene fuerte sin
+   * romperse, y cada nota termina con su caída (no se corta).
+   */
   const sonar = useCallback((tipo: 'nuevo' | 'repetido' | 'error') => {
     if (!sonido) return;
     try {
       const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const ctx = audio.current ?? (audio.current = new Ctx());
       if (ctx.state === 'suspended') void ctx.resume();
-      const notas: [number, number, number][] = tipo === 'nuevo' ? [[880, 0, 0.09], [1320, 0.1, 0.14]] : tipo === 'repetido' ? [[700, 0, 0.1], [700, 0.15, 0.1]] : [[200, 0, 0.38]];
-      for (const [f, t0, dur] of notas) {
-        const o = ctx.createOscillator();
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -18; comp.knee.value = 6; comp.ratio.value = 8; comp.attack.value = 0.002; comp.release.value = 0.12;
+      const maestro = ctx.createGain();
+      maestro.gain.value = 1.6;
+      comp.connect(maestro);
+      maestro.connect(ctx.destination);
+      // [frecuencia inicial, frecuencia final, inicio, duración]
+      const notas: [number, number, number, number][] = tipo === 'nuevo'
+        ? [[1046, 1046, 0, 0.11], [1318, 1318, 0.11, 0.11], [1568, 1568, 0.22, 0.11], [2093, 2093, 0.33, 0.3]]
+        : tipo === 'repetido'
+          ? [[988, 988, 0, 0.2], [988, 988, 0.3, 0.2]]
+          : [[260, 150, 0, 0.26], [260, 150, 0.32, 0.26], [240, 110, 0.64, 0.5]];
+      const ondas: OscillatorType[] = tipo === 'error' ? ['sawtooth', 'square'] : ['square', 'sawtooth'];
+      for (const [f0, f1, t0, dur] of notas) {
+        const t = ctx.currentTime + 0.02 + t0;
         const g = ctx.createGain();
-        o.type = tipo === 'error' ? 'square' : 'sine';
-        o.frequency.value = f;
-        const t = ctx.currentTime + t0;
         g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(tipo === 'error' ? 0.18 : 0.4, t + 0.01);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-        o.connect(g);
-        g.connect(ctx.destination);
-        o.start(t);
-        o.stop(t + dur + 0.03);
+        g.gain.linearRampToValueAtTime(0.5, t + 0.008);
+        g.gain.setValueAtTime(0.5, t + dur - 0.04);
+        g.gain.linearRampToValueAtTime(0.0001, t + dur);
+        g.connect(comp);
+        ondas.forEach((w, k) => {
+          const o = ctx.createOscillator();
+          o.type = w;
+          o.frequency.setValueAtTime(f0 * (k ? 1.006 : 1), t);
+          if (f1 !== f0) o.frequency.linearRampToValueAtTime(f1 * (k ? 1.006 : 1), t + dur);
+          o.connect(g);
+          o.start(t);
+          o.stop(t + dur + 0.05);
+        });
       }
     } catch { /* sin audio en este equipo */ }
   }, [sonido]);
@@ -388,6 +414,9 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     const q: Pasada = { ...p, datos: { ...p.datos, ...cambios } };
     setActual(q);
     void guardar(q);
+    // 01/11/2026: el toro escrito que no está en el catálogo se agrega solo a REPRODUCCIÓN › Toros
+    const torosTxt = [cambios.toro ?? '', cambios.servicio?.toro ?? ''].filter((x) => x.trim());
+    if (torosTxt.length) void torosAlCatalogo(datos.toros, torosTxt, equipo).then((n) => { if (n) void recargar(); }).catch((err) => setErrorGuardar('No se agregó el toro al catálogo: ' + api.textoError(err)));
   };
 
   /** Un trabajo aislado para este animal: queda en su pasada (lo sanitario y el solo check, ya marcados como hechos). */
@@ -413,6 +442,28 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
       else if (c.calif) califRef.current?.focus();
       else scanRef.current?.focus();
     }, 60);
+  };
+  /** Pedido del 01/11/2026: el producto escrito que no estaba va al catálogo de SANIDAD (y el retiro que le faltaba). */
+  const nuevoProductoManga = async (p: { id: string | null; nombre: string; tipo: string; retiroLeche: number | null; retiroCarne: number | null }): Promise<string | null> => {
+    const cuando = ahoraLocal();
+    if (p.id) {
+      const ya = datos.productos.find((x) => x.id === p.id);
+      const despues: Record<string, unknown> = {};
+      if (ya && ya.retiroLeche === null && p.retiroLeche !== null) despues.retiro_leche = p.retiroLeche;
+      if (ya && ya.retiroCarne === null && p.retiroCarne !== null) despues.retiro_carne = p.retiroCarne;
+      if (Object.keys(despues).length) { await api.guardarProductos({ cuando, usuario: '', nuevos: [], cambios: [{ id: p.id, despues }] }); await recargar(); }
+      return p.id;
+    }
+    const clave = 'MANUAL-' + normTitulo(p.nombre).replace(/ /g, '-');
+    const ya = datos.productos.find((x) => x.clave === clave);
+    if (ya) return ya.id;
+    const id = nuevoId();
+    await api.guardarProductos({
+      cuando, usuario: '', cambios: [],
+      nuevos: [{ id, cabana_id: equipo.cabanaId, clave, nombre: p.nombre, tipo: p.tipo, laboratorio: '', dosis: '', retiro_leche: p.retiroLeche, retiro_carne: p.retiroCarne, nota: 'Agregado desde la manga', creado_en: cuando, creado_por: '', dispositivo_id: equipo.dispositivoId, anulado: 0 }],
+    });
+    await recargar();
+    return id;
   };
   const quitarAislado = (id: string) => {
     if (!actual) return;
@@ -590,6 +641,21 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     setPreguntaSecar(null);
     enfocarScan();
   };
+  /** Secar a esta vaca hoy, con su motivo: queda Seca desde hoy (la función Ordeño no cambia). */
+  const confirmarSecar = () => {
+    if (!actual) return;
+    const l = actual.datos.leche ?? { am: null, pm: null };
+    const m = secarMotivo.trim();
+    cambiar(actual, { secado: { fecha: j.fecha, nota: m ? `Motivo: ${m}` : '' }, leche: { am: l.am ?? null, pm: l.pm ?? null, seca: true } });
+    setSecarEn(null);
+    setSecarMotivo('');
+    enfocarScan();
+  };
+  const deshacerSecar = () => {
+    if (!actual) return;
+    const l = actual.datos.leche;
+    cambiar(actual, { secado: null, leche: l && (l.am !== null || l.pm !== null) ? { am: l.am, pm: l.pm, seca: false } : null });
+  };
   const marcarSeca = () => {
     if (!actual) return;
     setAmTxt('');
@@ -690,11 +756,20 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
               : k === 'celo' ? (x.celo?.fecha ? `el ${fmt(x.celo.fecha)}` : '') : k === 'gineco' ? (x.gineco ? `${x.gineco.hallazgo}${x.gineco.caso ? ' · caso abierto' : ''}` : '')
                 : k === 'enfermedad' ? (x.casos ?? []).filter((c) => c.trabajo === t.id).map((c) => `${c.enfermedad}${c.parte ? ` (${c.parte})` : ''}`).join(', ')
                   : k === 'curacion' ? (x.curaciones ?? []).filter((c) => c.trabajo === t.id).map((c) => `${c.parte}: ${c.producto}`).join(', ') : k === 'tropa' ? (x.tropa ?? '') : k === 'baja' ? (x.baja ?? '') : k === 'alta' ? (x.alta ? 'nuevo' : '') : k === 'asocebu' ? (x.asocebu ? 'revisado' : '') : '').filter(Boolean);
+    // Día 0 (01/11/2026): sin calificación no está hecho (aunque tenga peso o CC); el refugo dice su motivo al lado
+    if (t.datos.includes('calif') && x.calif && x.calif !== 'Buena' && x.calif !== 'Regular') {
+      const m = (x.noTrab?.motivo || x.descarte?.motivo || '').trim();
+      const r = x.calif === 'Preñada' ? 'Refugo: Preñada' : `${x.calif}${m ? ': ' + m : ''}`;
+      return `Refugo: ${[r, ...v.filter((y) => y !== x.calif)].join(' · ')}`;
+    }
+    if (t.datos.includes('calif') && !x.calif) return `Pendiente${v.length ? ' · ' + v.join(' · ') + ' · Falta la calificación' : ''}`;
     return trabajadaEn(t, x) ? `Hecho: ${v.join(' · ') || '✓'}` : 'Pendiente';
   };
+  /** Día 0 calificado Refugo, Preñada o Descarte: no es un ✓ de trabajada. */
+  const refugadaEn = (t: TrabajoJornada, x: DatosPasada) => t.datos.includes('calif') && !!x.calif && x.calif !== 'Buena' && x.calif !== 'Regular';
   const tareas = d ? [
-    ...tsA.filter((t) => t.clase !== 'asistencia').map((t) => ({ k: t.id, label: nombreTrabajo(t), modulo: t.clase, hecha: trabajadaEn(t, d), estado: estadoTrabajo(t, d), aislado: (d.extras ?? []).some((x) => x.id === t.id), check: soloCheck(t) || (t.clase === 'sanitario' && !t.datos.includes('enfermedad') && !t.datos.includes('curacion')) })),
-    { k: 'asis', label: 'Asistencia', modulo: 'Jornada', hecha: true, estado: `Hecho: ${actual!.hora.slice(0, 5)}`, aislado: false, check: false },
+    ...tsA.filter((t) => t.clase !== 'asistencia').map((t) => ({ k: t.id, label: nombreTrabajo(t), modulo: t.clase, hecha: trabajadaEn(t, d) && !refugadaEn(t, d), refugada: refugadaEn(t, d), estado: estadoTrabajo(t, d), aislado: (d.extras ?? []).some((x) => x.id === t.id), check: soloCheck(t) || (t.clase === 'sanitario' && !t.datos.includes('enfermedad') && !t.datos.includes('curacion')) })),
+    { k: 'asis', label: 'Asistencia', modulo: 'Jornada', hecha: true, refugada: false, estado: `Hecho: ${actual!.hora.slice(0, 5)}`, aislado: false, check: false },
   ] : [];
   const pesoAnt = animal ? ultimoPesoAntes((trabajosPor.get(animal.id) ?? []).map((e) => ({ ...e, animal: e.animalId })), j.fecha) : null;
   const ccAnt = animal ? [...(trabajosPor.get(animal.id) ?? [])].filter((e) => e.tipo === 'cc' && e.valor !== null && e.fecha && e.fecha < j.fecha).sort((x, y) => y.fecha!.localeCompare(x.fecha!))[0] : null;
@@ -730,6 +805,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         {resumen.noTrabajadas > 0 && <span className="pildora ambar"><span className="n">{num(resumen.noTrabajadas)}</span><span className="t">Sin trab.</span></span>}
         {act.calif && <span className="pildora ok"><span className="n">{num((resumen.porCalif.Buena ?? 0) + (resumen.porCalif.Regular ?? 0))}</span><span className="t">Entran</span></span>}
         {act.calif && <span className={'pildora ' + (resumen.refugadas ? 'rojo' : '')}><span className="n">{num(resumen.refugadas)}</span><span className="t">Refugo</span></span>}
+        {act.calif && resumen.sinEntrarLista.length > 0 && <span className="pildora" title="Vinieron sin calificación (solo otros trabajos): no entran al protocolo y no son refugo"><span className="n">{num(resumen.sinEntrarLista.length)}</span><span className="t">Sin calif.</span></span>}
         {act.peso && resumen.promedio !== null && <span className="pildora azul"><span className="n">{fmtN(resumen.promedio)}</span><span className="t">kg prom.</span></span>}
         {act.leche && <span className="pildora azul"><span className="n">{fmtN(resumen.leche.litros)}</span><span className="t">L · {num(resumen.leche.enProduccion)} vacas</span></span>}
         {resumen.fueraDeLista > 0 && <span className="pildora rojo"><span className="n">{num(resumen.fueraDeLista)}</span><span className="t">{protJ ? "No son de hoy" : "Otra tropa"}</span></span>}
@@ -901,20 +977,20 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
             </div>
           )}
           {actual && d && aislado && (
-            <AgregarAislado productos={datos.productos} inicial={aislado === 'nuevo' ? null : aislado} agregar={agregarAislado} porAnimal fecha={j.fecha} cerrar={() => { setAislado(null); enfocarScan(); }}
+            <AgregarAislado productos={datos.productos} inicial={aislado === 'nuevo' ? null : aislado} agregar={agregarAislado} porAnimal fecha={j.fecha} nuevoProducto={nuevoProductoManga} cerrar={() => { setAislado(null); enfocarScan(); }}
               casosAbiertos={[...(infoA?.casos ?? []).filter(casoAbierto).map((c) => ({ id: c.id, texto: textoCaso(c, fmt) })), ...(d.casos ?? []).map((c) => ({ id: c.id, texto: `${c.enfermedad}${c.parte ? ` (${c.parte})` : ''} · Hoy` })), ...(d.gineco?.caso ? [{ id: d.gineco.caso, texto: `${d.gineco.hallazgo} · Hoy` }] : [])].filter((x, i, l) => l.findIndex((y) => y.id === x.id) === i)} />
           )}
           {actual && d && !noTrabajada && (
             <>
               <div className="tareas compactas">
                 {tareas.map((t, i) => (
-                  <div key={t.k} className={'tarea' + (t.hecha ? ' hecha' : '') + (t.aislado ? ' aislada' : '') + (t.check ? ' toca' : '')}
+                  <div key={t.k} className={'tarea' + (t.hecha ? ' hecha' : '') + (t.refugada ? ' refugada' : '') + (t.aislado ? ' aislada' : '') + (t.check ? ' toca' : '')}
                     title={t.check ? (t.hecha ? 'Toca si no se trabajó' : 'Toca si se trabajó') : mayusculaInicial(t.modulo)}
                     role={t.check ? 'button' : undefined} tabIndex={t.check ? 0 : undefined} aria-pressed={t.check ? t.hecha : undefined}
                     onClick={t.check ? () => { const h = new Set(d.hechos ?? []); if (h.has(t.k)) h.delete(t.k); else h.add(t.k); cambiar(actual, { hechos: [...h] }); } : undefined}>
-                    <span className="ico">{t.hecha ? '✓' : i + 1}</span>
+                    <span className="ico">{t.refugada ? '✕' : t.hecha ? '✓' : i + 1}</span>
                     <span className="label">{t.label}{t.aislado ? <span className="marca-aislado">aislado</span> : null}</span>
-                    <span className="estado">{t.estado.replace(/^Hecho: /, '').replace(/^Pendiente · /, '')}</span>
+                    <span className="estado">{t.estado.replace(/^Hecho: /, '').replace(/^Pendiente · /, '').replace(/^Refugo: /, '')}</span>
                     {t.aislado && <button type="button" className="quitar-aislado" aria-label={`Quitar ${t.label}`} title="Quitar este trabajo aislado" onClick={() => quitarAislado(t.k)}>×</button>}
                   </div>
                 ))}
@@ -1018,6 +1094,22 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   <div className="ancho fila" style={{ gap: 8, alignItems: 'center' }}>
                     <button type="button" className={'boton chico' + (d.leche?.seca ? ' primario' : '')} onClick={marcarSeca}>{d.leche?.seca ? 'Seca ✓ (toca para quitar)' : 'Está seca'}</button>
                     {d.leche?.seca && (d.leche.am !== null || d.leche.pm !== null) && <span className="suave">Secada hoy con {fmtN(Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 10) / 10)} L</span>}
+                  </div>
+                  {/* pedido del 01/11/2026: «SECAR A ESTA VACA» con su motivo; la fecha es la de hoy */}
+                  <div className="ancho secar-vaca">
+                    {d.secado ? (
+                      <span className="secada">Secada el {fmt(d.secado.fecha)}{d.secado.nota ? ` · ${d.secado.nota}` : ''} <button type="button" className="boton chico" onClick={deshacerSecar}>Deshacer</button></span>
+                    ) : secarEn === actual.id ? (
+                      <span className="fila" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <input autoFocus list="motivos-secado-manga" value={secarMotivo} placeholder="Motivo (ej. 60 días antes del parto)" aria-label="Motivo del secado"
+                          onChange={(e) => setSecarMotivo(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmarSecar(); } else if (e.key === 'Escape') { setSecarEn(null); enfocarScan(); } }} />
+                        <datalist id="motivos-secado-manga">{MOTIVOS_SECADO.map((x) => <option key={x} value={x} />)}</datalist>
+                        <button type="button" className="boton chico primario" onClick={confirmarSecar}>Secar hoy ({fmt(j.fecha)})</button>
+                        <button type="button" className="boton chico" onClick={() => { setSecarEn(null); enfocarScan(); }}>Cancelar</button>
+                      </span>
+                    ) : (
+                      <button type="button" className="boton chico boton-secar" onClick={() => { setSecarEn(actual.id); setSecarMotivo(''); }}>SECAR A ESTA VACA</button>
+                    )}
                   </div>
                   {/* v0.9.4: control anterior (o nuevo ingreso) y avisos para secar */}
                   {animal && !lecheAnt.ant && <AnteriorLeche animal={animal} datos={datos} fecha={j.fecha} am={d.leche?.am ?? null} pm={d.leche?.pm ?? null} />}
