@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { AnimalAso, EventoAso } from '../src/asocebu.ts';
 import {
   agruparNacimientos, agruparServicios, calificarDonantes, enHojas, enlazarAdultas, estadoDelArchivo, estadosActuales, leerAdultasAsocebu, nacimientosParaCdn, nombreRepetido, plazoComunicacion, plazoDe, toroDeComunicacion,
-  razaAsocebu, serviciosParaCds, siguienteNumero, tieneRegistro, proponerRgns, siguienteRgn, rgnRepetidos, leerRgn, servicioDelTernero,
+  razaAsocebu, serviciosParaCds, serviciosSinToro, siguienteNumero, tieneRegistro, proponerRgns, siguienteRgn, rgnRepetidos, leerRgn, servicioDelTernero,
 } from '../src/asocebu.ts';
 import { indiceFamilia } from '../src/familia.ts';
 
@@ -230,4 +230,20 @@ test('RGN correlativos por serie (REI, REIG, REIL independientes)', () => {
   const rep = rgnRepetidos({ a: 'REI-200', c: 'rei 200', e: 'REIG-031' }, new Map([['REIG-31', 'la vaca …1234']]));
   assert.deepEqual(rep, { a: 'repetido en esta lista', c: 'repetido en esta lista', e: 'ya lo tiene la vaca …1234' });
   assert.equal(servicioDelTernero([{ fecha: '2025-11-03' }, { fecha: '2025-12-20' }], '2026-08-12')!.fecha, '2025-11-03');
+});
+
+test('CDS de una IATF en varios grupos (v0.9.22): una fila por vaca con su fecha, un documento por toro y mes', () => {
+  const vs = ['a', 'b', 'c', 'd'].map((x, i) => A({ id: x, eid: `98200045657000${i}`, rgd: `REI-${i}`, tipoRegistro: 'Tradicional' }));
+  const ev = [
+    E({ id: 'manga-1', animalId: 'a', fecha: '2026-10-29', toro: 'Carcaza', programa: 'IATF N.º 8' }), // grupo 1
+    E({ id: 'manga-2', animalId: 'b', fecha: '2026-10-30', toro: 'Carcaza', programa: 'IATF N.º 8' }), // grupo 2
+    E({ id: 'x2', animalId: 'b', fecha: '2026-10-30', toro: 'Carcaza', programa: 'IATF N.º 8 (Excel)' }), // lo mismo en el Excel
+    E({ id: 'manga-3', animalId: 'c', fecha: '2026-11-02', toro: 'Carcaza', programa: 'IATF N.º 8' }), // grupo 3, otro mes
+    E({ id: 'manga-4', animalId: 'd', fecha: '2026-10-29', toro: '', programa: 'IATF N.º 8' }), // sin toro anotado
+  ];
+  const s = serviciosParaCds(vs, ev, () => 'REI-1', new Set());
+  assert.deepEqual(s.map((x) => [x.animalId, x.fecha]), [['a', '2026-10-29'], ['b', '2026-10-30'], ['c', '2026-11-02']], 'cada vaca una vez, con su fecha');
+  const g = agruparServicios(s, '2026-11-03');
+  assert.deepEqual(g.map((x) => [x.mes, x.filas.length, x.desde]).sort(), [['2026-10', 2, '2026-10-29'], ['2026-11', 1, '2026-11-02']]);
+  assert.deepEqual(serviciosSinToro(vs, ev), [{ animalId: 'd', fecha: '2026-10-29', programa: 'IATF N.º 8' }]);
 });

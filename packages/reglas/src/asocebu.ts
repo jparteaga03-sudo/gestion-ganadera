@@ -171,6 +171,7 @@ export function serviciosParaCds(animales: AnimalAso[], eventos: EventoAso[], rg
   const diag = new Map<string, string>();
   for (const e of eventos) if (e.vieneDe && (e.tipo === 'diagnostico' || e.tipo === 'control')) diag.set(e.vieneDe, e.resultado);
   const filas: FilaServicio[] = [];
+  const vistas = new Set<string>();
   for (const e of eventos) {
     if (e.tipo !== 'inseminacion' || !e.fecha || !e.toro.trim()) continue;
     const a = porId.get(e.animalId);
@@ -180,6 +181,9 @@ export function serviciosParaCds(animales: AnimalAso[], eventos: EventoAso[], rg
     const metodo: MetodoCds = esMonta(e) ? 'MN' : 'IA';
     const clave = `CDS|${metodo}|${identEstable(a)}|${e.fecha}`;
     if (comunicadas.has(clave)) continue;
+    // v0.9.22: el mismo servicio anotado en la manga y también en el Excel (otro nombre de trabajo) va una sola vez
+    if (vistas.has(clave)) continue;
+    vistas.add(clave);
     const t = toroDeComunicacion(e.toro, elecciones[e.toro.trim().toUpperCase()] ?? '');
     filas.push({
       clave, animalId: a.id, fecha: e.fecha, metodo, raza, toro: t.toro, toroRgd: t.dosToros.length ? '' : rgdToro(t.toro),
@@ -188,6 +192,26 @@ export function serviciosParaCds(animales: AnimalAso[], eventos: EventoAso[], rg
     });
   }
   return filas.sort((x, y) => x.fecha.localeCompare(y.fecha));
+}
+
+/** Inseminaciones de matrices con registro que no pueden ir a la comunicación porque no tienen el toro anotado
+ *  (v0.9.22: antes quedaban fuera en silencio). */
+export function serviciosSinToro(animales: AnimalAso[], eventos: EventoAso[]): { animalId: string; fecha: Fecha; programa: string }[] {
+  const porId = new Map(animales.map((a) => [a.id, a]));
+  const vistas = new Set<string>();
+  const out: { animalId: string; fecha: Fecha; programa: string }[] = [];
+  for (const e of eventos) {
+    if (e.tipo !== 'inseminacion' || !e.fecha || e.toro.trim()) continue;
+    const a = porId.get(e.animalId);
+    if (!a || !tieneRegistro(a) || !razaAsocebu(a.raza)) continue;
+    // si ese día también tiene el servicio con toro (manga y Excel), no falta nada
+    if (eventos.some((x) => x.tipo === 'inseminacion' && x.animalId === e.animalId && x.fecha === e.fecha && x.toro.trim())) continue;
+    const k = `${e.animalId}|${e.fecha}`;
+    if (vistas.has(k)) continue;
+    vistas.add(k);
+    out.push({ animalId: e.animalId, fecha: e.fecha, programa: e.programa });
+  }
+  return out.sort((x, y) => x.fecha.localeCompare(y.fecha));
 }
 
 /** Un documento por raza, toro y mes (IA: «durante el mes de … con semen del reproductor …») o por período (MN). */

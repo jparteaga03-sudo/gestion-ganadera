@@ -34,6 +34,8 @@ export const ORIGEN_DESTETES = 'Destetes · Excel';
 export const esDesteteViejo = (origen: string) => /^Excel · .*, fila \d+\)$/.test(origen);
 
 const COMOS: ComoPeso[] = ['PESO', 'CC', 'CALIF', 'ASIST', 'NAC', 'NO'];
+/** El Excel de destetes solo trae pesos, condición y asistencias: la calificación del Día 0 no va ahí (IMG_60, v0.9.22). */
+const COMOS_DESTETES: ComoPeso[] = COMOS.filter((k) => k !== 'CALIF');
 
 /** Decisiones del 20/10/2026: el Día 0 de las L.A. fue el 19/10/2026 y el peso de ingreso de las donantes es del 14/08/2026. */
 const FECHAS_SABIDAS: Record<string, string> = { dia0: '2026-10-19', ingreso: '2026-08-14' };
@@ -220,7 +222,7 @@ export function PasarPesos({ datos, imp, hayDatos, volver, listo, fallo, soloDes
                     const actual: EleccionPeso = { como: x.como, fecha: elecciones[c.clave]?.fecha ?? null };
                     return (
                       <select value={x.como} onChange={(e) => elegir(c.clave, { como: e.currentTarget.value as ComoPeso }, actual)} aria-label={`Se guarda como (columna ${c.letra})`}>
-                        {COMOS.map((k) => <option key={k} value={k}>{TEXTO_COMO[k]}</option>)}
+                        {(soloDestetes && x.como !== 'CALIF' ? COMOS_DESTETES : COMOS).map((k) => <option key={k} value={k}>{TEXTO_COMO[k]}</option>)}
                       </select>
                     );
                   },

@@ -1154,3 +1154,24 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
 - Tipos nuevos de `eventos_trabajo`: secado, celo, ginecologia, caso, casoCerrado, curacion, hormonal, estadoProductivo
   (fuera de PESAJES: `TIPOS_FUERA_DE_PESAJES`). Sin migración ni cambios en Rust.
 - Manga: sin la loseta «Estado» (queda el aviso rojo de baja); loseta «Estado productivo» en las vacas de ordeño.
+
+## Baja que se borraba, destetes y CDS de varios grupos (01/11/2026; v0.9.22, rama bajas)
+- **IMG_84**: en el editor del animal, «Registrar la baja» bajaba el total en 1 y «Guardar cambios» la borraba: el
+  formulario guardaba el estado viejo («Activo») encima. Lo mismo al revés con «Volver a activo» + guardar una nota (volvía a
+  la baja). Ahora (`src/datos/rebasar.ts`, `rebasarTextos`): cuando el animal cambia con el editor abierto, los campos que no
+  se tocaron (y las funciones) toman el valor nuevo; los tocados se respetan. Registrar la baja cierra el editor (como
+  cualquier guardado) y «Guardar cambios» con un formulario de baja abierto sin registrar avisa en vez de perderla.
+  «Corregir estado, servicio, parto o gestación» (Historiales de la manga) toma los datos de ese momento al abrirse (antes
+  los de cuando se armó el panel). Revisados sin problema: Rust `aplicar_cambios` (solo escribe las columnas que llegan),
+  planilla de ANIMALES (solo celdas editadas), parto en NACIMIENTOS, cambios de tropa al terminar la jornada y en campañas,
+  arete de la manga ASOCEBÚ, RGN de la CDN. Pendiente para el formulario de jornadas: `guardar_jornada` / `guardar_campana`
+  también escriben lo que trae el formulario (estado, actividades) sin comparar con lo guardado.
+- **IMG_60**: el archivo de destetes ya no ofrece «Calificación para el servicio (Día 0)» (`COMOS_DESTETES`). Destetes nunca
+  se enlazan a una vaca adulta o un toro (`adulto` en `enlazarDestetes`: Primípara, Multípara, Toro, salvo que esté en una
+  tropa de terneros): la v0.9.19 enlazaba por lomo, y un N.º de ternero que no estaba en la base («182») caía en la vaca de
+  lomo 182. Con el archivo del 20/10 y el inventario del 24/10: 15 filas iban a vacas adultas; ahora salen «no está en la
+  base (ese número solo coincide con una vaca adulta de lomo 182 …)». Volver a pasar el archivo reemplaza lo suyo.
+- **CDS con una IATF en varios grupos**: cada inseminación es una fila con su fecha; un documento por raza, toro y mes (el
+  formulario es mensual), así que un grupo inseminado en noviembre va en otra CDS. El mismo servicio en la manga y en el
+  Excel (otro nombre de trabajo) va una sola vez (`serviciosParaCds` deduplica por clave). Inseminaciones de matrices con
+  registro sin toro anotado se avisan en Comunicaciones de servicio (`serviciosSinToro`); antes quedaban fuera en silencio.

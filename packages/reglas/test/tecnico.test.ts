@@ -85,3 +85,25 @@ test('Día 0: solo Buena y Regular son trabajadas', async () => {
   assert.deepEqual(situacionDia0(d({ calif: 'Refugo', noTrab: { refugo: true, motivo: 'Ovarios inactivos' } })), { tipo: 'refugada', motivo: 'Ovarios inactivos' });
   assert.equal(situacionDia0(d({ noTrab: { motivo: 'Se escapó', escapo: true } })).tipo, 'sin');
 });
+
+test('destetes (v0.9.22): un número que solo es el lomo de una vaca adulta no se enlaza; en la tropa de destetes sí', async () => {
+  const { enlazarDestetes } = await import('../src/pesajes.ts');
+  const an = [
+    { clave: 'vaca182', ternero: '', areteA: '', estado: 'Activo', lote: 'COMERCIALES RECEPTORAS FIV', eid: '982000456570869', lomo: '182', categoria: 'Multípara' },
+    { clave: 'prim', ternero: '', areteA: '', estado: 'Activo', lote: 'L.A. VACIAS', eid: '982000456571233', lomo: '150', categoria: 'Primípara' },
+    { clave: 'viejo', ternero: '45', areteA: '', estado: 'Activo', lote: 'LECHERIA', eid: '', lomo: '', categoria: 'Multípara' },
+    { clave: 'dest', ternero: '', areteA: '', estado: 'Activo', lote: 'DESTETES', eid: '982000456571110', lomo: '', categoria: 'Primípara' },
+  ];
+  const p = { hoja: 'H', columnas: [], ultimaFecha: null, filas: [
+    { fila: 2, ternero: '182', raza: '', celdas: [] },
+    { fila: 3, ternero: '150 - REI-27', raza: '', celdas: [] },
+    { fila: 4, ternero: '45', raza: '', celdas: [] },
+    { fila: 5, ternero: '1110', raza: '', celdas: [] },
+  ] };
+  const r = enlazarDestetes(p, an);
+  assert.equal(r.get(2)!.clave, null);
+  assert.match(r.get(2)!.como, /vaca adulta de lomo 182/);
+  assert.equal(r.get(3)!.clave, null);
+  assert.equal(r.get(4)!.clave, null, 'el N.º de ternero de cuando una vaca era cría no se usa');
+  assert.equal(r.get(5)!.clave, 'dest', 'en la tropa de destetes vale aunque el Excel diga Primípara');
+});

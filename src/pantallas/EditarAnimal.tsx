@@ -2,7 +2,7 @@
 // reglas de la planilla de ANIMALES (lo que se escribe se revisa igual) y sus alertas, que se pueden desactivar con un
 // motivo cuando no corresponden (y volver a activar). Cada cambio queda en la auditoría con su valor anterior.
 import type { ModoEditor } from './editorContexto.ts';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { tipoAlerta } from '../../packages/reglas/src/alertas.ts';
 import type { AnimalCampos } from '../../packages/reglas/src/campos.ts';
 import { CAMPOS_ANIMAL, FUNCIONES, leerFecha } from '../../packages/reglas/src/campos.ts';
@@ -13,6 +13,7 @@ import type { Datos } from '../App.tsx';
 import * as api from '../datos/api.ts';
 import { cambiosParaGuardar, datosAnotados, datosGestacionEstimada, datosSilenciar } from '../datos/convertir.ts';
 import { infoAnimales } from '../datos/infoAnimal.ts';
+import { rebasarTextos } from '../datos/rebasar.ts';
 import { textoProductivo } from '../../packages/reglas/src/productivo.ts';
 import { DIAS_GESTACION, leerGestacion, servicioEstimado, textoGestacion } from '../../packages/reglas/src/gestacion.ts';
 import { sumarDias } from '../../packages/reglas/src/texto.ts';
@@ -45,6 +46,20 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
   const inicial = useMemo(() => (a ? Object.fromEntries(CAMPOS_ANIMAL.map((d) => [d.clave, d.clave === 'funciones' ? '' : d.texto(a as unknown as AnimalCampos)])) : {}), [a]);
   const [txt, setTxt] = useState<Record<string, string>>(inicial);
   const [funciones, setFunciones] = useState<string[]>(a?.funciones ?? []);
+  // Cuando el animal cambia por otra acción con el editor abierto (registrar la baja, volver a activo, cerrar una
+  // jornada que lo cambió de tropa…), los campos que no se tocaron toman el valor nuevo. Antes quedaban con el valor
+  // viejo y «Guardar cambios» lo volvía a escribir encima: la baja recién registrada se borraba (IMG_84, v0.9.22).
+  const previo = useRef({ inicial, funciones: a?.funciones ?? [] });
+  useEffect(() => {
+    const viejo = previo.current;
+    const funcionesNuevas = a?.funciones ?? [];
+    if (viejo.inicial !== inicial) {
+      setTxt((t) => rebasarTextos(t, viejo.inicial, inicial));
+      const iguales = (x: string[], y: string[]) => [...x].sort().join('|') === [...y].sort().join('|');
+      setFunciones((f) => (iguales(f, viejo.funciones) ? funcionesNuevas : f));
+    }
+    previo.current = { inicial, funciones: funcionesNuevas };
+  }, [inicial, a]);
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -98,6 +113,7 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
   };
 
   const guardar = async () => {
+    if (baja) { setMsg({ ok: false, t: 'Tienes una baja sin registrar: toca «Registrar la baja» o «Cancelar» antes de guardar otros cambios.' }); return; }
     const r = calcular();
     setErrores(r.errores);
     if (Object.keys(r.errores).length) { setMsg({ ok: false, t: 'Hay datos que revisar (en rojo). No se guardó nada.' }); return; }
@@ -141,8 +157,9 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
       await api.guardarCambios(cambiosParaGuardar(new Map([[a.id, a]]), new Map([[a.id, cambio]]), [], new Set(), datos.hoy, equipo));
       await recargar();
       setBaja(null);
-      if (modo) { cerrar(); return; }
-      setMsg({ ok: true, t: `Baja registrada (${TIPOS_BAJA.find((x) => x.estado === baja.tipo)?.t.toLowerCase()}${cambio.bajaDestino ? ' · ' + cambio.bajaDestino.toLowerCase() : ''}). Sigue en las listas como historia y ya no cuenta como animal actual.` });
+      // registrada la baja, el editor se cierra (el «✓ Guardado» lo confirma), como al guardar cualquier cambio
+      cerrar();
+      return;
     } catch (err) {
       setMsg({ ok: false, t: 'No se guardó: ' + api.textoError(err) });
     } finally {
@@ -372,3 +389,4 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
     </div>
   );
 }
+

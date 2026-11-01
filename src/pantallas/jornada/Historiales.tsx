@@ -185,7 +185,10 @@ function CorregirRepro({ animal: a, datos, recargar, avisar }: { animal: Animal;
       setGuardando(false);
     }
   };
-  if (!abierto) return <div><button type="button" className="boton chico" onClick={() => setAbierto(true)}>✎ Corregir estado, servicio, parto o gestación</button></div>;
+  // Al abrir se toman los datos de ahora (antes quedaban los del momento en que se armó el panel y «Guardar» podía volver
+  // a escribir un estado viejo encima de uno nuevo, p. ej. el que dejó una jornada recién terminada; v0.9.22).
+  const abrir = () => { setEstado(a.estadoRepro); setServ(fmt(a.fechaServicio)); setParto(fmt(a.partoProbable)); setGest(''); setEst(null); setAbierto(true); };
+  if (!abierto) return <div><button type="button" className="boton chico" onClick={abrir}>✎ Corregir estado, servicio, parto o gestación</button></div>;
   return (
     <div className="corregir-repro">
       <span className="etiqueta-seccion">Corregir los datos reproductivos</span>

@@ -7,7 +7,7 @@ import { useContext, useMemo, useState } from 'react';
 import type { FilaNacimiento, GrupoNacimiento, GrupoServicio, MetodoCdn, SesionEmbriones } from '../../../packages/reglas/src/asocebu.ts';
 import {
   METODOS_CDN, METODOS_CDS, NOMBRE_METODO, RAZAS_ASOCEBU, agruparNacimientos, agruparServicios, claveRgn, nacimientosParaCdn, nombreRepetido, plazoComunicacion,
-  cdsDeNacimiento, esMarcada, estadosActuales, nombreCdn, ordenarCdn, prefijoRgn, proponerRgns, razaAsocebu, rgnRepetidos, serviciosParaCds, siguienteNumero, siguienteRgn, tituloMarcada,
+  cdsDeNacimiento, esMarcada, estadosActuales, nombreCdn, ordenarCdn, prefijoRgn, proponerRgns, razaAsocebu, rgnRepetidos, serviciosParaCds, serviciosSinToro, siguienteNumero, siguienteRgn, tituloMarcada,
 } from '../../../packages/reglas/src/asocebu.ts';
 import { leerFecha } from '../../../packages/reglas/src/campos.ts';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
@@ -107,6 +107,9 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
   }, [aso.sesiones, hechas, ctx.porId]);
   const cuenta = (met: string, rz?: string) => (met === 'FIV' ? fiv.filter((g) => !rz || g.raza === rz).length : grupos.filter((g) => g.metodo === met && (!rz || g.raza === rz)).length);
   const lista = grupos.filter((g) => g.metodo === metodo && g.raza === raza);
+  // v0.9.22: inseminaciones sin toro anotado no pueden ir a la comunicación: se avisan (antes quedaban fuera en silencio)
+  const sinToro = useMemo(() => serviciosSinToro(datos.animales, datos.eventos), [datos.animales, datos.eventos]);
+  const sinToroAqui = metodo === 'IA' ? sinToro.filter((x) => razaAsocebu(ctx.porId.get(x.animalId)?.raza ?? '') === raza) : [];
   const listaFiv = fiv.filter((g) => g.raza === raza);
   const emitidos = aso.documentos.filter((d) => d.tipo === 'CDS' && d.metodo === metodo && d.raza === raza).sort((a, b) => (b.numero ?? 0) - (a.numero ?? 0));
   const deServicio = (g: GrupoServicio): ParaMarcar => ({ claves: g.filas.map((f) => f.clave), animales: g.filas.map((f) => f.animalId), detalle: `${g.toro} · ${mesTxt(g.mes)}` });
@@ -122,6 +125,15 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
             ? <BotonMarcarLista n={visibles.length} marcar={() => setMarcar(visibles.map(deServicio))} />
             : <BotonMarcarLista n={visiblesFiv.length} marcar={() => setMarcar(visiblesFiv.map(deFiv))} />}
         </div>
+        {sinToroAqui.length > 0 && (
+          <div className="aviso atencion" role="alert">
+            <span>
+              <b>{sinToroAqui.length === 1 ? '1 inseminación no tiene' : `${sinToroAqui.length} inseminaciones no tienen`} el toro anotado</b> y no
+              {sinToroAqui.length === 1 ? ' puede' : ' pueden'} ir a la comunicación hasta que lo anotes (en la manga, con «Reproducción» del animal, o en
+              REPRODUCCIÓN): {sinToroAqui.slice(0, 12).map((x) => `${identCorta(ctx.porId.get(x.animalId))} (${fmt(x.fecha)})`).join(', ')}{sinToroAqui.length > 12 ? '…' : ''}.
+            </span>
+          </div>
+        )}
         {metodo !== 'FIV' && (
           <TablaDatos alFiltrar={setVisibles} filas={lista} clave={(g) => g.clave} vacio={metodo === 'MN' ? 'No hay servicios por monta natural anotados.' : 'Nada por comunicar.'} columnas={[
             { titulo: 'Toro', valor: (g) => g.toro, celda: (g) => (g.dosToros.length ? (
