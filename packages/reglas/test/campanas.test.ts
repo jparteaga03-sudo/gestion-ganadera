@@ -43,3 +43,18 @@ test('gestación y parto esperado', () => {
   assert.equal(gestacion(null, '2027-01-10', '2026-10-25')!.parto, '2027-01-10');
   assert.equal(gestacion(null, null, '2026-10-25'), null);
 });
+
+test('cada trabajo va a su lista por tipo (v0.9.22)', async () => {
+  const { tipoDeTrabajo } = await import('../src/campanas.ts');
+  const { esDia8, RETIRO_IMPLANTES } = await import('../src/protocolo.ts');
+  assert.equal(tipoDeTrabajo({ nombre: 'IATF N.º 8 · VACAS Y VAQUILLAS L.A.', modulo: 'Reproducción' }), 'IATF');
+  assert.equal(tipoDeTrabajo({ nombre: 'FIV receptoras 2026', modulo: 'Reproducción' }), 'FIV');
+  assert.equal(tipoDeTrabajo({ nombre: 'Aspiración 15/10/2026', modulo: 'Reproducción' }), 'Aspiraciones');
+  assert.equal(tipoDeTrabajo({ nombre: 'Control 01/09/2026', modulo: 'Reproducción' }), 'Diagnósticos de preñez');
+  assert.equal(tipoDeTrabajo({ nombre: 'Pesaje · 20/08/2026', modulo: 'Pesajes' }), 'Pesajes');
+  assert.equal(tipoDeTrabajo({ nombre: 'Aftosa · 10/09/2026', modulo: 'Sanidad' }), 'Sanitarios');
+  assert.equal(tipoDeTrabajo({ nombre: 'Control lechero · 28/10/2026', modulo: 'Producción lechera' }), 'Controles lecheros');
+  assert.equal(tipoDeTrabajo({ nombre: 'Pesaje vaquillas bajo peso · 31/10/2026', modulo: 'Jornada' }), 'Pesajes');
+  assert.equal(tipoDeTrabajo({ nombre: 'Aparte de toros · 01/11/2026', modulo: 'Jornada' }), 'Otras jornadas');
+  assert.ok(esDia8('Día 8') && esDia8(RETIRO_IMPLANTES) && !esDia8('Día 0'));
+});

@@ -6,7 +6,8 @@
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Campana, MiembroCampana, TrabajoElegible } from '../../../packages/reglas/src/campanas.ts';
-import { TIPOS_CAMPANA, pasadaTrabajada, seleccionarPorTrabajos, trabajosElegibles } from '../../../packages/reglas/src/campanas.ts';
+import { TIPOS_CAMPANA, TIPOS_DE_TRABAJO, pasadaTrabajada, seleccionarPorTrabajos, tipoDeTrabajo, trabajosElegibles } from '../../../packages/reglas/src/campanas.ts';
+import ListaMultiple from '../../componentes/ListaMultiple.tsx';
 import type { AnimalCampos } from '../../../packages/reglas/src/campos.ts';
 import { CAMPOS_ANIMAL } from '../../../packages/reglas/src/campos.ts';
 import { fmt, toDate } from '../../../packages/reglas/src/texto.ts';
@@ -27,6 +28,7 @@ import { textoEtapa } from '../../../packages/reglas/src/protocolo.ts';
 import { EditorPlan, VerEnManga } from './TipoTrabajo.tsx';
 import { EditarPlanCampana } from './EditarPlan.tsx';
 import { PanelProtocolo, ProtocolosDelExcel } from './Protocolo.tsx';
+import { DialogoEliminar } from './Eliminar.tsx';
 
 const equipoDe = (datos: Datos) => ({ cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' });
 
@@ -45,15 +47,40 @@ export function useTrabajos(datos: Datos): TrabajoElegible[] {
   }), [datos.jornadas, datos.pasadas, datos.campanas, datos.eventos, datos.sanidad, datos.trabajos]);
 }
 
-/** Elegir trabajos (con buscador) y si se quieren los trabajados o los no trabajados. */
+/**
+ * Los trabajos en listas desplegables, una por tipo (IATF, FIV, pesajes, sanitarios…; v0.9.22), y debajo los elegidos
+ * (se quitan con ×). Se usa para elegir animales por participación y para lo que se ve en la manga.
+ */
+export function TrabajosPorTipo({ trabajos, elegidos, setElegidos }: { trabajos: TrabajoElegible[]; elegidos: string[]; setElegidos: (s: string[]) => void }) {
+  const porTipo = useMemo(() => {
+    const m = new Map<string, TrabajoElegible[]>();
+    for (const t of trabajos) { const k = tipoDeTrabajo(t); m.set(k, [...(m.get(k) ?? []), t]); }
+    return TIPOS_DE_TRABAJO.filter((k) => m.has(k)).map((k) => [k, m.get(k)!] as const);
+  }, [trabajos]);
+  const porClave = useMemo(() => new Map(trabajos.map((t) => [t.clave, t])), [trabajos]);
+  return (
+    <div className="trabajos-por-tipo">
+      <div className="fd-botones">
+        {porTipo.map(([k, ts]) => (
+          <ListaMultiple key={k} titulo={k} sel={elegidos.filter((c) => ts.some((t) => t.clave === c))}
+            setSel={(s) => setElegidos([...elegidos.filter((c) => !ts.some((t) => t.clave === c)), ...s])}
+            opciones={ts.map((t) => ({ valor: t.clave, texto: t.nombre, detalle: `${t.modulo}${t.fecha ? ` · ${fmt(t.fecha)}` : ''} · ${num(t.trabajados.size)} trabajados` }))} />
+        ))}
+        {!porTipo.length && <span className="suave">Todavía no hay trabajos.</span>}
+      </div>
+      {elegidos.length > 0 && (
+        <div className="lotes-elegir">
+          {elegidos.map((c) => <button key={c} type="button" className="on" onClick={() => setElegidos(elegidos.filter((x) => x !== c))} title="Quitar">{porClave.get(c)?.nombre ?? c} ×</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Elegir trabajos (en listas por tipo) y si se quieren los trabajados o los no trabajados. */
 export function ElegirTrabajos({ trabajos, elegidos, setElegidos, modo, setModo }: {
   trabajos: TrabajoElegible[]; elegidos: Set<string>; setElegidos: (s: Set<string>) => void; modo: 'trabajados' | 'no'; setModo: (m: 'trabajados' | 'no') => void;
 }) {
-  const [q, setQ] = useState('');
-  const [modulo, setModulo] = useState('');
-  const modulos = [...new Set(trabajos.map((t) => t.modulo))];
-  const vis = trabajos.filter((t) => (!modulo || t.modulo === modulo) && (!q.trim() || t.nombre.toLowerCase().includes(q.trim().toLowerCase())));
-  const tog = (k: string) => { const s = new Set(elegidos); if (s.has(k)) s.delete(k); else s.add(k); setElegidos(s); };
   return (
     <div className="elegir-trabajos">
       <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
@@ -63,23 +90,7 @@ export function ElegirTrabajos({ trabajos, elegidos, setElegidos, modo, setModo 
         </div>
         {elegidos.size > 0 && <button className="boton chico" onClick={() => setElegidos(new Set())}>Quitar los {num(elegidos.size)} elegidos</button>}
       </div>
-      <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
-        <input type="search" className="buscar-trabajo" value={q} onChange={(e) => setQ(e.currentTarget.value)} placeholder="Buscar un trabajo (ej. pesaje, aftosa, IATF)" aria-label="Buscar un trabajo" />
-        <select value={modulo} onChange={(e) => setModulo(e.currentTarget.value)} aria-label="Módulo">
-          <option value="">Todos los módulos</option>
-          {modulos.map((m) => <option key={m} value={m}>{m}</option>)}
-        </select>
-      </div>
-      <div className="lista-trabajos">
-        {vis.slice(0, 200).map((t) => (
-          <label key={t.clave} className={elegidos.has(t.clave) ? 'on' : ''}>
-            <input type="checkbox" checked={elegidos.has(t.clave)} onChange={() => tog(t.clave)} />
-            <span className="n">{t.nombre}</span>
-            <span className="m">{t.modulo}{t.fecha ? ` · ${fmt(t.fecha)}` : ''} · {num(t.trabajados.size)} trabajados{t.vinieron.size > t.trabajados.size ? ` · ${num(t.vinieron.size - t.trabajados.size)} vinieron sin trabajarse` : ''}</span>
-          </label>
-        ))}
-        {!vis.length && <span className="suave">Ningún trabajo con ese nombre.</span>}
-      </div>
+      <TrabajosPorTipo trabajos={trabajos} elegidos={[...elegidos]} setElegidos={(l) => setElegidos(new Set(l))} />
       <span className="suave">«Trabajado» = se le aplicó algo ese día (vacuna, peso, servicio, calificación…). Si solo vino y no se trabajó, cuenta como NO trabajado.</span>
     </div>
   );
@@ -206,7 +217,9 @@ export function NuevaCampana({ datos, creada, cancelar, cabecera }: { datos: Dat
 }
 
 /** Lista de campañas. */
-export function ListaCampanas({ datos, abrir, nueva, creada }: { datos: Datos; abrir: (id: string) => void; nueva: () => void; creada: (id: string) => Promise<void> }) {
+export function ListaCampanas({ datos, abrir, nueva, creada, recargar }: { datos: Datos; abrir: (id: string) => void; nueva: () => void; creada: (id: string) => Promise<void>; recargar?: () => Promise<void> }) {
+  const [eliminar, setEliminar] = useState<string | null>(null);
+  const [aviso, setAviso] = useState('');
   const porIdA = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
   // los que tienen baja no cuentan
   const n = (id: string) => datos.miembros.filter((m) => m.campanaId === id && !conBaja(porIdA.get(m.animalId))).length;
@@ -221,6 +234,8 @@ export function ListaCampanas({ datos, abrir, nueva, creada }: { datos: Datos; a
         <button className="boton primario" onClick={nueva}>+ Nueva campaña o protocolo</button>
       </div>
       <ProtocolosDelExcel datos={datos} creada={creada} />
+      {aviso && <div className="aviso ok" onClick={() => setAviso('')}><span>{aviso}</span></div>}
+      {eliminar && <DialogoEliminar datos={datos} que={{ jornadas: [], campana: eliminar }} cerrar={() => setEliminar(null)} listo={async (t) => { setEliminar(null); await recargar?.(); setAviso(t); }} />}
       <div className="panel">
         <TablaDatos filas={datos.campanas} clave={(c) => c.id} vacio="Todavía no hay campañas." alFila={(c) => abrir(c.id)} columnas={[
           { titulo: 'Campaña', valor: (c) => c.nombre, celda: (c) => <strong>{c.nombre}</strong> },
@@ -230,6 +245,7 @@ export function ListaCampanas({ datos, abrir, nueva, creada }: { datos: Datos; a
           { titulo: 'Animales', num: true, valor: (c) => n(c.id) },
           { titulo: 'Jornadas', num: true, valor: (c) => js(c.id) },
           { titulo: 'Estado', valor: (c) => (c.estado === 'abierta' ? 'En curso' : 'Terminada') },
+          ...(recargar ? [{ titulo: '', sinFiltro: true, valor: () => '', celda: (c: Campana) => <button className="boton chico eliminar" onClick={(e) => { e.stopPropagation(); setEliminar(c.id); }} title="Eliminar esta campaña y sus jornadas">Eliminar</button> }] : []),
         ]} />
         <span className="suave">Toca una campaña para ver sus animales, asignar tropas y toros, y crear sus jornadas.</span>
       </div>
@@ -247,6 +263,7 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
   const [tropaNueva, setTropaNueva] = useState('');
   const [aviso, setAviso] = useState<{ ok: boolean; t: string } | null>(null);
   const [editando, setEditando] = useState(false);
+  const [eliminando, setEliminando] = useState(false);
   const porId = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
   const miembros = useMemo(() => datos.miembros.filter((m) => m.campanaId === c.id).map((m) => ({ ...m, a: porId.get(m.animalId)! })).filter((m) => m.a), [datos.miembros, c.id, porId]);
   const jornadas = useMemo(() => datos.jornadas.filter((j) => j.campanaId === c.id).sort((x, y) => x.fecha.localeCompare(y.fecha)), [datos.jornadas, c.id]);
@@ -321,10 +338,12 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
           {c.estado === 'abierta'
             ? <button className="boton chico" onClick={() => void terminar()}>Terminar la campaña</button>
             : <button className="boton chico" onClick={() => void guardar({ estado: 'abierta', cerradaEn: null }, [], 'Campaña abierta otra vez.')}>Volver a abrir</button>}
+          <button className="boton chico eliminar" onClick={() => setEliminando(true)}>Eliminar la campaña</button>
           <button className="boton chico" onClick={volver}>Volver</button>
         </div>
       </div>
       {aviso && <div className={'aviso ' + (aviso.ok ? 'ok' : 'error')} onClick={() => setAviso(null)}><span>{aviso.t}</span></div>}
+      {eliminando && <DialogoEliminar datos={datos} que={{ jornadas: [], campana: c.id }} cerrar={() => setEliminando(false)} listo={async () => { setEliminando(false); volver(); await recargar(); }} />}
 
       <div className="rejilla">
         <div className="tarjeta dato"><span className="etiqueta">Animales</span><span className="valor">{num(miembros.filter((m) => !conBaja(m.a)).length)}</span><span className="detalle">{miembros.some((m) => conBaja(m.a)) ? `sin contar ${num(miembros.filter((m) => conBaja(m.a)).length)} con baja (en rojo)` : 'ninguno con baja'}</span></div>

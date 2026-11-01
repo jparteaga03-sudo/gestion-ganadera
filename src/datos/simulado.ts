@@ -360,6 +360,31 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       for (const f of vivos('eventos_sanidad')) if (f.pasada_id === d.id) { f.anulado = 1; sanidad++; }
       return { id: d.id, anulados, sanidad };
     }
+    case 'anular_jornadas': {
+      const d = args.datos as { cuando: string; jornadas: string[]; campana?: string; motivo?: string };
+      const ids = new Set(d.jornadas ?? []);
+      let campana = 0;
+      if (d.campana) {
+        const c = vivos('campanas').find((x) => x.id === d.campana);
+        if (!c) throw new Error('No se encontró la campaña');
+        c.anulado = 1; c.modificado_en = d.cuando; campana = 1;
+        for (const f of vivos('campana_animales')) if (f.campana_id === d.campana) f.anulado = 1;
+        for (const j of vivos('jornadas')) if (j.campana_id === d.campana) ids.add(String(j.id));
+      }
+      if (!ids.size && !campana) throw new Error('Nada que eliminar');
+      let jornadas = 0, pasadas = 0, eventos = 0, sanidad = 0;
+      for (const id of ids) {
+        const j = vivos('jornadas').find((x) => x.id === id);
+        if (!j) { if (!d.campana) throw new Error('No se encontró la jornada'); continue; }
+        j.anulado = 1; j.modificado_en = d.cuando; jornadas++;
+        const ps = new Set(vivos('pasadas').filter((p) => p.jornada_id === id).map((p) => String(p.id)));
+        for (const f of vivos('eventos_trabajo')) if (ps.has(String(f.pasada_id))) { f.anulado = 1; eventos++; }
+        for (const f of vivos('eventos_sanidad')) if (ps.has(String(f.pasada_id))) { f.anulado = 1; sanidad++; }
+        for (const f of vivos('alertas_manga')) if (ps.has(String(f.pasada_id))) f.anulado = 1;
+        for (const p of vivos('pasadas')) if (ps.has(String(p.id))) { p.anulado = 1; pasadas++; }
+      }
+      return { jornadas, pasadas, eventos, sanidad, campana };
+    }
     case 'guardar_productos': {
       const d = args.datos as { nuevos: Fila[]; cambios: { id: string; despues: Fila }[] };
       for (const p of d.nuevos ?? []) {

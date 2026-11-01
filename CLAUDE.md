@@ -1266,3 +1266,31 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
 - Límites: volver a importar el Excel no deja auditoría por animal (un cambio de tropa hecho en el Excel no se ve) y los
   animales importados de nuevo cambian de id (sus cambios viejos salen «Animal que ya no está en la base»). Recorrido:
   `scratchpad/rec/av/rec_av.py` (0 errores).
+## Formulario de jornada o campaña, cambiar los animales y eliminar (01/11/2026; v0.9.22)
+- Pedidos IMG_87, 89, 90, 91 y 92 del dueño. Orden del formulario: **1. Nombre y nota** (arriba), 2. Fecha(s) y qué se hace,
+  3. Qué animales, 4. Qué más se ve en la manga. **Sin la sección «Tropas de destino»**: las tropas salen del trabajo DIVIDIR
+  TROPAS (ahí se crean las nuevas); en una campaña, `tropas` = las de sus DIVIDIR TROPAS (al editar, más las que ya tenía).
+- **Qué animales** (`src/pantallas/jornada/ElegirAnimales.tsx`: `useSeleccion` + `PanelSeleccion`): todo con listas
+  desplegables (`FiltrosDatos compacto`, solo «Lo principal» abierto; la tropa primero como «Tropa (lote)»), participación
+  en trabajos opcional y el cuadro «N animales entran» con la lista (TablaDatos, ▾ por columna). Si lo único elegido son
+  tropas, la jornada queda por tropas (`alcance.lotes`, la lista sigue a quien cambia de tropa); con cualquier otro
+  filtro, exactamente esos animales (`alcance.animales`). La campaña siempre guarda la lista fija (`fija`).
+- **Cambiar los animales después de creada**: «Editar» de una jornada suelta y «Editar el plan» de una campaña tienen
+  «Qué animales» → «Cambiar los animales». Aparece el dato «En la lista actual» (Sí/No) filtrado en «Sí» (para sumar se
+  quita con ×). Los que ya pasaron por la manga estando en la lista se quedan siempre (`listaNueva`). Se confirma
+  «entran N y salen M». Campaña: `datosCampanaAnimales` reemplaza sus animales (lo anterior se anula) conservando la tropa
+  de destino y el toro de cada uno, y guarda `seleccion`. La jornada de una campaña sigue a la campaña.
+- **Qué más se ve en la manga**: «Datos del animal» en una lista desplegable de selección múltiple
+  (`src/componentes/ListaMultiple.tsx`); la participación en trabajos, una lista por tipo (`TrabajosPorTipo` en
+  Campanas.tsx; `tipoDeTrabajo` / `TIPOS_DE_TRABAJO` en campanas.ts: IATF, FIV, Aspiraciones, Diagnósticos de preñez,
+  Pesajes, Sanitarios, Controles lecheros, Otras jornadas, Otras campañas). `ElegirTrabajos` usa las mismas listas.
+- **Protocolos armados en la app**: el Día 8 se llama «Retiro de implantes (Día 8)» (`RETIRO_IMPLANTES`; en el formulario se
+  ve «Retiro de implantes»). La plantilla y los protocolos del Excel siguen como «Día 8» (así se reconocen sus días);
+  `esDia8` sirve para los dos. «Día 0 de cada grupo» → «Fecha del Día 0».
+- **Eliminar jornadas y campañas** (`src/pantallas/jornada/Eliminar.tsx`, comando Rust `anular_jornadas` con su test y su
+  espejo en simulado.ts): botón «Eliminar» en Jornadas (en curso y anteriores), en Campañas y en el detalle de la campaña.
+  El cuadro dice qué se va (pasadas, animales, pesos, servicios…) y pide un motivo opcional. No se borra: se anulan la
+  jornada, sus pasadas y lo que dejaron (eventos_trabajo, eventos_sanidad, alertas_manga de esas pasadas); una campaña,
+  también sus animales y todas sus jornadas. Auditoría `jornada_anulada` / `campana_anulada` con el motivo. Los cambios de
+  tropa o de estado reproductivo aplicados al terminar una jornada no se deshacen solos (se avisa).
+- Recorrido: `scratchpad/rec/rec_form.py` (capturas en `rec/capturas/form/`).

@@ -193,6 +193,14 @@ export function guardarPasada(datos: DatosPasadaGuardar): Promise<{ id: string; 
   return llamar('guardar_pasada', { datos });
 }
 
+/**
+ * Eliminar jornadas o una campaña (v0.9.22): se anulan (no se borran) con todo lo cargado en ellas (pasadas, datos de la
+ * manga, lo sanitario y las alertas dejadas); una campaña, también sus animales y todas sus jornadas.
+ */
+export function anularJornadas(op: { jornadas: string[]; campana?: string; motivo: string }): Promise<{ jornadas: number; pasadas: number; eventos: number; sanidad: number; campana: number }> {
+  return llamar('anular_jornadas', { datos: { cuando: ahoraLocal(), usuario: '', jornadas: op.jornadas, campana: op.campana ?? '', motivo: op.motivo } });
+}
+
 export function anularPasada(id: string, motivo = ''): Promise<{ id: string; anulados: number }> {
   return llamar('anular_pasada', { datos: { cuando: ahoraLocal(), usuario: '', id, motivo } });
 }

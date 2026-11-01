@@ -8,12 +8,8 @@ import type { CSSProperties } from 'react';
 import './tipo-trabajo.css';
 import type { Jornada } from '../../../packages/reglas/src/jornada.ts';
 import { nombreJornada } from '../../../packages/reglas/src/jornada.ts';
-import type { Campana, TrabajoElegible } from '../../../packages/reglas/src/campanas.ts';
+import type { Campana } from '../../../packages/reglas/src/campanas.ts';
 import { TIPOS_CAMPANA, seleccionarPorTrabajos } from '../../../packages/reglas/src/campanas.ts';
-import type { Filtros } from '../../../packages/reglas/src/filtros.ts';
-import { aplicarFiltros, textoFiltro } from '../../../packages/reglas/src/filtros.ts';
-import FiltrosDatos from '../../componentes/FiltrosDatos.tsx';
-import { GRUPOS_FILTRO, dimensionesAnimal } from '../../datos/dimensionesAnimal.ts';
 import type { ClaseTrabajo, DatoTrabajo, DiaEditado, DiaPlan, Programado, RangoPeso, TrabajoJornada, VerManga } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import {
   CATALOGO_TRABAJOS, NOMBRE_DATO, actividadesDeTrabajos, claseDe, nombreCorto, nombreTrabajo, nuevoTrabajo, revisarTrabajos, soloCheck, subDe, tipoDeTrabajos,
@@ -28,8 +24,10 @@ import { conBaja } from '../../datos/identidad.ts';
 import type { Animal } from '../../datos/tipos.ts';
 import { num, ordenarConteo } from '../../util.ts';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
-import { ElegirTrabajos, columnasDatos, useTrabajos } from './Campanas.tsx';
+import { ElegirTrabajos, TrabajosPorTipo, columnasDatos, useTrabajos } from './Campanas.tsx';
+import ListaMultiple from '../../componentes/ListaMultiple.tsx';
 import { ArmarProtocolo } from './Protocolo.tsx';
+import { PanelSeleccion, useSeleccion } from './ElegirAnimales.tsx';
 import type { EtapaDia, ProtocoloCampana } from '../../../packages/reglas/src/protocolo.ts';
 import { textoEtapa } from '../../../packages/reglas/src/protocolo.ts';
 
@@ -239,27 +237,21 @@ export function EditorTrabajos({ datos, trabajos, setTrabajos, tropasCampana }: 
 
 export function VerEnManga({ datos, ver, setVer }: { datos: Datos; ver: VerManga; setVer: (v: VerManga) => void }) {
   const trabajos = useTrabajos(datos);
-  const [q, setQ] = useState('');
-  const tog = (k: string) => setVer({ ...ver, campos: ver.campos.includes(k) ? ver.campos.filter((x) => x !== k) : [...ver.campos, k] });
-  const vis = q.trim() ? trabajos.filter((t) => t.nombre.toLowerCase().includes(q.trim().toLowerCase()) && !ver.trabajos.some((x) => x.clave === t.clave)).slice(0, 12) : [];
-  const agregarT = (t: TrabajoElegible) => { setVer({ ...ver, trabajos: [...ver.trabajos, { clave: t.clave, nombre: t.nombre }] }); setQ(''); };
+  const porClave = useMemo(() => new Map(trabajos.map((t) => [t.clave, t])), [trabajos]);
+  // los elegidos que ya no existen (jornada eliminada) se conservan con su nombre
+  const todos = useMemo(() => [...trabajos, ...ver.trabajos.filter((x) => !porClave.has(x.clave)).map((x) => ({ clave: x.clave, nombre: x.nombre, modulo: 'Jornada', fecha: null, trabajados: new Set<string>(), vinieron: new Set<string>() }))], [trabajos, ver.trabajos, porClave]);
   return (
     <div className="ver-en-manga">
       <span className="muted" style={{ fontSize: 14 }}>La manga ya muestra siempre el chip, los registros, raza, sexo, nacimiento, tropa, estado, categoría, funciones, estado reproductivo, la cría y las alertas. Agrega lo que quieras ver además:</span>
-      <span className="k">Datos del animal</span>
-      <div className="lotes-elegir">
-        {CAMPOS_EXTRA.map((c) => <button key={c.clave} type="button" className={ver.campos.includes(c.clave) ? 'on' : ''} onClick={() => tog(c.clave)}>{c.titulo}</button>)}
+      <div className="fila vm-fila">
+        <span className="k">Datos del animal</span>
+        <ListaMultiple titulo="Datos del animal" sel={ver.campos} setSel={(c) => setVer({ ...ver, campos: CAMPOS_EXTRA.map((x) => x.clave).filter((k) => c.includes(k)) })}
+          opciones={CAMPOS_EXTRA.map((c) => ({ valor: c.clave, texto: c.titulo }))} />
+        {ver.campos.length > 0 && <span className="suave">{CAMPOS_EXTRA.filter((c) => ver.campos.includes(c.clave)).map((c) => c.titulo).join(' · ')}</span>}
       </div>
-      <span className="k">Participación en trabajos («trabajado en …: sí / no»)</span>
-      <div className="lotes-elegir">
-        {ver.trabajos.map((t) => <button key={t.clave} type="button" className="on" onClick={() => setVer({ ...ver, trabajos: ver.trabajos.filter((x) => x.clave !== t.clave) })}>{t.nombre} ×</button>)}
-      </div>
-      <input type="search" value={q} onChange={(e) => setQ(e.currentTarget.value)} placeholder="Buscar un trabajo de cualquier tipo (ej. aftosa, pesaje, IATF)" aria-label="Buscar un trabajo para ver en la manga" style={{ maxWidth: 480 }} />
-      {vis.length > 0 && (
-        <div className="lista-trabajos corta">
-          {vis.map((t) => <button key={t.clave} type="button" onClick={() => agregarT(t)}><span className="n">{t.nombre}</span><span className="m">{t.modulo}{t.fecha ? ` · ${fmt(t.fecha)}` : ''} · {num(t.trabajados.size)} trabajados</span></button>)}
-        </div>
-      )}
+      <span className="k">Participación en trabajos («trabajado en …: sí / no»), por tipo de trabajo</span>
+      <TrabajosPorTipo trabajos={todos} elegidos={ver.trabajos.map((x) => x.clave)}
+        setElegidos={(l) => setVer({ ...ver, trabajos: l.map((c) => ({ clave: c, nombre: porClave.get(c)?.nombre ?? ver.trabajos.find((x) => x.clave === c)?.nombre ?? c })) })} />
     </div>
   );
 }
@@ -292,14 +284,7 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
   const [tipoC, setTipoC] = useState(TIPOS_CAMPANA[0]);
   const [ver, setVer] = useState<VerManga>(() => inicial?.campana?.plan?.ver ?? { campos: [], trabajos: [] });
   const [fechaTxt, setFechaTxt] = useState(fmt(inicial?.dia?.fecha ?? inicial?.fecha ?? datos.hoy));
-  const [lotes, setLotes] = useState<string[]>([]);
-  const [filtros, setFiltros] = useState<Filtros>({});
-  const [porTrabajos, setPorTrabajos] = useState(false);
-  const [elegidos, setElegidos] = useState<Set<string>>(new Set());
-  const [modoT, setModoT] = useState<'trabajados' | 'no'>('trabajados');
-  const [visibles, setVisibles] = useState<Animal[]>([]);
-  const [tropas, setTropas] = useState<string[]>([]);
-  const [tropaNueva, setTropaNueva] = useState('');
+  const s = useSeleccion(datos);
   const [nombre, setNombre] = useState(inicial?.nombre ?? '');
   const [nota, setNota] = useState(inicial?.nota ?? inicial?.dia?.detalle ?? '');
   const [guardando, setGuardando] = useState(false);
@@ -312,26 +297,17 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
   const programados = useMemo(() => trabajosProgramados({ hoy: datos.hoy, campanas: datos.campanas, jornadas: datos.jornadas, recordatorios }), [datos.hoy, datos.campanas, datos.jornadas, recordatorios]);
   const varios = modo === 'campana';
   const fecha = toDate(fechaTxt.trim());
-  const activos = useMemo(() => datos.animales.filter((a) => !conBaja(a)), [datos.animales]);
-  const lotesHato = useMemo(() => ordenarConteo(activos.reduce((m, a) => { const k = a.lote || 'Sin tropa'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>)), [activos]);
   const miembros = campana ? datos.miembros.filter((m) => m.campanaId === campana.id) : [];
-  // los animales: tropas → por trabajos → filtros por dato → ▾ de la tabla
-  const dims = useMemo(() => dimensionesAnimal(datos), [datos.animales, datos.eventos, datos.trabajos, datos.alertas, datos.partos, datos.sanidad, datos.pasadas]);
-  const trabajosE = useTrabajos(datos);
-  const elegidosT = trabajosE.filter((x) => elegidos.has(x.clave));
-  const deLotes = useMemo(() => (lotes.length ? activos.filter((a) => lotes.includes(a.lote || 'Sin tropa')) : activos), [activos, lotes]);
-  const porT = useMemo(() => { const ids = new Set(seleccionarPorTrabajos(deLotes.map((a) => a.id), porTrabajos ? elegidosT : [], modoT)); return deLotes.filter((a) => ids.has(a.id)); }, [deLotes, porTrabajos, elegidosT.map((x) => x.clave).join('|'), modoT]);
-  const candidatos = useMemo(() => aplicarFiltros(porT, dims, filtros), [porT, dims, filtros]);
-  const columnas = useMemo(columnasDatos, []);
-  const filtrado = Object.keys(filtros).length > 0 || (porTrabajos && elegidosT.length > 0) || visibles.length !== candidatos.length;
+  const visibles = s.visibles;
 
   const diasOrden = [...dias].sort((x, y) => x.fecha.localeCompare(y.fecha));
   const todos = varios ? diasOrden.flatMap((d) => d.trabajos) : trabajos;
+  // tropas de destino: las del trabajo DIVIDIR TROPAS (v0.9.22: ya no hay una sección aparte)
+  const tropas = [...new Set(todos.filter((t) => t.clase === 'dividir').flatMap((t) => t.tropas ?? []))];
   const etiqueta = trabajos.length === 1 ? tipoDeTrabajos(trabajos) : trabajos.map(nombreCorto).join(' + ');
   const sugerido = varios
     ? `${tipoC}${diasOrden.length ? ' · ' + fmt(diasOrden[0].fecha) : ''}`
-    : fecha && trabajos.length ? (campana ? `${campana.nombre} · ${nota.trim() || etiqueta} · ${fmt(fecha)}` : nombreJornada(etiqueta, fecha, lotes.filter((l) => l !== 'Sin tropa'))) : '';
-  const lotesTodos = [...new Set([...lotesHato.map(([l]) => l), ...tropas])];
+    : fecha && trabajos.length ? (campana ? `${campana.nombre} · ${nota.trim() || etiqueta} · ${fmt(fecha)}` : nombreJornada(etiqueta, fecha, s.lotes.filter((l) => l !== 'Sin tropa'))) : '';
   const cambiarModo = (m: Modo) => {
     if (m === 'campana' && !dias.length) {
       setDias([{ fecha: fecha ?? datos.hoy, detalle: nota, trabajos }]);
@@ -356,12 +332,7 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
     setModo('jornada');
   };
 
-  const seleccionTxt = () => [
-    lotes.length ? `Tropas: ${lotes.join(', ')}` : 'Todos los activos',
-    porTrabajos && elegidosT.length ? `${modoT === 'trabajados' ? 'Trabajados' : 'NO trabajados'} en: ${elegidosT.map((x) => x.nombre).join('; ')}` : '',
-    ...Object.entries(filtros).map(([k, f]) => { const d = dims.find((x) => x.clave === k); return d ? textoFiltro(d, f, fmt) : ''; }),
-    visibles.length !== candidatos.length ? `y en la tabla: ${num(visibles.length)} de ${num(candidatos.length)}` : '',
-  ].filter(Boolean).join(' · ');
+  const seleccionTxt = s.texto;
 
   const crearTodo = async () => {
     if (varios) {
@@ -392,21 +363,16 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
     }
     const errs = revisarTrabajos(trabajos);
     if (!fecha) errs.unshift('Escribe la fecha como dd/mm/aaaa.');
-    if (!campana && filtrado && !visibles.length) errs.push('No quedó ningún animal: revisa los filtros.');
+    if (!campana && s.filtrado && !visibles.length) errs.push('No quedó ningún animal: revisa los filtros.');
     setErrores(errs);
     if (errs.length || !fecha) return;
-    // tropas de destino en una jornada suelta = DIVIDIR TROPAS con esas tropas
-    let ts = trabajos;
-    if (tropas.length) {
-      const div = ts.find((x) => x.clase === 'dividir');
-      ts = div ? ts.map((x) => (x === div ? { ...x, tropas: [...new Set([...(x.tropas ?? []), ...tropas])] } : x)) : [...ts, { ...nuevoTrabajo('dividir'), tropas }];
-    }
+    const ts = trabajos;
     setGuardando(true);
     await crear({
       id: nuevoId(), nombre: nombre.trim() || sugerido, tipo: tipoDeTrabajos(ts), fecha,
       actividades: { ...actividadesDeTrabajos(ts), ver, ...(campana?.plan?.protocolo && diaProt ? { protocolo: { campanaId: campana.id, ...diaProt } } : {}) },
-      alcance: campana ? { lotes: [], animales: [] } : filtrado ? { lotes: [], animales: visibles.map((a) => a.id) } : { lotes: lotes.filter((l) => l !== 'Sin tropa'), animales: [] },
-      nota: [nota.trim(), !campana && filtrado ? `Animales: ${seleccionTxt()}` : ''].filter(Boolean).join(' · '), estado: 'abierta', cerradaEn: null, campanaId: campana?.id ?? null,
+      alcance: campana ? { lotes: [], animales: [] } : s.filtrado ? { lotes: [], animales: visibles.map((a) => a.id) } : { lotes: s.lotes, animales: [] },
+      nota: [nota.trim(), !campana && s.filtrado ? `Animales: ${seleccionTxt()}` : ''].filter(Boolean).join(' · '), estado: 'abierta', cerradaEn: null, campanaId: campana?.id ?? null,
     });
     setGuardando(false);
   };
@@ -441,7 +407,17 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
                 <button type="button" className="boton chico" onClick={() => setCampana(null)}>Hacerla suelta</button>
               </div>
             )}
-            <h2 className="paso">1. {varios ? 'Fechas y qué se hace cada día' : 'Fecha y qué se hace'}</h2>
+            <h2 className="paso">1. Nombre y nota</h2>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
+              <label className="campo" style={{ gridColumn: '1 / -1' }}>Nombre
+                <input type="text" value={nombre} onChange={(e) => setNombre(e.currentTarget.value)} placeholder={sugerido || 'Día 0 L.A. VACIAS · 20/10/2026'} aria-label="Nombre" style={{ maxWidth: 'none' }} />
+              </label>
+              <label className="campo" style={{ gridColumn: '1 / -1' }}>Nota
+                <input type="text" value={nota} onChange={(e) => setNota(e.currentTarget.value)} placeholder="Opcional" aria-label="Nota" style={{ maxWidth: 'none' }} />
+              </label>
+            </div>
+
+            <h2 className="paso">2. {varios ? 'Fechas y qué se hace cada día' : 'Fecha y qué se hace'}</h2>
             {varios ? (
               <>
                 <label className="campo" style={{ maxWidth: 320 }}>Tipo de campaña
@@ -458,61 +434,24 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
                   <input type="text" value={fechaTxt} onChange={(e) => setFechaTxt(e.currentTarget.value)} placeholder="dd/mm/aaaa" aria-label="Fecha" style={{ fontFamily: 'var(--mono)' }} />
                   {!fecha && <span className="suave" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400, color: 'var(--rojo)' }}>Escribe la fecha como dd/mm/aaaa.</span>}
                 </label>
-                <EditorTrabajos datos={datos} trabajos={trabajos} setTrabajos={setTrabajos} tropasCampana={campana?.tropas ?? tropas} />
+                <EditorTrabajos datos={datos} trabajos={trabajos} setTrabajos={setTrabajos} tropasCampana={campana?.tropas ?? []} />
               </>
             )}
 
-            <h2 className="paso">2. Qué animales</h2>
+            <h2 className="paso">3. Qué animales</h2>
             {campana ? (
-              <span className="muted" style={{ fontSize: 14 }}>Los {num(miembros.length)} animales de la campaña.</span>
+              <span className="muted" style={{ fontSize: 14 }}>Los {num(miembros.length)} animales de la campaña (se cambian en «Editar el plan» de la campaña).</span>
             ) : (
-              <div className="elegir-animales">
-                <span className="k">Tropas (sin elegir = todas)</span>
-                <div className="lotes-elegir">
-                  {lotesHato.map(([l, n]) => <button key={l} type="button" className={lotes.includes(l) ? 'on' : ''} onClick={() => setLotes((x) => (x.includes(l) ? x.filter((y) => y !== l) : [...x, l]))}>{l} ({num(n)})</button>)}
-                </div>
-                <span className="k">Filtrar por cualquier dato (cada uno es una lista desplegable)</span>
-                <FiltrosDatos filas={porT} dims={dims} filtros={filtros} setFiltros={setFiltros} grupos={GRUPOS_FILTRO} />
-                <label className="fd-check"><input type="checkbox" checked={porTrabajos} onChange={() => setPorTrabajos(!porTrabajos)} /> Filtrar también por participación en trabajos (trabajados o NO trabajados en una jornada, un protocolo, una vacuna…)</label>
-                {porTrabajos && <ElegirTrabajos trabajos={trabajosE} elegidos={elegidos} setElegidos={setElegidos} modo={modoT} setModo={setModoT} />}
-                <span className="k">La lista: {num(visibles.length)} animales {visibles.length !== candidatos.length ? `(de ${num(candidatos.length)}; quitaste algunos con ▾ en la tabla)` : ''}</span>
-                <TablaDatos filas={candidatos} clave={(a) => a.id} columnas={columnas} alto="360px" alFiltrar={setVisibles} />
-                <span className="suave">{filtrado ? 'La jornada queda con exactamente estos animales.' : lotes.length ? 'La jornada queda con las tropas elegidas (si alguien cambia de tropa, entra o sale de la lista).' : 'Sin filtros: todos los activos.'} Un animal que no está en la lista se puede trabajar igual: queda marcado «fuera de lista».</span>
-              </div>
+              <PanelSeleccion s={s} fija={varios} pie={varios ? 'La campaña queda con estos animales; después se pueden cambiar en «Editar el plan».' : undefined} />
             )}
 
-            {!campana && (
-              <>
-                <h2 className="paso">3. Tropas de destino (opcional)</h2>
-                <span className="muted" style={{ fontSize: 14 }}>Si se van a separar, elige las tropas existentes o crea nuevas: en la manga aparecen como botones «Va a…»{varios ? ' y en la campaña se asignan por filtros' : ''}.</span>
-                <div className="lotes-elegir">
-                  {lotesTodos.map((l) => <button key={l} type="button" className={tropas.includes(l) ? 'on' : ''} onClick={() => setTropas((x) => (x.includes(l) ? x.filter((y) => y !== l) : [...x, l]))}>{l}{!lotesHato.some(([x]) => x === l) ? ' (nueva)' : ''}</button>)}
-                </div>
-                <div className="fila" style={{ gap: 8 }}>
-                  <input type="text" value={tropaNueva} onChange={(e) => setTropaNueva(e.currentTarget.value.toUpperCase())} placeholder="Nombre de una tropa nueva" aria-label="Tropa nueva" style={{ maxWidth: 320 }}
-                    onKeyDown={(e) => { if (e.key === 'Enter' && tropaNueva.trim()) { setTropas((x) => [...new Set([...x, tropaNueva.trim()])]); setTropaNueva(''); } }} />
-                  <button className="boton chico" type="button" disabled={!tropaNueva.trim()} onClick={() => { setTropas((x) => [...new Set([...x, tropaNueva.trim()])]); setTropaNueva(''); }}>Agregar tropa</button>
-                </div>
-              </>
-            )}
-
-            <h2 className="paso">{campana ? '2' : '4'}. Qué más se ve en la manga</h2>
+            <h2 className="paso">4. Qué más se ve en la manga</h2>
             <VerEnManga datos={datos} ver={ver} setVer={setVer} />
-
-            <h2 className="paso">{campana ? '3' : '5'}. Nombre y nota</h2>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
-              <label className="campo" style={{ gridColumn: '1 / -1' }}>Nombre
-                <input type="text" value={nombre} onChange={(e) => setNombre(e.currentTarget.value)} placeholder={sugerido || 'Día 0 L.A. VACIAS · 20/10/2026'} aria-label="Nombre" style={{ maxWidth: 'none' }} />
-              </label>
-              <label className="campo" style={{ gridColumn: '1 / -1' }}>Nota
-                <input type="text" value={nota} onChange={(e) => setNota(e.currentTarget.value)} placeholder="Opcional" aria-label="Nota" style={{ maxWidth: 'none' }} />
-              </label>
-            </div>
 
             {errores.length > 0 && <div className="aviso error" onClick={() => setErrores([])}><span>{errores.join(' ')}</span></div>}
             <div className="fila crear-fijo" style={{ gap: 8, alignItems: 'center' }}>
               <button type="button" className="boton oscuro" style={{ height: 46, fontSize: 16 }} disabled={guardando || (!varios && (!trabajos.length || !fecha)) || (varios && !dias.length)} onClick={() => void crearTodo()}>
-                {guardando ? 'Creando…' : varios ? `Crear la campaña (${num(dias.length)} ${dias.length === 1 ? 'fecha' : 'fechas'}, ${num(visibles.length)} animales)` : `Crear y abrir la manga${campana ? '' : ` (${num(filtrado ? visibles.length : candidatos.length)} animales)`}`}
+                {guardando ? 'Creando…' : varios ? `Crear la campaña (${num(dias.length)} ${dias.length === 1 ? 'fecha' : 'fechas'}, ${num(visibles.length)} animales)` : `Crear y abrir la manga${campana ? '' : ` (${num(visibles.length)} animales)`}`}
               </button>
               <button type="button" className="boton" onClick={cancelar} disabled={guardando}>Cancelar</button>
               <span className="muted" style={{ fontSize: 14 }}>{sugerido ? `Se llamará «${nombre.trim() || sugerido}»: ` : ''}{todos.length ? [...new Set(todos.map(nombreTrabajo))].join(', ') + ' y asistencia.' : 'elige al menos un trabajo.'}</span>

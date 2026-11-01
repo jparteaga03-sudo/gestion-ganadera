@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import type { Familia } from '../../../packages/reglas/src/familia.ts';
 import type { ClaseTrabajo, DiaPlan } from '../../../packages/reglas/src/tipoTrabajo.ts';
-import { deEtapa, grupoDeDetalle, ordenarDias } from '../../../packages/reglas/src/protocolo.ts';
+import { deEtapa, esDia8, grupoDeDetalle, ordenarDias } from '../../../packages/reglas/src/protocolo.ts';
 import { DIAS_GESTACION, leerGestacion, servicioEstimado } from '../../../packages/reglas/src/gestacion.ts';
 import { ESTADOS_REPRO, aplicaRepro, leerFecha } from '../../../packages/reglas/src/campos.ts';
 import * as api from '../../datos/api.ts';
@@ -295,7 +295,7 @@ export function LineaProtocolo({ eventos, hoy, plan }: { eventos: EventoRepro[];
     }
     if (d0?.fecha && plan!.dias.some((x) => x.prot?.tipo === 'inseminacion')) proyectados.push({ etapa: 'Diagnóstico', fecha: sumarDias(d0.fecha, 45) });
   } else if (enCurso && d0?.fecha && !refugada && !dias.some((e) => e.tipo === 'transferencia')) {
-    if (!dias.some((e) => (etiquetaDia(e) === 'Día 8' || e.tipo === 'inseminacion') && e.fecha! >= d0.fecha!)) proyectados.push({ etapa: 'Día 8', fecha: sumarDias(d0.fecha, 8) });
+    if (!dias.some((e) => (esDia8(etiquetaDia(e)) || e.tipo === 'inseminacion') && e.fecha! >= d0.fecha!)) proyectados.push({ etapa: 'Día 8', fecha: sumarDias(d0.fecha, 8) });
     if (!dias.some((e) => e.tipo === 'inseminacion')) proyectados.push({ etapa: 'IATF (Día 10)', fecha: sumarDias(d0.fecha, 10) });
     proyectados.push({ etapa: 'Diagnóstico', fecha: sumarDias(d0.fecha, 45) });
   }

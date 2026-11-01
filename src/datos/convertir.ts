@@ -564,9 +564,9 @@ export function datosCampanaNueva(c: Campana, miembros: Omit<MiembroCampana, 'id
 }
 
 /** Cambios a una campaña: sus datos y la tropa de destino o el toro de algunos de sus animales. */
-export function datosCampanaCambio(id: string, cambios: Partial<Pick<Campana, 'nombre' | 'tipo' | 'desde' | 'hasta' | 'nota' | 'tropas' | 'estado' | 'cerradaEn' | 'plan'>>, asignaciones: { id: string; tropaDestino?: string; toro?: string }[] = []): DatosCampana {
+export function datosCampanaCambio(id: string, cambios: Partial<Pick<Campana, 'nombre' | 'tipo' | 'desde' | 'hasta' | 'nota' | 'seleccion' | 'tropas' | 'estado' | 'cerradaEn' | 'plan'>>, asignaciones: { id: string; tropaDestino?: string; toro?: string }[] = []): DatosCampana {
   const c: Fila = { id };
-  for (const k of ['nombre', 'tipo', 'desde', 'hasta', 'nota', 'estado'] as const) if (cambios[k] !== undefined) c[k] = cambios[k];
+  for (const k of ['nombre', 'tipo', 'desde', 'hasta', 'nota', 'seleccion', 'estado'] as const) if (cambios[k] !== undefined) c[k] = cambios[k];
   if (cambios.tropas !== undefined) c.tropas = JSON.stringify(cambios.tropas);
   if (cambios.cerradaEn !== undefined) c.cerrada_en = cambios.cerradaEn;
   if (cambios.plan !== undefined) c.plan = cambios.plan ? JSON.stringify(cambios.plan) : null;
@@ -574,6 +574,16 @@ export function datosCampanaCambio(id: string, cambios: Partial<Pick<Campana, 'n
     cuando: ahoraLocal(), usuario: '', campana: c,
     cambios_animales: asignaciones.map((x) => ({ id: x.id, ...(x.tropaDestino !== undefined ? { tropa_destino: x.tropaDestino } : {}), ...(x.toro !== undefined ? { toro: x.toro } : {}) })),
   };
+}
+
+/**
+ * Cambiar los animales de una campaña ya creada (v0.9.22): la lista nueva reemplaza a la anterior (lo anterior se anula);
+ * cada animal que ya estaba conserva su tropa de destino y su toro asignado.
+ */
+export function datosCampanaAnimales(id: string, cambios: Parameters<typeof datosCampanaCambio>[1], animales: Omit<MiembroCampana, 'id' | 'campanaId'>[], equipo: Equipo): DatosCampana {
+  const d = datosCampanaCambio(id, cambios);
+  const comun = comunDe(equipo, d.cuando);
+  return { ...d, cambios_animales: [], animales: animales.map((m) => ({ ...comun, id: nuevoId(), campana_id: id, animal_id: m.animalId, tropa_destino: m.tropaDestino, toro: m.toro })) };
 }
 
 export function campanaDeFila(f: Fila): Campana {

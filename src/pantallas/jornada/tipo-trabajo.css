@@ -95,3 +95,30 @@
   .tipo-trabajo .modos { grid-template-columns: 1fr; }
   .trabajo-tarjeta .fila-campos { grid-template-columns: 1fr; }
 }
+
+/* v0.9.22: qué animales en un panel compacto, listas desplegables de selección múltiple y eliminar jornadas */
+.fd-compacto { gap: 8px; }
+.fd-compacto .fd-grupo { flex-direction: row; align-items: flex-start; gap: 10px; }
+.fd-compacto .fd-titulo { flex: 0 0 104px; padding-top: 7px; }
+.fd-compacto .fd-botones { gap: 5px; }
+.fd-compacto .fd-boton { min-height: 28px; padding: 0 9px; font-size: 12.5px; }
+.elegir-animales { display: flex; flex-direction: column; gap: 10px; }
+.elegir-animales .entran { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 10px; background: var(--azul-suave); border: 1px solid var(--azul); }
+.elegir-animales .entran > strong { font-size: 34px; line-height: 1; color: var(--azul); font-variant-numeric: tabular-nums; }
+.elegir-animales .entran > span { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.elegir-animales .entran b { font-size: 16px; color: var(--azul-texto); }
+.lm { position: relative; display: inline-block; }
+.lm-boton .lm-n { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--superficie-2); color: var(--texto-2); font-size: 11.5px; font-weight: 800; text-align: center; }
+.lm-boton.on .lm-n { background: var(--primario); color: #fff; }
+.lm-boton:disabled { opacity: 0.5; cursor: default; }
+.lm-menu { width: 380px; }
+.lm-menu .fd-lista { max-height: 320px; }
+.lm-menu .fd-lista label .t { white-space: normal; display: flex; flex-direction: column; }
+.lm-detalle { font-size: 11.5px; color: var(--texto-3); }
+.trabajos-por-tipo { display: flex; flex-direction: column; gap: 8px; }
+.ver-en-manga .vm-fila { gap: 10px; align-items: center; flex-wrap: wrap; }
+.boton.eliminar { color: var(--rojo-texto, #B42318); border-color: #e7b4ae; }
+.boton.eliminar:hover { background: #fdecea; }
+.dialogo-eliminar h2 { color: var(--rojo-texto, #B42318); }
+.lm-menu { z-index: 60; }
+.lm-menu.arriba { top: auto; bottom: calc(100% + 4px); }
