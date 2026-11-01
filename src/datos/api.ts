@@ -278,6 +278,15 @@ export function textoError(err: unknown): string {
   return JSON.stringify(err);
 }
 
+/** v0.9.22 ASISTENCIAS: ediciones de ANIMALES que cambiaron la tropa (auditoría, solo lectura). Una app vieja no la tiene. */
+export async function auditoriaTropas(): Promise<{ id: number | string; fecha: string; usuario: string; registro_id: string; detalle: string }[]> {
+  try {
+    return (await llamar<Fila[]>('listar', { tabla: 'auditoria_lotes' })).map((f) => ({ id: f.id as number, fecha: String(f.fecha ?? ''), usuario: String(f.usuario ?? ''), registro_id: String(f.registro_id ?? ''), detalle: String(f.detalle ?? '') }));
+  } catch {
+    return [];
+  }
+}
+
 /** Filas de una tabla tal como vienen de la base (ASOCEBÚ las convierte en src/datos/asocebu.ts). */
 export function listarFilas(tabla: string): Promise<Fila[]> {
   return llamar<Fila[]>('listar', { tabla });

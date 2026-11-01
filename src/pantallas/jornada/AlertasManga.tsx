@@ -16,6 +16,8 @@ async function recargarAlertas() {
   try { cache = await api.alertasManga(); } catch { cache = []; }
   subs.forEach((f) => f());
 }
+/** v0.9.22: volver a leer las alertas (después de dejar avisos desde el AVANCE o ASISTENCIAS). */
+export function recargarAlertasManga(): Promise<void> { cargado = true; return recargarAlertas(); }
 /** v0.9.21: la lista de alertas de la manga para cualquier pantalla (Avance, INICIO, ANIMALES). */
 export function useAlertasManga(): AlertaManga[] { return useAlertas(); }
 

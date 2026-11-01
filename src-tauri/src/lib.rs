@@ -347,10 +347,16 @@ fn listar(estado: State<'_, Estado>, tabla: String) -> Result<Vec<Value>, String
         "plan_animales" => "SELECT * FROM plan_animales WHERE anulado = 0 ORDER BY plan_id",
         "vacunas_obligatorias" => "SELECT * FROM vacunas_obligatorias WHERE anulado = 0 ORDER BY creado_en, vacuna",
         "alertas_manga" => "SELECT * FROM alertas_manga WHERE anulado = 0 ORDER BY creado_en",
+        // v0.9.22 ASISTENCIAS: los cambios de tropa guardados en la auditoría (solo lectura)
+        "auditoria_lotes" => SQL_AUDITORIA_LOTES,
         _ => return Err(format!("Tabla desconocida: {tabla}")),
     };
     filas(&con, sql, [])
 }
+
+/// Ediciones de ANIMALES que cambiaron la tropa (el detalle trae «lote» antes y después).
+const SQL_AUDITORIA_LOTES: &str = "SELECT id, fecha, usuario, registro_id, detalle FROM auditoria \
+     WHERE accion = 'editar' AND tabla = 'animales' AND detalle LIKE '%\"lote\"%' ORDER BY id";
 
 /// Importa todo en una sola transacción. Si ya había datos, primero crea un respaldo
 /// y anula (no borra) los registros de la importación anterior.
@@ -1779,6 +1785,30 @@ mod pruebas {
         assert_eq!(n, 4);
         let det = filas(&con, "SELECT detalle FROM auditoria WHERE accion = 'editar'", []).unwrap();
         assert!(det[0]["detalle"].as_str().unwrap().contains("Pendiente"), "guarda el valor anterior");
+    }
+
+    #[test]
+    fn cambios_de_tropa_desde_la_auditoria() {
+        let mut con = base_en_memoria();
+        let mut a = animal("a1", "Nelore");
+        a["lote"] = json!("VAQUILLAS BAJO PESO");
+        insertar(&con, "animales", a.as_object().unwrap()).unwrap();
+        let datos = json!({
+            "cuando": "2026-10-31T12:04:00", "usuario": "", "hoy": "2026-10-31", "nuevos": [],
+            "cambios": [{ "id": "a1", "antes": { "lote": "VAQUILLAS BAJO PESO" }, "despues": { "lote": "DONANTES" } }],
+            "funcionesNuevas": [], "funcionesCerrar": [], "anular": []
+        });
+        aplicar_cambios(&mut con, &datos, "eq").unwrap();
+        let datos2 = json!({
+            "cuando": "2026-10-31T12:05:00", "usuario": "", "hoy": "2026-10-31", "nuevos": [],
+            "cambios": [{ "id": "a1", "antes": { "raza": "Nelore" }, "despues": { "raza": "Gyr" } }],
+            "funcionesNuevas": [], "funcionesCerrar": [], "anular": []
+        });
+        aplicar_cambios(&mut con, &datos2, "eq").unwrap();
+        let l = filas(&con, SQL_AUDITORIA_LOTES, []).unwrap();
+        assert_eq!(l.len(), 1, "solo el cambio de tropa");
+        assert_eq!(l[0]["registro_id"], "a1");
+        assert!(l[0]["detalle"].as_str().unwrap().contains("DONANTES"));
     }
 
     #[test]
