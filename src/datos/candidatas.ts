@@ -2,7 +2,7 @@
 // Descarte» del Excel) y las automáticas (2 abortos o 3 servicios seguidos sin ternero). Una sola fuente para INICIO,
 // CANDIDATAS A DESCARTE, la manga y «Preguntar a la app». Se calcula una vez por cada cambio de los datos.
 import type { Candidata } from '../../packages/reglas/src/descarte.ts';
-import { candidatasDescarte, eventosDescarte } from '../../packages/reglas/src/descarte.ts';
+import { avisoPartoReciente, candidatasDescarte, eventosDescarte } from '../../packages/reglas/src/descarte.ts';
 import { indiceFamilia } from '../../packages/reglas/src/familia.ts';
 import type { InfoInfertilidad } from '../../packages/reglas/src/infertilidad.ts';
 import { candidatasAutomaticas, infertilidad } from '../../packages/reglas/src/infertilidad.ts';
@@ -53,5 +53,8 @@ export function candidatasDe(d: DatosCand, activo: (id: string) => boolean): Can
     const ya = m.get(c.animalId);
     m.set(c.animalId, ya ? { ...ya, motivo: `${ya.motivo} · ${c.motivo}` } : c);
   }
+  // v0.9.22: una candidata por no preñar que parió hace poco se avisa (no se saca en silencio)
+  const nac = nacimientosPorMadre(d.animales, d.partos ?? []);
+  for (const [id, c] of m) { const aviso = avisoPartoReciente(c, nac.get(id) ?? []); if (aviso) m.set(id, { ...c, aviso }); }
   return [...m.values()].sort((x, y) => (y.fecha ?? '').localeCompare(x.fecha ?? ''));
 }

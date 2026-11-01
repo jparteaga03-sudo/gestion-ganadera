@@ -41,6 +41,8 @@ export interface AnimalCampos {
   carimbo?: number | null;
   /** Nombre del animal (el de la comunicación de nacimiento de ASOCEBÚ: «AURORA DEL REINO»). */
   nombre?: string;
+  /** Ternero separado de la madre (la madre entró al ordeño o lo abandonó): ella no tiene ternero al pie. */
+  separadoMadre?: boolean;
 }
 
 export type ClaveCampo = keyof AnimalCampos;
@@ -426,6 +428,19 @@ export const CAMPOS_ANIMAL: DefCampoAnimal[] = [
   },
   // el nombre que se le da al comunicar el nacimiento a ASOCEBÚ
   txt('nombre', 'Nombre', 170, true, 'El nombre que se le dio en la comunicación de nacimiento de ASOCEBÚ.'),
+  // v0.9.22: un ternero que se separó de la madre (ordeño o abandono): ella no tiene ternero al pie. Los de una tropa
+  // de lechería (LACTANTES LECHERIA) ya cuentan como separados sin marcarlos.
+  {
+    clave: 'separadoMadre', titulo: 'Separado de la madre', ancho: 90, opciones: ['Sí', 'No'],
+    ayuda: 'Sí = el ternero se separó de su madre (entró al ordeño o lo abandonó): ella no tiene ternero al pie.',
+    texto: (a) => (a.separadoMadre ? 'Sí' : ''),
+    escribir: (t) => {
+      const x = k(t);
+      if (['SI', 'X', '1', 'VERDADERO', 'TRUE', 'SEPARADO'].includes(x)) return { cambio: { separadoMadre: true } };
+      if (['', 'NO', '0', 'FALSO', 'FALSE'].includes(x)) return { cambio: { separadoMadre: false } };
+      return { error: `«${t.trim()}»: escribe Sí o deja vacío` };
+    },
+  },
 ];
 
 export const CAMPO_POR_CLAVE = new Map(CAMPOS_ANIMAL.map((c) => [c.clave, c]));

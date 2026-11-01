@@ -35,13 +35,14 @@ export default function Descartes({ datos, ir }: Props) {
         <div className="fila" style={{ gap: 8 }}>
           <BotonExcel texto="Descargar Excel" armar={() => ({
             nombre: nombreArchivo('Candidatas a descarte', datos.hoy),
-            datos: excelLista([{ nombre: 'Candidatas', titulos: ['Desde', 'Trabajo', 'Motivo'], filas: lista.map((c) => ({ a: porId.get(c.animalId), resto: [fmt(c.fecha), c.trabajo, c.motivo] })) }]),
+            datos: excelLista([{ nombre: 'Candidatas', titulos: ['Desde', 'Trabajo', 'Motivo', 'Revisar'], filas: lista.map((c) => ({ a: porId.get(c.animalId), resto: [fmt(c.fecha), c.trabajo, c.motivo, c.aviso ?? ''] })) }]),
           })} />
           <button className="boton chico" onClick={() => ir('jornada')}>Ir a la jornada</button>
         </div>
       </div>
       <div className="rejilla">
         <div className="tarjeta dato"><span className="etiqueta">Candidatas</span><span className="valor" style={{ color: lista.length ? 'var(--rojo)' : undefined }}>{num(lista.length)}</span><span className="detalle">Activas, marcadas para descarte</span></div>
+        {lista.some((c) => c.aviso) && <div className="tarjeta dato"><span className="etiqueta">Para revisar</span><span className="valor" style={{ color: 'var(--ambar)' }}>{num(lista.filter((c) => c.aviso).length)}</span><span className="detalle">Marcadas por no preñar, pero parieron hace poco</span></div>}
         <div className="tarjeta dato"><span className="etiqueta">Por motivo</span><span className="detalle" style={{ fontSize: 14 }}>{porMotivo.map(([k, n]) => `${k}: ${num(n)}`).join(' · ') || '—'}</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Por tropa</span><span className="detalle" style={{ fontSize: 14 }}>{porTropa.map(([k, n]) => `${k}: ${num(n)}`).join(' · ') || '—'}</span></div>
       </div>
@@ -54,9 +55,10 @@ export default function Descartes({ datos, ir }: Props) {
           { titulo: 'Desde', valor: (c) => c.fecha ?? '', celda: (c) => fmt(c.fecha) },
           { titulo: 'Trabajo', valor: (c) => c.trabajo },
           { titulo: 'Motivo', valor: (c) => c.motivo, clase: () => 'resultado mal' },
+          { titulo: 'Revisar', valor: (c) => c.aviso ?? '', clase: (c) => (c.aviso ? 'resultado falta' : '') },
           { titulo: '', sinFiltro: true, valor: () => '', celda: (c) => (editar ? <button className="boton chico rojo" onClick={() => editar(c.animalId, 'baja')}>Confirmar descarte…</button> : null) },
         ]} />
-        <span className="suave">Una candidata deja de serlo cuando confirmas el descarte (con su destino: matadero, consumo interno o venta en pie) o cuando una calificación posterior la vuelve a poner en servicio. Las automáticas por infertilidad (3 servicios seguidos sin ternero) llegan en una próxima versión.</span>
+        <span className="suave">Una candidata deja de serlo cuando confirmas el descarte (con su destino: matadero, consumo interno o venta en pie) o cuando una calificación posterior la vuelve a poner en servicio. También entran solas las que tienen 2 abortos o 3 servicios seguidos sin ternero. Si una marcada por no preñar parió hace poco, se avisa en «Revisar» (no se saca sola).</span>
       </div>
     </div>
   );

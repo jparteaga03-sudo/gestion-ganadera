@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Celda } from '../../packages/reglas/src/texto.ts';
 import { ESTADO_PENDIENTE, detallePendiente } from '../../packages/reglas/src/reproManga.ts';
 import { diasEntre, hoyLocal } from '../../packages/reglas/src/texto.ts';
@@ -47,11 +48,12 @@ interface Props {
 
 const NOMBRE_TIPO: Record<string, string> = {
   preservicio: 'Pre-servicio', protocolo: 'Protocolo', inseminacion: 'Servicio', transferencia: 'Transferencia',
-  diagnostico: 'Diagnóstico', control: 'Control', punto_partida: 'Inventario', aspiracion: 'Aspiración', recomendacion: 'Donante',
+  diagnostico: 'Diagnóstico', control: 'Control', punto_partida: 'Inventario', aspiracion: 'Aspiración', recomendacion: 'Donante', monta: 'Monta',
 };
 
 export function claseEvento(e: Pick<EventoRepro, 'tipo' | 'resultado'>): string {
   if (e.tipo === 'diagnostico' || e.tipo === 'control') {
+    if (e.resultado === 'Registro imposible') return 'ev-falto';
     if (e.resultado.startsWith('Preñada')) return 'ev-prenada';
     if (e.resultado === 'Vacía') return 'ev-vacia';
   }
@@ -67,7 +69,8 @@ function toroConRgd(e: EventoRepro, toros?: IndiceToros): string {
   return e.toro.includes(' / ') && toros ? toros.texto(e.toro) : `${e.toro} (${r ? 'RGD ' + r : 'sin RGD'})`;
 }
 
-export function HojaDeVida({ eventos, toros }: { eventos: EventoRepro[]; toros?: IndiceToros }) {
+/** `accion`: algo para mostrar debajo de un evento (v0.9.22: «Anular este registro…» en los registros imposibles). */
+export function HojaDeVida({ eventos, toros, accion }: { eventos: EventoRepro[]; toros?: IndiceToros; accion?: (e: EventoRepro) => ReactNode }) {
   const porId = new Map(eventos.map((e) => [e.id, e]));
   const lista = ordenarEventos(eventos);
   if (!lista.length) return <p className="muted" style={{ margin: 0 }}>Sin eventos reproductivos.</p>;
@@ -92,6 +95,7 @@ export function HojaDeVida({ eventos, toros }: { eventos: EventoRepro[]; toros?:
               {e.programa && <div className="suave">{e.programa}</div>}
               {de && <div className="lt-viene">↳ viene de: {de.titulo}{de.fecha ? ` (${fmt(de.fecha)})` : ''}</div>}
               <div className="lt-origen">{e.origen}</div>
+              {accion?.(e)}
             </div>
           </li>
         );

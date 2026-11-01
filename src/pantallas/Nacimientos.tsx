@@ -254,7 +254,8 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
         </label>
         {metodo === 'FIV' && <label className="campo-editar"><span className="k">Donante (madre genética)</span><input value={donante} onChange={(e) => setDonante(e.currentTarget.value)} aria-label="Donante" placeholder="registro de la donante" /></label>}
       </div>
-      {prop.fecha && <span className="suave">Propuesto del último servicio: {prop.metodo === 'FIV' ? 'transferencia FIV' : prop.metodo === 'TE' ? 'transferencia' : 'inseminación'} del {fmt(prop.fecha)}{prop.padre ? ` con ${prop.padre}` : ''}{prop.donante ? ` (donante ${prop.donante})` : ''}. Cámbialo si no corresponde.</span>}
+      {prop.noRegistrado && <span className="suave">Ningún servicio de su hoja de vida cuadra con esta fecha de parto (gestación de 265 a 300 días): se propone monta natural con padre desconocido (un servicio que no se anotó). Cámbialo si sabes cuál fue.</span>}
+      {prop.fecha && <span className="suave">Propuesto del servicio que cuadra con el parto: {prop.metodo === 'FIV' ? 'transferencia FIV' : prop.metodo === 'TE' ? 'transferencia' : 'inseminación'} del {fmt(prop.fecha)}{prop.padre ? ` con ${prop.padre}` : ''}{prop.donante ? ` (donante ${prop.donante})` : ''}. Cámbialo si no corresponde.</span>}
 
       <div>
         <span className="etiqueta-seccion">Tipo de parto</span>

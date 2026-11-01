@@ -634,4 +634,4 @@ export function ultimoPeso<T extends EventoTrabajoResumen>(evs: T[]): { ultimo: 
 export const CALIFICACIONES = ['Buena', 'Regular', 'Refugo', 'Descarte', 'Preñada'];
 
 /** Datos de la manga que no son de PESAJES (tienen su módulo): leche, toro asignado, aspiración, casos, secado… (v0.9.21). */
-export const TIPOS_FUERA_DE_PESAJES = new Set(['leche', 'toro', 'aspiracion', 'caso', 'casoCerrado', 'curacion', 'secado', 'celo', 'ginecologia', 'hormonal', 'estadoProductivo']);
+export const TIPOS_FUERA_DE_PESAJES = new Set(['leche', 'toro', 'aspiracion', 'caso', 'casoCerrado', 'curacion', 'secado', 'celo', 'ginecologia', 'hormonal', 'estadoProductivo', 'reproAnulado']);

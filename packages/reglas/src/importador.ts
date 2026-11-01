@@ -8,6 +8,7 @@ import {
 } from './texto.ts';
 import { destinoDeCausa } from './bajas.ts';
 import { alertasDe, contextoAlertas } from './alertas.ts';
+import { unNumeroDistinto } from './familia.ts';
 import type { CampoAsocebu, CampoBaja, CampoInventario, ColumnaDetectada, Mapa } from './columnas.ts';
 import {
   CAMPOS_BAJAS, CAMPOS_INVENTARIO, camposAsocebu, columnasToro, describirColumnas, detectarColumnas, filaDeTitulos,
@@ -542,6 +543,7 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
   const adulta = (x: Fila) => x.sexo === 'HEMBRA' && x.cat !== 'LACTANTE' && x.cat !== 'DESTETE';
   const madres = { viva: 0, muerta: 0, sin: 0 };
   let madresAmbiguas = 0;
+  const chipMadreMal: string[] = [];
   const donantesMuertas: string[] = [];
   for (const a of A) {
     a.madreTxt = '';
@@ -558,6 +560,13 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
         como = 'Madre por chip';
         if (byEid.has(e)) { tipo = 'viva'; viva = byEid.get(e)!; }
         else if (dEid.has(e)) { tipo = 'muerta'; muerta = dEid.get(e)!; }
+        else {
+          // v0.9.22: chip de la madre mal escrito (985… por 982…): un solo número distinto, o su registro en la columna del
+          // lomo; solo si da una hembra adulta. Se avisa para corregir el Excel.
+          let c = A.filter((x) => adulta(x) && unNumeroDistinto(x.eid, e));
+          if (c.length !== 1 && ml) c = byReg.get(regNorm(ml)).filter(adulta);
+          if (c.length === 1) { tipo = 'viva'; viva = c[0]; chipMadreMal.push(`ternero ${a.ternero || 'fila ' + a.fila}: dice ${e}, es ${c[0].eid}`); }
+        }
       } else if (e.length === 4) {
         como = 'Madre por últimos 4 del chip';
         const todos = byLast4.get(e);
@@ -574,7 +583,7 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
       } else {
         como = 'Madre por chip';
       }
-      if (viva) a.madreTxt = ident(viva);
+      if (viva) a.madreTxt = ident(viva) + (como === 'Madre por chip' && viva.eid !== e && e.length === 15 ? ` (en tu Excel la madre dice ${e})` : '');
       else if (muerta) a.madreTxt = 'muerta · ' + muertaTxt(muerta);
       if (tipo === 'viva' || tipo === 'viva-unica') madres.viva++;
       else if (tipo === 'muerta') madres.muerta++;
@@ -900,6 +909,7 @@ export function importar(inventario: Libro, asocebu: Libro | null, op: OpcionesI
     { clave: 'paradero', titulo: 'Paradero por confirmar (lote DESCONOCIDO)', explicacion: 'Animales que no vienen hace mucho tiempo.', n: paradero.length, ejemplos: [] },
     { clave: 'parto', titulo: 'Parto atrasado', explicacion: 'Preñadas con la fecha probable de parto ya pasada.', n: atrasados.length, ejemplos: [] },
     { clave: 'madres', titulo: 'Crías sin madre enlazada', explicacion: 'Lomo repetido o error de registro: se ignora' + (madresAmbiguas ? ` (en ${madresAmbiguas} queda anotado el lomo)` : '') + '.', n: madres.sin, ejemplos: [] },
+    { clave: 'chipmadre', titulo: 'Chip de la madre mal escrito', explicacion: 'Un número distinto del chip de una sola vaca (o su registro en la columna del lomo): se enlazó con esa vaca. Conviene corregirlo en tu Excel.', n: chipMadreMal.length, ejemplos: ej(chipMadreMal) },
     { clave: 'donmuerta', titulo: 'Madres donantes muertas', explicacion: 'La donante figura en MUERTES-VENTAS.', n: donantesMuertas.length, ejemplos: ej(donantesMuertas) },
     { clave: 'bajas', titulo: 'Bajas confirmadas', explicacion: 'Figuraban en MUERTES-VENTAS y seguían activos en el inventario.', n: bajasTxt.length, ejemplos: ej(bajasTxt) },
     { clave: 'bajasagregadas', titulo: 'Animales de MUERTES-VENTAS que no estaban en el inventario', explicacion: 'Entran a la app como muertos, vendidos o descartados, con la causa y la fecha de esa hoja, para conservar su historia. No cuentan en el hato.', n: bajasAgregadas.length, ejemplos: ej(bajasAgregadas) },

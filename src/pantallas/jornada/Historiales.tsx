@@ -10,11 +10,12 @@ import { ESTADOS_REPRO, aplicaRepro, leerFecha } from '../../../packages/reglas/
 import * as api from '../../datos/api.ts';
 import { cambiosParaGuardar, datosGestacionEstimada, datosQuitarTrabajos, datosToroAsignado } from '../../datos/convertir.ts';
 import type { AsignacionToro } from '../../../packages/reglas/src/toroAsignado.ts';
-import { contarHijos, metodoConcepcion, terneroAlPie, ultimoParto } from '../../../packages/reglas/src/familia.ts';
+import { contarHijos, metodoConcepcion, terneroAlPie, terneroSeparadoDe, ultimoParto } from '../../../packages/reglas/src/familia.ts';
 import { partosDeVaca } from '../../../packages/reglas/src/nacimientos.ts';
 import { SE_PASO, SIN_APLICAR, REFUGADA, etiquetaDia, esServicio, noAsistio, ordenarEventos, textoResultado } from '../../../packages/reglas/src/historial.ts';
 import { diasEntre, fmt, frases, hoyLocal, sumarDias } from '../../../packages/reglas/src/texto.ts';
 import { textoServicio } from '../../../packages/reglas/src/gestacion.ts';
+import { textoServicioDelParto } from '../../../packages/reglas/src/revisionRepro.ts';
 import { prenezDe } from '../../datos/gestacionAnimal.ts';
 import type { Datos } from '../../App.tsx';
 import { partesChip, registroDe } from '../../datos/identidad.ts';
@@ -22,6 +23,7 @@ import type { IndiceToros } from '../../datos/toros.ts';
 import type { Animal, EventoRepro, EventoTrabajo, RegistroAsocebuBD } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
 import { HojaDeVida } from '../Ficha.tsx';
+import { BotonAnularRegistro } from '../repro/Revision.tsx';
 import { LecheDeVaca } from '../leche/comun.tsx';
 import { HojaPesos, PesosDeAnimal } from '../pesajes/comun.tsx';
 import { HojaSanitaria } from '../sanidad/comun.tsx';
@@ -112,7 +114,7 @@ export function PanelHistorial({ animal, tab, setTab, cerrar, datos, eventos, tr
                 <div>
                   <span className="etiqueta-seccion">Partos ({num(partos.length)})</span>
                   <ul className="lista-simple">
-                    {partos.map((h) => <li key={h.id}><b>{fmt(h.nacimiento)}</b> · {h.sexo === 'Macho' ? 'Macho' : h.sexo === 'Hembra' ? 'Hembra' : 'Cría'} {partesChip(h).join('')} · {h.estado === 'Activo' ? h.categoria : h.estado}</li>)}
+                    {partos.map((h) => <li key={h.id}><b>{fmt(h.nacimiento)}</b> · {h.sexo === 'Macho' ? 'Macho' : h.sexo === 'Hembra' ? 'Hembra' : 'Cría'} {partesChip(h).join('')} · {h.estado === 'Activo' ? h.categoria : h.estado} · <span className="suave">{textoServicioDelParto(eventos, h.nacimiento!)}</span></li>)}
                   </ul>
                 </div>
               )}
@@ -124,7 +126,7 @@ export function PanelHistorial({ animal, tab, setTab, cerrar, datos, eventos, tr
                   </ul>
                 </div>
               )}
-              <div><span className="etiqueta-seccion">Hoja de vida reproductiva</span><HojaDeVida eventos={eventos} toros={toros} /></div>
+              <div><span className="etiqueta-seccion">Hoja de vida reproductiva</span><HojaDeVida eventos={eventos} toros={toros} accion={(e) => (e.datos?.imposible && recargar ? <BotonAnularRegistro e={e} datos={datos} recargar={recargar} alListo={(t) => setAviso({ ok: true, t })} /> : null)} /></div>
               <ListaQuitar tipos={['diagnostico', 'servicio', 'calificacion', 'toro']} />
             </div>
           )}
@@ -395,6 +397,8 @@ export function BloqueCria({ a, familia, porId, pasaronHoy, lotesDestino, partos
       const h = pasaronHoy.get(m.id);
       const dm = lotesDestino?.get(m.id) ?? '';
       L.push({ k: 'Su madre', v: `…${partesChip(m)[1]}${registroDe(m) ? ' · ' + registroDe(m) : ''} · ${dm ? `va a ${dm}` : `tropa ${m.lote}`}${h ? ` · Pasó hoy ${h}` : ' · Todavía no pasó hoy'}`, n: h ? 'ok' : 'ambar' });
+      const mc = familia.madreCorregida.get(a.id);
+      if (mc) L.push({ k: 'Corrige tu Excel', v: `En tu Excel su madre dice ${mc.escrito}; se enlazó con ${m.eid || registroDe(m)} (${mc.como})`, n: 'ambar' });
       if (dm && destinoPropio && dm !== destinoPropio) L.push({ k: '¡Cuidado!', v: `Su madre va a ${dm} y este ternero a ${destinoPropio}: quedarían separados`, n: 'rojo' });
     }
   }
@@ -410,11 +414,18 @@ export function BloqueCria({ a, familia, porId, pasaronHoy, lotesDestino, partos
       const dt = lotesDestino?.get(t.id) ?? '';
       if (dt && destinoPropio && dt !== destinoPropio) L.push({ k: '¡Cuidado!', v: `Su ternero va a ${dt} y ella a ${destinoPropio}: quedarían separados`, n: 'rojo' });
     } else {
-      L.push({ k: 'Ternero al pie', v: 'No tiene' });
+      // v0.9.22: el ternero separado de la madre (LACTANTES LECHERIA o marcado) no es ternero al pie
+      const sep = terneroSeparadoDe(a, familia, porId);
+      L.push({ k: 'Ternero al pie', v: sep ? `No tiene: su ternero …${partesChip(sep)[1]} se separó de ella${sep.separadoMadre ? '' : ` (está en ${sep.lote})`}` : 'No tiene' });
+    }
+    const malEscrito = (familia.hijosParidos.get(a.id) ?? []).map((id) => ({ id, c: familia.madreCorregida.get(id) })).filter((x) => x.c);
+    for (const x of malEscrito) {
+      const h = porId.get(x.id);
+      if (h) L.push({ k: 'Corrige tu Excel', v: `Su ternero …${partesChip(h)[1]}${h.nacimiento ? ` (nació el ${fmt(h.nacimiento)})` : ''} tiene la madre escrita ${x.c!.escrito}: se enlazó con ella`, n: 'ambar' });
     }
   }
   if (!L.length) return null;
-  return <div className="bloque-cria">{L.map((x) => <div key={x.k} className="linea"><span className="k">{x.k}</span><span className={'v ' + (x.n ?? '')}>{frases(x.v)}</span></div>)}</div>;
+  return <div className="bloque-cria">{L.map((x, i) => <div key={x.k + i} className="linea"><span className="k">{x.k}</span><span className={'v ' + (x.n ?? '')}>{frases(x.v)}</span></div>)}</div>;
 }
 
 /** Ternero al pie: un aviso grande y de color, para no separarla de su cría. */

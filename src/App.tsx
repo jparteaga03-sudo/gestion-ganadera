@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { alertasDe, contextoAlertas } from '../packages/reglas/src/alertas.ts';
 import { fmt, hoyLocal } from '../packages/reglas/src/texto.ts';
 import { abortosDetectados } from '../packages/reglas/src/infertilidad.ts';
+import { TIPO_ANULADO, claveAnulacion, revisarRepro, textoErrorDiagnostico, textoImposible } from '../packages/reglas/src/revisionRepro.ts';
 import { nacimientosPorMadre } from './datos/candidatas.ts';
 import { aplicaRepro } from '../packages/reglas/src/campos.ts';
 import { indiceFamilia, ultimoParto } from '../packages/reglas/src/familia.ts';
@@ -83,11 +84,44 @@ export interface Datos {
 }
 
 /**
+ * v0.9.22: antes de buscar abortos se revisa la hoja de vida contra los partos (`revisarRepro`): un diagnóstico VACÍA de
+ * una vaca que parió menos de 240 días después era un error de diagnóstico (queda «Preñada (error de diagnóstico)» con
+ * la explicación); un servicio anotado mientras estaba preñada de otro que terminó en parto es un registro imposible
+ * (pasa a ser un aviso: no cuenta como servicio); un parto sin servicio que cuadre, en una vaca en control, suma
+ * «Servicio no registrado (monta natural)» con la fecha estimada. Los registros que el dueño anuló desde la app
+ * (eventos_trabajo «reproAnulado») no se muestran. Nada de lo guardado cambia.
+ */
+function conRevisionRepro(l0: EventoRepro[], animales: Animal[], partos: Parto[], trabajos: EventoTrabajo[]): EventoRepro[] {
+  const anul = new Set(trabajos.filter((t) => t.tipo === TIPO_ANULADO).map((t) => String((t.datos as { clave?: string } | null)?.clave ?? '')));
+  const l1 = anul.size ? l0.filter((e) => !anul.has(claveAnulacion({ animal: e.animalId, tipo: e.tipo, fecha: e.fecha }))) : l0;
+  const nac = nacimientosPorMadre(animales, partos);
+  const rev = revisarRepro(l1.map((e) => ({ id: e.id, animal: e.animalId, tipo: e.tipo, fecha: e.fecha, resultado: e.resultado, toro: e.toro })), nac);
+  const err = new Map(rev.errores.map((x) => [x.diagnostico.id, x]));
+  const imp = new Map(rev.imposibles.map((x) => [x.servicio.id, x]));
+  const l = !err.size && !imp.size && !rev.sinServicio.length ? l1 : [
+    ...l1.map((e): EventoRepro => {
+      const x = err.get(e.id);
+      if (x) return { ...e, resultado: 'Preñada (error de diagnóstico)', titulo: 'Error de diagnóstico: se anotó vacía', toro: x.servicio?.toro || e.toro, vieneDe: x.servicio?.id ?? e.vieneDe, detalle: [textoErrorDiagnostico(x), e.detalle].filter(Boolean).join(' · '), datos: { ...e.datos, errorDiagnostico: x.parto, anotado: e.resultado } };
+      const y = imp.get(e.id);
+      if (y) return { ...e, tipo: 'control', resultado: 'Registro imposible', titulo: `Registro imposible: ${e.titulo}`, detalle: [textoImposible(y), e.detalle].filter(Boolean).join(' · '), datos: { ...e.datos, imposible: e.tipo, fechaOriginal: e.fecha ?? '' } };
+      return e;
+    }),
+    ...rev.sinServicio.map((x): EventoRepro => ({
+      id: `sinserv|${x.animal}|${x.parto}`, animalId: x.animal, importacionId: '', fecha: x.estimado, fechaAprox: true, tipo: 'monta',
+      titulo: 'Servicio no registrado (monta natural)', resultado: 'Preñada', toro: '', donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: '', programa: '',
+      detalle: `Parió el ${fmt(x.parto)} y ningún servicio de su hoja de vida cuadra con ese parto: un toro la sirvió sin que se anotara. Fecha estimada (parto − 283 días); padre desconocido`,
+      vieneDe: null, origen: 'Regla: parto sin servicio registrado', datos: { sinServicio: x.parto },
+    })),
+  ];
+  return conAbortosDetectados(l, nac);
+}
+
+/**
  * v0.9.16: una vaca que estaba preñada y sale vacía sin haber parido suma un aborto (regla del dueño): se agrega a su hoja
  * de vida como «Aborto (detectado)», así cuenta en el historial de partos, la producción y las candidatas a descarte.
  */
-function conAbortosDetectados(l: EventoRepro[], animales: Animal[], partos: Parto[]): EventoRepro[] {
-  const det = abortosDetectados(l.map((e) => ({ id: e.id, animal: e.animalId, tipo: e.tipo, fecha: e.fecha, resultado: e.resultado, vieneDe: e.vieneDe, programa: e.programa, toro: e.toro })), nacimientosPorMadre(animales, partos));
+function conAbortosDetectados(l: EventoRepro[], nac: Map<string, string[]>): EventoRepro[] {
+  const det = abortosDetectados(l.map((e) => ({ id: e.id, animal: e.animalId, tipo: e.tipo, fecha: e.fecha, resultado: e.resultado, vieneDe: e.vieneDe, programa: e.programa, toro: e.toro })), nac);
   if (!det.length) return l;
   return [...l, ...det.map((a): EventoRepro => ({
     id: `abort|${a.animal}|${a.fecha}`, animalId: a.animal, importacionId: '', fecha: a.fecha, fechaAprox: false, tipo: 'control',
@@ -217,7 +251,7 @@ export default function App() {
     const base0 = deSesiones.length ? [...eventos, ...deSesiones] : eventos;
     const deManga = trabajos.filter((t) => (t.tipo === 'servicio' || t.tipo === 'diagnostico' || t.tipo === 'aborto' || t.tipo === 'aspiracion' || t.tipo === 'celo' || t.tipo === 'ginecologia' || t.tipo === 'hormonal') && t.origen.startsWith('Manga'));
     const conProt = jornadas.some((j) => j.actividades.protocolo && j.campanaId);
-    if (!deManga.length && !conProt) return conAbortosDetectados(base0, animales, partos);
+    if (!deManga.length && !conProt) return conRevisionRepro(base0, animales, partos, trabajos);
     const porCampana = new Map(campanas.map((c) => [c.id, c]));
     // el trabajo de REPRODUCCIÓN de cada jornada: el del protocolo (el del Excel si lo sigue), si no el de la campaña o la jornada
     const programa = new Map(jornadas.map((j) => {
@@ -251,7 +285,7 @@ export default function App() {
     // lo de la manga reemplaza lo mismo del Excel (mismo animal, trabajo, etapa y grupo), si después se escribió también ahí
     const deLaManga = new Set(nuevos.filter((e) => e.tipo !== 'diagnostico').map((e) => claveEvento(aProt(e))));
     const base = deLaManga.size ? base0.filter((e) => e.tipo === 'diagnostico' || e.tipo === 'control' || !deLaManga.has(claveEvento(aProt(e))) || e.id.startsWith('manga-')) : base0;
-    return conAbortosDetectados([...base, ...nuevos], animales, partos);
+    return conRevisionRepro([...base, ...nuevos], animales, partos, trabajos);
   }, [eventos, trabajos, jornadas, campanas, sesionesFiv, pasadas, miembros, hoy, animales, partos]);
   // servida y sin diagnóstico: «Pendiente de confirmación» con la fecha del servicio (no se guarda: se calcula)
   const animalesEf = useMemo(() => {
