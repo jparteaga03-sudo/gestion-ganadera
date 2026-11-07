@@ -3,12 +3,12 @@
 // jornada/TipoTrabajo.tsx) y la manga. Al terminar una jornada que divide tropas, se confirman los cambios de tropa.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Jornada } from '../../packages/reglas/src/jornada.ts';
-import { cambiosReproDeJornada, resumirJornada } from '../../packages/reglas/src/jornada.ts';
+import { cambiosReproDeJornada, pasadasQueSonDelDia, resumirJornada } from '../../packages/reglas/src/jornada.ts';
 import { nombreTrabajo, trabajosDe } from '../../packages/reglas/src/tipoTrabajo.ts';
 import { fmt, toDate } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import * as api from '../datos/api.ts';
-import { cambiosParaGuardar, datosJornadaCambio, datosJornadaNueva } from '../datos/convertir.ts';
+import { cambiosParaGuardar, datosJornadaCambio, datosJornadaNueva, datosPasada } from '../datos/convertir.ts';
 import { conBaja } from '../datos/identidad.ts';
 import { num, ordenarConteo } from '../util.ts';
 import TablaDatos from '../componentes/TablaDatos.tsx';
@@ -70,6 +70,27 @@ export default function JornadaPantalla({ datos, ir, recargar, recargarManga, vi
       }
     })();
   }, [jornadas]);
+
+  // v0.9.24: las pasadas que quedaron «No es de este día» por error (vacas que entraron al protocolo fuera de la lista en
+  // su Día 0) se corrigen solas en todas las jornadas, no solo al volver a leer cada vaca.
+  const pasadasReparadas = useRef(false);
+  useEffect(() => {
+    if (pasadasReparadas.current || !datos.pasadas.length) return;
+    const malas = pasadasQueSonDelDia(jornadas, datos.pasadas, datos.animales);
+    pasadasReparadas.current = true;
+    if (!malas.length) return;
+    void (async () => {
+      try {
+        const porJ = new Map(jornadas.map((x) => [x.id, x]));
+        for (const p of malas) await api.guardarPasada(datosPasada(porJ.get(p.jornadaId)!, p, equipo));
+        await recargar();
+        const enJ = [...new Set(malas.map((p) => porJ.get(p.jornadaId)!.nombre))];
+        setAviso({ ok: true, t: `Se corrigieron ${num(malas.length)} ${malas.length === 1 ? 'pasada que había quedado' : 'pasadas que habían quedado'} «No es de este día» y sí eran de la lista (${enJ.join('; ')}): ahora cuentan como trabajadas.` });
+      } catch (err) {
+        setAviso({ ok: false, t: 'No se pudieron corregir las pasadas «No es de este día»: ' + api.textoError(err) });
+      }
+    })();
+  }, [jornadas, datos.pasadas, datos.animales]);
 
   if (!datos.animales.length) {
     return (

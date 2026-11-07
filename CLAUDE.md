@@ -1331,3 +1331,7 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   su Día 0; lo usan `listaDelDia` (lista de cada día, «No asistió») y `porQueNoEsDelDia`. Una refugada de otra tropa no entra.
 - La pasada que ya quedó «No es de este día…» se arregla sola al volver a leer la vaca ese día si ahora está en la lista
   (Manga.tsx: banda verde «Ahora sí es de este día», quita el `noTrab` y el «fuera de lista»).
+- v0.9.24 (pedido del dueño: «para TODOS los casos similares»): `pasadasQueSonDelDia` (jornada.ts) busca en todas las
+  jornadas las pasadas que quedaron «No es de este día…» y hoy sí están en la lista de su jornada, y Jornada.tsx las corrige
+  solas una vez al abrir JORNADA (como «Trabajar de todos modos»; avisa cuántas y en qué jornadas). No toca un «no trabajar»
+  elegido a mano ni los días de servicio (falta el toro o el embrión).

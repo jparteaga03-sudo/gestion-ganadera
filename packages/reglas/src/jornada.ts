@@ -9,7 +9,7 @@ import type { Fecha } from './texto.ts';
 import { diasEntre, fmt, sumarDias } from './texto.ts';
 import { aplicaRepro } from './campos.ts';
 import type { TrabajoJornada, VerManga } from './tipoTrabajo.ts';
-import { esJornadaDia0, nombreTrabajo, situacionDia0, soloCheck, trabajadaEn, trabajosDe } from './tipoTrabajo.ts';
+import { cargasDe, esJornadaDia0, hechosAlPasar, nombreTrabajo, situacionDia0, soloCheck, trabajadaEn, trabajosDe } from './tipoTrabajo.ts';
 import type { ProtocoloJornada } from './protocolo.ts';
 import { servicioEstimado, textoGestacion } from './gestacion.ts';
 
@@ -161,6 +161,30 @@ export interface AnimalJornada extends Identificable {
 }
 
 /** ¿Está en la lista de la jornada? (activo y de un lote del alcance, o elegido a mano). */
+/**
+ * Pasadas que la manga dejó «No es de este día…» (vino sin aplicar) y que hoy SÍ son de la lista de su jornada (por ejemplo,
+ * la vaca entró al protocolo fuera de la lista en su Día 0). Se devuelven corregidas: sin el «no trabajar», sin «fuera de
+ * lista» y con los trabajos de solo el check marcados, como si se hubiera tocado «Trabajar de todos modos» (06/11/2026).
+ * No se tocan las de un día de servicio (inseminación o transferencia): ahí falta saber el toro o el embrión.
+ */
+export function pasadasQueSonDelDia(jornadas: Jornada[], pasadas: Pasada[], animales: AnimalJornada[]): Pasada[] {
+  const porJ = new Map(jornadas.map((j) => [j.id, j]));
+  const porA = new Map(animales.map((a) => [a.id, a]));
+  const out: Pasada[] = [];
+  for (const p of pasadas) {
+    const nt = p.datos.noTrab;
+    if (!nt || nt.escapo || nt.refugo || !/^No es de este día/.test(nt.motivo ?? '')) continue;
+    const j = porJ.get(p.jornadaId);
+    const a = porA.get(p.animalId);
+    if (!j || !a || !enLista(j, a)) continue;
+    const ts = trabajosDe(j);
+    const c = cargasDe(ts);
+    if (c.servicio || c.transferencia) continue;
+    out.push({ ...p, datos: { ...p.datos, noTrab: null, fueraDeLista: false, hechos: p.datos.hechos?.length ? p.datos.hechos : hechosAlPasar(ts) } });
+  }
+  return out;
+}
+
 export function enLista(j: Pick<Jornada, 'alcance'>, a: AnimalJornada): boolean {
   if (a.estado !== 'Activo') return false;
   const { lotes, animales } = j.alcance;

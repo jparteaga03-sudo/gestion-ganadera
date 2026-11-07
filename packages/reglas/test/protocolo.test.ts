@@ -144,3 +144,21 @@ test('una vaca de otra tropa trabajada en el Día 0 fuera de la lista sigue en e
   assert.equal(porQueNoEsDelDia('f', d8, new Set(['a', 'b']), sit, []), '');
   assert.equal(porQueNoEsDelDia('g', d8, new Set(['a', 'b']), sit, []), 'No es de este protocolo', 'la refugada de otra tropa no entra');
 });
+
+test('las pasadas que quedaron «No es de este día» y ahora sí son de la lista se corrigen todas (06/11/2026)', async () => {
+  const { pasadasQueSonDelDia } = await import('../src/jornada.ts');
+  const j = { id: 'j8', nombre: 'Día 8', fecha: '2026-11-05', tipo: 'otro', estado: 'abierta', campanaId: 'c', alcance: { lotes: [], animales: ['a', 'f', 'h'] },
+    actividades: { trabajos: [{ id: 't1', clase: 'reproductivo', sub: 'preservicio', nombre: 'Día 8', datos: [] }] } } as never;
+  const an = (id: string) => ({ id, eid: '', lote: 'X', estado: 'Activo' }) as never;
+  const ps = [
+    pasada('p1', 'j8', 'f', 1, { noTrab: { motivo: 'No es de este día: No es de este protocolo' }, fueraDeLista: true }),
+    pasada('p2', 'j8', 'h', 2, { noTrab: { motivo: 'No es de este día: No es de este protocolo' }, fueraDeLista: true }),
+    pasada('p3', 'j8', 'z', 3, { noTrab: { motivo: 'No es de este día: No es de este protocolo' }, fueraDeLista: true }),
+    pasada('p4', 'j8', 'a', 4, { noTrab: { motivo: 'Enferma' } }),
+  ];
+  const r = pasadasQueSonDelDia([j], ps, [an('a'), an('f'), an('h'), an('z')]);
+  assert.deepEqual(r.map((p) => p.id), ['p1', 'p2'], 'z sigue fuera de la lista; un «no trabajar» elegido a mano no se toca');
+  assert.equal(r[0].datos.noTrab, null);
+  assert.equal(r[0].datos.fueraDeLista, false);
+  assert.deepEqual(r[0].datos.hechos, ['t1']);
+});
