@@ -2,6 +2,7 @@
 // manga, sin perder la pasada; la línea de asistencias al último protocolo; la familia (ternero al pie, madre, padre,
 // donante y receptora, hijos) y el estado de registro en ASOCEBÚ.
 import { torosAlCatalogo } from '../../datos/torosCatalogo.ts';
+import { TIPOS_SEMEN, semenDelServicio } from '../../../packages/reglas/src/toroAsignado.ts';
 import { useState } from 'react';
 import type { Familia } from '../../../packages/reglas/src/familia.ts';
 import type { ClaseTrabajo, DiaPlan } from '../../../packages/reglas/src/tipoTrabajo.ts';
@@ -374,7 +375,7 @@ export function BloqueGestacion({ a, eventos, trabajos, hoy, diagHoy }: {
   const met = serv.tipo === 'transferencia' ? (serv.donante ? 'FIV' : 'TE') : /IATF/i.test(serv.programa) ? 'IATF' : 'IA';
   return (
     <div className="gestacion-manga vacia">
-      <div className="g-celda"><span className="k">Último servicio</span><span className="v">{met} el {fmt(serv.fecha)}{serv.toro ? ` con ${serv.toro}` : ''}</span><span className="d">{serv.programa}{serv.fecha ? ` · Hace ${num(diasEntre(serv.fecha, hoy))} días` : ''}</span></div>
+      <div className="g-celda"><span className="k">Último servicio</span><span className="v">{met} el {fmt(serv.fecha)}{serv.toro ? ` con ${serv.toro}` : ''}{semenDelServicio(serv) ? <span className={'semen-tag ' + semenDelServicio(serv).toLowerCase()}>{semenDelServicio(serv)}</span> : null}</span><span className="d">{serv.programa}{serv.fecha ? ` · Hace ${num(diasEntre(serv.fecha, hoy))} días` : ''}</span></div>
       <div className="g-celda"><span className="k">Resultado</span><span className={'v ' + (diag?.resultado.startsWith('Preñada') ? 'ok' : diag?.resultado === 'Vacía' ? 'rojo' : '')}>{diag ? diag.resultado : 'Sin diagnóstico'}</span>{diag?.fecha && <span className="d">{fmt(diag.fecha)}</span>}</div>
     </div>
   );
@@ -459,11 +460,12 @@ export function LineaToroAsignado({ animal, asignado, opciones, fecha, jornada, 
 }) {
   const [editando, setEditando] = useState(false);
   const [txt, setTxt] = useState('');
+  const [sem, setSem] = useState<'' | 'Convencional' | 'Sexado'>('');
   const [error, setError] = useState('');
   if (!mostrar || !aplicaRepro(animal)) return null;
   const guardar = async (toro: string) => {
     try {
-      await api.guardarTrabajos(datosToroAsignado([{ animalId: animal.id, toro }], fecha, `Manga · ${jornada}`, datos.info?.ultimaImportacion?.id ?? datos.importaciones[0]?.id ?? null, { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' }));
+      await api.guardarTrabajos(datosToroAsignado([{ animalId: animal.id, toro, semen: sem }], fecha, `Manga · ${jornada}`, datos.info?.ultimaImportacion?.id ?? datos.importaciones[0]?.id ?? null, { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' }));
       if (toro.trim()) await torosAlCatalogo(datos.toros, [toro], { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' });
       await recargar();
       setEditando(false);
@@ -477,16 +479,20 @@ export function LineaToroAsignado({ animal, asignado, opciones, fecha, jornada, 
       <span className="k">Toro asignado</span>
       {!editando ? (
         <>
-          <span className="v">{asignado ? asignado.toro : 'Ninguno todavía'}</span>
+          <span className="v">{asignado ? asignado.toro : 'Ninguno todavía'}{asignado?.semen ? <span className={'semen-tag ' + asignado.semen.toLowerCase()}>{asignado.semen}</span> : null}</span>
           {asignado && <span className="d">{asignado.origen}{asignado.fecha ? ` · ${fmt(asignado.fecha)}` : ''}</span>}
           {enUso && asignado && enUso !== asignado.toro && <span className="d rojo-txt">Hoy se usa otro: {enUso}</span>}
-          <button type="button" className="boton chico" onClick={() => { setTxt(asignado?.toro ?? ''); setEditando(true); }}>{asignado ? '✎ Cambiar' : '+ Asignar'}</button>
+          <button type="button" className="boton chico" onClick={() => { setTxt(asignado?.toro ?? ''); setSem(asignado?.semen ?? ''); setEditando(true); }}>{asignado ? '✎ Cambiar' : '+ Asignar'}</button>
         </>
       ) : (
         <span className="fila" style={{ gap: 6, flex: '1 1 auto' }}>
           <input list="toros-asignar-manga" value={txt} autoFocus placeholder="Elige del catálogo o escribe" aria-label="Toro asignado"
             onChange={(e) => setTxt(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && txt.trim()) { e.preventDefault(); void guardar(txt.trim()); } }} />
           <datalist id="toros-asignar-manga">{opciones.map((o) => <option key={o} value={o} />)}</datalist>
+          <select value={sem} onChange={(e) => setSem(e.currentTarget.value as typeof sem)} aria-label="Tipo de semen">
+            <option value="">Tipo de semen…</option>
+            {TIPOS_SEMEN.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
           <button type="button" className="boton chico primario" disabled={!txt.trim()} onClick={() => void guardar(txt.trim())}>Guardar</button>
           {asignado && <button type="button" className="boton chico" onClick={() => void guardar('')}>Quitar</button>}
           <button type="button" className="boton chico" onClick={() => setEditando(false)}>Cancelar</button>

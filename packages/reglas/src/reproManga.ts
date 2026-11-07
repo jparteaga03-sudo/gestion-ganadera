@@ -34,6 +34,8 @@ export interface EventoReproManga {
   vieneDe: string | null;
   /** Quién inseminó, transfirió o aspiró (v0.9.17). */
   tecnico?: string;
+  /** Inseminación: tipo de semen (convencional o sexado; 06/11/2026). */
+  semen?: string;
   /** Aspiración: ovocitos aspirados y viables. */
   ovocitos?: { aspirados: number | null; viables: number | null };
 }
@@ -82,6 +84,7 @@ export function reproDeManga(
         id: 'manga-' + t.id, animalId: t.animalId, fecha: t.fecha, tipo: te ? 'transferencia' : 'inseminacion',
         titulo: te ? `Transferencia de embrión${t.texto ? ' · ' + t.texto : ''}` : `IATF · ${t.texto ? 'toro ' + t.texto : 'toro sin anotar'}`,
         resultado: te ? 'Transferida' : 'Inseminada', toro: te ? '' : t.texto, programa, origen: t.origen, vieneDe: null, tecnico,
+        ...(!te && typeof t.datos?.semen === 'string' && t.datos.semen ? { semen: t.datos.semen } : {}),
       };
       out.push(e);
       servs.push({ id: e.id, animalId: e.animalId, fecha: e.fecha, tipo: e.tipo, toro: e.toro });

@@ -32,6 +32,8 @@ export interface MiembroCampana {
   animalId: string;
   tropaDestino: string;
   toro: string;
+  /** Tipo de semen del toro asignado: Convencional, Sexado o vacío (06/11/2026). */
+  semen?: string;
 }
 
 export const TIPOS_CAMPANA = ['Protocolo IATF', 'Protocolo FIV', 'Aspiración', 'Diagnóstico de preñez', 'Vacunación', 'Desparasitación', 'Pesaje', 'Destete', 'Aparte de tropas', 'Control lechero', 'Otro'];

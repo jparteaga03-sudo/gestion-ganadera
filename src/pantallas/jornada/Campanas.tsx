@@ -4,6 +4,7 @@
 // también «(En blanco)»). En la campaña: tropas de destino (existentes o nuevas), toro asignado antes de empezar, sus
 // jornadas de manga y la asistencia de cada animal a cada jornada. Al terminarla, se confirman los cambios de tropa.
 import { useMemo, useState } from 'react';
+import { TIPOS_SEMEN, conSemen, semenDe } from '../../../packages/reglas/src/toroAsignado.ts';
 import type { ReactNode } from 'react';
 import type { Campana, MiembroCampana, TrabajoElegible } from '../../../packages/reglas/src/campanas.ts';
 import { TIPOS_CAMPANA, TIPOS_DE_TRABAJO, pasadaTrabajada, seleccionarPorTrabajos, tipoDeTrabajo, trabajosElegibles } from '../../../packages/reglas/src/campanas.ts';
@@ -260,6 +261,7 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
   const [visibles, setVisibles] = useState<(MiembroCampana & { a: Animal })[]>([]);
   const [tropa, setTropa] = useState('');
   const [toro, setToro] = useState('');
+  const [semen, setSemen] = useState<'' | 'Convencional' | 'Sexado'>('');
   const [tropaNueva, setTropaNueva] = useState('');
   const [aviso, setAviso] = useState<{ ok: boolean; t: string } | null>(null);
   const [editando, setEditando] = useState(false);
@@ -278,9 +280,9 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
   }, [jornadas, datos.pasadas]);
   const opcionesToro = useMemo(() => datos.toros.map((t) => `${t.nombre} (${t.rgd ? 'RGD ' + t.rgd : 'sin RGD'})`).sort(), [datos.toros]);
   const porTropa = ordenarConteo(miembros.filter((x) => !conBaja(x.a)).reduce((m, x) => { const k = x.tropaDestino || 'Sin asignar'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>));
-  const porToro = ordenarConteo(miembros.filter((x) => !conBaja(x.a)).reduce((m, x) => { const k = x.toro || 'Sin asignar'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>));
+  const porToro = ordenarConteo(miembros.filter((x) => !conBaja(x.a)).reduce((m, x) => { const k = x.toro ? conSemen(x.toro, semenDe(x.semen, x.toro)) : 'Sin asignar'; m[k] = (m[k] ?? 0) + 1; return m; }, {} as Record<string, number>));
 
-  const guardar = async (cambios: Parameters<typeof datosCampanaCambio>[1], asign: { id: string; tropaDestino?: string; toro?: string }[] = [], ok = 'Guardado.') => {
+  const guardar = async (cambios: Parameters<typeof datosCampanaCambio>[1], asign: { id: string; tropaDestino?: string; toro?: string; semen?: string }[] = [], ok = 'Guardado.') => {
     try {
       await api.guardarCampana(datosCampanaCambio(c.id, cambios, asign));
       await recargar();
@@ -312,6 +314,7 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
     { titulo: 'Estado reproductivo', valor: (m) => m.a.estadoRepro },
     { titulo: 'Tropa de destino', valor: (m) => m.tropaDestino, clase: (m) => (m.tropaDestino && m.tropaDestino !== m.a.lote ? 'resultado ok' : '') },
     { titulo: 'Toro asignado', valor: (m) => m.toro },
+    { titulo: 'Tipo de semen', valor: (m) => (m.toro ? semenDe(m.semen, m.toro) : '') },
     ...jornadas.map((j) => ({ titulo: fmt(j.fecha) + ' · ' + (j.actividades.protocolo ? textoEtapa(j.actividades.protocolo) : j.tipo), valor: (m: MiembroCampana & { a: Animal }) => marca(j.id, m.animalId), clase: (m: MiembroCampana & { a: Animal }) => (marca(j.id, m.animalId) === '✓' ? 'resultado ok' : marca(j.id, m.animalId) === '·' ? 'resultado falta' : '') })),
   ];
   if (editando) {
@@ -331,7 +334,7 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
         <div className="fila" style={{ gap: 8 }}>
           <BotonExcel texto="Descargar Excel" armar={() => ({
             nombre: nombreArchivo(c.nombre, datos.hoy),
-            datos: excelLista([{ nombre: 'Animales', titulos: ['Tropa de destino', 'Toro asignado', ...jornadas.map((j) => `${fmt(j.fecha)} ${j.tipo}`)], filas: miembros.map((m) => ({ a: m.a, resto: [m.tropaDestino, m.toro, ...jornadas.map((j) => marca(j.id, m.animalId) === '✓' ? 'Trabajado' : marca(j.id, m.animalId) === '·' ? 'Vino sin trabajarse' : 'No vino')] })) }]),
+            datos: excelLista([{ nombre: 'Animales', titulos: ['Tropa de destino', 'Toro asignado', 'Tipo de semen', ...jornadas.map((j) => `${fmt(j.fecha)} ${j.tipo}`)], filas: miembros.map((m) => ({ a: m.a, resto: [m.tropaDestino, m.toro, m.toro ? semenDe(m.semen, m.toro) : '', ...jornadas.map((j) => marca(j.id, m.animalId) === '✓' ? 'Trabajado' : marca(j.id, m.animalId) === '·' ? 'Vino sin trabajarse' : 'No vino')] })) }]),
           })} />
           {c.estado === 'abierta' && <button className="boton chico primario" onClick={() => nuevaJornada()}>+ Jornada de esta campaña</button>}
           <button className="boton chico" onClick={() => { setAviso(null); setEditando(true); }}>Editar el plan</button>
@@ -393,8 +396,12 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
         <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
           <input list="toros-campana" value={toro} onChange={(e) => setToro(e.currentTarget.value)} placeholder="Toro o semen (del catálogo o escrito)" aria-label="Toro a asignar" style={{ maxWidth: 360 }} />
           <datalist id="toros-campana">{opcionesToro.map((t) => <option key={t} value={t} />)}</datalist>
-          <button className="boton chico" disabled={!toro.trim() || !visibles.length} onClick={() => void guardar({}, visibles.map((m) => ({ id: m.id, toro: toro.trim() })), `Toro asignado a ${num(visibles.length)} animales.`)}>Asignar toro</button>
-          <button className="boton chico" disabled={!visibles.length} onClick={() => void guardar({}, visibles.map((m) => ({ id: m.id, toro: '' })), 'Toro quitado.')}>Quitar toro</button>
+          <select value={semen} onChange={(e) => setSemen(e.currentTarget.value as typeof semen)} aria-label="Tipo de semen" title="Tipo de semen">
+            <option value="">Tipo de semen…</option>
+            {TIPOS_SEMEN.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <button className="boton chico" disabled={!toro.trim() || !visibles.length} onClick={() => void guardar({}, visibles.map((m) => ({ id: m.id, toro: toro.trim(), semen })), `Toro asignado a ${num(visibles.length)} animales${semen ? ` (semen ${semen.toLowerCase()})` : ''}.`)}>Asignar toro</button>
+          <button className="boton chico" disabled={!visibles.length} onClick={() => void guardar({}, visibles.map((m) => ({ id: m.id, toro: '', semen: '' })), 'Toro quitado.')}>Quitar toro</button>
         </div>
         <span className="suave">Para separar por toro antes de empezar: filtra por «Toro asignado» (▾) y baja el Excel de ese grupo; en la manga, el toro de cada vaca ya aparece escrito.</span>
         <TablaDatos filas={miembros} clave={(m) => m.id} columnas={columnas} alFiltrar={setVisibles} alto="520px" animal={(m) => m.a} />

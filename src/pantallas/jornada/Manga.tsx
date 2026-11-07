@@ -12,7 +12,7 @@ import {
   tecnicoAnterior, trabajosDePasada, ultimoPesoAntes,
 } from '../../../packages/reglas/src/jornada.ts';
 import { prenezDe } from '../../datos/gestacionAnimal.ts';
-import { toroAsignado } from '../../../packages/reglas/src/toroAsignado.ts';
+import { TIPOS_SEMEN, toroAsignado } from '../../../packages/reglas/src/toroAsignado.ts';
 import { candidatasDe, infertilidadDe } from '../../datos/candidatas.ts';
 import { terneroAlPie } from '../../../packages/reglas/src/familia.ts';
 import type { ClaseTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
@@ -182,7 +182,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const toroDe = useCallback((id: string) => toroAsignado(
     datos.trabajos.filter((e) => e.animalId === id && !(actual && e.pasadaId === actual.id && actual.animalId === id)),
     reproPor.get(id) ?? [],
-    { antesDe: j.fecha, campana: j.campanaId ? datos.miembros.find((m) => m.campanaId === j.campanaId && m.animalId === id)?.toro ?? '' : '' },
+    (() => { const m = j.campanaId ? datos.miembros.find((x) => x.campanaId === j.campanaId && x.animalId === id) : undefined; return { antesDe: j.fecha, campana: m?.toro ?? '', campanaSemen: m?.semen ?? '' }; })(),
   ), [datos.trabajos, datos.miembros, reproPor, j.fecha, j.campanaId, actual?.id]);
   /** Candidatas a descarte (manuales, de la manga o del Excel): el motivo se ve cada vez que pasan. */
   const candidatas = useMemo(() => new Map(candidatasDe(datos, () => true).map((c) => [c.animalId, c])), [datos.trabajos, datos.eventos, datos.partos, datos.animales]);
@@ -367,8 +367,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         setNotaTxt(ya.datos.nota);
         setObsTxt(ya.datos.obs ?? '');
         setActual(ya);
-        const t = act.servicio ? toroDe(a.id)?.toro : '';
-        cambiar(ya, { noTrab: null, fueraDeLista: false, ...(ya.datos.hechos?.length ? {} : { hechos: hechosAlPasar(ts) }), ...(t ? { servicio: { toro: t } } : {}) });
+        const asg = act.servicio ? toroDe(a.id) : null;
+        cambiar(ya, { noTrab: null, fueraDeLista: false, ...(ya.datos.hechos?.length ? {} : { hechos: hechosAlPasar(ts) }), ...(asg?.toro ? { servicio: { toro: asg.toro, semen: asg.semen } } : {}) });
         setBanda({ n: 'verde', t: 'Ahora sí es de este día: ya se puede trabajar', d: `N.º ${num(ya.orden)} de hoy · ${ya.hora.slice(0, 5)}` });
       } else {
         setNotaTxt(ya.datos.nota);
@@ -384,7 +384,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
       enfocarSiguiente('scan', cargasDe(trabajosDePasada(j, ya.datos)));
       return;
     }
-    const toroCampana = toroDe(a.id)?.toro ?? '';
+    const asignadoA = toroDe(a.id);
+    const toroCampana = asignadoA?.toro ?? '';
     const pre = preasignada(a.id);
     const ajena = !!protJ && !conBaja(a) && !enLista(j, a);
     const p: Pasada = {
@@ -393,7 +394,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         ...datosVacios(leido, por, !enLista(j, a)), hechos: ajena ? [] : hechosAlPasar(ts),
         // día de un protocolo: la que no es de la lista del día (otro grupo, refugada…) queda «vino sin aplicar» (se puede trabajar igual)
         ...(ajena ? { noTrab: { motivo: `No es de este día: ${noEsDelDia(a.id) || 'no está en la lista'}` } } : {}),
-        ...(act.servicio && toroCampana && !ajena ? { servicio: { toro: toroCampana } } : {}),
+        ...(act.servicio && toroCampana && !ajena ? { servicio: { toro: toroCampana, semen: asignadoA?.semen ?? '' } } : {}),
         // quien insemina, transfiere o aspira suele ser el mismo todo el día: se repite el de la pasada anterior
         ...((act.servicio || act.transferencia || act.opu) && tecnicoAnterior(suyas) ? { tecnico: tecnicoAnterior(suyas) } : {}),
         ...(tropasManga.length && pre ? { tropa: pre, tropaPor: 'antes' as const } : {}),
@@ -674,9 +675,17 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   };
   const commitToro = () => {
     if (!actual) return;
-    if (toroTxt.trim() !== (actual.datos.toro ?? '')) cambiar(actual, { toro: toroTxt.trim() });
+    const sem = actual.datos.semen ?? (toroTxt.trim() ? toroDe(actual.animalId)?.semen ?? '' : '');
+    if (toroTxt.trim() !== (actual.datos.toro ?? '') || sem !== (actual.datos.semen ?? '')) cambiar(actual, { toro: toroTxt.trim(), semen: sem });
     const m = miembrosCampana.find((x) => x.animalId === actual.animalId);
-    if (m && m.toro !== toroTxt.trim()) void api.guardarCampana(datosCampanaCambio(j.campanaId!, {}, [{ id: m.id, toro: toroTxt.trim() }])).then(recargar);
+    if (m && m.toro !== toroTxt.trim()) void api.guardarCampana(datosCampanaCambio(j.campanaId!, {}, [{ id: m.id, toro: toroTxt.trim(), semen: sem }])).then(recargar);
+  };
+  /** Tipo de semen del toro asignado en el Día 0 (convencional o sexado; 06/11/2026). */
+  const cambiarSemen = (s: '' | 'Convencional' | 'Sexado') => {
+    if (!actual) return;
+    cambiar(actual, { semen: s, ...(toroTxt.trim() !== (actual.datos.toro ?? '') ? { toro: toroTxt.trim() } : {}) });
+    const m = miembrosCampana.find((x) => x.animalId === actual.animalId);
+    if (m && (m.semen ?? '') !== s) void api.guardarCampana(datosCampanaCambio(j.campanaId!, {}, [{ id: m.id, semen: s, ...(m.toro !== toroTxt.trim() ? { toro: toroTxt.trim() } : {}) }])).then(recargar);
   };
   const cambiarDestino = (t: string) => {
     if (!actual) return;
@@ -1027,6 +1036,12 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitToro(); enfocarSiguiente('calif'); } }}
                     />
                     <datalist id="toros-manga">{opcionesToro.map((t) => <option key={t} value={t} />)}</datalist>
+                  </label>
+                  <label className="toro-asignado semen">Tipo de semen
+                    <select value={d.semen ?? (toroTxt.trim() ? toroDe(actual!.animalId)?.semen ?? '' : '')} aria-label="Tipo de semen" onChange={(e) => cambiarSemen(e.currentTarget.value as '' | 'Convencional' | 'Sexado')}>
+                      <option value="">Sin anotar</option>
+                      {TIPOS_SEMEN.map((s) => <option key={s} value={s}>{s}</option>)}
+                    </select>
                   </label>
                 </div>
               )}

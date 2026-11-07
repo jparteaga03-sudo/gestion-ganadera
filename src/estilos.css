@@ -1562,3 +1562,12 @@ button.linea-preg:hover { background: #fff; }
 .secar-vaca .boton-secar { background: #fff4e5; border-color: #c2410c; color: #9a3412; font-weight: 800; letter-spacing: .02em; }
 .secar-vaca .secada { display: inline-flex; gap: 8px; align-items: center; color: #9a3412; font-weight: 700; }
 .secar-vaca input { height: 34px; min-width: 260px; border: 1px solid var(--borde-fuerte); border-radius: 8px; padding: 0 8px; font: inherit; }
+
+/* Tipo de semen (06/11/2026): píldora junto al toro; sexado en violeta, convencional en gris azulado */
+.semen-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: 0.03em; vertical-align: middle; text-transform: uppercase; }
+.semen-tag.sexado { background: #ede4fb; color: #5b21b6; border: 1px solid #c4b0ef; }
+.semen-tag.convencional { background: #e7edf3; color: #334155; border: 1px solid #c3cfdb; }
+.toro-asignado select { height: 32px; border: 2px solid #a7b3c1; border-radius: 8px; padding: 0 6px; font-size: 14px; font-family: inherit; text-transform: none; letter-spacing: 0; color: var(--texto); }
+.semen-servicio { display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texto-2); }
+.semen-servicio select { height: 34px; border: 2px solid #a7b3c1; border-radius: 8px; padding: 0 6px; font-size: 15px; font-family: inherit; text-transform: none; letter-spacing: 0; color: var(--texto); }
+.toro-asignado-manga select { height: 34px; border: 1px solid var(--borde-fuerte); border-radius: 8px; padding: 0 6px; font: inherit; }

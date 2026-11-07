@@ -174,3 +174,20 @@ test('las que entraron al Día 0 desde otra tropa se suman a la campaña (06/11/
   assert.deepEqual(ajenasDelProtocolo(c, ['a', 'b'], situacionesDia0(evs, P)), ['f']);
   assert.deepEqual(ajenasDelProtocolo({ id: 'x', plan: null }, ['a'], situacionesDia0(evs, P)), [], 'una campaña que no es protocolo no se toca');
 });
+
+test('tipo de semen: en el toro asignado, la pasada y el servicio (06/11/2026)', async () => {
+  const { toroAsignado, semenDe, semenDelServicio } = await import('../src/toroAsignado.ts');
+  const { eventosDePasada } = await import('../src/jornada.ts');
+  assert.equal(semenDe('sexado'), 'Sexado');
+  assert.equal(semenDe('', 'BRAVO SEXADO'), 'Sexado', 'del nombre del toro del Excel');
+  assert.equal(semenDe(''), '');
+  const t = toroAsignado([{ tipo: 'toro', texto: 'Coromandel', fecha: '2026-10-28', trabajo: 'Día 0', origen: 'Manga · Día 0', datos: { semen: 'Sexado' } }], [], { antesDe: '2026-11-07' });
+  assert.equal(t?.semen, 'Sexado');
+  assert.equal(toroAsignado([], [], { campana: 'Tsunami', campanaSemen: 'Convencional' })?.semen, 'Convencional');
+  const j = { id: 'j', nombre: 'IATF', fecha: '2026-11-07', tipo: 'otro', estado: 'abierta', alcance: { lotes: [], animales: [] }, actividades: {} } as never;
+  const evs = eventosDePasada(j, pasada('p', 'j', 'a', 1, { servicio: { toro: 'Coromandel', semen: 'Sexado' }, tecnico: 'Juan' }));
+  const sv = evs.find((e) => e.tipo === 'servicio')!;
+  assert.equal(sv.datos?.semen, 'Sexado');
+  assert.match(sv.nota, /Semen sexado · Inseminó: Juan/);
+  assert.equal(semenDelServicio({ detalle: 'Grupo 1 · Semen sexado · Inseminó: Juan' }), 'Sexado');
+});

@@ -17,7 +17,7 @@ import type { AlertaSilenciada, Animal, EventoRepro, EventoSanidad, EventoTrabaj
 type Fila = Record<string, unknown>;
 
 /** Versión de la app que hizo la importación (las de la 0.1 leían columnas fijas). */
-export const VERSION_APP = '0.9.25';
+export const VERSION_APP = '0.9.26';
 
 /** Identificador único (UUID v4) con crypto.getRandomValues. */
 export function nuevoId(): string {
@@ -238,14 +238,15 @@ export function datosAnotados(l: { animalId: string; fecha: string; tipo: string
  * Toros asignados (desde REPRODUCCIÓN › Toros asignados o la manga): un evento «toro» por vaca con origen «Manga …» (así
  * sobrevive a una importación nueva). Un toro vacío quita la asignación.
  */
-export function datosToroAsignado(l: { animalId: string; toro: string }[], fecha: string, origen: string, imp: string | null, equipo: Equipo): DatosTrabajos {
+export function datosToroAsignado(l: { animalId: string; toro: string; semen?: string }[], fecha: string, origen: string, imp: string | null, equipo: Equipo): DatosTrabajos {
   const cuando = ahoraLocal();
   const comun = comunDe(equipo, cuando);
   return {
     cuando, usuario: '', importacion_id: imp ?? '', anular_origen: '', accion: 'toro_asignado',
     eventos: l.map((x) => ({
       ...comun, id: nuevoId(), animal_id: x.animalId, importacion_id: imp, fecha, fecha_aprox: 0, tipo: 'toro',
-      trabajo: 'Toro asignado', valor: null, texto: x.toro, nota: '', resultado: x.toro ? 'Asignado' : 'Quitado', origen: origen.startsWith('Manga') ? origen + ' · Toro asignado' : 'Manga · ' + origen,
+      trabajo: 'Toro asignado', valor: null, texto: x.toro, nota: x.toro && x.semen ? `Semen ${x.semen.toLowerCase()}` : '', resultado: x.toro ? 'Asignado' : 'Quitado',
+      ...(x.toro && x.semen ? { datos: JSON.stringify({ semen: x.semen }) } : {}), origen: origen.startsWith('Manga') ? origen + ' · Toro asignado' : 'Manga · ' + origen,
     })),
   };
 }
@@ -559,12 +560,12 @@ export function datosCampanaNueva(c: Campana, miembros: Omit<MiembroCampana, 'id
       ...comun, id: c.id, nombre: c.nombre, tipo: c.tipo, desde: c.desde, hasta: c.hasta, nota: c.nota, seleccion: c.seleccion, tropas: JSON.stringify(c.tropas), estado: c.estado, cerrada_en: c.cerradaEn,
       ...(c.plan ? { plan: JSON.stringify(c.plan) } : {}),
     },
-    animales: miembros.map((m) => ({ ...comun, id: nuevoId(), campana_id: c.id, animal_id: m.animalId, tropa_destino: m.tropaDestino, toro: m.toro })),
+    animales: miembros.map((m) => ({ ...comun, id: nuevoId(), campana_id: c.id, animal_id: m.animalId, tropa_destino: m.tropaDestino, toro: m.toro, semen: m.semen ?? '' })),
   };
 }
 
 /** Cambios a una campaña: sus datos y la tropa de destino o el toro de algunos de sus animales. */
-export function datosCampanaCambio(id: string, cambios: Partial<Pick<Campana, 'nombre' | 'tipo' | 'desde' | 'hasta' | 'nota' | 'seleccion' | 'tropas' | 'estado' | 'cerradaEn' | 'plan'>>, asignaciones: { id: string; tropaDestino?: string; toro?: string }[] = []): DatosCampana {
+export function datosCampanaCambio(id: string, cambios: Partial<Pick<Campana, 'nombre' | 'tipo' | 'desde' | 'hasta' | 'nota' | 'seleccion' | 'tropas' | 'estado' | 'cerradaEn' | 'plan'>>, asignaciones: { id: string; tropaDestino?: string; toro?: string; semen?: string }[] = []): DatosCampana {
   const c: Fila = { id };
   for (const k of ['nombre', 'tipo', 'desde', 'hasta', 'nota', 'seleccion', 'estado'] as const) if (cambios[k] !== undefined) c[k] = cambios[k];
   if (cambios.tropas !== undefined) c.tropas = JSON.stringify(cambios.tropas);
@@ -572,7 +573,7 @@ export function datosCampanaCambio(id: string, cambios: Partial<Pick<Campana, 'n
   if (cambios.plan !== undefined) c.plan = cambios.plan ? JSON.stringify(cambios.plan) : null;
   return {
     cuando: ahoraLocal(), usuario: '', campana: c,
-    cambios_animales: asignaciones.map((x) => ({ id: x.id, ...(x.tropaDestino !== undefined ? { tropa_destino: x.tropaDestino } : {}), ...(x.toro !== undefined ? { toro: x.toro } : {}) })),
+    cambios_animales: asignaciones.map((x) => ({ id: x.id, ...(x.tropaDestino !== undefined ? { tropa_destino: x.tropaDestino } : {}), ...(x.toro !== undefined ? { toro: x.toro } : {}), ...(x.semen !== undefined ? { semen: x.semen } : {}) })),
   };
 }
 
@@ -583,7 +584,7 @@ export function datosCampanaCambio(id: string, cambios: Partial<Pick<Campana, 'n
 export function datosCampanaAnimales(id: string, cambios: Parameters<typeof datosCampanaCambio>[1], animales: Omit<MiembroCampana, 'id' | 'campanaId'>[], equipo: Equipo): DatosCampana {
   const d = datosCampanaCambio(id, cambios);
   const comun = comunDe(equipo, d.cuando);
-  return { ...d, cambios_animales: [], animales: animales.map((m) => ({ ...comun, id: nuevoId(), campana_id: id, animal_id: m.animalId, tropa_destino: m.tropaDestino, toro: m.toro })) };
+  return { ...d, cambios_animales: [], animales: animales.map((m) => ({ ...comun, id: nuevoId(), campana_id: id, animal_id: m.animalId, tropa_destino: m.tropaDestino, toro: m.toro, semen: m.semen ?? '' })) };
 }
 
 export function campanaDeFila(f: Fila): Campana {
@@ -616,7 +617,7 @@ export function partoDeFila(f: Fila): Parto {
 }
 
 export function miembroDeFila(f: Fila): MiembroCampana {
-  return { id: txt(f.id), campanaId: txt(f.campana_id), animalId: txt(f.animal_id), tropaDestino: txt(f.tropa_destino), toro: txt(f.toro) };
+  return { id: txt(f.id), campanaId: txt(f.campana_id), animalId: txt(f.animal_id), tropaDestino: txt(f.tropa_destino), toro: txt(f.toro), semen: txt(f.semen) };
 }
 
 /** Cambios a una jornada que existe (solo lo que se manda). */

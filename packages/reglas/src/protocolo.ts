@@ -347,7 +347,7 @@ export function eventosProtocoloManga(e: {
       if (d.noTrab?.motivo && !d.noTrab.escapo) det.push(`Motivo: ${d.noTrab.motivo.replace(/^No (inseminada|transferida): /i, '')}`);
       if (d.obs?.trim()) det.push(`Observación: ${d.obs.trim()}`);
       if (d.fueraDeLista) det.push('Fuera de la lista del día');
-      if (x.tipo === 'dia0' && d.toro?.trim() && resultado === TRABAJADA) det.push(`Toro asignado: ${d.toro.trim()}`);
+      if (x.tipo === 'dia0' && d.toro?.trim() && resultado === TRABAJADA) det.push(`Toro asignado: ${d.toro.trim()}${d.semen ? ` (semen ${d.semen.toLowerCase()})` : ''}`);
       out.push({
         id: `prot|${j.id}|${p.animalId}`, animal: p.animalId, programa: prot.programa, tipo: x.tipo === 'preservicio' ? 'preservicio' : 'protocolo',
         titulo: `${prot.programa} · ${et}`, resultado, detalle: det.filter(Boolean).join(' · '), fecha: j.fecha, fechaAprox: false,

@@ -1340,3 +1340,18 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   con `datosCampanaAnimales` conservando tropa de destino y toro de las demás, y avisa). Corre siempre que aparezca una
   nueva (también durante el Día 0), solo en campañas abiertas con protocolo. Así salen en asignar toro/tropa, listas, Avance,
   comparación y todo lo que lee `campana_animales`. Recorrido `scratchpad/rec/rec0924.py` (333 → 334).
+
+## Tipo de semen: convencional o sexado (06/11/2026; v0.9.26)
+- Pedido del dueño: al asignar el toro o semen, anotar el tipo (Convencional o Sexado) y verlo en la manga y en los
+  registros reproductivos. Reglas en `toroAsignado.ts`: `TIPOS_SEMEN`, `semenDe` (también lo deduce de un toro del Excel
+  escrito «… SEXADO»), `semenDelServicio` (datos.semen, «Semen sexado» en el detalle o el nombre del toro), `conSemen`;
+  `AsignacionToro.semen` (campaña: `campanaSemen`).
+- Dónde se anota: campaña (lista junto a «Asignar toro»; migración **0025** `campana_animales.semen`, Rust
+  `cambios_animales` acepta `semen`, con prueba), manga Día 0 («Tipo de semen» junto al toro asignado → `DatosPasada.semen`,
+  evento `toro` con `datos.semen`), día de la inseminación (el del toro asignado se usa solo; se cambia con «Tipo de semen»
+  → `servicio.semen`, evento `servicio` con `datos.semen` y nota «Semen sexado»), línea del toro asignado de la manga y
+  REPRODUCCIÓN › Toros asignados (columna y «para las que se ven»; `datosToroAsignado` con `semen`).
+- Dónde se ve: píldora `.semen-tag` (sexado violeta, convencional gris) en la manga (toro asignado, último servicio), la
+  campaña (columna, conteo por toro y Excel), REPRODUCCIÓN (detalle del servicio «Semen sexado», columna Servicio de cada
+  trabajo, «Semen sexado: N · preñadas %» arriba del trabajo, análisis del protocolo: columna, Excel y preñez por tipo de
+  semen). Recorrido `scratchpad/rec/rec_semen.py`.

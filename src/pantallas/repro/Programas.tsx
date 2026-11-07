@@ -2,6 +2,7 @@
 // y se ve primero su resumen (lo que se inseminó, transfirió o aspiró, destacado; el refugo y la asistencia de cada
 // día) y después la lista de sus animales.
 import { ComparacionTrabajo, useDiasProtocolo } from '../jornada/Protocolo.tsx';
+import { semenDelServicio } from '../../../packages/reglas/src/toroAsignado.ts';
 import { AnalisisProtocolo } from './AnalisisProtocolo.tsx';
 import { tecnicoDe } from '../../../packages/reglas/src/analisisProtocolo.ts';
 import { textoCuenta, tieneBaja } from '../../componentes/marcaBaja.ts';
@@ -201,6 +202,21 @@ function ResumenArriba({ p, eventos, toros, sinRefugo = false }: { p: ResumenPro
     }
     return [...m.entries()].sort((a, b) => b[1].n - a[1].n);
   }, [eventos]);
+  // por tipo de semen (06/11/2026): cuántas con convencional y con sexado, y cuántas preñaron
+  const porSemen = useMemo(() => {
+    const diag = new Map(eventos.filter((e) => e.vieneDe).map((e) => [e.vieneDe!, e]));
+    const m = new Map<string, { n: number; p: number; d: number }>();
+    for (const e of eventos.filter((x) => x.tipo === 'inseminacion')) {
+      const s = semenDelServicio(e);
+      if (!s) continue;
+      const x = m.get(s) ?? { n: 0, p: 0, d: 0 };
+      x.n++;
+      const dg = diag.get(e.id);
+      if (dg && (dg.resultado.startsWith('Preñada') || dg.resultado === 'Vacía')) { x.d++; if (dg.resultado.startsWith('Preñada')) x.p++; }
+      m.set(s, x);
+    }
+    return [...m.entries()].sort((a, b) => b[1].n - a[1].n);
+  }, [eventos]);
   const rotQuien = ROTULO_QUIEN[eventos.find(esServicio)?.tipo ?? ''] ?? 'Quién lo hizo';
   return (
     <div className="resumen-trabajo">
@@ -227,6 +243,11 @@ function ResumenArriba({ p, eventos, toros, sinRefugo = false }: { p: ResumenPro
                 {p.porToro.map((t) => (
                   <span key={t.nombre}>{t.nombre === 'sin anotar' ? 'Toro sin anotar' : toros.texto(t.nombre)}: <strong>{num(t.servidas)}</strong>{t.prenadas ? ` · ${num(t.prenadas)} preñadas (${pct(t.prenadas, t.servidas)})` : ''}</span>
                 ))}
+              </div>
+            )}
+            {porSemen.length > 0 && (
+              <div className="por-toro">
+                {porSemen.map(([s, x]) => <span key={s}>Semen {s.toLowerCase()}: <strong>{num(x.n)}</strong>{x.d ? ` · ${num(x.p)} preñadas (${pct(x.p, x.d)})` : ''}</span>)}
               </div>
             )}
             {p.porDonante.length > 0 && (
@@ -370,7 +391,7 @@ function ResultadosPrograma({ p, eventos, porId, toros }: { p: ResumenPrograma; 
         const d = diagDe.get(sv.id);
         const trabajo = sv.tipo === 'transferencia'
           ? [sv.donante && `Donante ${sv.donante}`, sv.toro && `toro ${toros.texto(sv.toro)}`].filter(Boolean).join(' × ').replace(/^toro/, 'Toro') || 'Acasalamiento sin anotar'
-          : sv.toro ? `Toro ${toros.texto(sv.toro)}` : 'Toro sin anotar';
+          : (sv.toro ? `Toro ${toros.texto(sv.toro)}` : 'Toro sin anotar') + (semenDelServicio(sv) ? ` · Semen ${semenDelServicio(sv).toLowerCase()}` : '');
         const resultado = d ? d.resultado + (d.sexoFeto ? ` · ${mayusculaInicial(d.sexoFeto.toLowerCase())}` : '') : 'Sin diagnóstico';
         return { id: sv.id, quien: quienHizo(sv), animal: porId.get(sv.animalId), fecha: sv.fecha, trabajo, resultado, clase: d ? clase(d.resultado) : '' };
       });

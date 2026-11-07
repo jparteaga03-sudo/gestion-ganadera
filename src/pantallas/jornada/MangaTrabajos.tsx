@@ -3,6 +3,7 @@
 // elegida antes), la baja (venta o descarte), los trabajos de solo el check, el alta de un animal que no está en la
 // base y los datos extra que se eligieron para ver en la manga.
 import { useMemo, useRef, useState } from 'react';
+import { TIPOS_SEMEN } from '../../../packages/reglas/src/toroAsignado.ts';
 import { DIAS_POR_MES, leerGestacion, textoGestacion } from '../../../packages/reglas/src/gestacion.ts';
 import { RANGO_CC, RANGO_PESO, leerNumero } from '../../../packages/reglas/src/jornada.ts';
 import { CATALOGO_TRABAJOS, claseDe, nuevoTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
@@ -118,16 +119,25 @@ export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, reco
           {tiene('servicio') && asignado && !cambiandoToro && (
             <div className="ancho toro-servicio">
               <span className="k">Toro asignado</span>
-              <span className="v" title={`${asignado.origen}${asignado.fecha ? ` · ${fmt(asignado.fecha)}` : ''}`}>{asignado.toro}</span>
+              <span className="v" title={`${asignado.origen}${asignado.fecha ? ` · ${fmt(asignado.fecha)}` : ''}`}>{asignado.toro}{asignado.semen ? <span className={'semen-tag ' + asignado.semen.toLowerCase()}>{asignado.semen}</span> : null}</span>
               <button type="button" className="boton chico" onClick={() => { setCambiandoToro(true); setServicio(''); }}>✎ Usar otro</button>
             </div>
           )}
           {tiene('servicio') && (!asignado || cambiandoToro) && (
             <label className="ancho">Toro o semen usado (inseminación){asignado ? ` · el asignado era ${asignado.toro}` : ' · no tiene toro asignado'}
               <input className="texto" list="toros-servicio" value={servicio} aria-label="Toro o semen usado" placeholder="Escribe o elige del catálogo"
-                onChange={(e) => setServicio(e.currentTarget.value)} onBlur={() => { if (servicio.trim() !== (d.servicio?.toro ?? '')) cambiar({ servicio: servicio.trim() ? { toro: servicio.trim() } : null }); }}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); cambiar({ servicio: servicio.trim() ? { toro: servicio.trim() } : null }); enfocarScan(); } }} />
+                onChange={(e) => setServicio(e.currentTarget.value)} onBlur={() => { if (servicio.trim() !== (d.servicio?.toro ?? '')) cambiar({ servicio: servicio.trim() ? { toro: servicio.trim(), semen: d.servicio?.semen ?? '' } : null }); }}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); cambiar({ servicio: servicio.trim() ? { toro: servicio.trim(), semen: d.servicio?.semen ?? '' } : null }); enfocarScan(); } }} />
               <datalist id="toros-servicio">{opcionesToro.map((t) => <option key={t} value={t} />)}</datalist>
+            </label>
+          )}
+          {tiene('servicio') && (
+            <label className="semen-servicio">Tipo de semen
+              <select value={d.servicio?.semen ?? (!cambiandoToro ? asignado?.semen ?? '' : '')} aria-label="Tipo de semen usado"
+                onChange={(e) => { const sem = e.currentTarget.value as '' | 'Convencional' | 'Sexado'; const t = d.servicio?.toro || servicio.trim() || (!cambiandoToro ? asignado?.toro ?? '' : ''); if (t) cambiar({ servicio: { toro: t, semen: sem } }); enfocarScan(); }}>
+                <option value="">Sin anotar</option>
+                {TIPOS_SEMEN.map((x) => <option key={x} value={x}>{x}</option>)}
+              </select>
             </label>
           )}
           {tiene('transferencia') && (

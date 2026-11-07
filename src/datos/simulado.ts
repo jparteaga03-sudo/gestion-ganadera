@@ -36,7 +36,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
     case 'info': {
       const imps = vivos('importaciones');
       return {
-        version: '0.9.25 (simulada)',
+        version: '0.9.26 (simulada)',
         rutaBd: 'C:\\Usuarios\\(simulado)\\ganadera.db',
         rutaRespaldos: 'C:\\Usuarios\\(simulado)\\respaldos',
         activos: vivos('animales').filter((a) => a.estado === 'Activo').length,
@@ -309,7 +309,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       for (const ch of d.cambios_animales ?? []) {
         const f = vivos('campana_animales').find((x) => x.id === ch.id && x.campana_id === id);
         if (!f) continue;
-        for (const col of ['tropa_destino', 'toro']) if (col in ch) { f[col] = ch[col]; cambiados++; }
+        for (const col of ['tropa_destino', 'toro', 'semen']) if (col in ch) { f[col] = ch[col]; cambiados++; }
       }
       return { id, nueva: !ya, animales, cambiados };
     }

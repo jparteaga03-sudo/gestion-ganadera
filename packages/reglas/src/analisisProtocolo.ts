@@ -4,6 +4,7 @@
 // observaciones, el servicio y el diagnóstico) y la preñez según cada condición, para ver qué pudo influir en el
 // porcentaje de preñez final.
 import type { DiaPlan } from './tipoTrabajo.ts';
+import { semenDelServicio } from './toroAsignado.ts';
 import type { EvProt } from './protocolo.ts';
 import { claveEtapa, deEtapa, grupoDeDetalle, ordenarDias, situacionesDia0 } from './protocolo.ts';
 import { TRABAJADA, etiquetaDia } from './historial.ts';
@@ -33,7 +34,7 @@ export interface FilaAnalisis {
   peso: number | null;
   cc: number | null;
   toroAsignado: string;
-  servicio: { tipo: string; fecha: Fecha | null; toro: string; tecnico: string } | null;
+  servicio: { tipo: string; fecha: Fecha | null; toro: string; tecnico: string; semen: string } | null;
   diagnostico: '' | 'Preñada' | 'Vacía';
   /** «Día 8: Perdió implante». */
   observaciones: string[];
@@ -129,7 +130,7 @@ export function filasAnalisis(programa: string, dias: DiaPlan[], evs: EvProt[], 
       peso: masCerca(tr.filter((t) => t.tipo === 'peso'), d0)?.valor ?? null,
       cc: masCerca(tr.filter((t) => t.tipo === 'cc'), d0)?.valor ?? null,
       toroAsignado: d0Ev?.toro || /Toro asignado: ([^·]+)/.exec(s?.detalle ?? '')?.[1]?.trim() || '',
-      servicio: serv ? { tipo: serv.tipo, fecha: serv.fecha, toro: serv.toro || serv.titulo.split(' · ').slice(1).join(' · ').replace(/^toro /, ''), tecnico: tecnicoDe(serv.detalle) } : null,
+      servicio: serv ? { tipo: serv.tipo, fecha: serv.fecha, toro: serv.toro || serv.titulo.split(' · ').slice(1).join(' · ').replace(/^toro /, ''), tecnico: tecnicoDe(serv.detalle), semen: semenDelServicio(serv) } : null,
       diagnostico, observaciones,
     };
   });

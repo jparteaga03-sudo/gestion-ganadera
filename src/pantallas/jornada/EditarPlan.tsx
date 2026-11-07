@@ -107,7 +107,7 @@ export function EditarPlanCampana({ datos, campana: c, listo, cancelar }: { dato
       };
       if (cambioA && (cambioA.entran || cambioA.salen)) {
         const porAnimal = new Map(miembros.map((m) => [m.animalId, m]));
-        await api.guardarCampana(datosCampanaAnimales(c.id, { ...cambios, seleccion: sel.texto() }, [...cambioA.nueva].map((id) => ({ animalId: id, tropaDestino: porAnimal.get(id)?.tropaDestino ?? '', toro: porAnimal.get(id)?.toro ?? '' })), equipoDe(datos)));
+        await api.guardarCampana(datosCampanaAnimales(c.id, { ...cambios, seleccion: sel.texto() }, [...cambioA.nueva].map((id) => ({ animalId: id, tropaDestino: porAnimal.get(id)?.tropaDestino ?? '', toro: porAnimal.get(id)?.toro ?? '', semen: porAnimal.get(id)?.semen ?? '' })), equipoDe(datos)));
       } else {
         await api.guardarCampana(datosCampanaCambio(c.id, cambios));
       }

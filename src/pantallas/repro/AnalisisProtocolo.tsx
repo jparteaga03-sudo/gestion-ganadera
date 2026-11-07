@@ -54,6 +54,7 @@ export function AnalisisProtocolo({ programa, dias, eventos, porId, hoy }: { pro
     t.push({ titulo: 'Condición corporal (Día 0)', filas: prenezPor(vivas, (f) => rangoCC(f.cc), RANGOS_CC) });
     t.push({ titulo: 'Peso (Día 0)', filas: prenezPor(vivas, (f) => rangoPeso(f.peso), RANGOS_PESO) });
     t.push({ titulo: 'Toro del servicio', filas: prenezPor(vivas.filter((f) => f.servicio), (f) => f.servicio!.toro) });
+    if (vivas.some((f) => f.servicio?.semen)) t.push({ titulo: 'Tipo de semen', filas: prenezPor(vivas.filter((f) => f.servicio && f.servicio.tipo !== 'transferencia'), (f) => f.servicio!.semen || 'Sin anotar') });
     if (vivas.some((f) => f.servicio?.tecnico)) t.push({ titulo: rotTec, filas: prenezPor(vivas.filter((f) => f.servicio), (f) => f.servicio!.tecnico || 'Sin anotar') });
     t.push({ titulo: 'Días posparto al Día 0', filas: prenezPor(vivas, (f) => f.rangoPos, RANGOS_POSPARTO) });
     t.push({ titulo: 'Categoría', filas: prenezPor(vivas, (f) => f.a?.categoria ?? '') });
@@ -78,10 +79,10 @@ export function AnalisisProtocolo({ programa, dias, eventos, porId, hoy }: { pro
           datos: excelLista([
             {
               nombre: 'Vacas trabajadas',
-              titulos: ['Grupo', 'Día 0', 'Calificación', 'Nota de la calificación', 'Peso Día 0 (kg)', 'CC Día 0', 'Días posparto al Día 0', 'Toro asignado', ...etapas.map((e) => `Trabajada: ${e}`), 'No se trabajó', 'Observaciones', 'Servicio', 'Fecha del servicio', 'Toro del servicio', rotTec, 'Diagnóstico', 'Ternero al pie'],
+              titulos: ['Grupo', 'Día 0', 'Calificación', 'Nota de la calificación', 'Peso Día 0 (kg)', 'CC Día 0', 'Días posparto al Día 0', 'Toro asignado', ...etapas.map((e) => `Trabajada: ${e}`), 'No se trabajó', 'Observaciones', 'Servicio', 'Fecha del servicio', 'Toro del servicio', 'Tipo de semen', rotTec, 'Diagnóstico', 'Ternero al pie'],
               filas: filas.map((f) => ({
                 a: f.a,
-                resto: [f.grupo, { fecha: f.dia0 }, f.calif, f.notaCalif, f.peso ?? '', f.cc ?? '', f.posparto === null ? f.rangoPos : `${f.posparto}${f.pospartoAprox ? ' (aprox.)' : ''}`, f.toroAsignado, ...etapas.map((e) => (Object.entries(f.dias).some(([k, v]) => k.startsWith(e + '|') && v) ? 'Sí' : '')), f.faltoA.join(', '), f.observaciones.join(' · '), f.servicio ? (f.servicio.tipo === 'transferencia' ? 'Transferencia' : 'Inseminación') : '', { fecha: f.servicio?.fecha ?? null }, f.servicio?.toro ?? '', f.servicio?.tecnico ?? '', f.diagnostico || (f.servicio ? 'Sin diagnóstico' : ''), f.alPie],
+                resto: [f.grupo, { fecha: f.dia0 }, f.calif, f.notaCalif, f.peso ?? '', f.cc ?? '', f.posparto === null ? f.rangoPos : `${f.posparto}${f.pospartoAprox ? ' (aprox.)' : ''}`, f.toroAsignado, ...etapas.map((e) => (Object.entries(f.dias).some(([k, v]) => k.startsWith(e + '|') && v) ? 'Sí' : '')), f.faltoA.join(', '), f.observaciones.join(' · '), f.servicio ? (f.servicio.tipo === 'transferencia' ? 'Transferencia' : 'Inseminación') : '', { fecha: f.servicio?.fecha ?? null }, f.servicio?.toro ?? '', f.servicio?.semen ?? '', f.servicio?.tecnico ?? '', f.diagnostico || (f.servicio ? 'Sin diagnóstico' : ''), f.alPie],
               })),
             },
             ...tablas.map((t) => ({ nombre: `Preñez por ${t.titulo}`.slice(0, 31), titulos: [t.titulo, 'Vacas', 'Servidas', 'Preñadas', 'Vacías', 'Sin diagnóstico', '% preñez'], filas: t.filas.map((x) => ({ a: undefined, resto: [x.valor, x.vacas, x.servidas, x.prenadas, x.vacias, x.sinDiagnostico, x.pct ?? ''] })) })),
@@ -111,6 +112,7 @@ export function AnalisisProtocolo({ programa, dias, eventos, porId, hoy }: { pro
           { titulo: 'Observaciones', valor: (f) => f.observaciones.join(' · ') },
           { titulo: 'Servicio', valor: (f) => f.servicio?.fecha ?? '', celda: (f) => (f.servicio ? `${fmt(f.servicio.fecha)}` : '—') },
           { titulo: 'Toro del servicio', valor: (f) => f.servicio?.toro ?? '' },
+          { titulo: 'Tipo de semen', valor: (f) => f.servicio?.semen ?? '' },
           { titulo: rotTec, valor: (f) => f.servicio?.tecnico ?? '' },
           { titulo: 'Diagnóstico', valor: (f) => f.diagnostico || (f.servicio ? 'Sin diagnóstico' : ''), clase: (f) => 'resultado ' + (f.diagnostico === 'Preñada' ? 'ok' : f.diagnostico === 'Vacía' ? 'mal' : '') },
           ...(filas.some((f) => f.alPie) ? [{ titulo: 'Ternero al pie', valor: (f: Fila) => f.alPie.replace(' ternero al pie', '') }] : []),

@@ -37,6 +37,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0021_alertas_manga.sql"),
     include_str!("../migraciones/0022_carimbo.sql"),
     include_str!("../migraciones/0024_nombre_animal.sql"),
+    include_str!("../migraciones/0025_semen_campana.sql"),
 ];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.
@@ -955,7 +956,7 @@ fn aplicar_campana(con: &mut Connection, datos: &Value, dispositivo: &str) -> Re
     let mut cambiados = 0usize;
     for ch in lista_de(datos, "cambios_animales") {
         let mid = ch.get("id").and_then(Value::as_str).ok_or("Animal de campaña sin id")?;
-        for col in ["tropa_destino", "toro"] {
+        for col in ["tropa_destino", "toro", "semen"] {
             if let Some(v) = ch.get(col) {
                 cambiados += tx
                     .execute(
@@ -2274,10 +2275,11 @@ mod pruebas {
         assert_eq!(r["nueva"], true);
         assert_eq!(r["animales"], 2);
         let r = aplicar_campana(&mut con, &json!({ "cuando": "c2", "campana": { "id": "c1", "estado": "cerrada" },
-            "cambios_animales": [{ "id": "m1", "toro": "Tsunami (RGD REI-5120)", "tropa_destino": "TORO A" }] }), "eq").unwrap();
-        assert_eq!(r["cambiados"], 2);
-        let f = filas(&con, "SELECT toro, tropa_destino FROM campana_animales WHERE id = 'm1'", []).unwrap();
+            "cambios_animales": [{ "id": "m1", "toro": "Tsunami (RGD REI-5120)", "tropa_destino": "TORO A", "semen": "Sexado" }] }), "eq").unwrap();
+        assert_eq!(r["cambiados"], 3);
+        let f = filas(&con, "SELECT toro, tropa_destino, semen FROM campana_animales WHERE id = 'm1'", []).unwrap();
         assert_eq!(f[0]["toro"], "Tsunami (RGD REI-5120)");
+        assert_eq!(f[0]["semen"], "Sexado");
         assert_eq!(filas(&con, "SELECT estado FROM campanas WHERE id = 'c1'", []).unwrap()[0]["estado"], "cerrada");
         aplicar_campana(&mut con, &json!({ "cuando": "c3", "campana": { "id": "c1" }, "animales": [m("m3", "a2")] }), "eq").unwrap();
         assert_eq!(contar(&con, "SELECT COUNT(*) FROM campana_animales WHERE anulado = 0").unwrap(), 1, "la lista nueva reemplaza la anterior");

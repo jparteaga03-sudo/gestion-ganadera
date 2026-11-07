@@ -77,12 +77,14 @@ export interface DatosPasada {
   leche?: { am: number | null; pm: number | null; seca?: boolean } | null;
   /** Día 0: toro o semen asignado para el servicio (nombre y RGD). */
   toro?: string;
+  /** Día 0: tipo de semen del toro asignado (convencional o sexado; 06/11/2026). */
+  semen?: '' | 'Convencional' | 'Sexado';
   /** Aspiración: ovocitos totales y viables de la donante. */
   opu?: { aspirados: number | null; viables: number | null } | null;
   /** Trabajos marcados como hechos (lo sanitario aplicado y los de solo el check). */
   hechos?: string[];
   /** Inseminación / IATF: toro o semen usado. */
-  servicio?: { toro: string } | null;
+  servicio?: { toro: string; semen?: '' | 'Convencional' | 'Sexado' } | null;
   /** Transferencia: embrión transferido (donante × toro). */
   transferencia?: { embrion: string } | null;
   /** Quién inseminó, transfirió o aspiró (v0.9.17; se repite solo de la pasada anterior de la jornada). */
@@ -283,8 +285,11 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
   if (trabajada && d.opu && (d.opu.aspirados !== null || d.opu.viables !== null)) {
     evs.push({ ...base, tipo: 'aspiracion', valor: d.opu.viables, texto: '', nota: tec ? `Aspiró: ${tec}` : '', resultado: '', datos: { aspirados: d.opu.aspirados, viables: d.opu.viables, ...(tec ? { tecnico: tec } : {}) } });
   }
-  if (trabajada && d.toro?.trim()) evs.push({ ...base, tipo: 'toro', valor: null, texto: d.toro.trim(), nota: '', resultado: 'Asignado' });
-  if (trabajada && d.servicio?.toro.trim()) evs.push({ ...base, tipo: 'servicio', valor: null, texto: d.servicio.toro.trim(), resultado: 'Inseminada', nota: tec ? `Inseminó: ${tec}` : '', datos: { tipo: 'inseminacion', ...(tec ? { tecnico: tec } : {}) } });
+  if (trabajada && d.toro?.trim()) evs.push({ ...base, tipo: 'toro', valor: null, texto: d.toro.trim(), nota: d.semen ? `Semen ${d.semen.toLowerCase()}` : '', resultado: 'Asignado', ...(d.semen ? { datos: { semen: d.semen } } : {}) });
+  if (trabajada && d.servicio?.toro.trim()) {
+    const sem = d.servicio.semen ?? '';
+    evs.push({ ...base, tipo: 'servicio', valor: null, texto: d.servicio.toro.trim(), resultado: 'Inseminada', nota: [sem ? `Semen ${sem.toLowerCase()}` : '', tec ? `Inseminó: ${tec}` : ''].filter(Boolean).join(' · '), datos: { tipo: 'inseminacion', ...(tec ? { tecnico: tec } : {}), ...(sem ? { semen: sem } : {}) } });
+  }
   if (trabajada && d.transferencia?.embrion.trim()) evs.push({ ...base, tipo: 'servicio', valor: null, texto: d.transferencia.embrion.trim(), resultado: 'Transferida', nota: tec ? `Transfirió: ${tec}` : '', datos: { tipo: 'transferencia', ...(tec ? { tecnico: tec } : {}) } });
   // v0.9.21: secado, celo, revisión ginecológica, casos, curaciones y tratamientos hormonales
   if (trabajada && d.secado?.fecha) evs.push({ ...base, fecha: d.secado.fecha, tipo: 'secado', valor: null, texto: 'Seca', nota: d.secado.nota, resultado: 'Seca' });

@@ -113,7 +113,7 @@ export default function JornadaPantalla({ datos, ir, recargar, recargarManga, vi
       const textos: string[] = [];
       try {
         for (const { c, nuevas } of tareas) {
-          const suyos = datos.miembros.filter((m) => m.campanaId === c.id).map((m) => ({ animalId: m.animalId, tropaDestino: m.tropaDestino, toro: m.toro }));
+          const suyos = datos.miembros.filter((m) => m.campanaId === c.id).map((m) => ({ animalId: m.animalId, tropaDestino: m.tropaDestino, toro: m.toro, semen: m.semen ?? '' }));
           try {
             await api.guardarCampana(datosCampanaAnimales(c.id, {}, [...suyos, ...nuevas.map((a) => ({ animalId: a, tropaDestino: '', toro: '' }))], equipo));
             textos.push(`${num(nuevas.length)} en «${c.nombre}»`);
