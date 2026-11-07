@@ -1323,3 +1323,11 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
 - **Sonidos** más fuertes y estridentes (ondas cuadrada + sierra, compresor, ganancia alta): nuevo = cuatro notas que suben;
   ya pasó = dos pitidos iguales; no es de la jornada / con baja / no está = alarma grave que baja (tres golpes).
 - Recorrido: `scratchpad/rec/m_qa5.py` (capturas en `scratchpad/manga-qa/capturas/m*.png`).
+
+## Vacas de otra tropa protocoladas en el Día 0 (06/11/2026; v0.9.23)
+- Error de la piloto (IATF N.º 10): dos vacas de otras tropas se trabajaron en el Día 0 «fuera de la lista del día» (Buena y
+  Regular) y contaban entre las 55 que entraron, pero no estaban en `campana_animales`; en el Día 8 la manga decía «No es
+  de este día: No es de este protocolo». Ahora `miembrosDelProtocolo` (protocolo.ts) = los de la campaña + los trabajados en
+  su Día 0; lo usan `listaDelDia` (lista de cada día, «No asistió») y `porQueNoEsDelDia`. Una refugada de otra tropa no entra.
+- La pasada que ya quedó «No es de este día…» se arregla sola al volver a leer la vaca ese día si ahora está en la lista
+  (Manga.tsx: banda verde «Ahora sí es de este día», quita el `noTrab` y el «fuera de lista»).

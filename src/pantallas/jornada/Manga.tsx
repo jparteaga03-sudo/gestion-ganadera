@@ -361,6 +361,15 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         setActual(ya);
         cambiar(ya, { noTrab: null, nota });
         setBanda({ n: 'rojo', t: `¡Cuidado! Se escapó hoy a las ${ya.hora.slice(0, 5)} y volvió`, d: `N.º ${num(ya.orden)} de hoy · Ahora sí se puede trabajar` });
+      } else if (/^No es de este día/.test(ya.datos.noTrab?.motivo ?? '') && enLista(j, a)) {
+        // se marcó «no es de este día» y ahora sí está en la lista (p. ej. entró al protocolo fuera de lista en su Día 0):
+        // queda lista para trabajarla, sin tener que tocar «Trabajar de todos modos» (06/11/2026)
+        setNotaTxt(ya.datos.nota);
+        setObsTxt(ya.datos.obs ?? '');
+        setActual(ya);
+        const t = act.servicio ? toroDe(a.id)?.toro : '';
+        cambiar(ya, { noTrab: null, fueraDeLista: false, ...(ya.datos.hechos?.length ? {} : { hechos: hechosAlPasar(ts) }), ...(t ? { servicio: { toro: t } } : {}) });
+        setBanda({ n: 'verde', t: 'Ahora sí es de este día: ya se puede trabajar', d: `N.º ${num(ya.orden)} de hoy · ${ya.hora.slice(0, 5)}` });
       } else {
         setNotaTxt(ya.datos.nota);
         setObsTxt(ya.datos.obs ?? '');

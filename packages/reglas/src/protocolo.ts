@@ -216,7 +216,19 @@ export function situacionesDia0(evs: EvProt[], programa: string): Map<string, Si
  * en el Día 0 de otro grupo. Día 8 y servicio: las que entraron (trabajadas) en el Día 0 de ese grupo. Si el protocolo
  * todavía no tiene ningún Día 0 anotado, todos.
  */
-export function listaDelDia(x: EtapaDia, animales: string[], sit: Map<string, SituacionDia0>): string[] {
+/**
+ * Los animales del protocolo: los de la campaña más los que se trabajaron (Buena o Regular) en su Día 0 aunque no
+ * estuvieran en la lista (otra tropa, «fuera de la lista del día»): entraron al protocolo y siguen en él (06/11/2026).
+ */
+export function miembrosDelProtocolo(animales: string[], sit: Map<string, SituacionDia0>): string[] {
+  const set = new Set(animales);
+  const out = [...animales];
+  for (const [a, s] of sit) if (s.resultado === TRABAJADA && !set.has(a)) { set.add(a); out.push(a); }
+  return out;
+}
+
+export function listaDelDia(x: EtapaDia, animalesCampana: string[], sit: Map<string, SituacionDia0>): string[] {
+  const animales = miembrosDelProtocolo(animalesCampana, sit);
   if (x.tipo === 'preservicio') return animales;
   if (x.tipo === 'dia0') return animales.filter((a) => { const s = sit.get(a); return !s || s.resultado !== TRABAJADA || !x.grupo || s.grupo === x.grupo; });
   if (!sit.size) return animales;
@@ -225,8 +237,8 @@ export function listaDelDia(x: EtapaDia, animales: string[], sit: Map<string, Si
 
 /** Por qué un animal que se leyó no está en la lista del día (para la banda de la manga); vacío si está. */
 export function porQueNoEsDelDia(animal: string, x: EtapaDia, animales: Set<string>, sit: Map<string, SituacionDia0>, dias: DiaPlan[]): string {
-  if (!animales.has(animal)) return 'No es de este protocolo';
   const s = sit.get(animal);
+  if (!animales.has(animal) && !(s && s.resultado === TRABAJADA)) return 'No es de este protocolo';
   if (x.tipo === 'preservicio') return '';
   if (x.tipo === 'dia0') return s && s.resultado === TRABAJADA && x.grupo && s.grupo !== x.grupo ? `Ya entró en el Día 0 del ${s.grupo}${s.fecha ? ` (${fmt(s.fecha)})` : ''}` : '';
   if (!sit.size) return '';

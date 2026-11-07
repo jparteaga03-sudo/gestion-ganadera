@@ -129,3 +129,18 @@ test('un día sin ninguna pasada no deja «No asistió»; dos campañas del mism
   const m = eventosProtocoloManga({ jornadas: [j1, j2], pasadas: [pasada('p1', 'j1', 'a', 1)], campanas: [c1, c2], miembros, base: excel, hoy: '2026-10-27' });
   assert.deepEqual(m.filter((e) => e.resultado === 'No asistió').map((e) => e.animal), ['b'], 'una sola vez');
 });
+
+test('una vaca de otra tropa trabajada en el Día 0 fuera de la lista sigue en el protocolo (06/11/2026)', () => {
+  // campaña de un solo grupo con a, b; «f» vino de otra tropa, se trabajó (Buena) fuera de la lista del día
+  const evs: EvProt[] = [
+    ev('a', 'protocolo', 'Día 0', '2026-10-28', 'Trabajada', 'Calificación: Buena'),
+    ev('b', 'protocolo', 'Día 0', '2026-10-28', 'Trabajada', 'Calificación: Regular'),
+    ev('f', 'protocolo', 'Día 0', '2026-10-28', 'Trabajada', 'Calificación: Buena · Fuera de la lista del día'),
+    ev('g', 'protocolo', 'Día 0', '2026-10-28', 'Refugada', 'Calificación: Refugo · Fuera de la lista del día'),
+  ];
+  const sit = situacionesDia0(evs, P);
+  const d8 = { etapa: 'Retiro de implantes (Día 8)', grupo: '', tipo: 'dia' as const };
+  assert.deepEqual(listaDelDia(d8, ['a', 'b'], sit).sort(), ['a', 'b', 'f']);
+  assert.equal(porQueNoEsDelDia('f', d8, new Set(['a', 'b']), sit, []), '');
+  assert.equal(porQueNoEsDelDia('g', d8, new Set(['a', 'b']), sit, []), 'No es de este protocolo', 'la refugada de otra tropa no entra');
+});
