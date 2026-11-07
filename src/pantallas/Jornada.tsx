@@ -8,7 +8,8 @@ import { nombreTrabajo, trabajosDe } from '../../packages/reglas/src/tipoTrabajo
 import { fmt, toDate } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import * as api from '../datos/api.ts';
-import { cambiosParaGuardar, datosJornadaCambio, datosJornadaNueva, datosPasada } from '../datos/convertir.ts';
+import { cambiosParaGuardar, datosCampanaAnimales, datosJornadaCambio, datosJornadaNueva, datosPasada } from '../datos/convertir.ts';
+import { ajenasDelProtocolo } from '../../packages/reglas/src/protocolo.ts';
 import { conBaja } from '../datos/identidad.ts';
 import { num, ordenarConteo } from '../util.ts';
 import TablaDatos from '../componentes/TablaDatos.tsx';
@@ -18,7 +19,7 @@ import { DetalleCampana, ListaCampanas } from './jornada/Campanas.tsx';
 import type { InicialJornada } from './jornada/TipoTrabajo.tsx';
 import { NuevoTrabajo } from './jornada/TipoTrabajo.tsx';
 import { EditarTrabajosJornada } from './jornada/EditarPlan.tsx';
-import { abrirDia } from './jornada/Protocolo.tsx';
+import { abrirDia, situacionDelPrograma } from './jornada/Protocolo.tsx';
 import type { QueEliminar } from './jornada/Eliminar.tsx';
 import { DialogoEliminar } from './jornada/Eliminar.tsx';
 
@@ -91,6 +92,45 @@ export default function JornadaPantalla({ datos, ir, recargar, recargarManga, vi
       }
     })();
   }, [jornadas, datos.pasadas, datos.animales]);
+
+  // v0.9.24: una vaca que entró a un protocolo en su Día 0 viniendo de otra tropa («fuera de la lista del día») pasa a ser
+  // de la campaña de verdad (con todo lo de las demás: asignar toro o tropa, listas, Avance). Corre siempre que aparezca
+  // una nueva; si falla, no se reintenta en esta sesión.
+  const sumando = useRef(false);
+  const fallidas = useRef(new Set<string>());
+  useEffect(() => {
+    if (sumando.current) return;
+    const tareas: { c: (typeof datos.campanas)[number]; nuevas: string[] }[] = [];
+    for (const c of datos.campanas) {
+      if (c.estado !== 'abierta' || !c.plan?.protocolo || fallidas.current.has(c.id)) continue;
+      const suyos = datos.miembros.filter((m) => m.campanaId === c.id);
+      const nuevas = ajenasDelProtocolo(c, suyos.map((m) => m.animalId), situacionDelPrograma(datos, c.plan.protocolo.programa));
+      if (nuevas.length) tareas.push({ c, nuevas });
+    }
+    if (!tareas.length) return;
+    sumando.current = true;
+    void (async () => {
+      const textos: string[] = [];
+      try {
+        for (const { c, nuevas } of tareas) {
+          const suyos = datos.miembros.filter((m) => m.campanaId === c.id).map((m) => ({ animalId: m.animalId, tropaDestino: m.tropaDestino, toro: m.toro }));
+          try {
+            await api.guardarCampana(datosCampanaAnimales(c.id, {}, [...suyos, ...nuevas.map((a) => ({ animalId: a, tropaDestino: '', toro: '' }))], equipo));
+            textos.push(`${num(nuevas.length)} en «${c.nombre}»`);
+          } catch (err) {
+            fallidas.current.add(c.id);
+            setAviso({ ok: false, t: `No se pudieron sumar a «${c.nombre}» las vacas que entraron en su Día 0 desde otra tropa: ${api.textoError(err)}` });
+          }
+        }
+        if (textos.length) {
+          await recargar();
+          setAviso({ ok: true, t: `Se sumaron a la campaña las vacas que entraron al protocolo en su Día 0 desde otra tropa: ${textos.join('; ')}.` });
+        }
+      } finally {
+        sumando.current = false;
+      }
+    })();
+  }, [datos.campanas, datos.miembros, datos.eventos]);
 
   if (!datos.animales.length) {
     return (

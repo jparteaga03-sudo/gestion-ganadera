@@ -325,8 +325,8 @@ export function LineaProtocolo({ eventos, hoy, plan }: { eventos: EventoRepro[];
             </div>
           );
         })}
-        {proyectados.map((x) => (
-          <div key={x.etapa} className="gp-dia futuro" tabIndex={0}>
+        {proyectados.map((x, i) => (
+          <div key={`${x.etapa}|${i}`} className="gp-dia futuro" tabIndex={0}>
             <span className="gp-punto p-futuro" />
             <span className="gp-et">{x.etapa}</span>
             <span className="gp-f">{fmt(x.fecha).slice(0, 5)}</span>

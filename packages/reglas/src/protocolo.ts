@@ -227,6 +227,17 @@ export function miembrosDelProtocolo(animales: string[], sit: Map<string, Situac
   return out;
 }
 
+/**
+ * Animales que entraron a un protocolo (trabajados en su Día 0) sin ser miembros de su campaña: vinieron de otra tropa y
+ * se trabajaron «fuera de la lista del día». Se agregan a la campaña para que estén en todas partes (asignar toro o
+ * tropa, listas, Avance, comparación) (06/11/2026).
+ */
+export function ajenasDelProtocolo(campana: { id: string; plan?: { protocolo?: ProtocoloCampana | null } | null }, miembros: string[], sit: Map<string, SituacionDia0>): string[] {
+  if (!campana.plan?.protocolo) return [];
+  const set = new Set(miembros);
+  return [...sit].filter(([a, s]) => s.resultado === TRABAJADA && !set.has(a)).map(([a]) => a);
+}
+
 export function listaDelDia(x: EtapaDia, animalesCampana: string[], sit: Map<string, SituacionDia0>): string[] {
   const animales = miembrosDelProtocolo(animalesCampana, sit);
   if (x.tipo === 'preservicio') return animales;

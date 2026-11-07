@@ -1335,3 +1335,8 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   jornadas las pasadas que quedaron «No es de este día…» y hoy sí están en la lista de su jornada, y Jornada.tsx las corrige
   solas una vez al abrir JORNADA (como «Trabajar de todos modos»; avisa cuántas y en qué jornadas). No toca un «no trabajar»
   elegido a mano ni los días de servicio (falta el toro o el embrión).
+- v0.9.25 (el dueño: en la campaña, «Asignar toro» seguía mostrando 52 en el Día 0, no 55): las que entraron al Día 0 desde
+  otra tropa ahora pasan a ser **miembros reales** de la campaña (`ajenasDelProtocolo` en protocolo.ts; Jornada.tsx las suma
+  con `datosCampanaAnimales` conservando tropa de destino y toro de las demás, y avisa). Corre siempre que aparezca una
+  nueva (también durante el Día 0), solo en campañas abiertas con protocolo. Así salen en asignar toro/tropa, listas, Avance,
+  comparación y todo lo que lee `campana_animales`. Recorrido `scratchpad/rec/rec0924.py` (333 → 334).

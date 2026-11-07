@@ -162,3 +162,15 @@ test('las pasadas que quedaron «No es de este día» y ahora sí son de la list
   assert.equal(r[0].datos.fueraDeLista, false);
   assert.deepEqual(r[0].datos.hechos, ['t1']);
 });
+
+test('las que entraron al Día 0 desde otra tropa se suman a la campaña (06/11/2026)', async () => {
+  const { ajenasDelProtocolo } = await import('../src/protocolo.ts');
+  const evs: EvProt[] = [
+    ev('a', 'protocolo', 'Día 0', '2026-10-28', 'Trabajada', 'Calificación: Buena'),
+    ev('f', 'protocolo', 'Día 0', '2026-10-28', 'Trabajada', 'Calificación: Buena · Fuera de la lista del día'),
+    ev('g', 'protocolo', 'Día 0', '2026-10-28', 'Refugada', 'Calificación: Refugo · Fuera de la lista del día'),
+  ];
+  const c = { id: 'c', plan: { protocolo: { tipo: 'IATF' as const, programa: P, deExcel: false, grupos: [] } } };
+  assert.deepEqual(ajenasDelProtocolo(c, ['a', 'b'], situacionesDia0(evs, P)), ['f']);
+  assert.deepEqual(ajenasDelProtocolo({ id: 'x', plan: null }, ['a'], situacionesDia0(evs, P)), [], 'una campaña que no es protocolo no se toca');
+});
