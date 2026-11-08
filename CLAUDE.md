@@ -1393,3 +1393,13 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   si la raza sale de sus hijos) y columna «Proporción racial» con «Falta: anótala». `src/datos/proporcionCria.ts`
   (`proporcionDeCria`, `razasPorToro`, `donanteDe`): columna «Proporción esperada» en NACIMIENTOS › Partos pendientes y,
   al registrar un parto, el aviso y el grado de sangre de la cría. No se muestra en cruces puros (Gyr × Gyr).
+
+## Documentos ASOCEBÚ: descargar en PDF (08/11/2026; v0.9.29)
+- Pedido del dueño: al crear un documento solo se podía imprimir; también quiere descargarlo. Los diálogos de crear CDS,
+  CDS FIV y CDN tienen «Crear e imprimir» y «Crear y descargar el PDF»; en «Ya emitidas», «Descargar PDF» e «Imprimir»
+  (`entregarDocumento(html, titulo, modo)` en asocebu/comun.tsx).
+- `src/datos/pdfDeHtml.ts`: cada `.hoja` del HTML del formulario se dibuja en un marco oculto (SVG con foreignObject →
+  lienzo a 3×) y va como una página JPEG de un PDF armado a mano, con el papel y los márgenes del `@page` (sin librerías;
+  el texto del PDF no se puede seleccionar). Sale igual que al imprimir, sin el encabezado de fecha del navegador.
+- Rust `nombre_seguro` (guardar_archivo) acepta .xlsx, .pdf y .png (antes todo terminaba en .xlsx: la imagen del resumen
+  del hato se guardaba con nombre .png.xlsx en la app de escritorio), con prueba.

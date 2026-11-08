@@ -20,13 +20,13 @@ import { num } from '../../util.ts';
 import type { Animal } from '../../datos/tipos.ts';
 import { ahoraLocal, cambiosParaGuardar, nuevoId } from '../../datos/convertir.ts';
 import { rgdParaGuardar } from '../../datos/toros.ts';
-import { imprimirHtml } from '../../datos/imprimir.ts';
 import { POR_HOJA, clavePlantilla, excelDeFormato, htmlDocumentoAsocebu, trozos } from '../../datos/imprimirAsocebu.ts';
 import { EditorAnimal } from '../editorContexto.ts';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
 import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
 import type { Ctx } from './comun.tsx';
-import { BadgePlazo, armarArchivo, bajar, identCorta } from './comun.tsx';
+import { BadgePlazo, armarArchivo, bajar, entregarDocumento, identCorta } from './comun.tsx';
+import type { ModoEntrega } from './comun.tsx';
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 /** IA: el día del servicio (una comunicación por fecha de trabajo, v0.9.28); MN: el período. */
@@ -221,7 +221,7 @@ function CrearCds({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoServicio; cerrar: () =
   const { msg, setMsg, guardando, correr } = useCrear(ctx, cerrar);
   const clave: ClavePlantilla = g.metodo === 'IA' ? 'CDS-IA' : 'CDS-MN';
   const nHojas = trozos(g.filas, POR_HOJA[clave]).length;
-  const crear = () => {
+  const crear = (modo: ModoEntrega) => {
     const numero = Number(n);
     const f = leerFecha(fecha);
     if (!Number.isInteger(numero) || numero <= 0) { setMsg({ ok: false, t: 'Escribe el N.º del documento.' }); return; }
@@ -235,8 +235,8 @@ function CrearCds({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoServicio; cerrar: () =
       const titulo = `CDS ${g.metodo} N.º ${numero} · ${g.raza} · ${g.toro} · ${cuandoTxt(g)}`;
       const { html, hojas } = htmlDocumentoAsocebu(clave, doc, titulo);
       await guardar('cds_crear', { insertar: { asocebu_documentos: [filaDocumento({ tipo: 'CDS', metodo: g.metodo, raza: g.raza, numero, fecha: f, titulo, datos: { ...doc, animales: g.filas.map((x) => x.animalId) }, claves: g.filas.map((x) => x.clave) }, ctx.equipo)] } });
-      imprimirHtml(html);
-      return `Listo: la CDS N.º ${numero} quedó guardada${hojas > 1 ? ` (${hojas} hojas, todas con el N.º ${numero})` : ''}. Se abrió como el formulario oficial para imprimirla o guardarla en PDF; en «Ya emitidas» la vuelves a abrir o la bajas en Excel.`;
+      const como = await entregarDocumento(html, titulo, modo);
+      return `Listo: la CDS N.º ${numero} quedó guardada${hojas > 1 ? ` (${hojas} hojas, todas con el N.º ${numero})` : ''}. ${como}; en «Ya emitidas» la vuelves a descargar, imprimir o bajar en Excel.`;
     });
   };
   return (
@@ -259,7 +259,8 @@ function CrearCds({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoServicio; cerrar: () =
         {msg && <div className={'aviso ' + (msg.ok ? 'ok' : 'error')}><span>{msg.t}</span></div>}
         <div className="fila" style={{ justifyContent: 'flex-end', gap: 8 }}>
           <button className="boton" onClick={cerrar}>Cancelar</button>
-          <button className="boton primario" disabled={guardando} onClick={crear}>{guardando ? 'Armando…' : 'Crear y abrir el PDF'}</button>
+          <button className="boton" disabled={guardando} onClick={() => crear('imprimir')}>Crear e imprimir</button>
+          <button className="boton primario" disabled={guardando} onClick={() => crear('pdf')}>{guardando ? 'Armando…' : 'Crear y descargar el PDF'}</button>
         </div>
       </div>
     </div>
@@ -271,7 +272,7 @@ function CrearFiv({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoFiv; cerrar: () => voi
   const [n, setN] = useState(sugerido === null ? '' : String(sugerido));
   const [fecha, setFecha] = useState(fmt(ctx.datos.hoy));
   const { msg, setMsg, guardando, correr } = useCrear(ctx, cerrar);
-  const crear = () => {
+  const crear = (modo: ModoEntrega) => {
     const numero = Number(n);
     const f = leerFecha(fecha);
     if (!Number.isInteger(numero) || numero <= 0) { setMsg({ ok: false, t: 'Escribe el N.º del documento.' }); return; }
@@ -285,8 +286,8 @@ function CrearFiv({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoFiv; cerrar: () => voi
       const titulo = `CDS FIV N.º ${numero} · ${g.raza} · OPU ${g.fechaOpu ? fmt(g.fechaOpu) : 'sin fecha'}`;
       const { html, hojas } = htmlDocumentoAsocebu('CDS-FIV', doc, titulo);
       await guardar('cds_fiv_crear', { insertar: { asocebu_documentos: [filaDocumento({ tipo: 'CDS', metodo: 'FIV', raza: g.raza, numero, fecha: f, titulo, datos: doc as unknown as Record<string, unknown>, claves: g.sesiones.map((s) => `FIV|${s.id}`) }, ctx.equipo)] } });
-      imprimirHtml(html);
-      return `Listo: la CDS FIV N.º ${numero} quedó guardada${hojas > 1 ? ` (${hojas} hojas con el mismo N.º)` : ''} y se abrió para imprimirla o guardarla en PDF.`;
+      const como = await entregarDocumento(html, titulo, modo);
+      return `Listo: la CDS FIV N.º ${numero} quedó guardada${hojas > 1 ? ` (${hojas} hojas con el mismo N.º)` : ''}. ${como}.`;
     });
   };
   return (
@@ -301,7 +302,8 @@ function CrearFiv({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoFiv; cerrar: () => voi
         {msg && <div className={'aviso ' + (msg.ok ? 'ok' : 'error')}><span>{msg.t}</span></div>}
         <div className="fila" style={{ justifyContent: 'flex-end', gap: 8 }}>
           <button className="boton" onClick={cerrar}>Cancelar</button>
-          <button className="boton primario" disabled={guardando} onClick={crear}>{guardando ? 'Armando…' : 'Crear y abrir el PDF'}</button>
+          <button className="boton" disabled={guardando} onClick={() => crear('imprimir')}>Crear e imprimir</button>
+          <button className="boton primario" disabled={guardando} onClick={() => crear('pdf')}>{guardando ? 'Armando…' : 'Crear y descargar el PDF'}</button>
         </div>
       </div>
     </div>
@@ -418,7 +420,7 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
   const ordenadas = ordenarCdn(g.filas.map((f) => ({ ...f, cds: (cds[f.clave] ?? '').trim().toUpperCase() })));
   // los RGN se proponen en el orden del documento (correlativos de arriba abajo)
   const propuestos = useMemo(() => proponerRgns(ordenadas.map((f) => ({ clave: f.clave, raza: f.raza })), rgns, existentes), [rgns, existentes, cds]); // eslint-disable-line react-hooks/exhaustive-deps
-  const crear = () => {
+  const crear = (modo: ModoEntrega) => {
     const numero = Number(n);
     if (!metodo) { setMsg({ ok: false, t: 'Elige el método reproductivo.' }); return; }
     if (!raza) { setMsg({ ok: false, t: 'La raza de estos terneros está pendiente: corrígela con el lápiz antes de crear la comunicación.' }); return; }
@@ -463,8 +465,8 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
       }
       if (cambios.size) await api.guardarCambios(cambiosParaGuardar(base, cambios, [], new Set(), ctx.datos.hoy, ctx.equipo));
       if (cambios.size || cambiosToros.length) await ctx.recargarDatos?.();
-      imprimirHtml(html);
-      return `Listo: la CDN N.º ${numero} quedó guardada${hojas > 1 ? ` (${hojas} hojas con el mismo N.º)` : ''} y se abrió para imprimirla o guardarla en PDF. ${num(g.filas.length)} terneros quedan con su nombre y su RGN en estado pendiente hasta que el técnico lo confirme.${cambiosToros.length ? ` El RGD de ${num(cambiosToros.length)} ${cambiosToros.length === 1 ? 'toro' : 'toros'} quedó en el catálogo.` : ''}`;
+      const como = await entregarDocumento(html, titulo, modo);
+      return `Listo: la CDN N.º ${numero} quedó guardada${hojas > 1 ? ` (${hojas} hojas con el mismo N.º)` : ''}. ${como}. ${num(g.filas.length)} terneros quedan con su nombre y su RGN en estado pendiente hasta que el técnico lo confirme.${cambiosToros.length ? ` El RGD de ${num(cambiosToros.length)} ${cambiosToros.length === 1 ? 'toro' : 'toros'} quedó en el catálogo.` : ''}`;
     });
   };
   return (
@@ -546,7 +548,8 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
         {msg && <div className={'aviso ' + (msg.ok ? 'ok' : 'error')}><span>{msg.t}</span></div>}
         <div className="fila" style={{ justifyContent: 'flex-end', gap: 8 }}>
           <button className="boton" onClick={cerrar}>Cancelar</button>
-          <button className="boton primario" disabled={guardando} onClick={crear}>{guardando ? 'Armando…' : 'Crear y abrir el PDF'}</button>
+          <button className="boton" disabled={guardando} onClick={() => crear('imprimir')}>Crear e imprimir</button>
+          <button className="boton primario" disabled={guardando} onClick={() => crear('pdf')}>{guardando ? 'Armando…' : 'Crear y descargar el PDF'}</button>
         </div>
       </div>
     </div>
@@ -642,12 +645,13 @@ function Emitidos({ ctx, docs }: { ctx: Ctx; docs: DocumentoAso[] }) {
   const [preguntar, setPreguntar] = useState<DocumentoAso[] | null>(null);
   const [visibles, setVisibles] = useVisibles<DocumentoAso>();
   const marcadasVis = visibles.filter(esMarcada);
-  const pdf = (d: DocumentoAso) => {
+  const pdf = async (d: DocumentoAso, modo: ModoEntrega) => {
     try {
       const clave = clavePlantilla(d.tipo, d.metodo, d.raza);
-      imprimirHtml(htmlDocumentoAsocebu(clave, d.datos as unknown as DocCds, d.titulo).html);
+      const como = await entregarDocumento(htmlDocumentoAsocebu(clave, d.datos as unknown as DocCds, d.titulo).html, d.titulo, modo);
+      if (modo === 'pdf') setMsg(`«${d.titulo}»: ${como.charAt(0).toLowerCase() + como.slice(1)}.`);
     } catch (err) {
-      setMsg('No se pudo abrir: ' + api.textoError(err));
+      setMsg('No se pudo: ' + api.textoError(err));
     }
   };
   const otraVez = async (d: DocumentoAso) => {
@@ -690,7 +694,8 @@ function Emitidos({ ctx, docs }: { ctx: Ctx; docs: DocumentoAso[] }) {
         { titulo: 'Filas', num: true, valor: (d) => d.claves.length },
         { titulo: '', sinFiltro: true, valor: () => '', celda: (d) => (
           <span className="fila" style={{ gap: 6, flexWrap: 'nowrap' }}>
-            {!esMarcada(d) && <button className="boton chico primario" onClick={() => pdf(d)} title="El formulario oficial, para imprimir o guardar como PDF">PDF</button>}
+            {!esMarcada(d) && <button className="boton chico primario" onClick={() => void pdf(d, 'pdf')} title="El formulario oficial en PDF, en tu carpeta Descargas">Descargar PDF</button>}
+            {!esMarcada(d) && <button className="boton chico" onClick={() => void pdf(d, 'imprimir')} title="Abre el formulario oficial para imprimirlo">Imprimir</button>}
             {!esMarcada(d) && <button className="boton chico" onClick={() => void otraVez(d)}>Excel</button>}
             <button className="boton chico" onClick={() => setPreguntar([d])}>{esMarcada(d) ? 'Desmarcar' : 'Anular'}</button>
           </span>

@@ -1716,12 +1716,19 @@ fn nombre_seguro(nombre: &str) -> String {
         .map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '-' } else { c })
         .collect();
     let mut base = limpio.trim().trim_end_matches('.').trim().to_string();
-    let n = base.len();
-    if n >= 5 && base.is_char_boundary(n - 5) && base[n - 5..].eq_ignore_ascii_case(".xlsx") {
-        base.truncate(n - 5);
+    // solo estos tipos (v0.9.29: también el PDF de los documentos ASOCEBÚ y la imagen del resumen del hato)
+    let mut ext = "xlsx";
+    for x in ["xlsx", "pdf", "png"] {
+        let n = base.len();
+        let suf = format!(".{}", x);
+        if n > suf.len() && base.is_char_boundary(n - suf.len()) && base[n - suf.len()..].eq_ignore_ascii_case(&suf) {
+            base.truncate(n - suf.len());
+            ext = x;
+            break;
+        }
     }
     let base = base.trim().trim_end_matches('.').to_string();
-    format!("{}.xlsx", if base.is_empty() { "exportado" } else { &base })
+    format!("{}.{}", if base.is_empty() { "exportado" } else { &base }, ext)
 }
 
 /// Ruta en `dir` que no pisa un archivo existente: «nombre.xlsx», «nombre (2).xlsx», …
@@ -2581,6 +2588,9 @@ mod pruebas {
         assert_eq!(nombre_seguro("trabajo.xlsx"), "trabajo.xlsx");
         assert_eq!(nombre_seguro("..\\..\\otro.exe"), "..-..-otro.exe.xlsx", "nunca sale de la carpeta ni cambia de tipo");
         assert_eq!(nombre_seguro("  "), "exportado.xlsx");
+        assert_eq!(nombre_seguro("CDS IA N.º 19.pdf"), "CDS IA N.º 19.pdf");
+        assert_eq!(nombre_seguro("Resumen del hato.PNG"), "Resumen del hato.png");
+        assert_eq!(nombre_seguro("virus.pdf.exe"), "virus.pdf.exe.xlsx");
         let dir = std::env::temp_dir().join(format!("ganadera-excel-{}-{}", std::process::id(), ahora_seg()));
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(ruta_libre(&dir, "a.xlsx"), dir.join("a.xlsx"));

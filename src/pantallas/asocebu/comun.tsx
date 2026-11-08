@@ -14,6 +14,9 @@ import { llenarPlantilla } from '../../datos/plantillaAsocebu.ts';
 import type { IndiceToros } from '../../datos/toros.ts';
 import type { Animal } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
+import { descargaEmpieza } from '../../componentes/avisoDescarga.ts';
+import { imprimirHtml } from '../../datos/imprimir.ts';
+import { pdfDeHtml } from '../../datos/pdfDeHtml.ts';
 
 export interface Ctx {
   datos: Datos;
@@ -40,6 +43,19 @@ export function armarArchivo(aso: DatosAsocebu, clave: ClavePlantilla, titulo: s
     return { datos: r.datos, conPlantilla: true, faltan: r.faltan.filter((x) => !x.startsWith('CÓDIGO')) };
   }
   return { datos: excelSimple(titulo, f.encabezados, f.tablas, titulos), conPlantilla: false, faltan: [] };
+}
+
+/** Cómo se entrega un documento recién armado: descargado en PDF (v0.9.29) o abierto para imprimir. */
+export type ModoEntrega = 'pdf' | 'imprimir';
+
+/** Descarga el documento en PDF (a la carpeta Descargas) o lo abre para imprimir; devuelve la frase para el aviso. */
+export async function entregarDocumento(html: string, titulo: string, modo: ModoEntrega): Promise<string> {
+  if (modo === 'imprimir') { imprimirHtml(html); return 'Se abrió para imprimirla'; }
+  const nombre = titulo.replace(/[\\/:*?"<>|]/g, '-') + '.pdf';
+  descargaEmpieza(nombre);
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
+  const ruta = await api.guardarArchivo(nombre, await pdfDeHtml(html, titulo), 'application/pdf');
+  return `Se descargó en PDF (${ruta})`;
 }
 
 export async function bajar(nombre: string, datos: Uint8Array): Promise<string> {
