@@ -13,7 +13,7 @@ export const PALABRA_EXCEL: Record<string, string> = {
   [TRABAJADA]: '✔', [SIN_APLICAR]: 'ASISTENCIA', [REFUGADA]: 'REFUGO', [NO_ASISTIO]: 'NO ASISTIÓ', [FALTO]: 'NO ASISTIÓ', [PENDIENTE]: 'NO ASISTIÓ',
   [SE_PASO]: 'SE PASÓ',
 };
-const sinToros: IndiceToros = { rgd: () => '', texto: (n) => n };
+const sinToros: IndiceToros = { rgd: () => '', texto: (n) => n, nombre: (n) => n, toro: () => undefined };
 
 export type Celda = XLSX.CellObject | string | number | null;
 

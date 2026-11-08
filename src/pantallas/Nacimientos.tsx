@@ -23,6 +23,7 @@ import { Dibujo } from '../componentes/Dibujos.tsx';
 import { ChipAnimal, coincideAnimal, conBaja, puntajeAnimal, registroDe, textoAnimal } from './Identidad.tsx';
 import { Buscador } from './repro/comun.tsx';
 import { BotonExcel } from './sanidad/comun.tsx';
+import { donanteDe, proporcionDeCria, razasPorToro } from '../datos/proporcionCria.ts';
 import PartosPendientes from './nacimientos/Pendientes.tsx';
 
 interface Props {
@@ -157,6 +158,8 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
   const [errores, setErrores] = useState<string[]>([]);
   const [guardando, setGuardando] = useState(false);
   const opcionesToro = useMemo(() => datos.toros.filter((t) => !t.quitado).map((t) => t.nombre).sort(), [datos.toros]);
+  // v0.9.28: proporción racial esperada (Girolando): el toro del catálogo y la madre genética (en FIV, la donante)
+  const proporcion = useMemo(() => proporcionDeCria(metodo === 'FIV' && donante.trim() ? donanteDe(donante, datos.animales) : madre, padre, datos.toros, razasPorToro(datos.animales)), [metodo, donante, padre, madre, datos.animales, datos.toros]);
 
   const elegirTipo = (t: string) => {
     setTipo(t);
@@ -189,7 +192,7 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
       fila += 1;
       const base = {
         id: nuevoId(), importacionId: '', fila, identificacion: '', eid, eid4: '', lomo: '', ternero, raza: c.raza || madre.raza, mocho: false,
-        grado: '', sexo: c.sexo, categoria: 'Lactante', funciones: [] as string[], lote: lote || madre.lote, estado: c.viva ? 'Activo' : 'Muerto',
+        grado: proporcion.grado, sexo: c.sexo, categoria: 'Lactante', funciones: [] as string[], lote: lote || madre.lote, estado: c.viva ? 'Activo' : 'Muerto',
         rgn: '', rgd: '', la: '', tipoRegistro: '', numRegistro: '', resultadoAsocebu: '', areteA: '',
         madreEid: madre.eid, madreLid: madre.lomo, madre: `${identificacionDe(madre)}${registroDe(madre) ? ' · ' + registroDe(madre) : ''}`,
         donante: metodo === 'FIV' ? donante : '', padre, estadoRepro: '', fechaServicio: null, partoProbable: null, ultimoTrabajo: null,
@@ -254,6 +257,9 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
         </label>
         {metodo === 'FIV' && <label className="campo-editar"><span className="k">Donante (madre genética)</span><input value={donante} onChange={(e) => setDonante(e.currentTarget.value)} aria-label="Donante" placeholder="registro de la donante" /></label>}
       </div>
+      {proporcion.aplica && (proporcion.valor !== null
+        ? <span className="aviso ok" style={{ display: 'block' }}>Proporción racial esperada de la cría: <strong>{proporcion.texto}</strong> (queda como su grado de sangre).</span>
+        : <span className="suave">Proporción racial de la cría sin calcular · {proporcion.texto}. {/toro/.test(proporcion.texto) ? 'Anótala en REPRODUCCIÓN › Catálogo de toros.' : 'Anota el grado de sangre de la madre con el lápiz ✎.'}</span>)}
       {prop.noRegistrado && <span className="suave">Ningún servicio de su hoja de vida cuadra con esta fecha de parto (gestación de 265 a 300 días): se propone monta natural con padre desconocido (un servicio que no se anotó). Cámbialo si sabes cuál fue.</span>}
       {prop.fecha && <span className="suave">Propuesto del servicio que cuadra con el parto: {prop.metodo === 'FIV' ? 'transferencia FIV' : prop.metodo === 'TE' ? 'transferencia' : 'inseminación'} del {fmt(prop.fecha)}{prop.padre ? ` con ${prop.padre}` : ''}{prop.donante ? ` (donante ${prop.donante})` : ''}. Cámbialo si no corresponde.</span>}
 

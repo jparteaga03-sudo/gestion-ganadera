@@ -1171,7 +1171,7 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   tropa de terneros): la v0.9.19 enlazaba por lomo, y un N.º de ternero que no estaba en la base («182») caía en la vaca de
   lomo 182. Con el archivo del 20/10 y el inventario del 24/10: 15 filas iban a vacas adultas; ahora salen «no está en la
   base (ese número solo coincide con una vaca adulta de lomo 182 …)». Volver a pasar el archivo reemplaza lo suyo.
-- **CDS con una IATF en varios grupos**: cada inseminación es una fila con su fecha; un documento por raza, toro y mes (el
+- **CDS con una IATF en varios grupos**: cada inseminación es una fila con su fecha; un documento por raza, toro y **fecha de servicio** desde la v0.9.28 (antes por mes; el
   formulario es mensual), así que un grupo inseminado en noviembre va en otra CDS. El mismo servicio en la manga y en el
   Excel (otro nombre de trabajo) va una sola vez (`serviciosParaCds` deduplica por clave). Inseminaciones de matrices con
   registro sin toro anotado se avisan en Comunicaciones de servicio (`serviciosSinToro`); antes quedaban fuera en silencio.
@@ -1376,3 +1376,20 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   «ver» (`origenToro` + `usosDe`: servicios, toros asignados de la manga y del Excel, campañas, con el animal), aviso rojo
   si un «toro» es un chip. Las listas para elegir toro (manga, campaña, NACIMIENTOS) no muestran los quitados.
   Recorrido `scratchpad/rec/rec_toros.py`.
+
+## Toro con y sin RGD, CDS por fecha y proporción racial Girolando (08/11/2026; v0.9.28)
+- El mismo toro salía con su RGD y aparte como «… (sin RGD)» en las comunicaciones de servicio: las listas para elegir
+  toro (manga, campaña, toro asignado) guardaban el texto de la opción con el sufijo. Ahora `limpiarToro`
+  (importador.ts) quita «(RGD …)» / «(sin RGD)»; `toroKey` y `k` de toros.ts lo usan (toda comparación de toros); las
+  listas `<datalist>` muestran el RGD en `label` pero escriben el nombre limpio; App limpia el toro de cada evento
+  (`torosLimpios` en `eventosEf`) y `toroAsignado` el de la manga y la campaña. `indiceToros` prefiere el toro en uso y
+  con RGD y da `nombre` (el del catálogo) y `toro`. `serviciosParaCds(…, nombreToro)` usa el nombre del catálogo.
+- **CDS de IA: una por fecha de servicio** (`agruparServicios`: clave método|raza|toroKey|fecha; antes por mes y juntaba
+  trabajos de días distintos). `GrupoServicio.fecha`; la tabla dice «Fecha del servicio». El RGD del grupo es el primero
+  que no está vacío. MN sigue por trabajo o mes; FIV por sesión.
+- **Proporción racial** (`packages/reglas/src/proporcion.ts`): parte Holando («5/8» = 5/8 Holando · 3/8 Gyr); Holstein = 1,
+  Gyr = 0, Girolando PO/PC = 5/8; cría = promedio de toro y madre genética (en FIV la donante). Migración **0027**
+  `toros.proporcion` (en `EDITABLES_TORO`, se conserva al importar). Catálogo de toros: campo para los Girolando (también
+  si la raza sale de sus hijos) y columna «Proporción racial» con «Falta: anótala». `src/datos/proporcionCria.ts`
+  (`proporcionDeCria`, `razasPorToro`, `donanteDe`): columna «Proporción esperada» en NACIMIENTOS › Partos pendientes y,
+  al registrar un parto, el aviso y el grado de sangre de la cría. No se muestra en cruces puros (Gyr × Gyr).

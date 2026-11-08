@@ -1,3 +1,4 @@
+import { limpiarToro } from '../packages/reglas/src/importador.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { alertasDe, contextoAlertas } from '../packages/reglas/src/alertas.ts';
 import { fmt, hoyLocal } from '../packages/reglas/src/texto.ts';
@@ -132,6 +133,12 @@ function conAbortosDetectados(l: EventoRepro[], nac: Map<string, string[]>): Eve
   }))];
 }
 
+/** v0.9.28: el toro de cada evento sin «(RGD …)» / «(sin RGD)» de la lista para elegir (así es el mismo toro en todos lados). */
+const conSufijo = /\((?:RGD\b|sin RGD)/i;
+function torosLimpios(l: EventoRepro[]): EventoRepro[] {
+  return l.some((e) => conSufijo.test(e.toro)) ? l.map((e) => (conSufijo.test(e.toro) ? { ...e, toro: e.toro.split(' / ').map(limpiarToro).join(' / ') } : e)) : l;
+}
+
 export default function App() {
   const [pantalla, setPantalla] = useState<Pantalla>('inicio');
   const [filtroAlerta, setFiltroAlerta] = useState('');
@@ -252,7 +259,7 @@ export default function App() {
     const base0 = deSesiones.length ? [...eventos, ...deSesiones] : eventos;
     const deManga = trabajos.filter((t) => (t.tipo === 'servicio' || t.tipo === 'diagnostico' || t.tipo === 'aborto' || t.tipo === 'aspiracion' || t.tipo === 'celo' || t.tipo === 'ginecologia' || t.tipo === 'hormonal') && t.origen.startsWith('Manga'));
     const conProt = jornadas.some((j) => j.actividades.protocolo && j.campanaId);
-    if (!deManga.length && !conProt) return conRevisionRepro(base0, animales, partos, trabajos);
+    if (!deManga.length && !conProt) return torosLimpios(conRevisionRepro(base0, animales, partos, trabajos));
     const porCampana = new Map(campanas.map((c) => [c.id, c]));
     // el trabajo de REPRODUCCIÓN de cada jornada: el del protocolo (el del Excel si lo sigue), si no el de la campaña o la jornada
     const programa = new Map(jornadas.map((j) => {
@@ -287,7 +294,7 @@ export default function App() {
     // lo de la manga reemplaza lo mismo del Excel (mismo animal, trabajo, etapa y grupo), si después se escribió también ahí
     const deLaManga = new Set(nuevos.filter((e) => e.tipo !== 'diagnostico').map((e) => claveEvento(aProt(e))));
     const base = deLaManga.size ? base0.filter((e) => e.tipo === 'diagnostico' || e.tipo === 'control' || !deLaManga.has(claveEvento(aProt(e))) || e.id.startsWith('manga-')) : base0;
-    return conRevisionRepro([...base, ...nuevos], animales, partos, trabajos);
+    return torosLimpios(conRevisionRepro([...base, ...nuevos], animales, partos, trabajos));
   }, [eventos, trabajos, jornadas, campanas, sesionesFiv, pasadas, miembros, hoy, animales, partos]);
   // servida y sin diagnóstico: «Pendiente de confirmación» con la fecha del servicio (no se guarda: se calcula)
   const animalesEf = useMemo(() => {

@@ -3,6 +3,7 @@
 // de REPRODUCCIÓN › Toros asignados. Vale la asignación más nueva hecha después de su último servicio: una asignación
 // de antes de la última inseminación ya se usó.
 import type { Fecha } from './texto.ts';
+import { limpiarToro } from './importador.ts';
 
 /** Tipo de semen (pedido del 06/11/2026): convencional o sexado. Vacío = no se anotó. */
 export const TIPOS_SEMEN = ['Convencional', 'Sexado'] as const;
@@ -50,15 +51,15 @@ export function toroAsignado(
   const cand: AsignacionToro[] = [];
   for (const e of trabajos) {
     if (e.tipo !== 'toro' || !e.fecha || e.fecha <= ultServ || e.fecha > limite) continue;
-    cand.push({ toro: e.texto.trim(), semen: semenDe(e.datos?.semen, e.texto), fecha: e.fecha, origen: e.origen.includes('Toros asignados') ? 'Reproducción' : `Manga · ${e.trabajo}` });
+    cand.push({ toro: limpiarToro(e.texto), semen: semenDe(e.datos?.semen, e.texto), fecha: e.fecha, origen: e.origen.includes('Toros asignados') ? 'Reproducción' : `Manga · ${e.trabajo}` });
   }
   for (const e of repro) {
     if (e.tipo !== 'protocolo' || !e.toro || !e.fecha || e.fecha <= ultServ || e.fecha > limite || !/Día 0$/.test(e.titulo)) continue;
-    cand.push({ toro: e.toro, semen: semenDe(null, e.toro), fecha: e.fecha, origen: `Excel · ${e.programa}` });
+    cand.push({ toro: limpiarToro(e.toro), semen: semenDe(null, e.toro), fecha: e.fecha, origen: `Excel · ${e.programa}` });
   }
   cand.sort((a, b) => (a.fecha ?? '').localeCompare(b.fecha ?? ''));
   const u = cand[cand.length - 1];
   // la campaña manda si tiene toro (se asignó para ese protocolo); una asignación vacía = se quitó
-  if (op.campana?.trim()) return { toro: op.campana.trim(), semen: semenDe(op.campanaSemen, op.campana), fecha: null, origen: 'Campaña' };
+  if (op.campana?.trim()) return { toro: limpiarToro(op.campana), semen: semenDe(op.campanaSemen, op.campana), fecha: null, origen: 'Campaña' };
   return u && u.toro ? u : null;
 }

@@ -39,10 +39,11 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0024_nombre_animal.sql"),
     include_str!("../migraciones/0025_semen_campana.sql"),
     include_str!("../migraciones/0026_toros_editables.sql"),
+    include_str!("../migraciones/0027_proporcion_toro.sql"),
 ];
 
 /// Columnas de un toro del catálogo que se pueden cambiar desde la app (v0.9.27).
-const EDITABLES_TORO: &[&str] = &["nombre", "rgd", "raza", "tipo", "nota", "escrito_como", "quitado"];
+const EDITABLES_TORO: &[&str] = &["nombre", "rgd", "raza", "tipo", "nota", "escrito_como", "quitado", "proporcion"];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.
 const EDITABLES: &[&str] = &[
@@ -466,8 +467,8 @@ fn aplicar_importacion(con: &mut Connection, datos: &Value, dispositivo: &str, r
     // lo que se cambió en la app de cada toro (nombre, raza, tipo, nota, otros nombres, quitado) se conserva: se toma
     // del toro anterior con la misma clave (el de la importación anterior o el agregado en la app, el más reciente)
     tx.execute(
-        "UPDATE toros SET (nombre, raza, tipo, nota, escrito_como, quitado, origen) = (\
-           SELECT t2.nombre, t2.raza, t2.tipo, t2.nota, t2.escrito_como, t2.quitado, COALESCE(toros.origen, t2.origen) FROM toros t2 \
+        "UPDATE toros SET (nombre, raza, tipo, nota, escrito_como, quitado, origen, proporcion) = (\
+           SELECT t2.nombre, t2.raza, t2.tipo, t2.nota, t2.escrito_como, t2.quitado, COALESCE(toros.origen, t2.origen), t2.proporcion FROM toros t2 \
            WHERE t2.clave = toros.clave AND t2.id <> toros.id AND (t2.anulado = 1 OR t2.importacion_id IS NULL) \
            ORDER BY COALESCE(t2.modificado_en, t2.creado_en) DESC LIMIT 1) \
          WHERE anulado = 0 AND importacion_id IS NOT NULL AND EXISTS (SELECT 1 FROM toros t2 WHERE t2.clave = toros.clave \
@@ -2085,6 +2086,9 @@ mod pruebas {
         assert_eq!(contar(&con, "SELECT COUNT(*) FROM auditoria WHERE accion = 'toro_quitado' AND detalle LIKE '%chip de una vaca%'").unwrap(), 1);
         aplicar_toros(&mut con, &json!({ "cuando": "c9", "cambios": [{ "id": "t2", "quitado": 0 }] }), "eq").unwrap();
         assert_eq!(contar(&con, "SELECT COUNT(*) FROM auditoria WHERE accion = 'toro_restaurado'").unwrap(), 1);
+        // v0.9.28: proporción racial de un toro Girolando
+        aplicar_toros(&mut con, &json!({ "cuando": "c10", "cambios": [{ "id": "t2", "raza": "Girolando", "proporcion": "5/8" }] }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM toros WHERE id = 't2' AND proporcion = '5/8'").unwrap(), 1);
     }
 
     fn importacion_i1(con: &Connection) {

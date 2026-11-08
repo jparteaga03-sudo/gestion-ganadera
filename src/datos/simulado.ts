@@ -36,7 +36,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
     case 'info': {
       const imps = vivos('importaciones');
       return {
-        version: '0.9.27 (simulada)',
+        version: '0.9.28 (simulada)',
         rutaBd: 'C:\\Usuarios\\(simulado)\\ganadera.db',
         rutaRespaldos: 'C:\\Usuarios\\(simulado)\\respaldos',
         activos: vivos('animales').filter((a) => a.estado === 'Activo').length,
@@ -80,7 +80,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       const nuevosT = ((d.toros as Fila[]) ?? []).map((f) => vivos('toros').find((x) => x.id === f.id)).filter(Boolean) as Fila[];
       for (const n of nuevosT) {
         const prev = tablas.toros.filter((t2) => t2.clave === n.clave && t2.id !== n.id && (t2.anulado || !t2.importacion_id)).pop();
-        if (prev) for (const k of ['nombre', 'raza', 'tipo', 'nota', 'escrito_como', 'quitado', 'rgd']) if (prev[k] != null && prev[k] !== '') n[k] = prev[k];
+        if (prev) for (const k of ['nombre', 'raza', 'tipo', 'nota', 'escrito_como', 'quitado', 'rgd', 'proporcion']) if (prev[k] != null && prev[k] !== '') n[k] = prev[k];
       }
       for (const f of vivos('toros')) if (!f.importacion_id && nuevosT.some((n) => n.clave === f.clave)) f.anulado = 1;
       // lo de la manga sigue al animal nuevo; lo que queda sin animal se anula
@@ -166,7 +166,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
         const t = vivos('toros').find((x) => x.id === c.id);
         if (!t) throw new Error('No se encontró el toro ' + c.id);
         let algo = false;
-        for (const k of ['nombre', 'rgd', 'raza', 'tipo', 'nota', 'escrito_como', 'quitado']) {
+        for (const k of ['nombre', 'rgd', 'raza', 'tipo', 'nota', 'escrito_como', 'quitado', 'proporcion']) {
           if (!(k in c)) continue;
           let v = c[k];
           if (typeof v === 'string') v = v.trim() || (k === 'nombre' ? '' : null);

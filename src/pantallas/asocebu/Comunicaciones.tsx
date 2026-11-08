@@ -29,6 +29,8 @@ import type { Ctx } from './comun.tsx';
 import { BadgePlazo, armarArchivo, bajar, identCorta } from './comun.tsx';
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+/** IA: el día del servicio (una comunicación por fecha de trabajo, v0.9.28); MN: el período. */
+const cuandoTxt = (g: GrupoServicio) => (g.fecha ? fmt(g.fecha) : mesTxt(g.mes));
 const mesTxt = (aaaamm: string) => (/^\d{4}-\d{2}$/.test(aaaamm) ? `${MESES[Number(aaaamm.slice(5)) - 1]} ${aaaamm.slice(0, 4)}` : aaaamm);
 
 function Chips<T extends string>({ opciones, valor, poner, cuenta, nombre }: { opciones: T[]; valor: T; poner: (v: T) => void; cuenta: (v: T) => number; nombre?: (v: T) => string }) {
@@ -91,7 +93,7 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
   const hechas = useMemo(() => comunicadas(aso.documentos), [aso.documentos]);
   const [elecciones, setElecciones] = useState<Record<string, string>>(leerElecciones);
   const elegir = (toroExcel: string, toro: string) => { const e = { ...elecciones, [toroExcel.toUpperCase()]: toro }; setElecciones(e); guardarElecciones(e); };
-  const grupos = useMemo(() => agruparServicios(serviciosParaCds(datos.animales, datos.eventos, ctx.toros.rgd, hechas, elecciones), datos.hoy), [datos.animales, datos.eventos, ctx.toros, hechas, datos.hoy, elecciones]);
+  const grupos = useMemo(() => agruparServicios(serviciosParaCds(datos.animales, datos.eventos, ctx.toros.rgd, hechas, elecciones, ctx.toros.nombre), datos.hoy), [datos.animales, datos.eventos, ctx.toros, hechas, datos.hoy, elecciones]);
   const fiv = useMemo((): GrupoFiv[] => {
     const m = new Map<string, GrupoFiv>();
     for (const s of aso.sesiones) {
@@ -112,7 +114,7 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
   const sinToroAqui = metodo === 'IA' ? sinToro.filter((x) => razaAsocebu(ctx.porId.get(x.animalId)?.raza ?? '') === raza) : [];
   const listaFiv = fiv.filter((g) => g.raza === raza);
   const emitidos = aso.documentos.filter((d) => d.tipo === 'CDS' && d.metodo === metodo && d.raza === raza).sort((a, b) => (b.numero ?? 0) - (a.numero ?? 0));
-  const deServicio = (g: GrupoServicio): ParaMarcar => ({ claves: g.filas.map((f) => f.clave), animales: g.filas.map((f) => f.animalId), detalle: `${g.toro} · ${mesTxt(g.mes)}` });
+  const deServicio = (g: GrupoServicio): ParaMarcar => ({ claves: g.filas.map((f) => f.clave), animales: g.filas.map((f) => f.animalId), detalle: `${g.toro} · ${cuandoTxt(g)}` });
   const deFiv = (g: GrupoFiv): ParaMarcar => ({ claves: g.sesiones.map((x) => `FIV|${x.id}`), animales: g.sesiones.map((x) => x.donanteId).filter(Boolean), detalle: `OPU ${g.fechaOpu ? fmt(g.fechaOpu) : 'sin fecha'}` });
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -146,7 +148,7 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
               </span>
             ) : <strong>{g.toro}{g.filas.some((f) => f.toroExcel !== g.toro) ? <span className="suave" style={{ fontWeight: 400 }}> (en el Excel: {[...new Set(g.filas.filter((f) => f.toroExcel !== g.toro).map((f) => f.toroExcel))].join(', ')})</span> : null}</strong>) },
             { titulo: 'RGD del toro', valor: (g) => g.toroRgd, celda: (g) => (g.dosToros.length ? '' : g.toroRgd || <span className="pill ambar">Falta el RGD</span>) },
-            { titulo: metodo === 'IA' ? 'Mes' : 'Período', valor: (g) => g.mes, celda: (g) => mesTxt(g.mes) },
+            { titulo: metodo === 'IA' ? 'Fecha del servicio' : 'Período', valor: (g) => g.fecha ?? g.mes, celda: (g) => cuandoTxt(g) },
             { titulo: 'Año', valor: (g) => g.desde.slice(0, 4) },
             { titulo: 'Vacas', num: true, valor: (g) => g.filas.length },
             { titulo: 'Vence', valor: (g) => g.plazo.vence, celda: (g) => fmt(g.plazo.vence) },
@@ -230,7 +232,7 @@ function CrearCds({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoServicio; cerrar: () =
         metodo: g.metodo as 'IA' | 'MN', raza: g.raza, numero, fechaEnvio: f, desde: g.desde, hasta: g.hasta, toro: g.toro, toroRgd: rgd.trim(),
         filas: g.filas.map((x) => ({ rgn: x.rgn, rgd: x.rgd, fecha: x.fecha, observacion: '' })),
       };
-      const titulo = `CDS ${g.metodo} N.º ${numero} · ${g.raza} · ${g.toro} · ${mesTxt(g.mes)}`;
+      const titulo = `CDS ${g.metodo} N.º ${numero} · ${g.raza} · ${g.toro} · ${cuandoTxt(g)}`;
       const { html, hojas } = htmlDocumentoAsocebu(clave, doc, titulo);
       await guardar('cds_crear', { insertar: { asocebu_documentos: [filaDocumento({ tipo: 'CDS', metodo: g.metodo, raza: g.raza, numero, fecha: f, titulo, datos: { ...doc, animales: g.filas.map((x) => x.animalId) }, claves: g.filas.map((x) => x.clave) }, ctx.equipo)] } });
       imprimirHtml(html);
@@ -241,7 +243,7 @@ function CrearCds({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoServicio; cerrar: () =
     <div className="dialogo-fondo" onMouseDown={cerrar}>
       <div className="dialogo" style={{ width: 'min(820px, 100%)', maxHeight: '90vh', overflow: 'auto' }} onMouseDown={(e) => e.stopPropagation()}>
         <h2 style={{ margin: 0 }}>Comunicación de servicio · {NOMBRE_METODO[g.metodo]} · {g.raza}</h2>
-        <span className="muted">Toro {g.toro} · {mesTxt(g.mes)} · {num(g.filas.length)} vacas{nHojas > 1 ? ` · Van en ${nHojas} hojas (${POR_HOJA[clave]} por hoja), todas con el mismo N.º` : ''}</span>
+        <span className="muted">Toro {g.toro} · {g.fecha ? 'Servicio del ' : ''}{cuandoTxt(g)} · {num(g.filas.length)} vacas{nHojas > 1 ? ` · Van en ${nHojas} hojas (${POR_HOJA[clave]} por hoja), todas con el mismo N.º` : ''}</span>
         <div className="rejilla-editar">
           <CampoNumero n={n} setN={setN} sugerido={sugerido} />
           <label className="campo-editar"><span className="k">Fecha de envío</span><input type="text" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} /></label>

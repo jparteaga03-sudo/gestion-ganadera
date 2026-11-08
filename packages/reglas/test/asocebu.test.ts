@@ -232,7 +232,7 @@ test('RGN correlativos por serie (REI, REIG, REIL independientes)', () => {
   assert.equal(servicioDelTernero([{ fecha: '2025-11-03' }, { fecha: '2025-12-20' }], '2026-08-12')!.fecha, '2025-11-03');
 });
 
-test('CDS de una IATF en varios grupos (v0.9.22): una fila por vaca con su fecha, un documento por toro y mes', () => {
+test('CDS de una IATF en varios grupos (v0.9.22): una fila por vaca con su fecha, un documento por toro y fecha (v0.9.28)', () => {
   const vs = ['a', 'b', 'c', 'd'].map((x, i) => A({ id: x, eid: `98200045657000${i}`, rgd: `REI-${i}`, tipoRegistro: 'Tradicional' }));
   const ev = [
     E({ id: 'manga-1', animalId: 'a', fecha: '2026-10-29', toro: 'Carcaza', programa: 'IATF N.º 8' }), // grupo 1
@@ -244,6 +244,20 @@ test('CDS de una IATF en varios grupos (v0.9.22): una fila por vaca con su fecha
   const s = serviciosParaCds(vs, ev, () => 'REI-1', new Set());
   assert.deepEqual(s.map((x) => [x.animalId, x.fecha]), [['a', '2026-10-29'], ['b', '2026-10-30'], ['c', '2026-11-02']], 'cada vaca una vez, con su fecha');
   const g = agruparServicios(s, '2026-11-03');
-  assert.deepEqual(g.map((x) => [x.mes, x.filas.length, x.desde]).sort(), [['2026-10', 2, '2026-10-29'], ['2026-11', 1, '2026-11-02']]);
+  assert.deepEqual(g.map((x) => [x.mes, x.filas.length, x.desde]).sort(), [['2026-10', 1, '2026-10-29'], ['2026-10', 1, '2026-10-30'], ['2026-11', 1, '2026-11-02']]);
   assert.deepEqual(serviciosSinToro(vs, ev), [{ animalId: 'd', fecha: '2026-10-29', programa: 'IATF N.º 8' }]);
+});
+
+test('CDS de IA: una por fecha de servicio y un solo grupo por toro aunque venga «(sin RGD)» (v0.9.28)', () => {
+  const v5 = A({ id: 'v5', eid: '982000456570499', rgd: 'REI-9', tipoRegistro: 'Tradicional' });
+  const ev = [
+    E({ id: 'a', animalId: 'v1', fecha: '2026-10-29', toro: 'Jambu FIV da Garoupa' }),
+    E({ id: 'b', animalId: 'v5', fecha: '2026-10-29', toro: 'Jambu FIV da Garoupa (sin RGD)' }),
+    E({ id: 'c', animalId: 'v1', fecha: '2026-10-30', toro: 'JAMBU FIV DA GAROUPA' }),
+  ];
+  const rgd = (t: string) => (t.toUpperCase().startsWith('JAMBU') && !t.includes('(') ? 'AGJZ-878' : '');
+  const s = serviciosParaCds([...animales, v5], ev, rgd, new Set(), {}, () => 'Jambu FIV da Garoupa');
+  assert.deepEqual(s.map((x) => [x.toro, x.toroRgd]), [['Jambu FIV da Garoupa', 'AGJZ-878'], ['Jambu FIV da Garoupa', 'AGJZ-878'], ['Jambu FIV da Garoupa', 'AGJZ-878']]);
+  const g = agruparServicios(s, '2026-11-01');
+  assert.deepEqual(g.map((x) => [x.fecha, x.filas.length, x.toroRgd]), [['2026-10-29', 2, 'AGJZ-878'], ['2026-10-30', 1, 'AGJZ-878']]);
 });

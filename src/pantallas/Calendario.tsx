@@ -134,7 +134,7 @@ export default function Calendario({ datos, ir }: Props) {
       const toros = indiceToros(datos.toros);
       const familia = indiceFamilia(datos.animales);
       L.push(...itemsTramites([
-        ...agruparServicios(serviciosParaCds(datos.animales, datos.eventos, toros.rgd, hechas), hoy).map((g) => ({ clave: g.clave, tipo: 'CDS' as const, titulo: `${g.metodo} ${g.raza} · ${g.toro}`, vence: g.plazo.vence, n: g.filas.length })),
+        ...agruparServicios(serviciosParaCds(datos.animales, datos.eventos, toros.rgd, hechas, {}, toros.nombre), hoy).map((g) => ({ clave: g.clave, tipo: 'CDS' as const, titulo: `${g.metodo} ${g.raza} · ${g.toro}`, vence: g.plazo.vence, n: g.filas.length })),
         ...agruparNacimientos(nacimientosParaCdn(datos.animales, datos.eventos, familia, toros.rgd, hechas, ya, hoy), hoy).map((g) => ({ clave: g.clave, tipo: 'CDN' as const, titulo: `${NOMBRE_METODO[g.metodo] || g.metodo || 'Método por definir'} · ${g.raza}`, vence: g.plazo.vence, n: g.filas.length })),
       ]));
     }

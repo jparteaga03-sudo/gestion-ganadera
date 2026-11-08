@@ -88,6 +88,8 @@ export interface Toro {
   escritoComo?: string[];
   /** Quitado del catálogo (no se borra; se puede volver a poner). */
   quitado?: boolean;
+  /** v0.9.28: parte Holando de un toro Girolando («5/8»); vacío = falta anotarla. */
+  proporcion?: string;
   /** De dónde salió: «Manga · IATF N.º 10 · Día 0 · toro asignado a …1097», etc. Vacío en los del Excel. */
   origen?: string;
   /** Importación de la que vino (vacío = agregado en la app). */

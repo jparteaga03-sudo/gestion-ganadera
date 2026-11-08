@@ -12,7 +12,7 @@ import { fecha, hoja } from './exportar.ts';
 import { registroDe } from './identidad.ts';
 import type { Animal } from './tipos.ts';
 
-export type FilaPlanilla = PartoPendiente<Animal> & { toroTexto: string };
+export type FilaPlanilla = PartoPendiente<Animal> & { toroTexto: string; /** v0.9.28: proporción racial esperada (Girolando) o lo que falta. */ proporcion?: string };
 
 /** Casillas que se llenan en el potrero, en el orden que pidió el dueño. */
 export const CASILLAS_VACIAS = ['N.º de ternero', 'Peso al nacer (kg)', 'Raza', 'Sexo (M / H)', 'Fecha de nacimiento', 'Observación', '¿Se separa de la madre? (Sí / No)'];

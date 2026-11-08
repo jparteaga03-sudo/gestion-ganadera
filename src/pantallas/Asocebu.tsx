@@ -58,7 +58,7 @@ export default function Asocebu({ datos, ir, recargar }: Props) {
     if (!aso) return null;
     const hechas = new Set(aso.documentos.flatMap((d) => d.claves));
     const ya = new Set(datos.asocebu.map((r) => r.animalId).filter((x): x is string => !!x));
-    const serv = agruparServicios(serviciosParaCds(datos.animales, datos.eventos, toros.rgd, hechas), datos.hoy);
+    const serv = agruparServicios(serviciosParaCds(datos.animales, datos.eventos, toros.rgd, hechas, {}, toros.nombre), datos.hoy);
     const nac = agruparNacimientos(nacimientosParaCdn(datos.animales, datos.eventos, familia, toros.rgd, hechas, ya, datos.hoy), datos.hoy);
     const act = estadosActuales(aso.estados);
     let pendRgn = 0, pendRgd = 0;

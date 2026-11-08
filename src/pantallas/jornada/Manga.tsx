@@ -5,7 +5,7 @@
 // (tareas, calificación con su toro asignado, peso, condición, leche, nota y «Guardado» con las otras acciones). Abajo,
 // los últimos leídos hasta el final de la pantalla. Cada pasada se guarda sola.
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { pareceChip } from '../../datos/toros.ts';
+import { nombreToroLimpio, pareceChip } from '../../datos/toros.ts';
 import type { CSSProperties } from 'react';
 import type { DatosPasada, Jornada, NoTrabajar, Pasada } from '../../../packages/reglas/src/jornada.ts';
 import {
@@ -1040,7 +1040,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                       onChange={(e) => setToroTxt(e.currentTarget.value)} onBlur={commitToro}
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitToro(); enfocarSiguiente('calif'); } }}
                     />
-                    <datalist id="toros-manga">{opcionesToro.map((t) => <option key={t} value={t} />)}</datalist>
+                    <datalist id="toros-manga">{opcionesToro.map((t) => <option key={t} value={nombreToroLimpio(t)} label={t} />)}</datalist>
                   </label>
                   <label className="toro-asignado semen">Tipo de semen
                     <select value={d.semen ?? (toroTxt.trim() ? toroDe(actual!.animalId)?.semen ?? '' : '')} aria-label="Tipo de semen" onChange={(e) => cambiarSemen(e.currentTarget.value as '' | 'Convencional' | 'Sexado')}>

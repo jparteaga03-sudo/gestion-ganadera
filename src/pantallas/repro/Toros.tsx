@@ -6,6 +6,7 @@
 import { useMemo, useState } from 'react';
 import { esServicio } from '../../../packages/reglas/src/historial.ts';
 import { toroKey } from '../../../packages/reglas/src/importador.ts';
+import { PROPORCIONES_GIROLANDO, fraccion, leerProporcion, textoProporcion } from '../../../packages/reglas/src/proporcion.ts';
 import { produccionPorToro, type ToroProd } from '../../../packages/reglas/src/produccion.ts';
 import { indiceFamilia } from '../../../packages/reglas/src/familia.ts';
 import { diasEntre, fmt } from '../../../packages/reglas/src/texto.ts';
@@ -58,7 +59,8 @@ function usosDe(t: Toro, datos: Datos, porId: Map<string, Animal>): Uso[] {
   return out.sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? ''));
 }
 
-interface Form { nombre: string; raza: string; tipo: string; rgd: string; nota: string; otros: string }
+interface Form { nombre: string; raza: string; tipo: string; rgd: string; nota: string; otros: string; proporcion: string }
+const esGirolando = (r: string) => /GIROLAND/i.test(r);
 
 export function PestanaToros({ datos, recargar }: { datos: Datos; recargar: () => Promise<void> }) {
   const { toros: todos, eventos, animales } = datos;
@@ -129,8 +131,8 @@ export function PestanaToros({ datos, recargar }: { datos: Datos; recargar: () =
   const abrirEditar = (t: Toro | null) => {
     setQuitando(null);
     setEditando(t
-      ? { id: t.id, f: { nombre: t.nombre, raza: t.raza ?? '', tipo: t.tipo === 'toro' || t.tipo === 'Toro del hato' ? 'Toro del hato' : t.tipo ? 'Semen' : '', rgd: t.rgd, nota: t.nota ?? '', otros: otrosNombres(t).join(', ') } }
-      : { id: null, f: { nombre: '', raza: '', tipo: 'Semen', rgd: '', nota: '', otros: '' } });
+      ? { id: t.id, f: { nombre: t.nombre, raza: t.raza || de(t)?.raza || '', tipo: t.tipo === 'toro' || t.tipo === 'Toro del hato' ? 'Toro del hato' : t.tipo ? 'Semen' : '', rgd: t.rgd, nota: t.nota ?? '', otros: otrosNombres(t).join(', '), proporcion: t.proporcion ?? '' } }
+      : { id: null, f: { nombre: '', raza: '', tipo: 'Semen', rgd: '', nota: '', otros: '', proporcion: '' } });
   };
   const guardarEditar = async () => {
     if (!editando) return;
@@ -141,17 +143,21 @@ export function PestanaToros({ datos, recargar }: { datos: Datos; recargar: () =
     const otro = buscarToro(todos.filter((t) => t.id !== editando.id), nombre);
     if (otro) { setMsg({ ok: false, t: `Ya hay un toro «${otro.nombre}» en el catálogo${otro.quitado ? ' (quitado: vuelve a ponerlo abajo)' : ''}.` }); return; }
     const otros = f.otros.split(',').map((x) => x.trim()).filter(Boolean);
+    // v0.9.28: la proporción racial de un Girolando (parte Holando), para calcular la de sus hijos
+    const pv = f.proporcion.trim() ? leerProporcion(f.proporcion) : null;
+    if (f.proporcion.trim() && (pv === null || pv <= 0 || pv >= 1)) { setMsg({ ok: false, t: 'Escribe la proporción como fracción de Holando, por ejemplo 5/8 (5/8 Holando · 3/8 Gyr).' }); return; }
+    const proporcion = pv === null ? '' : fraccion(pv);
     if (editando.id) {
       const t = todos.find((x) => x.id === editando.id)!;
       // el nombre de antes queda como «otro nombre»: así los servicios y los hijos anotados con ese nombre siguen siendo suyos
       // se conservan todas las formas en que venía escrito (del Excel) y las que el dueño agregue
       const escrito = [...new Set([...(t.escritoComo ?? []).filter((o) => otros.some((x) => k(x) === k(o)) || k(o) === k(t.nombre)), ...otros, ...(k(t.nombre) !== k(nombre) ? [t.nombre] : [])])].filter((o) => k(o) !== k(nombre) || o !== nombre);
-      const ok = await guardarCambios([{ id: t.id, nombre, raza: f.raza, tipo: f.tipo, rgd: f.rgd.trim().toUpperCase(), nota: f.nota, escrito_como: JSON.stringify(escrito) }], [], `«${nombre}» guardado.${k(t.nombre) !== k(nombre) ? ` Lo anotado como «${t.nombre}» sigue contando para este toro.` : ''}`);
+      const ok = await guardarCambios([{ id: t.id, nombre, raza: f.raza, tipo: f.tipo, rgd: f.rgd.trim().toUpperCase(), nota: f.nota, escrito_como: JSON.stringify(escrito), proporcion }], [], `«${nombre}» guardado.${k(t.nombre) !== k(nombre) ? ` Lo anotado como «${t.nombre}» sigue contando para este toro.` : ''}`);
       if (ok) setEditando(null);
     } else {
       const ok = await guardarCambios([], [{
         id: nuevoId(), cabana_id: datos.info?.cabanaId ?? 'el-reino', clave: toroKey(nombre), nombre, escrito_como: JSON.stringify([nombre, ...otros]), veces: 0,
-        rgd: f.rgd.trim().toUpperCase() || null, raza: f.raza || null, tipo: f.tipo || 'Semen', nota: f.nota || null, origen: `Agregado a mano en el catálogo el ${fmt(datos.hoy)}`,
+        rgd: f.rgd.trim().toUpperCase() || null, raza: f.raza || null, tipo: f.tipo || 'Semen', nota: f.nota || null, proporcion: proporcion || null, origen: `Agregado a mano en el catálogo el ${fmt(datos.hoy)}`,
         creado_en: ahoraLocal(), creado_por: '', dispositivo_id: datos.info?.dispositivoId ?? '', anulado: 0,
       }], `«${nombre}» agregado al catálogo.`);
       if (ok) setEditando(null);
@@ -208,6 +214,13 @@ export function PestanaToros({ datos, recargar }: { datos: Datos; recargar: () =
                 {TIPOS_TORO.map((x) => <option key={x} value={x}>{x}</option>)}
               </select>
             </label>
+            {(esGirolando(editando.f.raza) || editando.f.proporcion) && (
+              <label className="campo-chico">Proporción racial (parte Holando)
+                <input list="proporciones-toro" value={editando.f.proporcion} onChange={(e) => setEditando({ ...editando, f: { ...editando.f, proporcion: e.currentTarget.value } })} placeholder="ej. 5/8" style={{ width: 120, borderColor: editando.f.proporcion.trim() ? undefined : 'var(--ambar)' }} />
+                <datalist id="proporciones-toro">{PROPORCIONES_GIROLANDO.map((x) => <option key={x} value={x} label={textoProporcion(leerProporcion(x))} />)}</datalist>
+                <span className="suave">{editando.f.proporcion.trim() ? textoProporcion(leerProporcion(editando.f.proporcion)) || 'No se entiende: escribe 5/8, 3/4…' : 'Con ella se calcula la de sus hijos'}</span>
+              </label>
+            )}
             <label className="campo-chico" style={{ flex: '1 1 260px' }}>Otros nombres con que aparece (separados por coma)<input value={editando.f.otros} onChange={(e) => setEditando({ ...editando, f: { ...editando.f, otros: e.currentTarget.value } })} placeholder="ej. Magnus Maxima" /></label>
             <label className="campo-chico" style={{ flex: '1 1 260px' }}>Nota<input value={editando.f.nota} onChange={(e) => setEditando({ ...editando, f: { ...editando.f, nota: e.currentTarget.value } })} placeholder="ej. pajuelas en el termo 2" /></label>
           </div>
@@ -264,6 +277,8 @@ export function PestanaToros({ datos, recargar }: { datos: Datos; recargar: () =
           { titulo: 'Toro', valor: (t) => t.nombre, celda: (t) => <span><strong>{t.nombre}</strong>{t.nota ? <div className="suave">{t.nota}</div> : null}</span> },
           { titulo: 'De dónde sale', valor: (t) => (t.importacionId ? 'Tu Excel' : t.origen?.startsWith('Manga') ? 'Manga' : 'Agregado en la app'), celda: (t) => <button type="button" className="boton chico" title={origenToro(t, datos.importaciones)} onClick={() => setViendo(t.id)}>{t.importacionId ? 'Tu Excel' : t.origen?.startsWith('Manga') ? 'Manga' : 'En la app'} · ver</button> },
           { titulo: 'Raza', valor: (t) => t.raza || de(t)?.raza || '', celda: (t) => (t.raza ? t.raza : de(t)?.raza ? <span className="suave">{de(t)!.raza} (de sus hijos)</span> : '') },
+          { titulo: 'Proporción racial', valor: (t) => (t.proporcion ? textoProporcion(leerProporcion(t.proporcion)) : esGirolando(t.raza || de(t)?.raza || '') ? 'Falta' : ''),
+            celda: (t) => (t.proporcion ? textoProporcion(leerProporcion(t.proporcion)) : esGirolando(t.raza || de(t)?.raza || '') ? <button type="button" className="pill ambar" style={{ border: 0, cursor: 'pointer' }} title="Anótala para calcular la proporción de sus hijos" onClick={() => abrirEditar(t)}>Falta: anótala</button> : '') },
           { titulo: 'Tipo', valor: (t) => (t.tipo === 'Toro del hato' || t.tipo === 'toro' ? 'Toro del hato' : t.tipo ? 'Semen' : '') },
           { titulo: 'Servicios', num: true, valor: (t) => de(t)?.servicios ?? usos.get(t.id) ?? t.veces },
           { titulo: 'Preñeces concebidas', num: true, valor: (t) => de(t)?.prenadas ?? 0, celda: (t) => <>{num(de(t)?.prenadas ?? 0)}{(de(t)?.servicios ?? 0) > 0 && <span className="suave"> {num((100 * (de(t)?.prenadas ?? 0)) / de(t)!.servicios)} %</span>}</> },

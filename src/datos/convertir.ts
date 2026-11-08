@@ -17,7 +17,7 @@ import type { AlertaSilenciada, Animal, EventoRepro, EventoSanidad, EventoTrabaj
 type Fila = Record<string, unknown>;
 
 /** Versión de la app que hizo la importación (las de la 0.1 leían columnas fijas). */
-export const VERSION_APP = '0.9.27';
+export const VERSION_APP = '0.9.28';
 
 /** Identificador único (UUID v4) con crypto.getRandomValues. */
 export function nuevoId(): string {
@@ -316,7 +316,7 @@ export interface DatosToros {
   cuando: string;
   usuario: string;
   /** Cambios de un toro (v0.9.27: nombre, rgd, raza, tipo, nota, escrito_como, quitado; con `motivo` al quitar). */
-  cambios: ({ id: string; motivo?: string } & Partial<Record<'nombre' | 'rgd' | 'raza' | 'tipo' | 'nota' | 'escrito_como', string> & { quitado: number }>)[];
+  cambios: ({ id: string; motivo?: string } & Partial<Record<'nombre' | 'rgd' | 'raza' | 'tipo' | 'nota' | 'escrito_como' | 'proporcion', string> & { quitado: number }>)[];
   /** Toros que todavía no están en el catálogo (se agregan con su RGD). */
   nuevos?: Fila[];
 }
@@ -446,7 +446,7 @@ export function toroDeFila(f: Fila): Toro {
   let escritoComo: string[] = [];
   try { const x = JSON.parse(txt(f.escrito_como) || '[]'); if (Array.isArray(x)) escritoComo = x.map(String); } catch { /* sin otros nombres */ }
   return {
-    id: txt(f.id), clave: txt(f.clave), nombre: txt(f.nombre), veces: Number(f.veces ?? 0), rgd: txt(f.rgd), raza: txt(f.raza), tipo: txt(f.tipo), nota: txt(f.nota),
+    id: txt(f.id), clave: txt(f.clave), nombre: txt(f.nombre), veces: Number(f.veces ?? 0), rgd: txt(f.rgd), raza: txt(f.raza), tipo: txt(f.tipo), nota: txt(f.nota), proporcion: txt(f.proporcion),
     escritoComo, quitado: Number(f.quitado ?? 0) === 1, origen: txt(f.origen), importacionId: txt(f.importacion_id), creadoEn: txt(f.creado_en),
   };
 }

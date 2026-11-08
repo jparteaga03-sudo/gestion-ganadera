@@ -10,6 +10,7 @@ import { claveRegistro, metodoConcepcion } from './familia.ts';
 import type { Celda, Fecha, Libro } from './texto.ts';
 import { esFechaCelda, fmt, s, sumarDias, diasEntre } from './texto.ts';
 import { normTitulo } from './columnas.ts';
+import { limpiarToro, toroKey } from './importador.ts';
 
 export const CRIADOR = {
   nombre: 'Agustin Adolfo Landivar Olmos',
@@ -155,6 +156,8 @@ export interface GrupoServicio {
   toroRgd: string;
   /** IA: mes del servicio (aaaa-mm). MN: período desde–hasta. */
   mes: string;
+  /** IA: el día del servicio (cada fecha de trabajo es su propia comunicación, v0.9.28); MN y otros: null. */
+  fecha: Fecha | null;
   desde: Fecha;
   hasta: Fecha;
   filas: FilaServicio[];
@@ -166,7 +169,8 @@ export interface GrupoServicio {
 const esMonta = (e: EventoAso) => /MONTA|\bMN\b/i.test(e.titulo) || /MONTA/i.test(e.programa);
 
 /** Servicios con matriz registrada y toro conocido (todos los toros de la cabaña tienen registro), sin comunicar. */
-export function serviciosParaCds(animales: AnimalAso[], eventos: EventoAso[], rgdToro: (toro: string) => string, comunicadas: Set<string>, elecciones: Record<string, string> = {}): FilaServicio[] {
+export function serviciosParaCds(animales: AnimalAso[], eventos: EventoAso[], rgdToro: (toro: string) => string, comunicadas: Set<string>, elecciones: Record<string, string> = {},
+  nombreToro: (toro: string) => string = limpiarToro): FilaServicio[] {
   const porId = new Map(animales.map((a) => [a.id, a]));
   const diag = new Map<string, string>();
   for (const e of eventos) if (e.vieneDe && (e.tipo === 'diagnostico' || e.tipo === 'control')) diag.set(e.vieneDe, e.resultado);
@@ -184,11 +188,14 @@ export function serviciosParaCds(animales: AnimalAso[], eventos: EventoAso[], rg
     // v0.9.22: el mismo servicio anotado en la manga y también en el Excel (otro nombre de trabajo) va una sola vez
     if (vistas.has(clave)) continue;
     vistas.add(clave);
-    const t = toroDeComunicacion(e.toro, elecciones[e.toro.trim().toUpperCase()] ?? '');
+    // v0.9.28: el toro sin «(RGD …)» / «(sin RGD)» y con su nombre del catálogo, así es uno solo con su RGD
+    const toroTxt = e.toro.split('/').map((x) => limpiarToro(x)).filter(Boolean).join(' / ');
+    const t0 = toroDeComunicacion(toroTxt, elecciones[toroTxt.toUpperCase()] ?? elecciones[e.toro.trim().toUpperCase()] ?? '');
+    const t = t0.dosToros.length ? t0 : { ...t0, toro: nombreToro(t0.toro) || t0.toro };
     filas.push({
       clave, animalId: a.id, fecha: e.fecha, metodo, raza, toro: t.toro, toroRgd: t.dosToros.length ? '' : rgdToro(t.toro),
       rgn: a.rgn, rgd: a.rgd || a.la, la: a.la, areteA: a.areteA, programa: e.programa, diagnostico: diag.get(e.id) ?? '',
-      dosToros: t.dosToros, toroExcel: e.toro.trim(),
+      dosToros: t.dosToros, toroExcel: toroTxt,
     });
   }
   return filas.sort((x, y) => x.fecha.localeCompare(y.fecha));
@@ -218,14 +225,19 @@ export function serviciosSinToro(animales: AnimalAso[], eventos: EventoAso[]): {
 export function agruparServicios(filas: FilaServicio[], hoy: Fecha): GrupoServicio[] {
   const m = new Map<string, GrupoServicio>();
   for (const f of filas) {
+    // v0.9.28 (08/11/2026): una comunicación por fecha de servicio en IA (antes por mes: juntaba trabajos de días
+    // distintos) y por toro del catálogo (antes «X» y «X (sin RGD)» eran dos grupos)
     const mes = f.metodo === 'IA' ? f.fecha.slice(0, 7) : f.programa || f.fecha.slice(0, 7);
-    const k = `${f.metodo}|${f.raza}|${f.toro.toUpperCase()}|${mes}`;
+    const dia = f.metodo === 'IA' ? f.fecha : null;
+    const tk = f.toro.split(' / ').map(toroKey).join('/');
+    const k = `${f.metodo}|${f.raza}|${tk}|${dia ?? mes}`;
     let g = m.get(k);
     if (!g) {
-      g = { clave: k, metodo: f.metodo, raza: f.raza, toro: f.toro, toroRgd: f.toroRgd, mes, desde: f.fecha, hasta: f.fecha, filas: [], plazo: plazoComunicacion('CDS', f.fecha, hoy), dosToros: f.dosToros };
+      g = { clave: k, metodo: f.metodo, raza: f.raza, toro: f.toro, toroRgd: f.toroRgd, mes, fecha: dia, desde: f.fecha, hasta: f.fecha, filas: [], plazo: plazoComunicacion('CDS', f.fecha, hoy), dosToros: f.dosToros };
       m.set(k, g);
     }
     g.filas.push(f);
+    if (!g.toroRgd && f.toroRgd) g.toroRgd = f.toroRgd;
     if (f.fecha < g.desde) { g.desde = f.fecha; g.plazo = plazoComunicacion('CDS', f.fecha, hoy); }
     if (f.fecha > g.hasta) g.hasta = f.fecha;
   }

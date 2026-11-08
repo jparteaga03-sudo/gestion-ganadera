@@ -2,7 +2,7 @@
 // manga, sin perder la pasada; la línea de asistencias al último protocolo; la familia (ternero al pie, madre, padre,
 // donante y receptora, hijos) y el estado de registro en ASOCEBÚ.
 import { torosAlCatalogo } from '../../datos/torosCatalogo.ts';
-import { pareceChip } from '../../datos/toros.ts';
+import { nombreToroLimpio, pareceChip } from '../../datos/toros.ts';
 import { TIPOS_SEMEN, semenDelServicio } from '../../../packages/reglas/src/toroAsignado.ts';
 import { useState } from 'react';
 import type { Familia } from '../../../packages/reglas/src/familia.ts';
@@ -490,7 +490,7 @@ export function LineaToroAsignado({ animal, asignado, opciones, fecha, jornada, 
         <span className="fila" style={{ gap: 6, flex: '1 1 auto' }}>
           <input list="toros-asignar-manga" value={txt} autoFocus placeholder="Elige del catálogo o escribe" aria-label="Toro asignado"
             onChange={(e) => setTxt(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && txt.trim()) { e.preventDefault(); void guardar(txt.trim()); } }} />
-          <datalist id="toros-asignar-manga">{opciones.map((o) => <option key={o} value={o} />)}</datalist>
+          <datalist id="toros-asignar-manga">{opciones.map((o) => <option key={o} value={nombreToroLimpio(o)} label={o} />)}</datalist>
           <select value={sem} onChange={(e) => setSem(e.currentTarget.value as typeof sem)} aria-label="Tipo de semen">
             <option value="">Tipo de semen…</option>
             {TIPOS_SEMEN.map((s) => <option key={s} value={s}>{s}</option>)}

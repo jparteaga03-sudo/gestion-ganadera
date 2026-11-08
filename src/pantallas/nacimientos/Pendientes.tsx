@@ -3,6 +3,7 @@
 // madre), orden por chip (EID) de menor a mayor y la «Planilla para el potrero»: solo las que quedaron, en el orden de
 // la pantalla, con las casillas vacías para llenar a mano al nacer (para imprimir o guardar como PDF, y en Excel).
 import { imprimirHtml } from '../../datos/imprimir.ts';
+import { donanteDe, proporcionDeCria, razasPorToro } from '../../datos/proporcionCria.ts';
 import { useMemo, useState } from 'react';
 import { leerFecha } from '../../../packages/reglas/src/campos.ts';
 import type { FiltroPendientes, ServicioPendiente } from '../../../packages/reglas/src/nacimientos.ts';
@@ -120,7 +121,13 @@ export default function PartosPendientes({ datos, dias, setDias, registrar }: { 
     const anotar = (id: string, fe: string | null | undefined) => { if (fe && (!ultimo.has(id) || fe > ultimo.get(id)!)) ultimo.set(id, fe); };
     for (const p of datos.partos) anotar(p.madreId, p.fecha);
     const toros = indiceToros(datos.toros);
-    return partosPendientes(datos.animales, servicios, hoy, ultimo).map((x) => ({ ...x, toroTexto: toros.texto(x.toro) }));
+    const razaHijos = razasPorToro(datos.animales);
+    return partosPendientes(datos.animales, servicios, hoy, ultimo).map((x) => {
+      // v0.9.28: proporción racial esperada de la cría (Girolando): toro del catálogo + madre genética (en FIV, la donante)
+      const genetica = x.servicio?.donante ? donanteDe(x.servicio.donante, datos.animales) : x.a;
+      const p = proporcionDeCria(genetica, x.toro, datos.toros, razaHijos);
+      return { ...x, toroTexto: toros.texto(x.toro), proporcion: p.aplica ? p.texto : '' };
+    });
   }, [datos.animales, datos.eventos, datos.partos, datos.toros, hoy]);
 
   const filtro: FiltroPendientes = useMemo(() => {
@@ -221,6 +228,7 @@ export default function PartosPendientes({ datos, dias, setDias, registrar }: { 
         { titulo: 'Trabajo reproductivo', valor: (x) => x.trabajo },
         { titulo: 'Toro', valor: (x) => x.toroTexto },
         { titulo: 'Raza esperada', valor: (x) => x.razaEsperada },
+        { titulo: 'Proporción esperada', valor: (x) => x.proporcion ?? '', celda: (x) => (x.proporcion && /^(Falta|«)/.test(x.proporcion) ? <span className="suave">{x.proporcion}</span> : x.proporcion ?? '') },
         { titulo: 'Estado reproductivo', valor: (x) => x.a.estadoRepro },
         { titulo: '', sinFiltro: true, valor: () => '', celda: (x) => <button className="boton chico primario" style={{ whiteSpace: 'nowrap' }} onClick={() => registrar(x.a.id)}>Registrar parto</button> },
       ]} />

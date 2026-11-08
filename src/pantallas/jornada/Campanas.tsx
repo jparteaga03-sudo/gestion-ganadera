@@ -4,7 +4,7 @@
 // también «(En blanco)»). En la campaña: tropas de destino (existentes o nuevas), toro asignado antes de empezar, sus
 // jornadas de manga y la asistencia de cada animal a cada jornada. Al terminarla, se confirman los cambios de tropa.
 import { useMemo, useState } from 'react';
-import { pareceChip } from '../../datos/toros.ts';
+import { nombreToroLimpio, pareceChip } from '../../datos/toros.ts';
 import { TIPOS_SEMEN, conSemen, semenDe } from '../../../packages/reglas/src/toroAsignado.ts';
 import type { ReactNode } from 'react';
 import type { Campana, MiembroCampana, TrabajoElegible } from '../../../packages/reglas/src/campanas.ts';
@@ -396,7 +396,7 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
         </div>
         <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
           <input list="toros-campana" value={toro} onChange={(e) => setToro(e.currentTarget.value)} placeholder="Toro o semen (del catálogo o escrito)" aria-label="Toro a asignar" style={{ maxWidth: 360 }} />
-          <datalist id="toros-campana">{opcionesToro.map((t) => <option key={t} value={t} />)}</datalist>
+          <datalist id="toros-campana">{opcionesToro.map((t) => <option key={t} value={nombreToroLimpio(t)} label={t} />)}</datalist>
           <select value={semen} onChange={(e) => setSemen(e.currentTarget.value as typeof semen)} aria-label="Tipo de semen" title="Tipo de semen">
             <option value="">Tipo de semen…</option>
             {TIPOS_SEMEN.map((s) => <option key={s} value={s}>{s}</option>)}

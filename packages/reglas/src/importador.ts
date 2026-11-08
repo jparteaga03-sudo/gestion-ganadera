@@ -198,8 +198,15 @@ const SIN_TRABAJO = new Set(['NO', 'SIN ASISTENCIAS', 'PENDIENTE', 'NO ASISTIO',
 
 const HOJAS_ASO = ['GIROLANDO', 'NELORE', 'GYR'];
 
+/**
+ * El nombre del toro sin lo que agrega la lista para elegir («Coromandel (RGD REI-41)», «Coromandel (sin RGD)» →
+ * «Coromandel»). Desde la v0.9.28 todo lo que compara toros lo quita (08/11/2026: el mismo toro salía con RGD y como
+ * «… (sin RGD)» aparte en las comunicaciones de servicio).
+ */
+export const limpiarToro = (x: string) => x.replace(/\s*\((?:RGD\b[^)]*|sin RGD)\)\s*$/i, '').trim();
+
 export function toroKey(parte: string): string {
-  let k = parte.toUpperCase().replaceAll('Ñ', 'N').replace(/[^A-Z0-9]/g, '');
+  let k = limpiarToro(parte).toUpperCase().replaceAll('Ñ', 'N').replace(/[^A-Z0-9]/g, '');
   k = k.replace(/^(EL|MR)/, '');
   if (k.length > 6) k = k.replace(/(SEX|FIV|TOL)$/, '');
   return ALIAS_TOROS[k] ?? k;

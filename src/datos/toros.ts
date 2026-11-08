@@ -1,5 +1,5 @@
 // Toros con su RGD (decisión del 15/10/2026: los toros llevan su RGD en todos los lugares donde aparecen).
-import { toroKey } from '../../packages/reglas/src/importador.ts';
+import { limpiarToro, toroKey } from '../../packages/reglas/src/importador.ts';
 import type { Toro } from './tipos.ts';
 
 export interface IndiceToros {
@@ -7,25 +7,35 @@ export interface IndiceToros {
   rgd: (nombre: string) => string;
   /** «Tsunami (RGD REI-5120)»; sin RGD: «Tsunami (sin RGD)». Con dos toros («El Criador / Carcaza») van los dos. */
   texto: (nombre: string) => string;
+  /** El nombre como está en el catálogo (sin «(RGD …)» ni «(sin RGD)»); si no está, el nombre limpio. */
+  nombre: (nombre: string) => string;
+  /** El toro del catálogo (también por otro nombre). */
+  toro: (nombre: string) => Toro | undefined;
 }
 
-const k = (x: string) => x.toUpperCase().replace(/[^A-Z0-9Ñ]/g, '');
+const k = (x: string) => limpiarToro(x).toUpperCase().replace(/[^A-Z0-9Ñ]/g, '');
 
 export function indiceToros(toros: Toro[]): IndiceToros {
   const porClave = new Map<string, Toro>();
+  // con dos toros con el mismo nombre manda el que está en uso y tiene RGD (el mismo toro nunca sale con y sin RGD)
+  const mejor = (a: Toro, b: Toro) => (Number(!a.quitado) * 2 + Number(!!a.rgd) >= Number(!b.quitado) * 2 + Number(!!b.rgd) ? a : b);
+  const poner = (c: string, t: Toro) => { if (!c) return; const y = porClave.get(c); porClave.set(c, y ? mejor(y, t) : t); };
   for (const t of toros) {
-    porClave.set(t.clave, t);
-    porClave.set(k(t.nombre), t);
-    for (const otro of t.escritoComo ?? []) { if (!porClave.has(toroKey(otro))) porClave.set(toroKey(otro), t); if (!porClave.has(k(otro))) porClave.set(k(otro), t); }
+    poner(t.clave, t);
+    poner(k(t.nombre), t);
+    poner(toroKey(t.nombre), t);
   }
+  for (const t of toros) for (const otro of t.escritoComo ?? []) { if (!porClave.has(toroKey(otro))) porClave.set(toroKey(otro), t); if (!porClave.has(k(otro))) porClave.set(k(otro), t); }
   const buscar = (nombre: string) => porClave.get(toroKey(nombre)) ?? porClave.get(k(nombre));
   const rgd = (nombre: string) => buscar(nombre)?.rgd ?? '';
   const uno = (n: string) => {
     const r = rgd(n);
-    return `${n.trim()} (${r ? 'RGD ' + r : 'sin RGD'})`;
+    return `${limpiarToro(n)} (${r ? 'RGD ' + r : 'sin RGD'})`;
   };
   return {
     rgd,
+    nombre: (n) => (n.trim() ? n.split(' / ').map((p) => buscar(p)?.nombre ?? limpiarToro(p)).join(' / ') : ''),
+    toro: buscar,
     texto: (nombre) => (nombre.trim() ? nombre.split(' / ').map(uno).join(' / ') : ''),
   };
 }
@@ -66,7 +76,7 @@ export function rgdParaGuardar(toros: Toro[], pares: { nombre: string; rgd: stri
 }
 
 /** «Coromandel (RGD REI-41)» o «Coromandel (sin RGD)» (como se elige en la lista de la manga) → «Coromandel». */
-export const nombreToroLimpio = (x: string) => x.replace(/\s*\((?:RGD\s[^)]*|sin RGD)\)\s*$/i, '').trim();
+export const nombreToroLimpio = limpiarToro;
 
 /**
  * Toros escritos en la manga que todavía no están en el catálogo (pedido del 01/11/2026): se agregan solos a
