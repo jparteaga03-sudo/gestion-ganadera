@@ -38,7 +38,11 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0022_carimbo.sql"),
     include_str!("../migraciones/0024_nombre_animal.sql"),
     include_str!("../migraciones/0025_semen_campana.sql"),
+    include_str!("../migraciones/0026_toros_editables.sql"),
 ];
+
+/// Columnas de un toro del catálogo que se pueden cambiar desde la app (v0.9.27).
+const EDITABLES_TORO: &[&str] = &["nombre", "rgd", "raza", "tipo", "nota", "escrito_como", "quitado"];
 
 /// Columnas de un animal que se pueden cambiar desde la planilla.
 const EDITABLES: &[&str] = &[
@@ -384,7 +388,10 @@ fn aplicar_importacion(con: &mut Connection, datos: &Value, dispositivo: &str, r
     if previos > 0 {
         for t in TABLAS {
             // lo que cargó la manga no se anula: más abajo se vuelve a enlazar con el animal nuevo
-            let sql = if *t == "eventos_trabajo" || *t == "eventos_sanidad" {
+            let sql = if *t == "toros" {
+                // los toros agregados en la app (manga, FIV, a mano) no vienen del Excel: no se anulan
+                format!("UPDATE {t} SET anulado = 1, modificado_en = ?1 WHERE anulado = 0 AND importacion_id IS NOT NULL")
+            } else if *t == "eventos_trabajo" || *t == "eventos_sanidad" {
                 format!("UPDATE {t} SET anulado = 1, modificado_en = ?1 WHERE anulado = 0 AND COALESCE(origen, '') NOT LIKE '{ORIGEN_MANGA}%'")
             } else {
                 format!("UPDATE {t} SET anulado = 1, modificado_en = ?1 WHERE anulado = 0")
@@ -456,12 +463,32 @@ fn aplicar_importacion(con: &mut Connection, datos: &Value, dispositivo: &str, r
             params![cuando],
         )
         .map_err(e)?;
-    // el RGD de cada toro se anota en la app: una importación nueva lo conserva
+    // lo que se cambió en la app de cada toro (nombre, raza, tipo, nota, otros nombres, quitado) se conserva: se toma
+    // del toro anterior con la misma clave (el de la importación anterior o el agregado en la app, el más reciente)
     tx.execute(
-        "UPDATE toros SET rgd = (SELECT t2.rgd FROM toros t2 WHERE t2.anulado = 1 AND t2.clave = toros.clave \
-           AND COALESCE(t2.rgd, '') <> '' ORDER BY t2.modificado_en DESC, t2.creado_en DESC LIMIT 1) \
-         WHERE anulado = 0 AND COALESCE(rgd, '') = ''",
+        "UPDATE toros SET (nombre, raza, tipo, nota, escrito_como, quitado, origen) = (\
+           SELECT t2.nombre, t2.raza, t2.tipo, t2.nota, t2.escrito_como, t2.quitado, COALESCE(toros.origen, t2.origen) FROM toros t2 \
+           WHERE t2.clave = toros.clave AND t2.id <> toros.id AND (t2.anulado = 1 OR t2.importacion_id IS NULL) \
+           ORDER BY COALESCE(t2.modificado_en, t2.creado_en) DESC LIMIT 1) \
+         WHERE anulado = 0 AND importacion_id IS NOT NULL AND EXISTS (SELECT 1 FROM toros t2 WHERE t2.clave = toros.clave \
+           AND t2.id <> toros.id AND (t2.anulado = 1 OR t2.importacion_id IS NULL))",
         [],
+    )
+    .map_err(e)?;
+    // el RGD de cada toro se anota en la app: una importación nueva lo conserva (también el de un toro agregado en la app)
+    tx.execute(
+        "UPDATE toros SET rgd = (SELECT t2.rgd FROM toros t2 WHERE t2.clave = toros.clave AND t2.id <> toros.id \
+           AND (t2.anulado = 1 OR t2.importacion_id IS NULL) AND COALESCE(t2.rgd, '') <> '' \
+           ORDER BY COALESCE(t2.modificado_en, t2.creado_en) DESC LIMIT 1) \
+         WHERE anulado = 0 AND importacion_id IS NOT NULL AND COALESCE(rgd, '') = ''",
+        [],
+    )
+    .map_err(e)?;
+    // un toro agregado en la app que ahora también viene del Excel queda uno solo (el del Excel, con lo de la app)
+    tx.execute(
+        "UPDATE toros SET anulado = 1, modificado_en = ?1 WHERE anulado = 0 AND importacion_id IS NULL \
+           AND clave IN (SELECT clave FROM toros WHERE anulado = 0 AND importacion_id IS NOT NULL)",
+        params![cuando],
     )
     .map_err(e)?;
     let id_imp = datos
@@ -657,21 +684,56 @@ fn aplicar_toros(con: &mut Connection, datos: &Value, dispositivo: &str) -> Resu
     let mut cambiados = 0usize;
     for c in lista_de(datos, "cambios") {
         let id = texto_de(c, "id");
-        let rgd = texto_de(c, "rgd").trim().to_string();
-        let antes: Option<String> = tx
-            .query_row("SELECT rgd FROM toros WHERE id = ?1 AND anulado = 0", params![id], |r| r.get(0))
-            .optional()
-            .map_err(e)?
-            .ok_or_else(|| format!("No se encontró el toro {id}"))?;
-        if antes.clone().unwrap_or_default() == rgd {
+        let motivo = texto_de(c, "motivo");
+        let cols: Vec<&str> = EDITABLES_TORO.iter().copied().filter(|k| c.get(*k).is_some()).collect();
+        if cols.is_empty() {
             continue;
         }
-        tx.execute(
-            "UPDATE toros SET rgd = ?1, modificado_en = ?2 WHERE id = ?3",
-            params![if rgd.is_empty() { None } else { Some(rgd.clone()) }, cuando, id],
-        )
-        .map_err(e)?;
-        auditar(&tx, &q, "editar", "toros", &id, &json!({ "antes": { "rgd": antes }, "despues": { "rgd": rgd } }))?;
+        let antes = filas(&tx, &format!("SELECT {} FROM toros WHERE id = ?1 AND anulado = 0", cols.join(", ")), params![id])?
+            .into_iter()
+            .next()
+            .ok_or_else(|| format!("No se encontró el toro {id}"))?;
+        let mut sets: Vec<String> = vec![];
+        let mut vals: Vec<SqlValor> = vec![];
+        let mut a_antes = Map::new();
+        let mut a_despues = Map::new();
+        for k in &cols {
+            let v = &c[*k];
+            // texto vacío = sin dato (NULL), salvo el nombre, que es obligatorio
+            let nuevo: Value = match v {
+                Value::String(t) if t.trim().is_empty() && *k != "nombre" => Value::Null,
+                Value::String(t) => Value::String(t.trim().to_string()),
+                otro => otro.clone(),
+            };
+            if *k == "nombre" && nuevo.as_str().map(str::is_empty).unwrap_or(true) {
+                return Err("El toro tiene que tener un nombre".into());
+            }
+            let viejo = antes.get(*k).cloned().unwrap_or(Value::Null);
+            let igual = match (&viejo, &nuevo) {
+                (Value::Null, Value::String(t)) | (Value::String(t), Value::Null) => t.is_empty(),
+                (a, b) => a == b || a.as_i64().is_some() && a.as_i64() == b.as_i64(),
+            };
+            if igual {
+                continue;
+            }
+            sets.push(format!("{k} = ?"));
+            vals.push(a_sql(&nuevo));
+            a_antes.insert(k.to_string(), viejo);
+            a_despues.insert(k.to_string(), nuevo);
+        }
+        if sets.is_empty() {
+            continue;
+        }
+        let sql = format!("UPDATE toros SET {}, modificado_en = ? WHERE id = ?", sets.join(", "));
+        vals.push(SqlValor::Text(cuando.clone()));
+        vals.push(SqlValor::Text(id.clone()));
+        tx.execute(&sql, rusqlite::params_from_iter(vals.iter())).map_err(e)?;
+        let accion = match a_despues.get("quitado").and_then(Value::as_i64) {
+            Some(1) => "toro_quitado",
+            Some(0) => "toro_restaurado",
+            _ => "editar",
+        };
+        auditar(&tx, &q, accion, "toros", &id, &json!({ "antes": a_antes, "despues": a_despues, "motivo": motivo }))?;
         cambiados += 1;
     }
     // un toro que todavía no está en el catálogo (p. ej. el de una sesión FIV): se agrega con su RGD
@@ -2013,6 +2075,16 @@ mod pruebas {
         assert_eq!(r3["cambiados"], 1);
         assert_eq!(contar(&con, "SELECT COUNT(*) FROM toros WHERE id = 't2' AND rgd = 'GYR-T777' AND anulado = 0").unwrap(), 1);
         assert!(aplicar_toros(&mut con, &json!({ "cuando": "c5", "nuevos": [{ "id": "t3", "cabana_id": "el-reino", "clave": "X", "nombre": " ", "creado_en": "c" }] }), "eq").is_err());
+        // v0.9.27: nombre, raza y nota editables; quitar y volver a poner, con auditoría
+        let r4 = aplicar_toros(&mut con, &json!({ "cuando": "c6", "cambios": [{ "id": "t1", "nombre": "Tsunami FIV", "raza": "Nelore", "escrito_como": "[\"Tsunami\"]" }] }), "eq").unwrap();
+        assert_eq!(r4["cambiados"], 1);
+        assert_eq!(filas(&con, "SELECT nombre, raza FROM toros WHERE id = 't1'", []).unwrap()[0]["nombre"], "Tsunami FIV");
+        assert!(aplicar_toros(&mut con, &json!({ "cuando": "c7", "cambios": [{ "id": "t1", "nombre": "  " }] }), "eq").is_err());
+        aplicar_toros(&mut con, &json!({ "cuando": "c8", "cambios": [{ "id": "t2", "quitado": 1, "motivo": "Era el chip de una vaca" }] }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM toros WHERE id = 't2' AND quitado = 1 AND anulado = 0").unwrap(), 1);
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM auditoria WHERE accion = 'toro_quitado' AND detalle LIKE '%chip de una vaca%'").unwrap(), 1);
+        aplicar_toros(&mut con, &json!({ "cuando": "c9", "cambios": [{ "id": "t2", "quitado": 0 }] }), "eq").unwrap();
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM auditoria WHERE accion = 'toro_restaurado'").unwrap(), 1);
     }
 
     fn importacion_i1(con: &Connection) {

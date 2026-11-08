@@ -5,6 +5,7 @@
 // (tareas, calificación con su toro asignado, peso, condición, leche, nota y «Guardado» con las otras acciones). Abajo,
 // los últimos leídos hasta el final de la pantalla. Cada pasada se guarda sola.
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { pareceChip } from '../../datos/toros.ts';
 import type { CSSProperties } from 'react';
 import type { DatosPasada, Jornada, NoTrabajar, Pasada } from '../../../packages/reglas/src/jornada.ts';
 import {
@@ -204,7 +205,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const tropasManga = useMemo(() => [...new Set([...(dividir?.tropas ?? []), ...(campana?.tropas ?? [])])], [dividir, campana]);
   /** Tropa elegida antes de empezar (filtros del trabajo o asignación de la campaña). */
   const preasignada = (id: string) => dividir?.asignados?.[id] || destinos.get(id) || '';
-  const opcionesToro = useMemo(() => datos.toros.map((t) => `${t.nombre} (${t.rgd ? 'RGD ' + t.rgd : 'sin RGD'})`).sort((a, b) => a.localeCompare(b)), [datos.toros]);
+  const opcionesToro = useMemo(() => datos.toros.filter((t) => !t.quitado && !pareceChip(t.nombre)).map((t) => `${t.nombre} (${t.rgd ? 'RGD ' + t.rgd : 'sin RGD'})`).sort((a, b) => a.localeCompare(b)), [datos.toros]);
 
   const enfocarScan = useCallback(() => { setTimeout(() => scanRef.current?.focus(), 0); }, []);
   /** El animal recién dado de alta en la manga: su primera pasada lleva la marca de alta. */
@@ -426,7 +427,9 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     void guardar(q);
     // 01/11/2026: el toro escrito que no está en el catálogo se agrega solo a REPRODUCCIÓN › Toros
     const torosTxt = [cambios.toro ?? '', cambios.servicio?.toro ?? ''].filter((x) => x.trim());
-    if (torosTxt.length) void torosAlCatalogo(datos.toros, torosTxt, equipo).then((n) => { if (n) void recargar(); }).catch((err) => setErrorGuardar('No se agregó el toro al catálogo: ' + api.textoError(err)));
+    const an = datos.animales.find((x) => x.id === p.animalId);
+    const deDonde = `Manga · ${j.nombre} · ${fmt(j.fecha)} · ${cambios.servicio?.toro ? 'inseminación de' : 'toro asignado a'} ${an ? '…' + partesChip(an)[1] : 'un animal'}`;
+    if (torosTxt.length) void torosAlCatalogo(datos.toros, torosTxt, equipo, deDonde).then((n) => { if (n) void recargar(); }).catch((err) => setErrorGuardar('No se agregó el toro al catálogo: ' + api.textoError(err)));
   };
 
   /** Un trabajo aislado para este animal: queda en su pasada (lo sanitario y el solo check, ya marcados como hechos). */
@@ -675,6 +678,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   };
   const commitToro = () => {
     if (!actual) return;
+    // el bastón leyó un chip con el cursor en la casilla del toro: es una lectura nueva, no un toro (08/11/2026)
+    if (pareceChip(toroTxt)) { const t = toroTxt; setToroTxt(actual.datos.toro ?? ''); escanear(t); return; }
     const sem = actual.datos.semen ?? (toroTxt.trim() ? toroDe(actual.animalId)?.semen ?? '' : '');
     if (toroTxt.trim() !== (actual.datos.toro ?? '') || sem !== (actual.datos.semen ?? '')) cambiar(actual, { toro: toroTxt.trim(), semen: sem });
     const m = miembrosCampana.find((x) => x.animalId === actual.animalId);

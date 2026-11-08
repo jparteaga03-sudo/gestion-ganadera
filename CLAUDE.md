@@ -1355,3 +1355,24 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   campaña (columna, conteo por toro y Excel), REPRODUCCIÓN (detalle del servicio «Semen sexado», columna Servicio de cada
   trabajo, «Semen sexado: N · preñadas %» arriba del trabajo, análisis del protocolo: columna, Excel y preñez por tipo de
   semen). Recorrido `scratchpad/rec/rec_semen.py`.
+
+## Catálogo de toros editable y sin «Toros asignados» (08/11/2026; v0.9.27)
+- Pedidos del dueño: no podía editar ni quitar un toro del catálogo; quiere ver de dónde salió cada toro (apareció uno que
+  era el chip de una vaca); el submódulo REPRODUCCIÓN › «Toros asignados» sobra (se quitó con su archivo; el toro se
+  asigna en la campaña y en la manga).
+- Migración **0026** `toros.origen`, `toros.nota`, `toros.quitado`. Rust `aplicar_toros`: `cambios` acepta los campos de
+  `EDITABLES_TORO` (nombre —obligatorio—, rgd, raza, tipo, nota, escrito_como, quitado) con `motivo`; auditoría `editar`,
+  `toro_quitado` o `toro_restaurado` con antes y después (prueba Rust). Quitar no anula: `quitado = 1` (se vuelve a poner).
+- Importación: los toros agregados en la app ya no se anulan; cada toro nuevo del Excel toma de la fila anterior con su
+  clave (importación anterior o agregado en la app) nombre, raza, tipo, nota, otros nombres, quitado y RGD, y el de la app
+  queda anulado (uno solo). Probado con sqlite de Python; espejo en simulado.ts.
+- Renombrar: el nombre viejo pasa a `escrito_como` y `buscarToro` / `indiceToros` / la producción del catálogo reconocen
+  todos los nombres (un toro renombrado sigue sumando sus servicios, hijos y RGD).
+- `pareceChip` (src/datos/toros.ts, 8+ dígitos): `torosNuevos` no agrega un chip; la casilla del toro asignado en la manga
+  lo toma como una lectura nueva (`escanear`), la del servicio y la línea del toro asignado lo rechazan, la campaña no deja
+  asignarlo. `torosAlCatalogo(…, origen)` guarda de dónde salió («Manga · jornada · fecha · toro asignado a …1097»).
+- Pantalla (repro/Toros.tsx): «+ Agregar un toro», ✎ Editar (nombre, RGD, raza, tipo Semen / Toro del hato, otros
+  nombres, nota), Quitar con motivo (atajos), «Toros quitados (N)» con «Volver a poner», columna «De dónde sale» con
+  «ver» (`origenToro` + `usosDe`: servicios, toros asignados de la manga y del Excel, campañas, con el animal), aviso rojo
+  si un «toro» es un chip. Las listas para elegir toro (manga, campaña, NACIMIENTOS) no muestran los quitados.
+  Recorrido `scratchpad/rec/rec_toros.py`.

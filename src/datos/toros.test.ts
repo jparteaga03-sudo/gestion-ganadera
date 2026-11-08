@@ -23,3 +23,18 @@ test('toros escritos en la manga que no están en el catálogo se agregan (sin r
   assert.deepEqual(r.map((x) => x.nombre), ['Jambu FIV da Caroupa', 'Nuevo']);
   assert.equal(nombreToroLimpio('Mayo (RGD REI-41)'), 'Mayo');
 });
+
+test('un chip no entra al catálogo como toro y un toro renombrado sigue encontrándose por su nombre viejo (08/11/2026)', async () => {
+  const { pareceChip, torosNuevos, buscarToro, indiceToros } = await import('./toros.ts');
+  assert.equal(pareceChip('982000456571097'), true);
+  assert.equal(pareceChip('982 000 456 571 097'), true);
+  assert.equal(pareceChip('Tsunami'), false);
+  assert.equal(pareceChip('REI-5120'), false);
+  const eq = { cabanaId: 'c', dispositivoId: 'd' };
+  assert.deepEqual(torosNuevos([], ['982000456571097'], eq, 'x', () => 'id'), []);
+  const nuevo = torosNuevos([], ['Bravo'], eq, 'x', () => 'id', 'Manga · IATF · toro asignado a …1097');
+  assert.equal(nuevo[0].origen, 'Manga · IATF · toro asignado a …1097');
+  const t = { id: 't1', clave: 'MAGNUS', nombre: 'Magnus FIV', veces: 0, rgd: 'REI-1', escritoComo: ['Magnus Maxima'] };
+  assert.equal(buscarToro([t], 'Magnus Maxima')?.id, 't1');
+  assert.equal(indiceToros([t]).rgd('Magnus Maxima'), 'REI-1');
+});

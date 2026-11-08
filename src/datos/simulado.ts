@@ -36,7 +36,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
     case 'info': {
       const imps = vivos('importaciones');
       return {
-        version: '0.9.26 (simulada)',
+        version: '0.9.27 (simulada)',
         rutaBd: 'C:\\Usuarios\\(simulado)\\ganadera.db',
         rutaRespaldos: 'C:\\Usuarios\\(simulado)\\respaldos',
         activos: vivos('animales').filter((a) => a.estado === 'Activo').length,
@@ -68,7 +68,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       const previos = vivos('animales').length;
       const respaldo = previos ? respaldar('antes-de-importar') : null;
       let anulados = 0;
-      if (previos) for (const t of Object.keys(tablas)) if (!NO_SE_ANULAN.has(t)) for (const f of vivos(t)) { if ((t === 'eventos_trabajo' || t === 'eventos_sanidad') && esManga(f)) continue; f.anulado = 1; anulados++; }
+      if (previos) for (const t of Object.keys(tablas)) if (!NO_SE_ANULAN.has(t)) for (const f of vivos(t)) { if ((t === 'eventos_trabajo' || t === 'eventos_sanidad') && esManga(f)) continue; if (t === 'toros' && !f.importacion_id) continue; f.anulado = 1; anulados++; }
       const insertados: Record<string, number> = {};
       for (const t of Object.keys(tablas)) {
         if (NO_SE_ANULAN.has(t)) continue;
@@ -76,6 +76,13 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
         tablas[t].push(...l.map((f) => ({ ...f })));
         insertados[t] = l.length;
       }
+      // v0.9.27: lo cambiado en la app de cada toro se conserva (como el Rust)
+      const nuevosT = ((d.toros as Fila[]) ?? []).map((f) => vivos('toros').find((x) => x.id === f.id)).filter(Boolean) as Fila[];
+      for (const n of nuevosT) {
+        const prev = tablas.toros.filter((t2) => t2.clave === n.clave && t2.id !== n.id && (t2.anulado || !t2.importacion_id)).pop();
+        if (prev) for (const k of ['nombre', 'raza', 'tipo', 'nota', 'escrito_como', 'quitado', 'rgd']) if (prev[k] != null && prev[k] !== '') n[k] = prev[k];
+      }
+      for (const f of vivos('toros')) if (!f.importacion_id && nuevosT.some((n) => n.clave === f.clave)) f.anulado = 1;
       // lo de la manga sigue al animal nuevo; lo que queda sin animal se anula
       let mangaReenlazados = 0, mangaSinAnimal = 0;
       for (const r of (d.reenlaces as { antes: string; despues: string }[]) ?? []) {
@@ -153,12 +160,20 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       return { insertados: d.eventos.length, anulados, respaldo };
     }
     case 'guardar_toros': {
-      const d = args.datos as { cambios: { id: string; rgd: string }[] };
+      const d = args.datos as { cambios: Record<string, unknown>[] };
       let cambiados = 0;
       for (const c of d.cambios) {
         const t = vivos('toros').find((x) => x.id === c.id);
         if (!t) throw new Error('No se encontró el toro ' + c.id);
-        if ((t.rgd ?? '') !== c.rgd.trim()) { t.rgd = c.rgd.trim() || null; cambiados++; }
+        let algo = false;
+        for (const k of ['nombre', 'rgd', 'raza', 'tipo', 'nota', 'escrito_como', 'quitado']) {
+          if (!(k in c)) continue;
+          let v = c[k];
+          if (typeof v === 'string') v = v.trim() || (k === 'nombre' ? '' : null);
+          if (k === 'nombre' && !v) throw new Error('El toro tiene que tener un nombre');
+          if ((t[k] ?? null) !== v && !((t[k] ?? '') === '' && v === null)) { t[k] = v as never; algo = true; }
+        }
+        if (algo) { cambiados++; auditoria.push({ accion: Number(c.quitado) === 1 ? 'toro_quitado' : 'editar', tabla: 'toros', registro_id: String(c.id), detalle: JSON.stringify(c) }); }
       }
       for (const n of (args.datos as { nuevos?: Fila[] }).nuevos ?? []) {
         if (!String(n.nombre ?? '').trim()) throw new Error('Escribe el nombre del toro');

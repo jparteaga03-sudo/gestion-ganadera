@@ -3,6 +3,7 @@
 // elegida antes), la baja (venta o descarte), los trabajos de solo el check, el alta de un animal que no está en la
 // base y los datos extra que se eligieron para ver en la manga.
 import { useMemo, useRef, useState } from 'react';
+import { pareceChip } from '../../datos/toros.ts';
 import { TIPOS_SEMEN } from '../../../packages/reglas/src/toroAsignado.ts';
 import { DIAS_POR_MES, leerGestacion, textoGestacion } from '../../../packages/reglas/src/gestacion.ts';
 import { RANGO_CC, RANGO_PESO, leerNumero } from '../../../packages/reglas/src/jornada.ts';
@@ -126,8 +127,8 @@ export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, reco
           {tiene('servicio') && (!asignado || cambiandoToro) && (
             <label className="ancho">Toro o semen usado (inseminación){asignado ? ` · el asignado era ${asignado.toro}` : ' · no tiene toro asignado'}
               <input className="texto" list="toros-servicio" value={servicio} aria-label="Toro o semen usado" placeholder="Escribe o elige del catálogo"
-                onChange={(e) => setServicio(e.currentTarget.value)} onBlur={() => { if (servicio.trim() !== (d.servicio?.toro ?? '')) cambiar({ servicio: servicio.trim() ? { toro: servicio.trim(), semen: d.servicio?.semen ?? '' } : null }); }}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); cambiar({ servicio: servicio.trim() ? { toro: servicio.trim(), semen: d.servicio?.semen ?? '' } : null }); enfocarScan(); } }} />
+                onChange={(e) => setServicio(e.currentTarget.value)} onBlur={() => { if (pareceChip(servicio)) { setServicio(d.servicio?.toro ?? ''); return; } if (servicio.trim() !== (d.servicio?.toro ?? '')) cambiar({ servicio: servicio.trim() ? { toro: servicio.trim(), semen: d.servicio?.semen ?? '' } : null }); }}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (pareceChip(servicio)) { setServicio(d.servicio?.toro ?? ''); enfocarScan(); return; } cambiar({ servicio: servicio.trim() ? { toro: servicio.trim(), semen: d.servicio?.semen ?? '' } : null }); enfocarScan(); } }} />
               <datalist id="toros-servicio">{opcionesToro.map((t) => <option key={t} value={t} />)}</datalist>
             </label>
           )}

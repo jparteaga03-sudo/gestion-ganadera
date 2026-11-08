@@ -8,9 +8,9 @@ import type { Toro } from './tipos.ts';
 const enCurso = new Set<string>();
 
 /** Agrega al catálogo los toros de estos textos que no estén; devuelve cuántos agregó. */
-export async function torosAlCatalogo(toros: Toro[], textos: string[], equipo: { cabanaId: string; dispositivoId: string }): Promise<number> {
+export async function torosAlCatalogo(toros: Toro[], textos: string[], equipo: { cabanaId: string; dispositivoId: string }, origen = ''): Promise<number> {
   const cuando = ahoraLocal();
-  const nuevos = torosNuevos(toros, textos, equipo, cuando, nuevoId).filter((f) => !enCurso.has(String(f.clave)));
+  const nuevos = torosNuevos(toros, textos, equipo, cuando, nuevoId, origen).filter((f) => !enCurso.has(String(f.clave)));
   if (!nuevos.length) return 0;
   nuevos.forEach((f) => enCurso.add(String(f.clave)));
   try {

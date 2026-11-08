@@ -2,6 +2,7 @@
 // manga, sin perder la pasada; la línea de asistencias al último protocolo; la familia (ternero al pie, madre, padre,
 // donante y receptora, hijos) y el estado de registro en ASOCEBÚ.
 import { torosAlCatalogo } from '../../datos/torosCatalogo.ts';
+import { pareceChip } from '../../datos/toros.ts';
 import { TIPOS_SEMEN, semenDelServicio } from '../../../packages/reglas/src/toroAsignado.ts';
 import { useState } from 'react';
 import type { Familia } from '../../../packages/reglas/src/familia.ts';
@@ -464,9 +465,10 @@ export function LineaToroAsignado({ animal, asignado, opciones, fecha, jornada, 
   const [error, setError] = useState('');
   if (!mostrar || !aplicaRepro(animal)) return null;
   const guardar = async (toro: string) => {
+    if (pareceChip(toro)) { setError('Eso parece un chip, no un toro: elige el toro del catálogo o escribe su nombre.'); return; }
     try {
       await api.guardarTrabajos(datosToroAsignado([{ animalId: animal.id, toro, semen: sem }], fecha, `Manga · ${jornada}`, datos.info?.ultimaImportacion?.id ?? datos.importaciones[0]?.id ?? null, { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' }));
-      if (toro.trim()) await torosAlCatalogo(datos.toros, [toro], { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' });
+      if (toro.trim()) await torosAlCatalogo(datos.toros, [toro], { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' }, `Manga · ${jornada} · ${fmt(fecha)} · toro asignado a …${animal.eid.slice(-4) || animal.id.slice(-4)}`);
       await recargar();
       setEditando(false);
       setError('');

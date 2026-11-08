@@ -16,6 +16,7 @@ export function indiceToros(toros: Toro[]): IndiceToros {
   for (const t of toros) {
     porClave.set(t.clave, t);
     porClave.set(k(t.nombre), t);
+    for (const otro of t.escritoComo ?? []) { if (!porClave.has(toroKey(otro))) porClave.set(toroKey(otro), t); if (!porClave.has(k(otro))) porClave.set(k(otro), t); }
   }
   const buscar = (nombre: string) => porClave.get(toroKey(nombre)) ?? porClave.get(k(nombre));
   const rgd = (nombre: string) => buscar(nombre)?.rgd ?? '';
@@ -33,8 +34,15 @@ export function indiceToros(toros: Toro[]): IndiceToros {
 export function buscarToro(toros: Toro[], nombre: string): Toro | undefined {
   const n = nombre.trim();
   if (!n) return undefined;
-  return toros.find((t) => t.clave === toroKey(n)) ?? toros.find((t) => k(t.nombre) === k(n));
+  return toros.find((t) => t.clave === toroKey(n)) ?? toros.find((t) => k(t.nombre) === k(n))
+    ?? toros.find((t) => (t.escritoComo ?? []).some((o) => toroKey(o) === toroKey(n) || k(o) === k(n)));
 }
+
+/**
+ * ¿Es un chip (o un número de identificación) y no el nombre de un toro? Pasa cuando el bastón lee un chip con el cursor
+ * en la casilla del toro (08/11/2026: apareció en el catálogo un «toro» que era el chip de una vaca).
+ */
+export const pareceChip = (x: string) => /^\d{8,}$/.test(x.replace(/[\s.-]/g, ''));
 
 /**
  * Lo que hay que guardar para que cada toro tenga el RGD escrito: el cambio si ya está en el catálogo (y su RGD es
@@ -64,7 +72,7 @@ export const nombreToroLimpio = (x: string) => x.replace(/\s*\((?:RGD\s[^)]*|sin
  * Toros escritos en la manga que todavía no están en el catálogo (pedido del 01/11/2026): se agregan solos a
  * REPRODUCCIÓN › Toros, sin RGD. No se repiten por mayúsculas, acentos, espacios ni alias (`toroKey`); «A / B» son dos.
  */
-export function torosNuevos(toros: Toro[], textos: string[], equipo: { cabanaId: string; dispositivoId: string }, cuando: string, nuevoId: () => string): Record<string, string | number | null>[] {
+export function torosNuevos(toros: Toro[], textos: string[], equipo: { cabanaId: string; dispositivoId: string }, cuando: string, nuevoId: () => string, origen = ''): Record<string, string | number | null>[] {
   const out: Record<string, string | number | null>[] = [];
   const vistos = new Set<string>();
   for (const t of textos) {
@@ -72,10 +80,10 @@ export function torosNuevos(toros: Toro[], textos: string[], equipo: { cabanaId:
       const nombre = nombreToroLimpio(parte).replace(/\s+/g, ' ');
       const sinAcento = nombre.normalize('NFD').replace(/[̀-ͯ]/g, '');
       const clave = toroKey(sinAcento);
-      if (clave.length < 2 || /^(SIN|NINGUNO|NO|NA)$/.test(clave) || vistos.has(clave)) continue;
+      if (clave.length < 2 || /^(SIN|NINGUNO|NO|NA)$/.test(clave) || pareceChip(nombre) || vistos.has(clave)) continue;
       vistos.add(clave);
       if (buscarToro(toros, nombre) || buscarToro(toros, sinAcento)) continue;
-      out.push({ id: nuevoId(), cabana_id: equipo.cabanaId, clave, nombre, escrito_como: JSON.stringify([nombre]), veces: 0, rgd: null, tipo: 'semen', creado_en: cuando, creado_por: '', dispositivo_id: equipo.dispositivoId, anulado: 0 });
+      out.push({ id: nuevoId(), cabana_id: equipo.cabanaId, clave, nombre, escrito_como: JSON.stringify([nombre]), veces: 0, rgd: null, tipo: 'semen', creado_en: cuando, creado_por: '', dispositivo_id: equipo.dispositivoId, anulado: 0, ...(origen ? { origen } : {}) });
     }
   }
   return out;

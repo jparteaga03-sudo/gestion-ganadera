@@ -156,7 +156,7 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
   const [nota, setNota] = useState('');
   const [errores, setErrores] = useState<string[]>([]);
   const [guardando, setGuardando] = useState(false);
-  const opcionesToro = useMemo(() => datos.toros.map((t) => t.nombre).sort(), [datos.toros]);
+  const opcionesToro = useMemo(() => datos.toros.filter((t) => !t.quitado).map((t) => t.nombre).sort(), [datos.toros]);
 
   const elegirTipo = (t: string) => {
     setTipo(t);

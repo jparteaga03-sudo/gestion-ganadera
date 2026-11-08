@@ -80,6 +80,19 @@ export interface Toro {
   veces: number;
   /** Decisión del 15/10/2026: los toros llevan su RGD en todos los lugares donde aparecen. */
   rgd: string;
+  /** v0.9.27: lo editable del catálogo y de dónde salió. */
+  raza?: string;
+  tipo?: string;
+  nota?: string;
+  /** Otros nombres con que aparece (los del Excel y los anteriores a un cambio de nombre). */
+  escritoComo?: string[];
+  /** Quitado del catálogo (no se borra; se puede volver a poner). */
+  quitado?: boolean;
+  /** De dónde salió: «Manga · IATF N.º 10 · Día 0 · toro asignado a …1097», etc. Vacío en los del Excel. */
+  origen?: string;
+  /** Importación de la que vino (vacío = agregado en la app). */
+  importacionId?: string;
+  creadoEn?: string;
 }
 
 /** Producto sanitario (vacuna, desparasitante, vitamina o mineral, tratamiento o prueba). */
