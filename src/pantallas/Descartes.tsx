@@ -14,14 +14,16 @@ import * as api from '../datos/api.ts';
 import { datosAnotados } from '../datos/convertir.ts';
 import { excelLista, nombreArchivo } from '../datos/exportarSanidad.ts';
 import { excelParaVenta } from '../datos/exportarVenta.ts';
-import { textoEdad } from '../datos/tablaAnimales.ts';
+import type { DatoTabla } from '../datos/tablaAnimales.ts';
+import { datosTabla, textoEdad } from '../datos/tablaAnimales.ts';
 import type { Animal } from '../datos/tipos.ts';
-import type { FilaVenta } from '../datos/venta.ts';
-import { desdeGuardado, guardarDesde, paraVenta, refugadasDe } from '../datos/venta.ts';
+import type { FilaVenta, Incluir } from '../datos/venta.ts';
+import { desdeGuardado, guardarDesde, guardarIncluir, incluirGuardado, listaCompleta, paraVenta, refugadasDe } from '../datos/venta.ts';
 import { num, ordenarConteo } from '../util.ts';
 import type { NombreDibujo, Tarjeta } from '../componentes/Dibujos.tsx';
 import { CabeceraSub, Submodulos } from '../componentes/Dibujos.tsx';
 import { Etiqueta } from '../componentes/Etiqueta.tsx';
+import type { ColumnaTabla } from '../componentes/TablaDatos.tsx';
 import TablaDatos from '../componentes/TablaDatos.tsx';
 import { EditorAnimal } from './editorContexto.ts';
 import { ChipAnimal, textoAnimal } from './Identidad.tsx';
@@ -59,6 +61,7 @@ export default function Descartes({ datos, ir, recargar }: Props) {
   const porId = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
   const v = useMemo(() => paraVenta(datos), [datos.animales, datos.eventos, datos.trabajos, datos.partos, datos.campanas, datos.sanidad, datos.productos, hoy]);
   const refugadas = useMemo(() => refugadasDe(datos, desde), [datos.animales, datos.eventos, datos.trabajos, datos.campanas, desde]);
+  PESOS = useMemo(() => datosTabla(datos), [datos.animales, datos.eventos, datos.trabajos, datos.partos, datos.jornadas, datos.pasadas, hoy]);
   const cuenta = (e: EstadoDescarte) => v.descartes.filter((c) => c.estado === e).length;
 
   const cambiarDesde = (t: string) => {
@@ -66,7 +69,7 @@ export default function Descartes({ datos, ir, recargar }: Props) {
     const f = toDate(t.trim());
     if (f) { setDesdeF(f); guardarDesde(f); }
   };
-  const excelJefe = () => ({ nombre: nombreArchivo('Animales para venta', hoy), datos: excelParaVenta(v, refugadas, desde, porId, hoy) });
+  const excelTodo = () => ({ nombre: nombreArchivo('Animales para venta', hoy), datos: excelParaVenta(v, refugadas, desde, porId, PESOS, hoy) });
   const avisoListo = aviso && <div className="aviso ok" role="status" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span>{aviso}</span><button className="boton chico" onClick={() => setAviso('')}>Cerrar</button></div>;
 
   if (vista === 'hub') {
@@ -86,7 +89,7 @@ export default function Descartes({ datos, ir, recargar }: Props) {
             <span className="muted">Torillos, positivas a brucelosis y descartes que se pueden vender. Los descartes en un protocolo o preñados se ven aparte y no se cuentan para la venta.</span>
           </div>
           <div className="fila" style={{ gap: 8 }}>
-            <BotonExcel texto="Excel para tu jefe" armar={excelJefe} />
+            <BotonExcel texto="Descargar Excel" armar={excelTodo} />
             <button className="boton chico" onClick={() => ir('jornada')}>Ir a la jornada</button>
           </div>
         </div>
@@ -105,10 +108,10 @@ export default function Descartes({ datos, ir, recargar }: Props) {
   return (
     <div className="pagina" style={{ gap: 12 }}>
       <CabeceraSub modulo="Para venta" titulo={sub.t} dibujo={sub.dibujo} color={sub.color} volver={() => setVista('hub')}>
-        <BotonExcel texto="Excel para tu jefe" armar={excelJefe} />
+        <BotonExcel texto="Descargar Excel" armar={excelTodo} />
       </CabeceraSub>
       {avisoListo}
-      {vista === 'lista' && <ListaVenta v={v} hoy={hoy} />}
+      {vista === 'lista' && <ListaVenta v={v} refugadas={refugadas} porId={porId} desde={desde} hoy={hoy} />}
       {vista === 'descartes' && <HojaDescartes v={v} porId={porId} datos={datos} recargar={recargar} editar={editar} alListo={setAviso} />}
       {vista === 'torillos' && <Torillos torillos={v.torillos} hoy={hoy} />}
       {vista === 'brucelosis' && <Brucelosis v={v} hoy={hoy} />}
@@ -117,24 +120,46 @@ export default function Descartes({ datos, ir, recargar }: Props) {
   );
 }
 
-const colAnimal = <T,>(de: (f: T) => Animal | undefined) => ({
-  titulo: 'Animal', valor: (f: T) => { const a = de(f); return a ? textoAnimal(a) : ''; }, celda: (f: T) => { const a = de(f); return a ? <ChipAnimal a={a} /> : '—'; },
-});
+/** Último peso de cada animal (lo fija la pantalla con `datosTabla`, una vez por cambio de datos). */
+let PESOS: Map<string, DatoTabla> = new Map();
+const pesoTxt = (p: number) => num(p, Number.isInteger(p) ? 0 : 1);
 
-function ListaVenta({ v, hoy }: { v: ReturnType<typeof paraVenta>; hoy: string }) {
-  const porGrupo = ordenarConteo(v.lista.flatMap((f) => f.grupos).reduce((m, g) => { m[g] = (m[g] ?? 0) + 1; return m; }, {} as Record<string, number>));
+/** Animal, raza (se paga distinto según la raza) y el último peso con su fecha al lado (pedido del 10/11/2026). */
+const colsAnimal = <T,>(de: (f: T) => Animal | undefined): ColumnaTabla<T>[] => [
+  { titulo: 'Animal', valor: (f: T) => { const a = de(f); return a ? textoAnimal(a) : ''; }, celda: (f: T) => { const a = de(f); return a ? <ChipAnimal a={a} /> : '—'; } },
+  { titulo: 'Raza', valor: (f: T) => de(f)?.raza ?? '' },
+  { titulo: 'Último peso (kg)', num: true, valor: (f: T) => { const p = PESOS.get(de(f)?.id ?? '')?.ultPeso; return p === null || p === undefined ? '' : String(p); }, celda: (f: T) => { const p = PESOS.get(de(f)?.id ?? '')?.ultPeso; return p === null || p === undefined ? <span className="suave">Sin peso</span> : pesoTxt(p); } },
+  { titulo: 'Fecha del peso', valor: (f: T) => PESOS.get(de(f)?.id ?? '')?.fechaPeso ?? '', celda: (f: T) => fmt(PESOS.get(de(f)?.id ?? '')?.fechaPeso ?? null) },
+];
+
+function ListaVenta({ v, refugadas, porId, desde, hoy }: { v: ReturnType<typeof paraVenta>; refugadas: Refugada[]; porId: Map<string, Animal>; desde: string; hoy: string }) {
+  const [inc, setInc] = useState<Incluir>(() => incluirGuardado());
+  const cambiar = (k: keyof Incluir) => { const x = { ...inc, [k]: !inc[k] }; setInc(x); guardarIncluir(x); };
+  const filas = useMemo(() => listaCompleta(v, refugadas, porId, inc), [v, refugadas, porId, inc]);
+  const extra = filas.filter((f) => !f.paraVenta).length;
+  const porGrupo = ordenarConteo(filas.flatMap((f) => f.grupos).reduce((m, g) => { m[g] = (m[g] ?? 0) + 1; return m; }, {} as Record<string, number>));
+  const nProt = v.descartes.filter((c) => c.estado === 'protocolo').length, nPren = v.descartes.filter((c) => c.estado === 'prenada').length;
   return (
     <div className="panel">
-      <span className="muted">Todos los que hoy se pueden vender, sin repetir: {porGrupo.map(([k, n]) => `${k.toLowerCase()} ${num(n)}`).join(' · ') || 'ninguno'}. No entran los descartes que están en un protocolo ni los preñados (sí las positivas a brucelosis aunque estén preñadas).</span>
-      <TablaDatos filas={v.lista} clave={(f) => f.a.id} vacio="No hay animales para venta." columnas={[
-        colAnimal((f: FilaVenta) => f.a),
+      <div className="fila" style={{ gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+        <span className="etiqueta-seccion" style={{ margin: 0 }}>Sumar a la lista</span>
+        <label className="fila" style={{ gap: 6 }}><input type="checkbox" checked={inc.protocolo} onChange={() => cambiar('protocolo')} /> Descartes en protocolo ({num(nProt)})</label>
+        <label className="fila" style={{ gap: 6 }}><input type="checkbox" checked={inc.prenada} onChange={() => cambiar('prenada')} /> Descartes preñadas ({num(nPren)})</label>
+        <label className="fila" style={{ gap: 6 }}><input type="checkbox" checked={inc.refugadas} onChange={() => cambiar('refugadas')} /> Refugadas desde el {fmt(desde)} ({num(refugadas.length)})</label>
+      </div>
+      <span className="muted">
+        Cada animal sale una sola vez, con todos sus grupos y motivos juntos: {porGrupo.map(([k, n]) => `${k.toLowerCase()} ${num(n)}`).join(' · ') || 'ninguno'}.
+        {extra ? ` ${num(filas.length - extra)} se pueden vender hoy; las otras ${num(extra)} (en otro color) todavía no.` : ' Todos se pueden vender hoy (las positivas a brucelosis aunque estén preñadas).'}
+      </span>
+      <TablaDatos filas={filas} clave={(f) => f.a.id} vacio="No hay animales para venta." filaClase={(f) => (f.paraVenta ? '' : f.grupos.includes('Descarte preñada') ? 'fila-prenada' : 'fila-protocolo')} columnas={[
+        ...colsAnimal((f: FilaVenta) => f.a),
+        { titulo: 'Se vende hoy', valor: (f) => (f.paraVenta ? 'Sí' : 'Todavía no'), celda: (f) => (f.paraVenta ? <Etiqueta color={COLOR_ESTADO_DESC.venta}>Sí</Etiqueta> : <Etiqueta color={COLOR_ESTADO_DESC.protocolo}>Todavía no</Etiqueta>) },
         { titulo: 'Grupo', valor: (f) => f.grupos.join(' · ') },
+        { titulo: 'Motivo', valor: (f) => frases(f.motivo), ancho: 320 },
         { titulo: 'Tropa', valor: (f) => f.a.lote },
         { titulo: 'Categoría', valor: (f) => f.a.categoria },
-        { titulo: 'Raza', valor: (f) => f.a.raza },
         { titulo: 'Sexo', valor: (f) => f.a.sexo },
         { titulo: 'Edad', valor: (f) => (f.a.nacimiento ? f.a.nacimiento : ''), celda: (f) => (f.a.nacimiento ? textoEdad(Math.round((Date.parse(hoy) - Date.parse(f.a.nacimiento)) / 864e5)) : '—') },
-        { titulo: 'Motivo', valor: (f) => frases(f.motivo) },
       ]} />
     </div>
   );
@@ -170,11 +195,10 @@ function HojaDescartes({ v, porId, datos, recargar, editar, alListo }: {
         <TablaDatos filas={filas} clave={(c) => c.animalId} vacio="Ninguna en este grupo."
           filaClase={(c) => (c.estado === 'protocolo' ? 'fila-protocolo' : c.estado === 'prenada' ? 'fila-prenada' : '')}
           columnas={[
-            colAnimal((c: SituacionDescarte) => porId.get(c.animalId)),
+            ...colsAnimal((c: SituacionDescarte) => porId.get(c.animalId)),
             { titulo: 'Situación', valor: (c) => TEXTO_ESTADO[c.estado], celda: (c) => sit(c.estado) },
             { titulo: 'Tropa', valor: (c) => porId.get(c.animalId)?.lote ?? '' },
             { titulo: 'Categoría', valor: (c) => porId.get(c.animalId)?.categoria ?? '' },
-            { titulo: 'Raza', valor: (c) => porId.get(c.animalId)?.raza ?? '' },
             { titulo: 'Marcada el', valor: (c) => c.fecha ?? '', celda: (c) => fmt(c.fecha) },
             { titulo: 'Origen', valor: (c) => (c.automatica ? 'Regla automática' : 'Manual') },
             { titulo: 'Trabajo', valor: (c) => (c.automatica && c.trabajo === 'Regla automática' ? '' : c.trabajo) },
@@ -197,7 +221,7 @@ function HojaDescartes({ v, porId, datos, recargar, editar, alListo }: {
         </span>
         {verLiberadas && (
           <TablaDatos filas={v.liberadas} clave={(l) => l.animalId} columnas={[
-            colAnimal((l: (typeof v.liberadas)[number]) => porId.get(l.animalId)),
+            ...colsAnimal((l: (typeof v.liberadas)[number]) => porId.get(l.animalId)),
             { titulo: 'Marcada el', valor: (l) => l.fecha ?? '', celda: (l) => fmt(l.fecha) },
             { titulo: 'Motivo', valor: (l) => l.motivo },
             { titulo: 'Parió el', valor: (l) => l.parto.fecha, celda: (l) => fmt(l.parto.fecha) },
@@ -260,9 +284,8 @@ function Torillos({ torillos, hoy }: { torillos: Animal[]; hoy: string }) {
     <div className="panel">
       <span className="muted">Todos los torillos activos se conservan para venta. Por tropa: {porTropa.map(([k, n]) => `${k}: ${num(n)}`).join(' · ') || '—'}.</span>
       <TablaDatos filas={torillos} clave={(a) => a.id} vacio="No hay torillos activos." columnas={[
-        colAnimal((a: Animal) => a),
+        ...colsAnimal((a: Animal) => a),
         { titulo: 'Tropa', valor: (a) => a.lote },
-        { titulo: 'Raza', valor: (a) => a.raza },
         { titulo: 'Nacimiento', valor: (a) => a.nacimiento ?? '', celda: (a) => fmt(a.nacimiento) },
         { titulo: 'Edad', valor: (a) => (a.nacimiento ? String(Math.round((Date.parse(hoy) - Date.parse(a.nacimiento)) / 864e5)).padStart(6, '0') : ''), celda: (a) => (a.nacimiento ? textoEdad(Math.round((Date.parse(hoy) - Date.parse(a.nacimiento)) / 864e5)) : '—') },
       ]} />
@@ -276,7 +299,7 @@ function Brucelosis({ v, hoy }: { v: ReturnType<typeof paraVenta>; hoy: string }
     <div className="panel">
       <span className="muted">Positivas a brucelosis activas (su última prueba): se sacan del hato cuanto antes, también si están preñadas.</span>
       <TablaDatos filas={v.positivas} clave={(p) => p.a.id} vacio="No hay positivas activas." filaClase={(p) => (p.aislada ? '' : 'fila-baja')} columnas={[
-        colAnimal((p: (typeof v.positivas)[number]) => p.a),
+        ...colsAnimal((p: (typeof v.positivas)[number]) => p.a),
         { titulo: 'Tropa', valor: (p) => p.a.lote },
         { titulo: 'Categoría', valor: (p) => p.a.categoria },
         { titulo: 'Resultado del', valor: (p) => p.fecha ?? '', celda: (p) => fmt(p.fecha) },
@@ -321,7 +344,7 @@ function Refugadas({ l, v, porId, desdeTxt, desde, cambiarDesde, hoy }: {
       <div className="panel">
         <span className="muted">Las que no entraron en el Día 0 (o no se inseminaron o transfirieron ese día) y su motivo. No salen las refugadas por preñez ni las que hoy están preñadas. Una vaca refugada en FIV puede servir para una IATF: fíjate en la columna «Después».</span>
         <TablaDatos filas={filas} clave={(r) => `${r.animalId}|${r.fecha}`} vacio="Ninguna refugada desde esa fecha." columnas={[
-          colAnimal((r: Refugada) => porId.get(r.animalId)),
+          ...colsAnimal((r: Refugada) => porId.get(r.animalId)),
           { titulo: 'Fecha', valor: (r) => r.fecha, celda: (r) => fmt(r.fecha) },
           { titulo: 'Protocolo', valor: (r) => r.programa },
           { titulo: 'IATF o FIV', valor: (r) => TIPO_TXT[r.tipo] },

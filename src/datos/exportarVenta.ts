@@ -6,7 +6,8 @@ import { TEXTO_ESTADO } from '../../packages/reglas/src/venta.ts';
 import { TITULOS_ID, fecha, identificacion } from './exportar.ts';
 import type { Celda } from './exportar.ts';
 import type { Animal } from './tipos.ts';
-import type { Venta } from './venta.ts';
+import type { Venta } from './ventaLista.ts';
+import { listaCompleta } from './ventaLista.ts';
 import type { CeldaX, Estilo, HojaX } from './xlsxEstilo.ts';
 import { libroConEstilo } from './xlsxEstilo.ts';
 
@@ -16,13 +17,22 @@ const contar = (l: string[]) => [...l.reduce((m, k) => m.set(k || 'Sin dato', (m
 /** Las automáticas se agrupan sin sus fechas («3 servicios seguidos sin ternero»). */
 const motivoCorto = (m: string) => frases(m.replace(/\s*\([^)]*\)/g, '').trim() || 'Sin motivo');
 
-function tabla(nombre: string, titulos: string[], filas: { a: Animal | undefined; resto: Celda[] }[], anchos: number[] = []): HojaX {
-  const A: CeldaX[][] = [[...TITULOS_ID, ...titulos]];
-  for (const f of filas) A.push([...identificacion(f.a), ...f.resto]);
-  return { nombre, filas: A, anchos: [18, 16, 10, 8, 14, 12, 18, 12, ...titulos.map((t, i) => anchos[i] ?? Math.max(14, Math.min(40, t.length + 4)))], encabezado: 0, congelarCols: 1, cebra: true, apaisada: true };
+type Pesos = Map<string, { ultPeso: number | null; fechaPeso: string | null }>;
+
+/** Cada hoja: identificación (con la raza), el último peso con su fecha (pedido del 10/11/2026) y sus columnas. */
+function tablaCon(pesos: Pesos) {
+  return (nombre: string, titulos: string[], filas: { a: Animal | undefined; resto: Celda[] }[], anchos: number[] = []): HojaX => {
+    const A: CeldaX[][] = [[...TITULOS_ID, 'Último peso (kg)', 'Fecha del peso', ...titulos]];
+    for (const f of filas) {
+      const p = f.a ? pesos.get(f.a.id) : undefined;
+      A.push([...identificacion(f.a), p?.ultPeso ?? '', fecha(p?.fechaPeso ?? null), ...f.resto]);
+    }
+    return { nombre, filas: A, anchos: [18, 16, 10, 8, 14, 12, 18, 12, 12, 12, ...titulos.map((t, i) => anchos[i] ?? Math.max(14, Math.min(40, t.length + 4)))], encabezado: 0, congelarCols: 1, cebra: true, apaisada: true };
+  };
 }
 
-export function excelParaVenta(v: Venta, refugadas: Refugada[], desde: string, porId: Map<string, Animal>, hoy: string): Uint8Array {
+export function excelParaVenta(v: Venta, refugadas: Refugada[], desde: string, porId: Map<string, Animal>, pesos: Pesos, hoy: string): Uint8Array {
+  const tabla = tablaCon(pesos);
   const R: CeldaX[][] = [];
   const E: (Estilo | undefined)[] = [];
   const fila = (f: CeldaX[], e?: Estilo) => { R.push(f); E.push(e); };
@@ -64,6 +74,9 @@ export function excelParaVenta(v: Venta, refugadas: Refugada[], desde: string, p
 
   const hojas: HojaX[] = [resumen];
   hojas.push(tabla('Lista para venta', ['Grupo', 'Motivo'], v.lista.map((f) => ({ a: f.a, resto: [f.grupos.join(' · '), frases(f.motivo)] })), [28, 50]));
+  // todo junto: cada animal una vez, con todos sus grupos y motivos (también en protocolo, preñadas y refugadas)
+  const todo = listaCompleta(v, refugadas, porId, { protocolo: true, prenada: true, refugadas: true });
+  hojas.push(tabla('Todo junto', ['Se vende hoy', 'Grupo', 'Motivo'], todo.map((f) => ({ a: f.a, resto: [f.paraVenta ? 'Sí' : 'Todavía no', f.grupos.join(' · '), frases(f.motivo)] })), [12, 34, 60]));
   hojas.push(tabla('Descartes', ['Situación', 'Marcada el', 'Trabajo', 'Origen', 'Motivo', 'Motivo reproductivo', 'Qué pasó después', 'Protocolo', 'Parto esperado', 'Revisar'],
     v.descartes.map((c) => ({ a: porId.get(c.animalId), resto: [TEXTO_ESTADO[c.estado], fecha(c.fecha), c.automatica && c.trabajo === 'Regla automática' ? '' : c.trabajo, c.automatica ? 'Regla automática' : 'Manual', c.motivo, c.reproductivo ? 'Sí' : 'No', c.detalle, c.programa, fecha(c.partoEsperado), c.aviso ?? ''] })),
     [34, 12, 22, 16, 44, 12, 50, 18, 14, 30]));

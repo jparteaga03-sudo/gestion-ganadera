@@ -1422,7 +1422,7 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   descarte») pasa a **«Para venta y descartes»** con submódulos: **Lista para venta** (la principal: torillos + positivas a
   brucelosis + descartes listos para venta, sin repetir), **Descartes**, **Torillos** (todos los activos con categoría
   Torillo; los toros no), **Positivas a brucelosis** (última prueba positiva, activas; salen aunque estén preñadas: es la
-  única excepción a «una preñada no se vende») y **Refugadas (posibles descartes)**. «Excel para tu jefe»
+  única excepción a «una preñada no se vende») y **Refugadas (posibles descartes)**. «Descargar Excel»
   (`src/datos/exportarVenta.ts`: hoja Resumen + una hoja por grupo, con el escritor con estilos).
 - **Reglas de los descartes** (`packages/reglas/src/venta.ts`, `situacionDescartes`, con pruebas): la marca de descarte
   sigue aunque después venga una calificación Buena/Regular o un servicio (`marcasDescarte` en descarte.ts; antes
@@ -1455,3 +1455,10 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
 - Recorrido con el inventario real (fuera del repo): importar, pasar historial y sanidad, Para venta (107: 59 torillos, 29
   positivas, 22 descartes), Día 0 en la manga con una candidata calificada Buena (pasa a «En protocolo») y otra refugada por
   cérvix torcido (sale en Refugadas): 0 errores.
+- **v0.9.32 (pedidos del 10/11/2026, tarde):** toda lista de PARA VENTA lleva, junto al animal, **Raza** (se paga distinto
+  según la raza) y **Último peso (kg)** con **Fecha del peso** al lado (`datosTabla` de tablaAnimales.ts; `colsAnimal` en
+  Descartes.tsx); el Excel también, en cada hoja. El botón se llama «Descargar Excel». **Lista para venta** tiene «Sumar a la
+  lista»: descartes en protocolo, descartes preñadas y refugadas desde la fecha elegida (`listaCompleta` en
+  `src/datos/ventaLista.ts`, sin React; lo elegido queda en localStorage `venta-incluir`). Cada animal sale una sola vez con
+  todos sus grupos y motivos juntos (dos refugos + un descarte = una fila); columna «Se vende hoy» (Sí / Todavía no, en
+  otro color). El Excel trae además la hoja «Todo junto» (todo sumado, una fila por animal).

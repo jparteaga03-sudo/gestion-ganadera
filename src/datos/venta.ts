@@ -2,38 +2,16 @@
 // y descartes con su estado — y las refugadas de los protocolos desde una fecha (posibles descartes). Sin React.
 import { ultimaPrueba } from '../../packages/reglas/src/sanidad.ts';
 import { diasEntre, sumarDias } from '../../packages/reglas/src/texto.ts';
-import type { Liberada, Refugada, SituacionDescarte } from '../../packages/reglas/src/venta.ts';
+import type { Refugada } from '../../packages/reglas/src/venta.ts';
 import { esTorillo, refugadasDesde } from '../../packages/reglas/src/venta.ts';
 import type { Datos } from '../App.tsx';
 import { esLoteAislado, esPruebaBrucelosis, indiceSanidad } from '../pantallas/sanidad/comun.tsx';
 import { descartesDe, eventosVenta, hoyVaca, tiposDeProtocolo } from './candidatas.ts';
 import type { Animal } from './tipos.ts';
 
-export interface Positiva {
-  a: Animal;
-  fecha: string | null;
-  dias: number | null;
-  aislada: boolean;
-  ordeno: boolean;
-  prenada: boolean;
-  partoEsperado: string | null;
-}
-
-export interface FilaVenta {
-  a: Animal;
-  /** Torillo, Positiva a brucelosis, Descarte. */
-  grupos: string[];
-  motivo: string;
-}
-
-export interface Venta {
-  torillos: Animal[];
-  positivas: Positiva[];
-  descartes: SituacionDescarte[];
-  liberadas: Liberada[];
-  /** Torillos + positivas + descartes listos para venta, sin repetir. */
-  lista: FilaVenta[];
-}
+export type { FilaVenta, Incluir, Positiva, Venta } from './ventaLista.ts';
+export { listaCompleta } from './ventaLista.ts';
+import type { FilaVenta, Incluir, Positiva, Venta } from './ventaLista.ts';
 
 /** Fecha desde la que se miran las refugadas: la que eligió el dueño (en esta computadora) o hace 90 días. */
 export const CLAVE_DESDE = 'venta-refugadas-desde';
@@ -43,6 +21,16 @@ export function desdeGuardado(hoy: string): string {
 }
 export function guardarDesde(f: string) {
   try { localStorage.setItem(CLAVE_DESDE, f); } catch { /* sin almacenamiento */ }
+}
+
+const CLAVE_INCLUIR = 'venta-incluir';
+/** Qué sumó el dueño a la lista para venta la última vez (en esta computadora); de entrada, solo lo que se vende hoy. */
+export function incluirGuardado(): Incluir {
+  try { const v = JSON.parse(localStorage.getItem(CLAVE_INCLUIR) ?? 'null'); if (v && typeof v === 'object') return { protocolo: !!v.protocolo, prenada: !!v.prenada, refugadas: !!v.refugadas }; } catch { /* sin almacenamiento */ }
+  return { protocolo: false, prenada: false, refugadas: false };
+}
+export function guardarIncluir(x: Incluir) {
+  try { localStorage.setItem(CLAVE_INCLUIR, JSON.stringify(x)); } catch { /* sin almacenamiento */ }
 }
 
 type D = Pick<Datos, 'animales' | 'eventos' | 'trabajos' | 'partos' | 'campanas' | 'sanidad' | 'productos' | 'hoy'>;
@@ -67,7 +55,7 @@ export function paraVenta(d: D): Venta {
     if (!a) return;
     const f = m.get(a.id);
     if (f) { if (!f.grupos.includes(grupo)) f.grupos.push(grupo); if (motivo) f.motivo = [f.motivo, motivo].filter(Boolean).join(' · '); }
-    else m.set(a.id, { a, grupos: [grupo], motivo });
+    else m.set(a.id, { a, grupos: [grupo], motivo, paraVenta: true });
   };
   for (const p of positivas) add(p.a, 'Positiva a brucelosis', p.prenada ? 'Positiva a brucelosis (preñada)' : 'Positiva a brucelosis');
   for (const c of descartes.filter((x) => x.estado === 'venta')) add(porId.get(c.animalId), 'Descarte', c.motivo);
@@ -84,3 +72,4 @@ export function refugadasDe(d: D, desde: string): Refugada[] {
     tipos: tiposDeProtocolo(d.campanas),
   });
 }
+
