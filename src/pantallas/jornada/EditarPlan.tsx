@@ -16,7 +16,7 @@ import { conBaja } from '../../datos/identidad.ts';
 import { PanelSeleccion, useSeleccion } from './ElegirAnimales.tsx';
 import type { Seleccion } from './ElegirAnimales.tsx';
 import { num } from '../../util.ts';
-import { textoEtapa } from '../../../packages/reglas/src/protocolo.ts';
+import { claveEtapa, ordenarDias, protocoloDelPlan, textoEtapa } from '../../../packages/reglas/src/protocolo.ts';
 import { EditorPlan, EditorTrabajos, VerEnManga } from './TipoTrabajo.tsx';
 
 const equipoDe = (datos: Datos) => ({ cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' });
@@ -86,9 +86,16 @@ export function EditarPlanCampana({ datos, campana: c, listo, cancelar }: { dato
     return n ? `Su jornada ya tiene ${num(n)} ${n === 1 ? 'animal pasado' : 'animales pasados'}: lo trabajado ese día queda con esa fecha.` : null;
   };
 
+  // vista previa de la línea de tiempo del protocolo con el plan como está escrito ahora
+  const conJornada = useMemo(() => new Set(jornadas.filter((j) => j.actividades.protocolo).map((j) => claveEtapa(j.actividades.protocolo!))), [jornadas]);
+  const previa = useMemo(() => (c.plan?.protocolo ? protocoloDelPlan(c.plan.protocolo, c.plan.dias, dias, conJornada) : null), [c.plan, dias, conJornada]);
+
   const guardar = async () => {
     setError('');
-    const r = cambiosDelPlan(c.plan?.dias ?? [], dias, jornadas.map((j) => ({ id: j.id, fecha: j.fecha, estado: j.estado, nombre: j.nombre })), pasadas);
+    // 10/11/2026: en un protocolo, la etapa de cada día (línea de tiempo, manga) sigue a lo que se hace ese día
+    const pp = previa;
+    const r = cambiosDelPlan(c.plan?.dias ?? [], pp ? pp.dias : dias, jornadas.map((j) => ({ id: j.id, fecha: j.fecha, estado: j.estado, nombre: j.nombre })), pasadas);
+    if (pp) r.errores.push(...pp.errores);
     if (!nombre.trim()) r.errores.unshift('Escribe el nombre de la campaña.');
     const desde = r.dias.length ? r.dias[0].fecha : toDate(desdeTxt.trim());
     const hasta = r.dias.length > 1 ? r.dias[r.dias.length - 1].fecha : hastaTxt.trim() ? toDate(hastaTxt.trim()) : null;
@@ -97,13 +104,13 @@ export function EditarPlanCampana({ datos, campana: c, listo, cancelar }: { dato
     if (r.errores.length) { setError(r.errores.join(' ')); return; }
     if (cambioA && !cambioA.nueva.size) r.errores.push('La campaña quedaría sin animales: revisa los filtros.');
     if (r.errores.length) { setError(r.errores.join(' ')); return; }
-    const avisos = [...r.confirmar, ...r.avisos, ...(cambioA && (cambioA.entran || cambioA.salen) ? [`Animales de la campaña: entran ${num(cambioA.entran)} y salen ${num(cambioA.salen)} (los que ya pasaron por la manga se quedan).`] : [])];
+    const avisos = [...(pp?.cambios.length ? [`Días del protocolo: ${pp.cambios.join(' ')}`] : []), ...r.confirmar, ...r.avisos, ...(cambioA && (cambioA.entran || cambioA.salen) ? [`Animales de la campaña: entran ${num(cambioA.entran)} y salen ${num(cambioA.salen)} (los que ya pasaron por la manga se quedan).`] : [])];
     if (avisos.length && !window.confirm(`Al guardar el plan:\n\n• ${avisos.join('\n• ')}\n\n¿Guardas los cambios?`)) return;
     setGuardando(true);
     try {
       const cambios = {
         nombre: nombre.trim(), nota: nota.trim(), tropas, desde, hasta: c.estado === 'cerrada' ? c.hasta ?? hasta : hasta,
-        plan: r.dias.length || ver.campos.length || ver.trabajos.length || c.plan?.protocolo ? { ...(c.plan ?? {}), dias: r.dias, ver } : null,
+        plan: r.dias.length || ver.campos.length || ver.trabajos.length || c.plan?.protocolo ? { ...(c.plan ?? {}), dias: r.dias, ver, ...(pp ? { protocolo: pp.protocolo } : {}) } : null,
       };
       if (cambioA && (cambioA.entran || cambioA.salen)) {
         const porAnimal = new Map(miembros.map((m) => [m.animalId, m]));
@@ -150,6 +157,20 @@ export function EditarPlanCampana({ datos, campana: c, listo, cancelar }: { dato
 
       <h2 className="paso">Fechas y qué se hace cada día</h2>
       <EditorPlan datos={datos} dias={dias} setDias={setDias} tropas={tropas} bloqueo={bloqueo} />
+      {previa && (
+        <div className="panel" style={{ padding: 12, gap: 6, display: 'flex', flexDirection: 'column' }}>
+          <span className="etiqueta-seccion">Así queda la línea de tiempo del protocolo</span>
+          <div className="fila" style={{ gap: 8, flexWrap: 'wrap' }}>
+            {ordenarDias(previa.dias.filter((d) => d.prot)).map((d) => (
+              <span key={`${d.fecha}|${claveEtapa(d.prot!)}`} className="pill por" style={{ fontSize: 14, padding: '4px 10px' }}>
+                <span style={{ fontFamily: 'var(--mono)' }}>{fmt(d.fecha)}</span> · <strong>{textoEtapa(d.prot!)}</strong>
+              </span>
+            ))}
+          </div>
+          {previa.dias.some((d) => !d.prot) && <span className="muted" style={{ fontSize: 13 }}>Los días sin Día 0, pre-servicio o día del protocolo, inseminación o transferencia no son días del protocolo: {previa.dias.filter((d) => !d.prot).map((d) => fmt(d.fecha)).join(', ')}.</span>}
+          {previa.errores.length > 0 && <span className="aviso error"><span>{previa.errores.join(' ')}</span></span>}
+        </div>
+      )}
 
       <CambiarAnimales s={sel} hoy={antes.size} abierto={cambiarA} abrir={setCambiarA} cambio={cambioA} fija nota={c.seleccion ? `Se eligieron así: ${c.seleccion}.` : ''} />
 

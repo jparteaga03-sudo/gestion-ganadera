@@ -8,7 +8,7 @@
 import type { Pasada } from './jornada.ts';
 import { REFUGADA, SE_PASO, SIN_APLICAR, TRABAJADA, NO_ASISTIO, etiquetaDia, noAsistio } from './historial.ts';
 import type { Fecha } from './texto.ts';
-import { fmt, sumarDias } from './texto.ts';
+import { diasEntre, fmt, sumarDias } from './texto.ts';
 import type { DiaPlan, TrabajoJornada } from './tipoTrabajo.ts';
 import { nuevoTrabajo } from './tipoTrabajo.ts';
 
@@ -117,6 +117,110 @@ export function diasDePlantilla(pasos: PasoPlantilla[], grupos: GrupoProtocolo[]
 const RANGO_TIPO: Record<TipoEtapa, number> = { preservicio: 0, dia0: 1, dia: 2, inseminacion: 3, transferencia: 3 };
 export function ordenarDias<T extends { fecha: Fecha; prot?: EtapaDia | null }>(l: T[]): T[] {
   return [...l].sort((a, b) => a.fecha.localeCompare(b.fecha) || (RANGO_TIPO[a.prot?.tipo ?? 'dia'] - RANGO_TIPO[b.prot?.tipo ?? 'dia']) || (a.prot?.grupo ?? '').localeCompare(b.prot?.grupo ?? ''));
+}
+
+// ---------------------------------------------------------------- editar el plan de un protocolo (10/11/2026)
+
+const TIPO_DE_SUB: Record<string, TipoEtapa> = { dia0: 'dia0', preservicio: 'dia', inseminacion: 'inseminacion', transferencia: 'transferencia' };
+/** Pre-servicio y día del protocolo son la misma clase de día (solo el check): cambia según caiga antes o después del Día 0. */
+const claseTipo = (t: TipoEtapa): TipoEtapa => (t === 'preservicio' ? 'dia' : t);
+
+/** Qué etapa del protocolo es un día según su trabajo reproductivo (Día 0, día del protocolo, IATF, transferencia); null = ninguna. */
+export function tipoDelDia(d: { trabajos: TrabajoJornada[] }): TipoEtapa | null {
+  const t = d.trabajos.find((x) => x.clase === 'reproductivo' && x.sub in TIPO_DE_SUB);
+  return t ? TIPO_DE_SUB[t.sub] : null;
+}
+
+export interface PlanDeProtocolo<T extends DiaPlan> {
+  dias: T[];
+  protocolo: ProtocoloCampana;
+  errores: string[];
+  /** En palabras, los días que cambian de etapa (para confirmar). */
+  cambios: string[];
+}
+
+/**
+ * Al editar el plan de un protocolo, la etapa de cada día (la que se ve en la línea de tiempo y abre la manga) sigue a lo
+ * que se hace ese día. Error de la piloto del 10/11/2026: en la FIV N.º 9 el retiro pasó al 12/11 y la transferencia a un
+ * día nuevo, el 21/11; el plan se guardaba, pero la línea de tiempo seguía con las etapas viejas (el día nuevo no tenía
+ * etapa y el del 12/11 seguía siendo la transferencia).
+ * - Un día que ya se abrió en la manga (`conJornada` = claves de etapa con jornada) conserva su etapa: se le pueden mover
+ *   la fecha y los trabajos extra, pero no cambiar lo que se hace (error).
+ * - Un día que sigue siendo de la misma clase conserva su etapa si es un Día 0 o si el protocolo viene del Excel (así sus
+ *   columnas se siguen reconociendo). Si no, el nombre se rehace con los días desde su Día 0: «Retiro de implantes (Día 8)»
+ *   (si lo que se hace dice retiro), «Día 5», «IATF (Día 10)», «Transferencia (Día 17)»; antes del Día 0, pre-servicio.
+ * - Un día sin trabajo reproductivo del protocolo deja de ser un día del protocolo.
+ * - El Día 0 de cada grupo sale de su día en el plan.
+ */
+export function protocoloDelPlan<T extends DiaPlan & { orig?: Fecha }>(protocolo: ProtocoloCampana, viejo: DiaPlan[], nuevo: T[], conJornada: Set<string> = new Set()): PlanDeProtocolo<T> {
+  const errores: string[] = [];
+  const cambios: string[] = [];
+  const varios = protocolo.grupos.length > 1;
+  type Paso = { d: T; op: EtapaDia | null; tipo: TipoEtapa | null; fija: EtapaDia | null; grupo: string };
+  const pasos: Paso[] = nuevo.map((d) => {
+    const op = (d.orig ? viejo.find((v) => v.fecha === d.orig)?.prot : null) ?? null;
+    const tipo = tipoDelDia(d);
+    let fija: EtapaDia | null = null;
+    if (op && conJornada.has(claveEtapa(op))) {
+      if (!tipo || claseTipo(tipo) !== claseTipo(op.tipo)) errores.push(`El ${fmt(d.fecha)} ya se abrió en la manga como «${textoEtapa(op)}»: no se puede cambiar lo que se hace ese día (sí se le pueden agregar trabajos extra).`);
+      fija = op;
+    } else if (op && tipo && claseTipo(tipo) === claseTipo(op.tipo) && (tipo === 'dia0' || protocolo.deExcel)) fija = op;
+    return { d, op, tipo, fija, grupo: op?.grupo ?? '' };
+  });
+  // el Día 0 de cada grupo (del plan nuevo; si un grupo no tiene, el que tenía)
+  const dia0 = new Map<string, Fecha>();
+  for (const g of protocolo.grupos) dia0.set(varios ? g.nombre : '', g.dia0);
+  const d0s = pasos.filter((p) => (p.fija ?? (p.tipo ? { tipo: p.tipo } : null))?.tipo === 'dia0');
+  const vistos = new Set<string>();
+  for (const p of [...d0s].sort((a, b) => a.d.fecha.localeCompare(b.d.fecha))) {
+    if (!p.fija && !p.op && varios) p.grupo = protocolo.grupos.find((g) => !vistos.has(g.nombre))?.nombre ?? '';
+    if (!vistos.has(p.grupo)) { vistos.add(p.grupo); dia0.set(p.grupo, p.d.fecha); }
+  }
+  // el grupo de un día nuevo: el del último Día 0 hasta esa fecha
+  const grupoDe = (f: Fecha): string => [...dia0.entries()].filter(([, x]) => x <= f).sort((a, b) => b[1].localeCompare(a[1]))[0]?.[0]
+    ?? [...dia0.entries()].sort((a, b) => a[1].localeCompare(b[1]))[0]?.[0] ?? '';
+  const usadas = new Set(pasos.filter((p) => p.fija).map((p) => claveEtapa(p.fija!)));
+  let nPre = pasos.filter((p) => p.op?.tipo === 'preservicio').length;
+  const out = pasos.map((p): T => {
+    let prot: EtapaDia | null = p.fija;
+    if (!prot && p.tipo) {
+      const grupo = p.op || !varios ? p.grupo : grupoDe(p.d.fecha);
+      const d0 = dia0.get(grupo) ?? null;
+      const n = d0 ? diasEntre(d0, p.d.fecha) : null;
+      const dN = n !== null ? ` (Día ${n})` : '';
+      if (p.tipo === 'dia0') prot = { etapa: 'Día 0', grupo, tipo: 'dia0' };
+      else if (p.tipo === 'inseminacion') prot = { etapa: `IATF${dN}`, grupo, tipo: 'inseminacion' };
+      else if (p.tipo === 'transferencia') prot = { etapa: `Transferencia${dN}`, grupo, tipo: 'transferencia' };
+      else if (n !== null && n < 0) {
+        prot = p.op?.tipo === 'preservicio' ? { ...p.op, grupo: '' } : { etapa: `Pre-servicio ${++nPre}`, grupo: '', tipo: 'preservicio' };
+      } else {
+        const texto = [p.d.detalle, ...p.d.trabajos.filter((t) => t.clase === 'reproductivo').map((t) => t.detalle ?? '')].join(' ');
+        const etapa = n === null ? p.op?.etapa ?? 'Día del protocolo' : /retiro/i.test(texto) ? `Retiro de implantes (Día ${n})` : `Día ${n}`;
+        prot = { etapa, grupo, tipo: 'dia' };
+      }
+      // dos días con el mismo nombre: el segundo lleva un número (los servicios y el Día 0 no se repiten: error abajo)
+      if (prot.tipo === 'dia' || prot.tipo === 'preservicio') {
+        let k = 2;
+        const base = prot.etapa;
+        while (usadas.has(claveEtapa(prot))) prot = { ...prot, etapa: `${base} (${k++})` };
+      }
+      usadas.add(claveEtapa(prot));
+    }
+    const igual = !!prot && !!p.op && claveEtapa(prot) === claveEtapa(p.op) && prot.etapa === p.op.etapa;
+    if (!igual && (prot || p.op)) cambios.push(prot ? `${fmt(p.d.fecha)}: ${p.op ? `pasa de «${textoEtapa(p.op)}» a` : 'día nuevo del protocolo,'} «${textoEtapa(prot)}».` : `${fmt(p.d.fecha)}: deja de ser «${textoEtapa(p.op!)}» (no tiene un trabajo del protocolo).`);
+    // el detalle que era el nombre de la etapa sigue al nombre nuevo (lo escrito a mano se respeta)
+    const detalle = prot && p.op && (!p.d.detalle.trim() || p.d.detalle === textoEtapa(p.op)) ? textoEtapa(prot) : prot && !p.d.detalle.trim() ? textoEtapa(prot) : p.d.detalle;
+    return { ...p.d, detalle, prot };
+  });
+  // un solo Día 0 y un solo servicio por grupo
+  const conProt = out.filter((d) => d.prot);
+  for (const t of ['dia0', 'inseminacion', 'transferencia'] as TipoEtapa[]) {
+    const porGrupo = new Map<string, Fecha[]>();
+    for (const d of conProt.filter((x) => x.prot!.tipo === t)) porGrupo.set(d.prot!.grupo, [...(porGrupo.get(d.prot!.grupo) ?? []), d.fecha]);
+    for (const [g, fs] of porGrupo) if (fs.length > 1) errores.push(`Hay ${fs.length} días de ${t === 'dia0' ? 'Día 0' : t === 'inseminacion' ? 'inseminación' : 'transferencia'}${g ? ` en el ${g}` : ''} (${fs.map(fmt).join(', ')}): deja uno solo${t === 'dia0' ? '' : ' o pon otro trabajo en los demás'}.`);
+  }
+  const grupos = protocolo.grupos.map((g) => ({ ...g, dia0: dia0.get(varios ? g.nombre : '') ?? g.dia0 }));
+  return { dias: out, protocolo: { ...protocolo, grupos }, errores, cambios };
 }
 
 /** Lo mínimo de un evento reproductivo para estas reglas (los del Excel y los de la manga). */

@@ -1403,3 +1403,16 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   el texto del PDF no se puede seleccionar). Sale igual que al imprimir, sin el encabezado de fecha del navegador.
 - Rust `nombre_seguro` (guardar_archivo) acepta .xlsx, .pdf y .png (antes todo terminaba en .xlsx: la imagen del resumen
   del hato se guardaba con nombre .png.xlsx en la app de escritorio), con prueba.
+
+## Editar el plan de un protocolo: la línea de tiempo sigue a lo que se hace (10/11/2026; v0.9.30)
+- Error de la piloto (FIV N.º 9): en «Editar el plan» el retiro pasó al 12/11 y la transferencia a un día nuevo (21/11);
+  el plan se guardaba (el editor y «hasta» lo mostraban), pero la línea de tiempo seguía con las etapas viejas: cada día
+  guarda su etapa en `prot` y el editor solo cambiaba fecha, detalle y trabajos (el día nuevo no tenía `prot`).
+- `protocoloDelPlan` (protocolo.ts, con prueba) se aplica al guardar el plan de una campaña con protocolo: la etapa de
+  cada día sale de su trabajo reproductivo (`tipoDelDia`: Día 0, pre-servicio o día del protocolo, inseminación,
+  transferencia; sin ninguno, deja de ser día del protocolo). Se conserva la etapa de un Día 0, de un día que ya se abrió
+  en la manga (si se le cambia lo que se hace: error) y, en un protocolo del Excel, la de un día de la misma clase. Las
+  demás se nombran por los días desde su Día 0: «Retiro de implantes (Día N)» (si lo que se hace dice retiro), «Día N»,
+  «IATF (Día N)», «Transferencia (Día N)»; antes del Día 0, «Pre-servicio K». Un solo Día 0 y un solo servicio por grupo;
+  el Día 0 de cada grupo (`protocolo.grupos`) sigue a su día. Al guardar se confirma qué días cambian de etapa.
+- «Editar el plan» muestra debajo de los días «Así queda la línea de tiempo del protocolo» (vista previa con los errores).

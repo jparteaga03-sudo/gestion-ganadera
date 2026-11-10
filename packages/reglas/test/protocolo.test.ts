@@ -6,6 +6,7 @@ import {
   porQueNoEsDelDia, protocoloDesdeExcel, situacionesDia0,
 } from '../src/protocolo.ts';
 import type { Pasada } from '../src/jornada.ts';
+import type { DiaPlan } from '../src/tipoTrabajo.ts';
 
 const P = 'IATF N.º 8 (2026)';
 let n = 0;
@@ -190,4 +191,50 @@ test('tipo de semen: en el toro asignado, la pasada y el servicio (06/11/2026)',
   assert.equal(sv.datos?.semen, 'Sexado');
   assert.match(sv.nota, /Semen sexado · Inseminó: Juan/);
   assert.equal(semenDelServicio({ detalle: 'Grupo 1 · Semen sexado · Inseminó: Juan' }), 'Sexado');
+});
+
+test('editar el plan de un protocolo: la etapa de cada día sigue a lo que se hace (10/11/2026, FIV N.º 9)', async () => {
+  const { diaDeEtapa, protocoloDelPlan, ordenarDias, RETIRO_IMPLANTES } = await import('../src/protocolo.ts');
+  const { nuevoTrabajo } = await import('../src/tipoTrabajo.ts');
+  const prot = { tipo: 'FIV' as const, programa: 'FIV N°9 (GENEVITRO)', deExcel: false, grupos: [{ nombre: '', dia0: '2026-11-04' }] };
+  const viejo = [
+    diaDeEtapa({ etapa: 'Día 0', grupo: '', tipo: 'dia0' }, '2026-11-04'),
+    diaDeEtapa({ etapa: RETIRO_IMPLANTES, grupo: '', tipo: 'dia' }, '2026-11-10'),
+    diaDeEtapa({ etapa: 'Transferencia (Día 10)', grupo: '', tipo: 'transferencia' }, '2026-11-12'),
+  ];
+  // el retiro pasa al 12/11 (antes la transferencia) y la transferencia a un día nuevo, el 21/11; el 10/11 se quita
+  const nuevo: (DiaPlan & { orig?: string })[] = [
+    { ...viejo[0], orig: '2026-11-04' },
+    { ...viejo[2], orig: '2026-11-12', trabajos: [{ ...nuevoTrabajo('reproductivo', 'preservicio'), detalle: '(RETIRO+1 ML BENZOATO DE ESTRADIOL+2 ML PROSTAGLANDINA' }] },
+    { fecha: '2026-11-21', detalle: 'TRANSFERENCIA DE EMBRIONES', trabajos: [nuevoTrabajo('reproductivo', 'transferencia')] },
+  ];
+  const r = protocoloDelPlan(prot, viejo, nuevo, new Set(['Día 0|']));
+  assert.deepEqual(r.errores, []);
+  assert.deepEqual(ordenarDias(r.dias.filter((d) => d.prot)).map((d) => [d.fecha, d.prot!.etapa, d.prot!.tipo]), [
+    ['2026-11-04', 'Día 0', 'dia0'],
+    ['2026-11-12', 'Retiro de implantes (Día 8)', 'dia'],
+    ['2026-11-21', 'Transferencia (Día 17)', 'transferencia'],
+  ]);
+  // el detalle que era el nombre de la etapa sigue al nuevo; lo escrito a mano se respeta
+  assert.equal(r.dias[1].detalle, 'Retiro de implantes (Día 8)');
+  assert.equal(r.dias[2].detalle, 'TRANSFERENCIA DE EMBRIONES');
+  assert.equal(r.cambios.length, 2);
+
+  // un día ya abierto en la manga no cambia de etapa
+  const r2 = protocoloDelPlan(prot, viejo, [{ ...viejo[0], orig: '2026-11-04', trabajos: [nuevoTrabajo('reproductivo', 'preservicio')] }], new Set(['Día 0|']));
+  assert.equal(r2.errores.length, 1);
+  assert.equal(r2.dias[0].prot!.etapa, 'Día 0');
+
+  // mover el Día 0 cambia el Día 0 del grupo; dos transferencias en el mismo grupo es un error
+  const r3 = protocoloDelPlan(prot, viejo, [
+    { ...viejo[0], fecha: '2026-11-05', orig: '2026-11-04' },
+    { ...viejo[2], orig: '2026-11-12' },
+    { fecha: '2026-11-21', detalle: '', trabajos: [nuevoTrabajo('reproductivo', 'transferencia')] },
+  ]);
+  assert.equal(r3.protocolo.grupos[0].dia0, '2026-11-05');
+  assert.equal(r3.errores.length, 1);
+
+  // un día sin trabajo del protocolo deja de serlo
+  const r4 = protocoloDelPlan(prot, viejo, [{ ...viejo[0], orig: '2026-11-04' }, { ...viejo[1], orig: '2026-11-10', trabajos: [nuevoTrabajo('pesaje', 'pesaje')] }]);
+  assert.equal(r4.dias[1].prot, null);
 });
