@@ -78,6 +78,12 @@ export interface InfoInfertilidad {
   abortos: Fecha[];
   /** Servicios improductivos seguidos hasta hoy (los últimos) y sus fechas. */
   racha: Fecha[];
+  /**
+   * v0.9.31: la última racha que llegó a SERVICIOS_DESCARTE. Una preñez posterior corta la racha pero NO esta marca
+   * (decisión del 10/11/2026: la candidata sigue en la hoja de descartes, como preñada, hasta parir un ternero vivo);
+   * solo un ternero nacido de un servicio posterior la borra.
+   */
+  marcada?: Fecha[];
 }
 
 /**
@@ -101,20 +107,25 @@ export function infertilidad(evs: EvInf[], nacimientos: Map<string, Fecha[]>, ab
     const nac = (nacimientos.get(animal) ?? []).slice().sort();
     const diags = l.filter((e) => (e.tipo === 'diagnostico' || e.tipo === 'control') && !esAborto(e.resultado));
     let racha: Fecha[] = [];
+    let marcada: Fecha[] = [];
     servs.forEach((s, i) => {
       const f = s.fecha!;
       const sig = servs[i + 1]?.fecha ?? null;
       const hasta = sig ?? hoy;
-      if (nac.some((n) => { const d = diasEntre(f, n); return d >= 250 && d <= 310; })) { racha = []; return; }
+      if (nac.some((n) => { const d = diasEntre(f, n); return d >= 250 && d <= 310; })) { racha = []; marcada = []; return; }
       const abortoDespues = abortos.some((a) => a > f && diasEntre(f, a) <= 300 && (!sig || a <= sig));
       const vaciaDespues = diags.some((d) => (d.vieneDe === s.id || (d.fecha! > sumarDias(f, 20) && d.fecha! <= hasta)) && esVacia(d.resultado));
       const prenadaDespues = diags.some((d) => (d.vieneDe === s.id || (d.fecha! > sumarDias(f, 20) && d.fecha! <= hasta)) && esPrenada(d.resultado));
       const reServida = !!sig && diasEntre(f, sig) < 250;
-      if (abortoDespues || (vaciaDespues && !prenadaDespues) || (reServida && !prenadaDespues)) { racha = [...racha, f]; return; }
+      if (abortoDespues || (vaciaDespues && !prenadaDespues) || (reServida && !prenadaDespues)) {
+        racha = [...racha, f];
+        if (racha.length >= SERVICIOS_DESCARTE) marcada = racha;
+        return;
+      }
       if (prenadaDespues) { racha = []; return; }
       // sin ningún dato: todavía no se sabe (no suma ni corta)
     });
-    if (abortos.length || racha.length) out.set(animal, { abortos, racha });
+    if (abortos.length || racha.length || marcada.length) out.set(animal, { abortos, racha, ...(marcada.length ? { marcada } : {}) });
   }
   return out;
 }
@@ -137,9 +148,11 @@ export function candidatasAutomaticas(info: Map<string, InfoInfertilidad>, activ
     const m: string[] = [];
     let fecha: Fecha | null = null;
     if (x.abortos.length >= ABORTOS_DESCARTE) { m.push(`${x.abortos.length} abortos (${x.abortos.map(fmt).join(', ')})`); fecha = x.abortos[x.abortos.length - 1]; }
-    if (x.racha.length >= SERVICIOS_DESCARTE) {
-      m.push(`${x.racha.length} servicios seguidos sin ternero (${x.racha.map(fmt).join(', ')})`);
-      const u = x.racha[x.racha.length - 1];
+    // la racha de hoy o, si una preñez la cortó, la última que llegó al límite (sigue hasta que nazca un ternero)
+    const r = x.racha.length >= SERVICIOS_DESCARTE ? x.racha : (x.marcada ?? []);
+    if (r.length >= SERVICIOS_DESCARTE) {
+      m.push(`${r.length} servicios seguidos sin ternero (${r.map(fmt).join(', ')})`);
+      const u = r[r.length - 1];
       if (!fecha || u > fecha) fecha = u;
     }
     if (m.length) out.push({ animalId: animal, fecha, trabajo: 'Regla automática', motivo: m.join(' · ') });

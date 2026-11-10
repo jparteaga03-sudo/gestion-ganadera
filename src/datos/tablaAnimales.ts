@@ -9,6 +9,7 @@ import { diasEntre, fmt } from '../../packages/reglas/src/texto.ts';
 import { toroAsignado } from '../../packages/reglas/src/toroAsignado.ts';
 import type { Datos } from '../App.tsx';
 import { candidatasDe, infertilidadDe } from './candidatas.ts';
+import { TEXTO_ESTADO } from '../../packages/reglas/src/venta.ts';
 import type { Animal, EventoRepro, EventoTrabajo } from './tipos.ts';
 
 export interface DatoTabla {
@@ -127,7 +128,7 @@ export function datosTabla(d: D): Map<string, DatoTabla> {
       hijos: !h || h.vivos + h.muertos === 0 ? '' : [`${h.vivos} ${h.vivos === 1 ? 'vivo' : 'vivos'}`, h.muertos ? `${h.muertos} ${h.muertos === 1 ? 'muerto' : 'muertos'}` : ''].filter(Boolean).join(' · '),
       abortos: i ? i.abortos.length : hembra ? 0 : null,
       sinTernero: i ? i.racha.length : hembra ? 0 : null,
-      candidata: cand.get(a.id)?.motivo ?? '',
+      candidata: (() => { const c = cand.get(a.id); return c ? c.motivo + (c.estado !== 'venta' ? ` (${TEXTO_ESTADO[c.estado]})` : '') : ''; })(),
       toroAsignado: toro?.toro ?? '',
       ultCalif: calif ? `${calif.texto}${calif.fecha ? ' · ' + fmt(calif.fecha) : ''}` : '',
       ultMangaFecha: mg?.fecha ?? null,

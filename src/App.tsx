@@ -44,7 +44,7 @@ export type Pantalla = 'inicio' | 'jornada' | 'animales' | 'reproduccion' | 'san
 /** Título de cada pantalla (las migas de la cabecera), como en el lienzo. */
 export const TITULOS: Record<Pantalla, string> = {
   inicio: 'Inicio', jornada: 'Jornada de trabajo', animales: 'Animales', reproduccion: 'Reproducción', sanidad: 'Sanidad', pesajes: 'Pesajes',
-  bajas: 'Muertes, descartes y ventas', descartes: 'Candidatas a descarte', leche: 'Producción lechera', asocebu: 'ASOCEBÚ', nacimientos: 'Nacimientos', calendario: 'Calendario de trabajo', importar: 'Importar el Excel', asistencias: 'Asistencias',
+  bajas: 'Muertes, descartes y ventas', descartes: 'Para venta y descartes', leche: 'Producción lechera', asocebu: 'ASOCEBÚ', nacimientos: 'Nacimientos', calendario: 'Calendario de trabajo', importar: 'Importar el Excel', asistencias: 'Asistencias',
 };
 
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -422,7 +422,7 @@ export default function App() {
         {!cargando && pantalla === 'pesajes' && <Pesajes datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'bajas' && <Bajas datos={datos} ir={ir} />}
         {!cargando && pantalla === 'asistencias' && <Asistencias datos={datos} ir={ir} />}
-        {!cargando && pantalla === 'descartes' && <Descartes datos={datos} ir={ir} />}
+        {!cargando && pantalla === 'descartes' && <Descartes datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'asocebu' && <Asocebu datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'nacimientos' && <Nacimientos datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'calendario' && <Calendario datos={datos} ir={ir} />}

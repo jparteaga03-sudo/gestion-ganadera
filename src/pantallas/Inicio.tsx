@@ -114,11 +114,12 @@ export default function Inicio({ datos, ir, recargar }: Props) {
     const asoPend = datos.asocebu.filter((r) => r.estadoRegistro === 'Pendiente' || r.estadoRegistro === 'Sin evaluación').length;
     const asoRech = datos.asocebu.filter((r) => r.estadoRegistro === 'Descarte').length;
     const candDesc = (() => { const ids = new Set(activos.map((a) => a.id)); return candidatasDe(datos, (id) => ids.has(id)); })();
-    const descartes = candDesc.length;
+    const descartes = candDesc.filter((x) => x.estado === 'venta').length;
+    const descartesEspera = candDesc.length - descartes;
     const descartesRevisar = candDesc.filter((x) => x.aviso).length;
     const abiertas = datos.jornadas.filter((j) => j.estado === 'abierta').sort((x, y) => y.fecha.localeCompare(x.fecha));
     const resJor = abiertas.map((j) => ({ j, r: resumirJornada(j, datos.pasadas, datos.animales) }));
-    return { hembras, machos, prenadas, lotes, parir, parirGrupos, reg, conRegistro, san30, pes30, ref, enOrdeno, pendDiag, bajasAnio, asoPend, asoRech, abiertas, resJor, descartes, descartesRevisar };
+    return { hembras, machos, prenadas, lotes, parir, parirGrupos, reg, conRegistro, san30, pes30, ref, enOrdeno, pendDiag, bajasAnio, asoPend, asoRech, abiertas, resJor, descartes, descartesEspera, descartesRevisar };
   }, [activos, animales, datos, hoy, hace30, en30]);
   const maxLote = Math.max(1, ...c.lotes.map((x) => x[1]));
   const COLR = { A: '#1E7A4C', P: '#C98A12', R: '#B42318', L: '#2F6FC0', S: '#bcc7d3' };
@@ -127,7 +128,7 @@ export default function Inicio({ datos, ir, recargar }: Props) {
     { t: 'Animales', dibujo: 'vaca', n: `${num(activos.length)} activos · ${num(c.lotes.length)} tropas`, color: '#1c5d7a', ir: () => ir('animales'), ...listo },
     { t: 'Calendario de trabajo', dibujo: 'calendario', n: 'Campañas, protocolos, partos y plazos', color: '#1F4E9A', ir: () => ir('calendario'), ...listo },
     { t: 'Jornadas y campañas', dibujo: 'campana-trabajo', n: `${num(datos.jornadas.length)} jornadas · ${num(datos.campanas.length)} campañas`, color: '#1E7A4C', ir: () => ir('jornada', 'lista'), ...listo },
-    { t: 'Candidatas a descarte', dibujo: 'descarte', n: `${num(c.descartes)} marcadas en la manga${c.descartesRevisar ? ` · ${num(c.descartesRevisar)} parieron hace poco: revisar` : ''}`, color: '#B42318', ir: () => ir('descartes'), ...listo },
+    { t: 'Para venta y descartes', dibujo: 'descarte', n: `${num(c.descartes)} descartes para venta${c.descartesEspera ? ` · ${num(c.descartesEspera)} en protocolo o preñadas` : ''}${c.descartesRevisar ? ` · ${num(c.descartesRevisar)} parieron hace poco: revisar` : ''}`, color: '#B42318', ir: () => ir('descartes'), ...listo },
     { t: 'Sanidad', dibujo: 'jeringa', n: `${num(c.san30)} aplicaciones en 30 días${c.ref.length ? ` · ${num(c.ref.length)} refuerzos tocan` : ''}`, color: '#1E7A4C', ir: () => ir('sanidad'), ...listo },
     { t: 'Reproducción', dibujo: 'pajuela', n: `${num(c.prenadas)} preñadas · ${num(c.pendDiag)} servidas sin diagnóstico`, color: '#2F6FC0', ir: () => ir('reproduccion'), ...listo },
     { t: 'Producción lechera', dibujo: 'leche', n: `${num(c.enOrdeno)} en ordeño`, color: '#15807A', ir: () => ir('leche'), ...listo },

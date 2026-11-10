@@ -15,6 +15,7 @@ import {
 import { prenezDe } from '../../datos/gestacionAnimal.ts';
 import { TIPOS_SEMEN, toroAsignado } from '../../../packages/reglas/src/toroAsignado.ts';
 import { candidatasDe, infertilidadDe } from '../../datos/candidatas.ts';
+import { TEXTO_ESTADO } from '../../../packages/reglas/src/venta.ts';
 import { terneroAlPie } from '../../../packages/reglas/src/familia.ts';
 import type { ClaseTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { nuevoTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
@@ -74,7 +75,7 @@ interface Props {
 const horaAhora = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, '0'); return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
 const fmtN = (v: number | null) => (v === null ? '' : num(v, 1).replace(',0', ''));
 /** Por qué no se inseminó o no se transfirió una vaca que vino el día del servicio. */
-const MOTIVOS_NO_SERVIR = ['Sin celo / no respondió', 'Perdió el implante', 'Preñada', 'Enferma o en tratamiento', 'Moco o útero sucio', 'Condición corporal baja', 'Se acabó el semen'];
+const MOTIVOS_NO_SERVIR = ['Sin celo / no respondió', 'Perdió el implante', 'Preñada', 'Enferma o en tratamiento', 'Moco o útero sucio', 'Cérvix torcido', 'Condición corporal baja', 'Se acabó el semen'];
 const datosVacios = (leido: string, por: string, fueraDeLista: boolean): DatosPasada => ({ leido, por, peso: null, cc: null, calif: null, nota: '', noTrab: null, fueraDeLista });
 
 /** Resumen de una pasada en una línea: «Buena · 412 kg · CC 3,5» o «No se trabajó: enferma». */
@@ -743,7 +744,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     if (pos && pos.resultado === 'Positivo') L.push({ t: `Positiva a brucelosis (${fmt(pos.fecha)})${esLoteAislado(a.lote) ? '' : ' · No está en el lote aislado'}`, n: 'rojo' });
     for (const r of retiros.filter((x) => x.animal === a.id)) L.push({ t: `Retiro por ${ixSan.nombre(r.producto)}: ${[r.leche && `leche hasta ${fmt(r.leche)}`, r.carne && `carne hasta ${fmt(r.carne)}`].filter(Boolean).join(' · ')}`, n: 'rojo' });
     const c = candidatas.get(a.id);
-    if (c && !conBaja(a)) L.unshift({ t: `Candidata a descarte desde el ${fmt(c.fecha)} (${c.trabajo}): ${c.motivo}${c.aviso ? ` · ${c.aviso}` : ''}`, n: 'rojo' });
+    // v0.9.31: una candidata en protocolo (última oportunidad) o preñada se avisa en ámbar, con su situación
+    if (c && !conBaja(a)) L.unshift({ t: `Candidata a descarte desde el ${fmt(c.fecha)} (${c.trabajo}): ${c.motivo}${c.estado !== 'venta' ? ` · ${TEXTO_ESTADO[c.estado]}${c.detalle ? ` (${c.detalle})` : ''}` : ''}${c.aviso ? ` · ${c.aviso}` : ''}`, n: c.estado === 'venta' ? 'rojo' : 'ambar' });
     // v0.9.21: casos sanitarios abiertos (hasta que se marquen resueltos)
     for (const c of (infoAnimales(datos).get(a.id)?.casos ?? []).filter(casoAbierto)) L.push({ t: `Caso abierto: ${textoCaso(c, fmt)}${c.nota ? ` · ${c.nota}` : ''}`, n: 'rojo' });
     for (const t of datos.alertas.get(a.id) ?? []) L.push({ t, n: 'ambar' });

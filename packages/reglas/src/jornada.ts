@@ -138,7 +138,7 @@ export const MOTIVOS_NO_TRABAJAR = ['Se escapó de la manga', 'Preñada', 'Enfer
 /** Motivos de refugo (no entra a este servicio; se puede volver a revisar en otro). */
 // Motivos de refugo (pedido del 01/11/2026: sin «Sin cuerpo lúteo», «Problema de útero o vagina» ni «Vieja o sin dientes»;
 // lo guardado con esos motivos se sigue leyendo tal cual).
-export const MOTIVOS_REFUGO = ['Preñada', 'Recién parida', 'Condición corporal baja', 'Ovarios inactivos', 'Anestro profundo', 'Metritis', 'Canal estrecho', 'Enferma o en tratamiento', 'Temperamento peligroso', 'Animal geriátrico'];
+export const MOTIVOS_REFUGO = ['Preñada', 'Recién parida', 'Condición corporal baja', 'Ovarios inactivos', 'Anestro profundo', 'Metritis', 'Cérvix torcido', 'Canal estrecho', 'Enferma o en tratamiento', 'Temperamento peligroso', 'Animal geriátrico'];
 export const MOTIVO_ESCAPO = 'Se escapó de la manga';
 
 /** Motivos de descarte (no sigue en la reproducción: pasa a la lista de candidatas a descarte). */

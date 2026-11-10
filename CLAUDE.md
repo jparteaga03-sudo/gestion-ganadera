@@ -1416,3 +1416,42 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   «IATF (Día N)», «Transferencia (Día N)»; antes del Día 0, «Pre-servicio K». Un solo Día 0 y un solo servicio por grupo;
   el Día 0 de cada grupo (`protocolo.grupos`) sigue a su día. Al guardar se confirma qué días cambian de etapa.
 - «Editar el plan» muestra debajo de los días «Así queda la línea de tiempo del protocolo» (vista previa con los errores).
+
+## PARA VENTA Y DESCARTES (10/11/2026; v0.9.31)
+- Pedido del dueño (su jefe quiere ver todo lo que se puede vender): la pantalla `descartes` (antes «Candidatas a
+  descarte») pasa a **«Para venta y descartes»** con submódulos: **Lista para venta** (la principal: torillos + positivas a
+  brucelosis + descartes listos para venta, sin repetir), **Descartes**, **Torillos** (todos los activos con categoría
+  Torillo; los toros no), **Positivas a brucelosis** (última prueba positiva, activas; salen aunque estén preñadas: es la
+  única excepción a «una preñada no se vende») y **Refugadas (posibles descartes)**. «Excel para tu jefe»
+  (`src/datos/exportarVenta.ts`: hoja Resumen + una hoja por grupo, con el escritor con estilos).
+- **Reglas de los descartes** (`packages/reglas/src/venta.ts`, `situacionDescartes`, con pruebas): la marca de descarte
+  sigue aunque después venga una calificación Buena/Regular o un servicio (`marcasDescarte` en descarte.ts; antes
+  `candidatasDescarte` la sacaba). Cada descarte tiene un estado: **Lista para venta**; **En protocolo: esperando
+  diagnóstico** (entró al Día 0 —protocolo trabajado o calificación «Entra al servicio»— hace 30 días o menos y sin servir,
+  o servida sin diagnóstico); **Preñada: no se vende** (diagnóstico de preñez después de la marca o la ficha preñada). Vacía
+  → vuelve a la venta; no se sirvió el día del servicio o pasaron 30 días sin servicio → vuelve a la venta. **Solo sale del
+  todo al parir un ternero vivo después de la marca y si el motivo es reproductivo** (`MOTIVO_REPRO`: no preña, abortos,
+  servicios sin ternero, anestro, ovarios, metritis, cérvix, canal estrecho, útero o vagina; las reglas automáticas
+  siempre). Con otro motivo (leche, temperamento, habilidad materna, salud hereditaria…) el parto no la saca: vuelve a la
+  venta. Parto con ternero muerto: sigue. En la hoja se ven las tres con color (azul en protocolo, verde preñada) y
+  pestañas para filtrar; «Ver las N que salieron al parir un ternero vivo».
+- Lo que el dueño anota a mano (eventos_trabajo, sin migración ni Rust, origen «Manga · Para venta y descartes»):
+  `descarteClase` (texto Sí/No: el motivo es reproductivo o no; manda sobre la regla) y `descarteQuitado` («Ya no es
+  descarte», con motivo; una marca nueva posterior la vuelve a poner). Ambos en `TIPOS_FUERA_DE_PESAJES`.
+- Candidatas automáticas: `infertilidad` guarda `marcada` (la última racha que llegó a 3 servicios sin ternero); una preñez
+  corta la racha pero no la marca, así la candidata sigue (como preñada) hasta que nazca un ternero de un servicio
+  posterior.
+- `candidatasDe` (src/datos/candidatas.ts) = `descartesDe(datos).descartes` (con `estado`, `detalle`, `programa`,
+  `partoEsperado`): INICIO cuenta las listas para venta y aparte las en protocolo o preñadas; la manga avisa en rojo (lista
+  para venta) o en ámbar (en protocolo / preñada, con el porqué); la columna «Candidata a descarte» de ANIMALES lleva el
+  estado. `partosConCriaPorMadre`: cría muerta el día que nació (o 1 día después) = ternero muerto.
+- **Refugadas** (`refugadasDesde`): Día 0 refugado (protocolo «Refugada» o calificación «Refugada») y el día del servicio no
+  servida con motivo (no inseminada / no transferida), desde la fecha que elige el dueño (localStorage
+  `venta-refugadas-desde`; si no, hace 90 días). Una por animal y día; sin las refugadas por «Preñada» ni las que hoy están
+  preñadas; solo activas. IATF o FIV por el plan del protocolo (`tiposDeProtocolo`) o el nombre del trabajo; si no se sabe,
+  «Sin especificar». Columna «Después» (entró a otro protocolo o se sirvió) y «En descartes».
+- Motivo nuevo **«Cérvix torcido»** en `MOTIVOS_REFUGO` (Día 0, IATF y FIV) y en los de «no inseminada / no transferida»
+  de la manga.
+- Recorrido con el inventario real (fuera del repo): importar, pasar historial y sanidad, Para venta (107: 59 torillos, 29
+  positivas, 22 descartes), Día 0 en la manga con una candidata calificada Buena (pasa a «En protocolo») y otra refugada por
+  cérvix torcido (sale en Refugadas): 0 errores.

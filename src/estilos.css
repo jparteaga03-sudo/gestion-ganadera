@@ -1571,3 +1571,9 @@ button.linea-preg:hover { background: #fff; }
 .semen-servicio { display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texto-2); }
 .semen-servicio select { height: 34px; border: 2px solid #a7b3c1; border-radius: 8px; padding: 0 6px; font-size: 15px; font-family: inherit; text-transform: none; letter-spacing: 0; color: var(--texto); }
 .toro-asignado-manga select { height: 34px; border: 1px solid var(--borde-fuerte); border-radius: 8px; padding: 0 6px; font: inherit; }
+
+/* v0.9.31 PARA VENTA Y DESCARTES: descartes en protocolo (azul) y preñados (verde), aparte de los listos para venta */
+.tabla tbody tr.fila-protocolo td { background: #edf3fb; }
+.tabla tbody tr.fila-protocolo td:first-child { box-shadow: inset 4px 0 0 #2F6FC0; }
+.tabla tbody tr.fila-prenada td { background: #eef7f1; color: #3d5a48; }
+.tabla tbody tr.fila-prenada td:first-child { box-shadow: inset 4px 0 0 #1E7A4C; }

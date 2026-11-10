@@ -73,3 +73,31 @@ export function candidatasDescarte(eventos: CalifEvento[], activo: (animalId: st
   }
   return r.sort((x, y) => (y.fecha ?? '').localeCompare(x.fecha ?? ''));
 }
+
+/** v0.9.31: evento de trabajo con que el dueño saca a un animal de los descartes («Ya no es descarte», con motivo). */
+export const TIPO_DESCARTE_QUITADO = 'descarteQuitado';
+/** v0.9.31: evento de trabajo con que el dueño dice si el motivo de un descarte es reproductivo (texto «Sí» o «No»). */
+export const TIPO_DESCARTE_CLASE = 'descarteClase';
+
+/**
+ * Marcas de descarte que siguen (v0.9.31, decisión del 10/11/2026): la última calificación DESCARTE de cada animal
+ * (manga, Excel, «Resultado final: Descarte»). A diferencia de `candidatasDescarte`, una calificación Buena / Regular o
+ * un servicio posterior NO la sacan: es su última oportunidad y la hoja de descartes la muestra «En protocolo». Solo la
+ * saca una marca «Ya no es descarte» posterior (`quitadas`: animal → fecha) o la baja (`activo`).
+ */
+export function marcasDescarte(eventos: CalifEvento[], activo: (animalId: string) => boolean, quitadas: Map<string, string> = new Map()): Candidata[] {
+  const ultima = new Map<string, CalifEvento>();
+  for (const e of eventos) {
+    if (e.tipo !== 'calificacion' || e.texto !== 'Descarte') continue;
+    const u = ultima.get(e.animalId);
+    if (!u || (e.fecha ?? '') >= (u.fecha ?? '')) ultima.set(e.animalId, e);
+  }
+  const r: Candidata[] = [];
+  for (const e of ultima.values()) {
+    if (!activo(e.animalId)) continue;
+    const q = quitadas.get(e.animalId);
+    if (q !== undefined && q >= (e.fecha ?? '')) continue;
+    r.push({ animalId: e.animalId, fecha: e.fecha, trabajo: e.trabajo, motivo: e.nota.trim() || 'Sin motivo' });
+  }
+  return r.sort((x, y) => (y.fecha ?? '').localeCompare(x.fecha ?? ''));
+}
