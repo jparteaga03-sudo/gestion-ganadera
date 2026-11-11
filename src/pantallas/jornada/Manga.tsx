@@ -15,6 +15,8 @@ import {
 import { prenezDe } from '../../datos/gestacionAnimal.ts';
 import { TIPOS_SEMEN, toroAsignado } from '../../../packages/reglas/src/toroAsignado.ts';
 import { candidatasDe, infertilidadDe } from '../../datos/candidatas.ts';
+import type { FilaCumplimiento } from '../../datos/cumplimiento.ts';
+import { atrasadasDe } from '../../datos/cumplimiento.ts';
 import { TEXTO_ESTADO } from '../../../packages/reglas/src/venta.ts';
 import { terneroAlPie } from '../../../packages/reglas/src/familia.ts';
 import type { ClaseTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
@@ -188,6 +190,11 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   ), [datos.trabajos, datos.miembros, reproPor, j.fecha, j.campanaId, actual?.id]);
   /** Candidatas a descarte (manuales, de la manga o del Excel): el motivo se ve cada vez que pasan. */
   const candidatas = useMemo(() => new Map(candidatasDe(datos, () => true).map((c) => [c.animalId, c])), [datos.trabajos, datos.eventos, datos.partos, datos.animales]);
+  const atrasadas = useMemo(() => {
+    const m = new Map<string, FilaCumplimiento[]>();
+    for (const p of atrasadasDe(datos)) m.set(p.animalId, [...(m.get(p.animalId) ?? []), p]);
+    return m;
+  }, [datos.trabajos, datos.eventos, datos.partos, datos.animales, datos.hoy]);
   const pasaronHoy = useMemo(() => new Map(suyas.map((p) => [p.animalId, p.hora.slice(0, 5)])), [suyas]);
   const [asoRevisado, setAsoRevisado] = useState<Map<string, Partial<Record<string, { estado: string }>>>>(new Map());
   useEffect(() => { leerAsocebu().then((d) => setAsoRevisado(estadosActuales(d.estados))).catch(() => undefined); }, [datos.animales]);
@@ -748,6 +755,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     if (c && !conBaja(a)) L.unshift({ t: `Candidata a descarte desde el ${fmt(c.fecha)} (${c.trabajo}): ${c.motivo}${c.estado !== 'venta' ? ` · ${TEXTO_ESTADO[c.estado]}${c.detalle ? ` (${c.detalle})` : ''}` : ''}${c.aviso ? ` · ${c.aviso}` : ''}`, n: c.estado === 'venta' ? 'rojo' : 'ambar' });
     // v0.9.21: casos sanitarios abiertos (hasta que se marquen resueltos)
     for (const c of (infoAnimales(datos).get(a.id)?.casos ?? []).filter(casoAbierto)) L.push({ t: `Caso abierto: ${textoCaso(c, fmt)}${c.nota ? ` · ${c.nota}` : ''}`, n: 'rojo' });
+    // v0.9.33: debía parir hace más de 30 días y no tiene parto anotado (hasta que se registre el parto o el aborto)
+    for (const p of atrasadas.get(a.id) ?? []) L.push({ t: `Parto atrasado: debía parir el ${fmt(p.esperado)} (${p.atraso} días) y no tiene parto anotado. ¿Parió, abortó o la cría murió? Anótalo en NACIMIENTOS`, n: 'ambar' });
     for (const t of datos.alertas.get(a.id) ?? []) L.push({ t, n: 'ambar' });
     return L;
   };

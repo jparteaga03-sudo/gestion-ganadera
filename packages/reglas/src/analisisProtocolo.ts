@@ -54,14 +54,14 @@ export function diasPosparto(dia0: Fecha | null, partos: Fecha[]): number | null
 }
 /**
  * Partos estimados (para los días posparto cuando el ternero no está en el inventario): un servicio con diagnóstico de
- * preñez, sin vacía ni aborto después, da un parto a servicio + 283 días (transferencia + 276).
+ * preñez, sin vacía ni aborto después, da un parto a servicio + 290 días (transferencia + 283).
  */
 export function partosEstimados(evs: { id: string; tipo: string; fecha: Fecha | null; resultado: string; vieneDe: string | null }[]): Fecha[] {
   const servs = evs.filter((e) => (e.tipo === 'inseminacion' || e.tipo === 'transferencia') && e.fecha);
   const diags = evs.filter((e) => (e.tipo === 'diagnostico' || e.tipo === 'control') && e.fecha);
   const out: Fecha[] = [];
   for (const s of servs) {
-    const parto = sumarDias(s.fecha!, s.tipo === 'transferencia' ? 276 : 283);
+    const parto = sumarDias(s.fecha!, s.tipo === 'transferencia' ? 283 : 290);
     const pren = diags.find((d) => /^preñ/i.test(d.resultado) && (d.vieneDe === s.id || (d.fecha! > s.fecha! && diasEntre(s.fecha!, d.fecha!) <= 150)));
     if (!pren) continue;
     const perdida = diags.some((d) => d.fecha! > pren.fecha! && d.fecha! < parto && (/abort/i.test(d.resultado) || /^vac/i.test(d.resultado)));

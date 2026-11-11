@@ -31,7 +31,7 @@ test('tipo de registro de la madre', () => {
 test('todas las preñadas, con su servicio; las sin fecha quedan al final', () => {
   const vacas = [
     vaca('a', { partoProbable: '2026-11-10' }),
-    vaca('b', { fechaServicio: '2026-03-01' }), // 283 días → 2026-12-09
+    vaca('b', { fechaServicio: '2026-03-01' }), // 290 días → 2026-12-16
     vaca('c'), // preñada sin fecha
     vaca('d', { estadoRepro: 'Vacía' }),
     vaca('e', { estado: 'Vendido', partoProbable: '2026-11-01' }),
@@ -52,7 +52,7 @@ test('todas las preñadas, con su servicio; las sin fecha quedan al final', () =
   assert.equal(a.razaEsperada, 'Girolando');
   assert.equal(a.faltan, 16);
   const b = l.find((x) => x.a.id === 'b')!;
-  assert.equal(b.fecha, '2026-12-09');
+  assert.equal(b.fecha, '2026-12-16');
   assert.equal(b.metodo, 'IATF');
   assert.equal(b.razaEsperada, 'Gyr', 'sin raza esperada en el servicio queda la de la madre');
   assert.equal(l.find((x) => x.a.id === 'c')!.fecha, null);

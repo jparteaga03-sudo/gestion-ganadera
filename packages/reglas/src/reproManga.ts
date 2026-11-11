@@ -92,7 +92,7 @@ export function reproDeManga(
       // aborto anotado en la manga (trabajo aislado): va al servicio que lo explicaba
       const serv = servs.filter((s) => s.animalId === t.animalId && s.fecha! <= t.fecha!).sort((a, b) => a.fecha!.localeCompare(b.fecha!)).pop() ?? null;
       out.push({
-        id: 'manga-' + t.id, animalId: t.animalId, fecha: t.fecha, tipo: 'control', titulo: 'Aborto (anotado en la manga)', resultado: 'Aborto',
+        id: 'manga-' + t.id, animalId: t.animalId, fecha: t.fecha, tipo: 'control', titulo: t.origen.includes('Cumplimiento de partos') ? 'Aborto (confirmado al revisar los partos)' : 'Aborto (anotado en la manga)', resultado: 'Aborto',
         toro: serv?.toro ?? '', programa: serv ? programaDeServicio(serv, out, programa) : programa, origen: t.origen, vieneDe: serv?.id ?? null,
       });
     } else {

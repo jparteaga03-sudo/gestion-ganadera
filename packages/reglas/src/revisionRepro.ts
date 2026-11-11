@@ -2,7 +2,7 @@
 // - Error de diagnóstico: una vaca diagnosticada VACÍA que pare antes de lo que tarda una gestación (240 días o menos
 //   después del diagnóstico) estaba preñada. Ese «vacía» no es un aborto ni un servicio perdido: el ternero se atribuye
 //   al servicio que cuadra con el parto (IA o monta 265–300 días antes; transferencia 250–295) o, si no hay ninguno, a
-//   un servicio no registrado (monta natural; se estima el parto − 283 días).
+//   un servicio no registrado (monta natural; se estima el parto − 290 días).
 // - Registro imposible: un servicio anotado entre el servicio que la preñó y el parto (la vaca estaba preñada; con la
 //   prostaglandina del protocolo habría abortado). No cuenta en estadísticas, candidatas ni análisis; se puede anular.
 // Reglas puras: no cambian nada guardado; la app muestra los eventos corregidos con su explicación.
@@ -26,7 +26,7 @@ export const GESTACION = { ia: [265, 300] as const, te: [250, 295] as const };
 /** Un parto hasta 240 días después de un diagnóstico vacío = estaba preñada (la gestación más corta es más larga). */
 export const DIAS_PRENADA_SEGURO = 240;
 /** Días que se restan al parto para estimar un servicio no registrado. */
-export const GESTACION_ESTIMADA = 283;
+export const GESTACION_ESTIMADA = 290;
 
 export function cuadraConParto(tipo: string, servicio: Fecha, parto: Fecha): boolean {
   const d = diasEntre(servicio, parto);
@@ -54,7 +54,7 @@ export interface ServicioImposible {
 export interface ServicioNoRegistrado {
   animal: string;
   parto: Fecha;
-  /** Parto − 283 días (aproximado). */
+  /** Parto − 290 días (aproximado). */
   estimado: Fecha;
 }
 

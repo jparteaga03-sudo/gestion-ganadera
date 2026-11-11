@@ -23,7 +23,7 @@ test('el servicio que la preñó: estimada, ficha o hoja de vida', () => {
   const evs = [ev('s1', 'inseminacion', '2026-02-23', 'Inseminada', null, 'El Criador'), ev('d1', 'diagnostico', '2026-03-30', 'Preñada', 's1')];
   const p = prenezActual({ fechaServicio: null, partoProbable: null }, evs, '2026-10-26')!;
   assert.equal(p.servicio, '2026-02-23');
-  assert.equal(p.parto, '2026-12-03');
+  assert.equal(p.parto, '2026-12-10');
   assert.equal(p.metodo, 'IATF');
   assert.equal(p.toro, 'El Criador');
   assert.equal(p.fuente, 'servicio');
@@ -49,7 +49,7 @@ test('la gestación estimada queda en el diagnóstico y al terminar da la fecha 
   assert.equal(e.datos?.servicioEstimado, '2026-05-27');
   const c = cambiosReproDeJornada('2026-10-26', [pas('a', { resultado: 'Preñada', dias: 152 }), pas('b', { resultado: 'Preñada' })], () => ({ estadoRepro: 'Preñada', fechaServicio: null }),
     (id) => (id === 'b' ? { tipo: 'inseminacion', fecha: '2025-01-10' } : null));
-  assert.deepEqual(c.find((x) => x.animalId === 'a'), { animalId: 'a', estadoRepro: 'Preñada', fechaServicio: '2026-05-27', partoProbable: '2027-03-06', que: 'preñada' });
+  assert.deepEqual(c.find((x) => x.animalId === 'a'), { animalId: 'a', estadoRepro: 'Preñada', fechaServicio: '2026-05-27', partoProbable: '2027-03-13', que: 'preñada' });
   // un servicio de hace casi dos años no explica la preñez de hoy
   assert.equal(c.find((x) => x.animalId === 'b')!.fechaServicio, null);
 });

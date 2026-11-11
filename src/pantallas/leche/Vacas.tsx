@@ -98,7 +98,7 @@ export function VacasSecas({ filas, hoy, abrir }: { filas: FilaVaca[]; hoy: Fech
           { titulo: 'Parto probable', valor: (x) => x.v.partoProbable ?? '', celda: (x) => <strong>{fmt(x.v.partoProbable)}</strong> },
           { titulo: 'Días al parto', num: true, valor: (x) => x.v.diasAlParto, celda: (x) => (x.v.diasAlParto === null ? '—' : x.v.diasAlParto < 0 ? `Pasó hace ${num(-x.v.diasAlParto)}` : num(x.v.diasAlParto)), clase: (x) => (x.v.diasAlParto === null ? '' : x.v.diasAlParto < 0 ? 'resultado mal' : x.v.diasAlParto <= 30 ? 'resultado falta' : '') },
         ]} />
-        <span className="suave">Ordenadas de la más próxima al parto a la más lejana. Parto probable: el de su ficha o, si está preñada, 283 días después del servicio.</span>
+        <span className="suave">Ordenadas de la más próxima al parto a la más lejana. Parto probable: el de su ficha o, si está preñada, 290 días después del servicio.</span>
       </div>
       <div className="tarjeta">
         <GraficoBarras titulo="Vacas secas por días al parto" unidad="vacas" color="var(--acento)" barras={[

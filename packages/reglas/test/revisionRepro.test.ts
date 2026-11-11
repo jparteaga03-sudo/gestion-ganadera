@@ -79,12 +79,12 @@ test('servicio anotado mientras estaba preñada: registro imposible', () => {
 test('parto sin servicio que cuadre: servicio no registrado (monta natural), solo si estaba en control', () => {
   const r = revisarRepro([ev('s', 'inseminacion', '2025-11-03'), ev('d', 'diagnostico', '2026-05-27', 'Vacía')], new Map([['v', ['2026-09-24']]]));
   assert.equal(r.sinServicio.length, 1);
-  assert.equal(r.sinServicio[0].estimado, '2025-12-15');
+  assert.equal(r.sinServicio[0].estimado, '2025-12-08');
   assert.equal(r.errores.length, 1);
   assert.equal(r.errores[0].servicio, null);
   // una vaca sin registros (monta natural de siempre): no se avisa
   assert.equal(revisarRepro([], new Map([['v', ['2026-09-24']]])).sinServicio.length, 0);
-  assert.equal(textoServicioDelParto([], '2026-09-24'), 'Servicio no registrado (monta natural, aprox. 15/12/2025)');
+  assert.equal(textoServicioDelParto([], '2026-09-24'), 'Servicio no registrado (monta natural, aprox. 08/12/2025)');
   assert.equal(servicioDelParto([{ tipo: 'inseminacion', fecha: '2025-11-03', toro: 'X' }], '2026-08-15')?.toro, 'X');
 });
 

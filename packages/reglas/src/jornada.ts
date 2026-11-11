@@ -470,7 +470,7 @@ export interface CambioRepro {
 }
 
 /** Días de gestación desde el servicio (inseminación); la transferencia lleva un embrión de 7 días. */
-const GESTACION_DIAS = 283;
+const GESTACION_DIAS = 290;
 const EMBRION_DIAS = 7;
 
 /**

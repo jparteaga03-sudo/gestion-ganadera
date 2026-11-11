@@ -1462,3 +1462,38 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   `src/datos/ventaLista.ts`, sin React; lo elegido queda en localStorage `venta-incluir`). Cada animal sale una sola vez con
   todos sus grupos y motivos juntos (dos refugos + un descarte = una fila); columna «Se vende hoy» (Sí / Todavía no, en
   otro color). El Excel trae además la hoja «Todo junto» (todo sumado, una fila por animal).
+
+## Gestación de 290 días y CUMPLIMIENTO DE PARTOS (11/11/2026; v0.9.33)
+- Respuestas del dueño: **gestación = 290 días** (antes 283); desde la transferencia, **283** (el embrión ya tiene 7 días):
+  `DIAS_GESTACION`, `DIAS_GESTACION_TE`, `diasGestacion(tipo)` en gestacion.ts, usados en la manga (terminar la jornada),
+  la gestación estimada, NACIMIENTOS, leche (secas), ASOCEBÚ (servicio del ternero), análisis del protocolo, campañas y el
+  servicio no registrado (parto − 290). Su Excel calcula FECHA PARTO = FECHA SERVICIO + 283 (las 311 filas): App
+  (`animalesEf`, `partoProbableAjustado`) la muestra como servicio + 290 cuando es exactamente + 283 y no es FIV / TE;
+  no se guarda (lo guardado sigue igual). La planilla acepta 283 o 290 sin avisar. El importador no cambió (paridad Python).
+- NACIMIENTOS › **Cumplimiento de partos** (`src/pantallas/nacimientos/Cumplimiento.tsx`, reglas en
+  `packages/reglas/src/cumplimiento.ts`, datos en `src/datos/cumplimiento.ts` con caché): las preñeces salen de la hoja de
+  vida, no del estado de hoy (una vaca que ya parió sigue contando en su mes). Preñez = servicio (dos a ≤ 5 días = uno)
+  con diagnóstico de preñez (por `vieneDe` o el primero 20+ días después y antes del servicio siguiente), la gestación
+  estimada al palpar (`eventos_trabajo` diagnóstico con `datos.gestacionDias`) o la ficha (preñada con parto probable), sin
+  repetir a ±45 días. El servicio reconstruido desde un parto (`datos.sinServicio`) no cuenta.
+- Resultado de cada una: **parió** (parto del inventario —crías con su madre, en FIV la receptora— o de NACIMIENTOS, juntos
+  si están a ≤ 30 días; entre 60 días antes y 90 después de la fecha y 230+ días después del servicio) con **ternero vivo**
+  o **cría muerta al nacer** (mortinato, o la cría murió el día que nació o al siguiente); **aborto** (anotado, detectado,
+  parto «Aborto» de NACIMIENTOS, salió vacía hasta servicio + 265 o diagnóstico + 245, o **se volvió a servir** antes de
+  fecha − 30 sin parto); **madre con baja** (se ve, no cuenta); **en plazo** (hasta **30 días** después de su fecha);
+  **atrasada** (más de 30 días sin parto anotado, o salió vacía cerca de su fecha sin parto). Las atrasadas **no se cuentan
+  como aborto hasta que el dueño confirma**: «Registrar parto» (formulario de siempre) o «Anotar aborto» (evento `aborto`
+  con origen «Manga · Cumplimiento de partos» → REPRODUCCIÓN «Aborto (confirmado al revisar los partos)»).
+- Pantalla: meses en botones (los últimos 12 y los 3 que vienen, con cuántas debían parir; «Antes…» para los viejos; de
+  entrada el mes pasado), «Entre dos fechas…», «Todas las fechas» y «Trabajos que las preñaron» (varios; se combina con
+  las fechas). Barra de colores, tarjetas que filtran la lista, aviso de atrasadas con «Avisar en la manga» (alerta de
+  manga «Revisar parto…», sin repetir) y «Crear una jornada para revisarlas» (diagnóstico de preñez con esas vacas), la
+  lista (TablaDatos; bajas en rojo) y el desglose por trabajo, método, toro, tropa o raza. «Descargar Excel» (Resumen +
+  Vacas, `src/datos/exportarCumplimiento.ts`).
+- Avisos: INICIO («Partos atrasados: más de 30 días sin parto anotado», atraso de hasta 365 días, `atrasadasDe`) abre
+  NACIMIENTOS en Cumplimiento con ese rango (`ir('nacimientos', 'atrasadas')`; Nacimientos acepta `vistaInicial`), y la
+  manga avisa en ámbar «Parto atrasado: debía parir el …».
+- Con el inventario del 24/10 (copia fuera del repo): 445 preñeces; agosto 48 (19 parieron, 25 abortos —6 por volver a
+  servirse—, 4 atrasadas), septiembre 44 (16, 12, 16), octubre 0 (no hay servicios de enero en ese Excel); 20 atrasadas en
+  el último año. Muchas atrasadas pueden ser terneros que no están enlazados a su madre en el inventario.
+- Sin migración ni cambios en Rust. Recorrido: `scratchpad/cump/rec.py`.

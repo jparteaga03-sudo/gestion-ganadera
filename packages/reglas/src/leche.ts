@@ -305,7 +305,7 @@ export const PICO_HASTA = 105;
 /** Días abiertos: con más de estos días desde el parto y sin servicio ni preñez después, salta la alerta. */
 export const LIMITE_ABIERTOS = 90;
 /** Gestación para estimar el parto probable cuando solo se sabe la fecha de servicio. */
-const GESTACION = 283;
+const GESTACION = 290;
 const TIPOS_SERVICIO = new Set(['inseminacion', 'transferencia', 'monta']);
 
 /** El parto más reciente hasta `hasta` (incluido) entre las fechas conocidas (hijos, NACIMIENTOS, partos). */

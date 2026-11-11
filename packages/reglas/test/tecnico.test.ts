@@ -32,7 +32,7 @@ test('días posparto al Día 0', () => {
 test('parto estimado: servicio con preñez confirmada y sin pérdida', async () => {
   const { partosEstimados } = await import('../src/analisisProtocolo.ts');
   const e = (id: string, tipo: string, fecha: string, resultado = '', vieneDe: string | null = null) => ({ id, tipo, fecha, resultado, vieneDe });
-  assert.deepEqual(partosEstimados([e('s1', 'inseminacion', '2025-06-01'), e('d1', 'diagnostico', '2025-07-10', 'Preñada IATF', 's1')]), ['2026-03-11']);
+  assert.deepEqual(partosEstimados([e('s1', 'inseminacion', '2025-06-01'), e('d1', 'diagnostico', '2025-07-10', 'Preñada IATF', 's1')]), ['2026-03-18']);
   assert.deepEqual(partosEstimados([e('s1', 'inseminacion', '2025-06-01'), e('d1', 'diagnostico', '2025-07-10', 'Preñada', 's1'), e('c', 'control', '2025-12-01', 'Vacía')]), []);
 });
 

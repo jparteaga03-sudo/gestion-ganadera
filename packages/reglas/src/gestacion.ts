@@ -1,12 +1,29 @@
 // Gestación de una vaca preñada (v0.9.8): el servicio que la preñó, la fecha esperada de parto y el tiempo de gestación
 // a la fecha. Cuando no hay fecha de servicio, el veterinario estima la gestación al palpar (en meses o días) y de ahí
-// se calcula una fecha de servicio estimada (fecha de la palpación − gestación) y el parto (servicio + 283 días).
+// se calcula una fecha de servicio estimada (fecha de la palpación − gestación) y el parto (servicio + 290 días).
+// Decisión del 11/11/2026: la gestación es de 290 días (antes 283); desde la transferencia, 283 (el embrión ya tiene 7).
 import type { Fecha } from './texto.ts';
 import { diasEntre, fmt, sumarDias } from './texto.ts';
 
-export const DIAS_GESTACION = 283;
-/** El embrión transferido ya tiene 7 días: parto = transferencia + 276. */
+export const DIAS_GESTACION = 290;
+/** El embrión transferido ya tiene 7 días: parto = transferencia + 283. */
 export const DIAS_EMBRION = 7;
+export const DIAS_GESTACION_TE = DIAS_GESTACION - DIAS_EMBRION;
+/** Gestación desde el servicio: 290 días; desde una transferencia de embrión, 283. */
+export const diasGestacion = (tipo: string): number => (tipo === 'transferencia' ? DIAS_GESTACION_TE : DIAS_GESTACION);
+/** La gestación que usaba la app (y la fórmula del Excel del dueño) hasta el 11/11/2026. */
+export const DIAS_GESTACION_ANTERIOR = 283;
+
+/**
+ * El parto probable de la ficha con la gestación de 290 días: si es exactamente fecha de servicio + 283 (la fórmula del
+ * Excel y de la app hasta el 11/11/2026) y no es FIV ni TE, pasa a servicio + 290. Sin parto probable y preñada: servicio
+ * + 290 (o + 283 en FIV / TE). Lo demás queda como está (el dueño lo escribió así).
+ */
+export function partoProbableAjustado(a: { fechaServicio: Fecha | null; partoProbable: Fecha | null; estadoRepro: string }): Fecha | null {
+  const te = /FIV|\bTE\b|transfer/i.test(a.estadoRepro);
+  if (a.partoProbable && a.fechaServicio && !te && diasEntre(a.fechaServicio, a.partoProbable) === DIAS_GESTACION_ANTERIOR) return sumarDias(a.fechaServicio, DIAS_GESTACION);
+  return a.partoProbable;
+}
 export const DIAS_POR_MES = 30.4;
 
 /**

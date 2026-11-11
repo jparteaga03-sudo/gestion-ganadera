@@ -7,6 +7,7 @@ import { esLoteLecheria } from './familia.ts';
 import type { Fecha } from './texto.ts';
 import { diasEntre, sumarDias } from './texto.ts';
 import { cuadraConParto } from './revisionRepro.ts';
+import { DIAS_GESTACION, DIAS_GESTACION_TE } from './gestacion.ts';
 
 export const TIPOS_PARTO = ['Normal', 'Asistido (distócico)', 'Cesárea', 'Aborto', 'Mortinato', 'Mellizos'];
 /** Sin cría que nazca viva por definición. */
@@ -166,7 +167,7 @@ export function partosEsperados<T extends MadreEsperada>(animales: T[], hoy: Fec
   const r: { a: T; fecha: Fecha; faltan: number }[] = [];
   for (const a of animales) {
     if (a.estado !== 'Activo' || a.sexo === 'Macho') continue;
-    const f = a.partoProbable ?? (a.fechaServicio && /preñ/i.test(a.estadoRepro) ? sumarDias(a.fechaServicio, 283) : null);
+    const f = a.partoProbable ?? (a.fechaServicio && /preñ/i.test(a.estadoRepro) ? sumarDias(a.fechaServicio, /FIV|\bTE\b/i.test(a.estadoRepro) ? DIAS_GESTACION_TE : DIAS_GESTACION) : null);
     if (!f || f < desde || f > hasta) continue;
     r.push({ a, fecha: f, faltan: diasEntre(hoy, f) });
   }
@@ -264,7 +265,7 @@ export function partosPendientes<T extends MadrePendiente>(animales: T[], servic
   for (const a of animales) {
     if (a.estado !== 'Activo' || a.sexo === 'Macho') continue;
     const prenada = /preñ/i.test(a.estadoRepro);
-    const fecha = a.partoProbable ?? (a.fechaServicio && prenada ? sumarDias(a.fechaServicio, 283) : null);
+    const fecha = a.partoProbable ?? (a.fechaServicio && prenada ? sumarDias(a.fechaServicio, /FIV|\bTE\b/i.test(a.estadoRepro) ? DIAS_GESTACION_TE : DIAS_GESTACION) : null);
     if (!prenada && !(fecha && fecha >= limite)) continue;
     const up = ultimoParto.get(a.id);
     if (up && fecha && up >= sumarDias(fecha, -100)) continue; // ya parió esta preñez

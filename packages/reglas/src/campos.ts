@@ -349,7 +349,7 @@ export const CAMPOS_ANIMAL: DefCampoAnimal[] = [
     revisar: (a) => {
       if (a.partoProbable && a.fechaServicio) {
         const d = Math.round((Date.parse(a.partoProbable) - Date.parse(a.fechaServicio)) / 86400000);
-        if (Math.abs(d - 283) > 3) return { aviso: `Del servicio al parto hay ${d} días, no 283: ¿día y mes invertidos?` };
+        if (Math.abs(d - 283) > 3 && Math.abs(d - 290) > 3) return { aviso: `Del servicio al parto hay ${d} días, no 290: ¿día y mes invertidos?` };
       }
       return null;
     },

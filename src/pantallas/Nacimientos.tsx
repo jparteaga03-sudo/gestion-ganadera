@@ -25,22 +25,25 @@ import { Buscador } from './repro/comun.tsx';
 import { BotonExcel } from './sanidad/comun.tsx';
 import { donanteDe, proporcionDeCria, razasPorToro } from '../datos/proporcionCria.ts';
 import PartosPendientes from './nacimientos/Pendientes.tsx';
+import Cumplimiento from './nacimientos/Cumplimiento.tsx';
 
 interface Props {
   datos: Datos;
   ir: (p: Pantalla, alerta?: string) => void;
   recargar: () => Promise<void>;
+  /** «cumplimiento» o «atrasadas» (desde INICIO): abre esa pestaña. */
+  vistaInicial?: string;
 }
 
-type Pestana = 'esperados' | 'registrar' | 'historial' | 'resumen';
+type Pestana = 'esperados' | 'cumplimiento' | 'registrar' | 'historial' | 'resumen';
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const mesTxt = (k: string) => `${MESES[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`;
 const kg = (v: number | null | undefined) => (v === null || v === undefined ? '' : `${num(v, 1).replace(',0', '')} kg`);
 const criaVacia = (raza: string, viva = true): CriaForm => ({ ternero: '', eid: '', sexo: '', peso: '', viva, raza });
 const equipoDe = (datos: Datos) => ({ cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' });
 
-export default function Nacimientos({ datos, ir, recargar }: Props) {
-  const [pestana, setPestana] = useState<Pestana>('esperados');
+export default function Nacimientos({ datos, ir, recargar, vistaInicial }: Props) {
+  const [pestana, setPestana] = useState<Pestana>(vistaInicial === 'cumplimiento' || vistaInicial === 'atrasadas' ? 'cumplimiento' : 'esperados');
   const [plazo, setPlazo] = useState<number | null>(null);
   const [madreId, setMadreId] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{ ok: boolean; t: string } | null>(null);
@@ -74,7 +77,7 @@ export default function Nacimientos({ datos, ir, recargar }: Props) {
         <span className="portada"><Dibujo nombre="parto" tam={40} /></span>
         <div className="titulos">
           <h1>NACIMIENTOS</h1>
-          <span className="muted">Partos pendientes (todas las preñadas, con filtros y planilla para el potrero), registro de cada parto con sus crías y su peso al nacer, y el historial. Fechas probables = servicio + 283 días.</span>
+          <span className="muted">Partos pendientes, cumplimiento de partos (de las que debían parir, cuántas parieron, abortaron o siguen sin parto), registro de cada parto y el historial. Parto probable = servicio + 290 días (283 desde la transferencia).</span>
         </div>
         <div className="acciones-sub">
           <button className="boton chico primario" onClick={() => { setMadreId(null); setPestana('registrar'); }}>+ Registrar un parto</button>
@@ -90,12 +93,14 @@ export default function Nacimientos({ datos, ir, recargar }: Props) {
       </div>
 
       <div className="pestanas" role="tablist">
-        {([['esperados', 'Partos pendientes'], ['registrar', 'Registrar un parto'], ['historial', 'Historial de partos'], ['resumen', 'Nacidos y peso al nacer']] as [Pestana, string][]).map(([p, t]) => (
+        {([['esperados', 'Partos pendientes'], ['cumplimiento', 'Cumplimiento de partos'], ['registrar', 'Registrar un parto'], ['historial', 'Historial de partos'], ['resumen', 'Nacidos y peso al nacer']] as [Pestana, string][]).map(([p, t]) => (
           <button key={p} role="tab" aria-selected={pestana === p} className={pestana === p ? 'activa' : ''} onClick={() => setPestana(p)}>{t}</button>
         ))}
       </div>
 
       {pestana === 'esperados' && <PartosPendientes datos={datos} dias={plazo} setDias={setPlazo} registrar={registrar} />}
+
+      {pestana === 'cumplimiento' && <Cumplimiento datos={datos} registrar={registrar} recargar={recargar} avisar={(ok, t) => setAviso({ ok, t })} inicial={vistaInicial === 'atrasadas' ? 'atrasadas' : undefined} />}
 
       {pestana === 'registrar' && !madre && <ElegirMadre datos={datos} elegir={registrar} />}
       {pestana === 'registrar' && madre && (

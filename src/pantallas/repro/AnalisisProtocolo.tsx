@@ -102,7 +102,7 @@ export function AnalisisProtocolo({ programa, dias, eventos, porId, hoy }: { pro
           { titulo: 'Nota de la calificación', valor: (f) => f.notaCalif },
           { titulo: 'Peso Día 0', num: true, valor: (f) => f.peso, celda: (f) => (f.peso === null ? '—' : `${num(f.peso, 0)} kg`) },
           { titulo: 'CC Día 0', num: true, valor: (f) => f.cc, celda: (f) => (f.cc === null ? '—' : num(f.cc, 1)) },
-          { titulo: 'Días posparto', num: true, valor: (f) => f.posparto, celda: (f) => (f.posparto === null ? <span className="suave">{f.rangoPos}</span> : <>{num(f.posparto)}{f.pospartoAprox && <span className="suave" title="El ternero no está en el inventario: el parto se estima por el servicio que la preñó (+ 283 días)."> aprox.</span>}</>) },
+          { titulo: 'Días posparto', num: true, valor: (f) => f.posparto, celda: (f) => (f.posparto === null ? <span className="suave">{f.rangoPos}</span> : <>{num(f.posparto)}{f.pospartoAprox && <span className="suave" title="El ternero no está en el inventario: el parto se estima por el servicio que la preñó (+ 290 días)."> aprox.</span>}</>) },
           { titulo: 'Toro asignado', valor: (f) => f.toroAsignado },
           ...etapas.map((e) => ({
             titulo: e,

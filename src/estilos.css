@@ -957,6 +957,32 @@ td.resultado.falta { color: var(--ambar); }
 .marca-metodo.iatf { border: 2px solid #2b2b2b; color: #2b2b2b; }
 .marca-metodo.ia, .marca-metodo.te, .marca-metodo.mn { font-weight: 500; color: var(--texto-2); }
 .tabla tr.fila-fiv td:first-child { box-shadow: inset 4px 0 0 #2b2b2b; }
+/* NACIMIENTOS › Cumplimiento de partos (v0.9.33) */
+.meses-cump { display: flex; flex-wrap: wrap; gap: 6px; }
+.meses-cump .boton.activo { background: var(--primario); border-color: var(--primario); color: #fff; }
+.meses-cump .boton.mes { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; height: 40px; line-height: 1.15; min-width: 56px; padding: 2px 8px; }
+.meses-cump .boton:not(.mes) { height: 40px; }
+.cumplimiento .rejilla { grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; }
+.cumplimiento .rejilla .tarjeta.dato { padding: 10px 12px; }
+.meses-cump .boton.mes .n { font-size: 11px; font-weight: 700; opacity: .75; }
+.meses-cump .boton.mes.sin { opacity: .55; }
+.barra-cump { display: flex; height: 26px; border-radius: 6px; overflow: hidden; border: 1px solid var(--borde); }
+.barra-cump .seg { display: flex; align-items: center; justify-content: center; min-width: 4px; font-size: 12px; font-weight: 800; color: #fff; }
+.barra-cump .seg.vivo { background: var(--verde-ok); }
+.barra-cump .seg.muerta { background: #7d5a8c; }
+.barra-cump .seg.aborto { background: var(--rojo); }
+.barra-cump .seg.plazo { background: #8aa4b8; }
+.barra-cump .seg.atrasada { background: var(--ambar); }
+.res-parto { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; background: #eef2f6; color: var(--texto-2); }
+.res-parto.vivo { background: #d1f0df; color: #0f5132; }
+.res-parto.muerta { background: #ece0f1; color: #4b2a5a; }
+.res-parto.aborto { background: var(--rojo-suave); color: var(--rojo-texto); }
+.res-parto.plazo { background: #e3ebf2; color: #2b4a63; }
+.res-parto.atrasada { background: var(--ambar-suave); color: var(--ambar-texto); }
+.res-parto.baja { background: #e8e8e8; color: #555; }
+.aviso-atrasadas { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 8px; background: var(--ambar-suave); color: var(--ambar-texto); border-left: 4px solid var(--ambar); }
+.tabla tr.fila-atrasada td:first-child { box-shadow: inset 4px 0 0 var(--ambar); }
+.tarjeta.dato.verde .valor, .tile.verde .valor { color: var(--verde-ok); }
 /* ---------- v0.9: tablas sin rejilla, píldoras de color como en la manga, ANIMALES como el boceto y «Preguntar» */
 .etq {
   --c: #64748b; display: inline-flex; align-items: center; max-width: 100%; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 700;

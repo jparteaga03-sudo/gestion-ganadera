@@ -100,8 +100,8 @@ test('seca: desde cuándo y cuántos días faltan para el parto probable', () =>
   assert.equal(v.estado, 'seca');
   assert.equal(v.secaDesde, '2026-05-18');
   assert.equal(v.del, null);
-  assert.equal(v.partoProbable, '2026-11-11');
-  assert.equal(v.diasAlParto, 17);
+  assert.equal(v.partoProbable, '2026-11-18');
+  assert.equal(v.diasAlParto, 24);
   assert.equal(v.abiertaMas90, false);
 });
 

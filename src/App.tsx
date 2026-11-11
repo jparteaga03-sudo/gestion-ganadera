@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { alertasDe, contextoAlertas } from '../packages/reglas/src/alertas.ts';
 import { fmt, hoyLocal } from '../packages/reglas/src/texto.ts';
 import { abortosDetectados } from '../packages/reglas/src/infertilidad.ts';
+import { partoProbableAjustado } from '../packages/reglas/src/gestacion.ts';
 import { TIPO_ANULADO, claveAnulacion, revisarRepro, textoErrorDiagnostico, textoImposible } from '../packages/reglas/src/revisionRepro.ts';
 import { nacimientosPorMadre } from './datos/candidatas.ts';
 import { aplicaRepro } from '../packages/reglas/src/campos.ts';
@@ -111,7 +112,7 @@ function conRevisionRepro(l0: EventoRepro[], animales: Animal[], partos: Parto[]
     ...rev.sinServicio.map((x): EventoRepro => ({
       id: `sinserv|${x.animal}|${x.parto}`, animalId: x.animal, importacionId: '', fecha: x.estimado, fechaAprox: true, tipo: 'monta',
       titulo: 'Servicio no registrado (monta natural)', resultado: 'Preñada', toro: '', donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: '', programa: '',
-      detalle: `Parió el ${fmt(x.parto)} y ningún servicio de su hoja de vida cuadra con ese parto: un toro la sirvió sin que se anotara. Fecha estimada (parto − 283 días); padre desconocido`,
+      detalle: `Parió el ${fmt(x.parto)} y ningún servicio de su hoja de vida cuadra con ese parto: un toro la sirvió sin que se anotara. Fecha estimada (parto − 290 días); padre desconocido`,
       vieneDe: null, origen: 'Regla: parto sin servicio registrado', datos: { sinServicio: x.parto },
     })),
   ];
@@ -305,7 +306,10 @@ export default function App() {
     const partosApp = new Map<string, string>();
     for (const p of partos) if (!partosApp.get(p.madreId) || partosApp.get(p.madreId)! < p.fecha) partosApp.set(p.madreId, p.fecha);
     let cambio = false;
-    const l = animales.map((a) => {
+    const l = animales.map((a0) => {
+      // v0.9.33: gestación de 290 días; el parto probable del Excel (servicio + 283) se muestra con 290 (no se guarda)
+      const pp = partoProbableAjustado(a0);
+      const a = pp === a0.partoProbable ? a0 : ((cambio = true), { ...a0, partoProbable: pp });
       if (a.estado !== 'Activo' || !aplicaRepro(a) || /pre/i.test(a.estadoRepro) || !por.has(a.id)) return a;
       const up = [ultimoParto(a, familia, porId), partosApp.get(a.id) ?? null].filter(Boolean).sort().pop() ?? null;
       const p = pendienteConfirmacion(por.get(a.id)!, hoy, up);
@@ -424,7 +428,7 @@ export default function App() {
         {!cargando && pantalla === 'asistencias' && <Asistencias datos={datos} ir={ir} />}
         {!cargando && pantalla === 'descartes' && <Descartes datos={datos} ir={ir} recargar={recargar} />}
         {!cargando && pantalla === 'asocebu' && <Asocebu datos={datos} ir={ir} recargar={recargar} />}
-        {!cargando && pantalla === 'nacimientos' && <Nacimientos datos={datos} ir={ir} recargar={recargar} />}
+        {!cargando && pantalla === 'nacimientos' && <Nacimientos key={'nac-' + filtroAlerta} datos={datos} ir={ir} recargar={recargar} vistaInicial={filtroAlerta} />}
         {!cargando && pantalla === 'calendario' && <Calendario datos={datos} ir={ir} />}
         {!cargando && pantalla === 'leche' && <Leche datos={datos} ir={ir} recargar={recargar} vistaInicial={filtroAlerta} />}
         {!cargando && pantalla === 'jornada' && <JornadaPantalla key={'jornada-' + filtroAlerta} datos={datos} ir={ir} recargar={recargar} recargarManga={recargarManga} vistaInicial={filtroAlerta} />}

@@ -51,7 +51,7 @@ export function MarcaMetodo({ m }: { m: string }) {
 }
 
 /** Lista desplegable con casillas (varias a la vez) y cuántas hay de cada una. */
-function Desplegable({ titulo, opciones, sel, cambiar, nombre = (v) => v }: { titulo: string; opciones: [string, number][]; sel: string[]; cambiar: (v: string[]) => void; nombre?: (v: string) => string }) {
+export function Desplegable({ titulo, opciones, sel, cambiar, nombre = (v) => v }: { titulo: string; opciones: [string, number][]; sel: string[]; cambiar: (v: string[]) => void; nombre?: (v: string) => string }) {
   const [menu, setMenu] = useState<{ x: number; top?: number; bottom?: number; alto: number } | null>(null);
   const [q, setQ] = useState('');
   const vis = opciones.filter(([v]) => !q.trim() || nombre(v).toLowerCase().includes(q.trim().toLowerCase()));

@@ -187,7 +187,7 @@ export function contarHijos<T extends AnimalFamilia>(vaca: T, f: Familia, porId:
 
 /**
  * Método de concepción: FIV cuando hay donante distinta de la madre; si no, el servicio de la madre que corresponde a
- * su nacimiento (inseminación ~ 283 días antes = IA; transferencia = TE); si no se sabe, vacío.
+ * su nacimiento (inseminación ~ 290 días antes = IA; transferencia = TE); si no se sabe, vacío.
  */
 export function metodoConcepcion(a: AnimalFamilia, donanteId: string | undefined, madreId: string | undefined, serviciosMadre: { tipo: string; fecha: string | null }[]): string {
   if (donanteId && donanteId !== madreId) return 'FIV';

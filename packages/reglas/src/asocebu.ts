@@ -401,10 +401,10 @@ export interface GrupoNacimiento {
 const regTxt = (a: AnimalAso) => a.rgd || a.la || a.rgn || (a.areteA ? a.areteA : '');
 const ADULTA = (a: AnimalAso) => a.sexo === 'Hembra' && a.categoria !== 'Lactante' && a.categoria !== 'Destete';
 /** Días de gestación esperados y ventana en que un servicio puede ser el de este ternero. */
-const GESTACION = 283;
+const GESTACION = 290;
 const VENTANA = [240, 320] as const;
 
-/** El servicio de la madre que dio este ternero: el más cercano a 283 días antes, entre 240 y 320 días. */
+/** El servicio de la madre que dio este ternero: el más cercano a 290 días antes, entre 240 y 320 días. */
 export function servicioDelTernero<T extends { fecha: string | null }>(servicios: T[], nacimiento: Fecha): T | null {
   let mejor: T | null = null, dist = Infinity;
   for (const e of servicios) {

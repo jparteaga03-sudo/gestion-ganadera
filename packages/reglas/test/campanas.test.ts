@@ -39,7 +39,7 @@ test('trabajados y no trabajados: la sola asistencia no cuenta', () => {
 });
 
 test('gestación y parto esperado', () => {
-  assert.deepEqual(gestacion('2026-06-01', null, '2026-10-25'), { dias: 146, texto: '4 meses y 24 días', parto: '2027-03-11' });
+  assert.deepEqual(gestacion('2026-06-01', null, '2026-10-25'), { dias: 146, texto: '4 meses y 24 días', parto: '2027-03-18' });
   assert.equal(gestacion(null, '2027-01-10', '2026-10-25')!.parto, '2027-01-10');
   assert.equal(gestacion(null, null, '2026-10-25'), null);
 });

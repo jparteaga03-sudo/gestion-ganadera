@@ -164,11 +164,11 @@ export function seleccionarPorTrabajos(ids: string[], elegidos: TrabajoElegible[
   return ids.filter((id) => (modo === 'trabajados' ? hechos.has(id) : !hechos.has(id)));
 }
 
-/** Días de gestación de una vaca preñada y su fecha esperada de parto (283 días si no hay otra). */
+/** Días de gestación de una vaca preñada y su fecha esperada de parto (290 días si no hay otra). */
 export function gestacion(servicio: Fecha | null, partoProbable: Fecha | null, hoy: Fecha): { dias: number; texto: string; parto: Fecha } | null {
-  const parto = partoProbable ?? (servicio ? sumarDias(servicio, 283) : null);
+  const parto = partoProbable ?? (servicio ? sumarDias(servicio, 290) : null);
   if (!parto) return null;
-  const inicio = servicio ?? sumarDias(parto, -283);
+  const inicio = servicio ?? sumarDias(parto, -290);
   const dias = diasEntre(inicio, hoy);
   if (dias < 0) return null;
   const meses = Math.floor(dias / 30.4);

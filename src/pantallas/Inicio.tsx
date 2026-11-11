@@ -18,6 +18,8 @@ import { colorTropa } from '../colores.ts';
 import { historialSinGrupos, historialViejo } from './Reproduccion.tsx';
 import { LIMITE_ABIERTOS } from '../../packages/reglas/src/leche.ts';
 import { alertasLeche } from './leche/estado.ts';
+import { atrasadasDe } from '../datos/cumplimiento.ts';
+import { TOLERANCIA_PARTO } from '../../packages/reglas/src/cumplimiento.ts';
 import Preguntar from './Preguntar.tsx';
 import { casosAbiertos } from '../datos/infoAnimal.ts';
 import { useAlertasManga } from './jornada/AlertasManga.tsx';
@@ -45,6 +47,7 @@ export default function Inicio({ datos, ir, recargar }: Props) {
   const conAlertas = useMemo(() => animales.filter((a) => (alertas.get(a.id) ?? []).length > 0).length, [animales, alertas]);
   // v0.9 PRODUCCIÓN LECHERA: vacas en su pico productivo y con más de 90 días abiertas
   const lecheAl = useMemo(() => alertasLeche(datos), [datos.trabajos, datos.animales, datos.partos, datos.eventos, hoy]);
+  const atrasadas = useMemo(() => atrasadasDe(datos), [datos.trabajos, datos.animales, datos.partos, datos.eventos, hoy]);
 
   async function respaldar() {
     setRespaldando(true);
@@ -322,10 +325,12 @@ export default function Inicio({ datos, ir, recargar }: Props) {
                 <span className="n" style={{ color: /atrasado|repetido|Paradero/i.test(t) ? '#B42318' : '#C98A12' }}>{num(n)}</span>
               </button>
             ))}
+            {/* v0.9.33 Cumplimiento de partos: atrasadas sin parto anotado (hasta que el dueño confirme) */}
+            {atrasadas.length > 0 && <button className="fila-alerta" onClick={() => ir('nacimientos', 'atrasadas')}><span className="punto" style={{ background: '#C98A12' }} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Partos atrasados: más de {TOLERANCIA_PARTO} días sin parto anotado</span><span className="n" style={{ color: '#C98A12' }}>{num(atrasadas.length)}</span></button>}
             {/* v0.9 PRODUCCIÓN LECHERA */}
             {lecheAl.pico.length > 0 && <button className="fila-alerta" onClick={() => ir('leche', 'pico')}><span className="punto" style={{ background: '#15807A' }} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Leche: vacas en su pico productivo</span><span className="n" style={{ color: '#15807A' }}>{num(lecheAl.pico.length)}</span></button>}
             {lecheAl.abiertas.length > 0 && <button className="fila-alerta" onClick={() => ir('leche', 'abiertas')}><span className="punto" style={{ background: '#B42318' }} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Leche: más de {LIMITE_ABIERTOS} días abiertas</span><span className="n" style={{ color: '#B42318' }}>{num(lecheAl.abiertas.length)}</span></button>}
-            {!porTipo.length && !lecheAl.pico.length && !lecheAl.abiertas.length && <span className="linea muted" style={{ fontSize: 13 }}>Sin alertas.</span>}
+            {!porTipo.length && !lecheAl.pico.length && !lecheAl.abiertas.length && !atrasadas.length && <span className="linea muted" style={{ fontSize: 13 }}>Sin alertas.</span>}
           </div>
         </section>
       </section>
