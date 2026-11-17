@@ -40,7 +40,7 @@ import { ESTADO_PENDIENTE, detallePendiente } from '../../../packages/reglas/src
 import MangaAsocebu from '../asocebu/MangaAsocebu.tsx';
 import { AvisosAlertaManga, BotonAlertaManga } from './AlertasManga.tsx';
 import type { TabHistorial } from './Historiales.tsx';
-import { PasoProtocolo, SelectorDiaManga, situacionDelPrograma } from './Protocolo.tsx';
+import { PasoProtocolo, SelectorDiaManga, fueraDelPrograma, situacionDelPrograma } from './Protocolo.tsx';
 import { porQueNoEsDelDia, textoEtapa } from '../../../packages/reglas/src/protocolo.ts';
 import { AvisoTerneroAlPie, LineaToroAsignado, BloqueCria, BloqueGestacion, LineaAspiracion, LineaGenealogia, LineaProtocolo, PanelHistorial, TABS_HISTORIAL, estadoAsocebu } from './Historiales.tsx';
 import type { Animal, EventoTrabajo } from '../../datos/tipos.ts';
@@ -50,7 +50,7 @@ import { historialSinGrupos } from '../Reproduccion.tsx';
 import { conBaja } from '../Identidad.tsx';
 import { gananciaTxt } from '../pesajes/comun.tsx';
 import { COLOR_CATEGORIA, COLOR_FUNCION, colorRepro, colorTropa } from '../../colores.ts';
-import { cargasDe, hechosAlPasar, nombreCorto, nombreTrabajo, soloCheck, trabajadaEn, trabajosDe, tropaPorPeso, txtRango } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import { cargasDe, hechoEnPasada, hechosAlPasar, listaElegida, nombreCorto, nombreTrabajo, soloCheck, trabajadaEn, trabajosDe, tropaPorPeso, txtRango } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import type { TrabajoJornada } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { cambiosParaGuardar } from '../../datos/convertir.ts';
 import { EditorAnimal } from '../editorContexto.ts';
@@ -207,7 +207,9 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const deLaCampana = useMemo(() => new Set(miembrosCampana.map((m) => m.animalId)), [miembrosCampana]);
   const [avisoDia, setAvisoDia] = useState('');
   useEffect(() => { if (!avisoDia) return; const t = setTimeout(() => setAvisoDia(''), 6000); return () => clearTimeout(t); }, [avisoDia]);
-  const noEsDelDia = (id: string) => (protJ && sitProt && campana ? porQueNoEsDelDia(id, protJ, deLaCampana, sitProt, campana.plan!.dias) : '');
+  // 17/11/2026: las que faltaron a un día anterior o se pasaron a otro protocolo ya no son de este
+  const fueraProt = useMemo(() => (protJ && campana && sitProt ? fueraDelPrograma(datos, campana.plan!.protocolo!.programa, sitProt) : undefined), [protJ, campana, sitProt, datos.eventos]);
+  const noEsDelDia = (id: string) => (protJ && sitProt && campana ? porQueNoEsDelDia(id, protJ, deLaCampana, sitProt, campana.plan!.dias, fueraProt, j.fecha) : '');
   const toros = useMemo(() => indiceToros(datos.toros), [datos.toros]);
   /** Tropas para dividir: las del trabajo y las de la campaña. */
   const tropasManga = useMemo(() => [...new Set([...(dividir?.tropas ?? []), ...(campana?.tropas ?? [])])], [dividir, campana]);
@@ -397,10 +399,12 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     const toroCampana = asignadoA?.toro ?? '';
     const pre = preasignada(a.id);
     const ajena = !!protJ && !conBaja(a) && !enLista(j, a);
+    // 17/11/2026: fuera de la lista elegida (filtros, lista o campaña) viene a tomar asistencia: no se le marca nada solo
+    const soloAsiste = !protJ && !enLista(j, a) && listaElegida(j);
     const p: Pasada = {
       id: nuevoId(), jornadaId: j.id, animalId: a.id, hora: horaAhora(), orden: (suyas[suyas.length - 1]?.orden ?? 0) + 1,
       datos: {
-        ...datosVacios(leido, por, !enLista(j, a)), hechos: ajena ? [] : hechosAlPasar(ts),
+        ...datosVacios(leido, por, !enLista(j, a)), hechos: ajena || soloAsiste ? [] : hechosAlPasar(ts), ...(soloAsiste ? { hechosAMano: true } : {}),
         // día de un protocolo: la que no es de la lista del día (otro grupo, refugada…) queda «vino sin aplicar» (se puede trabajar igual)
         ...(ajena ? { noTrab: { motivo: `No es de este día: ${noEsDelDia(a.id) || 'no está en la lista'}` } } : {}),
         ...(act.servicio && toroCampana && !ajena ? { servicio: { toro: toroCampana, semen: asignadoA?.semen ?? '' } } : {}),
@@ -802,7 +806,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   /** Día 0 calificado Refugo, Preñada o Descarte: no es un ✓ de trabajada. */
   const refugadaEn = (t: TrabajoJornada, x: DatosPasada) => t.datos.includes('calif') && !!x.calif && x.calif !== 'Buena' && x.calif !== 'Regular';
   const tareas = d ? [
-    ...tsA.filter((t) => t.clase !== 'asistencia').map((t) => ({ k: t.id, label: nombreTrabajo(t), modulo: t.clase, hecha: trabajadaEn(t, d) && !refugadaEn(t, d), refugada: refugadaEn(t, d), estado: estadoTrabajo(t, d), aislado: (d.extras ?? []).some((x) => x.id === t.id), check: soloCheck(t) || (t.clase === 'sanitario' && !t.datos.includes('enfermedad') && !t.datos.includes('curacion')) })),
+    ...tsA.filter((t) => t.clase !== 'asistencia').map((t) => ({ k: t.id, label: nombreTrabajo(t), modulo: t.clase, hecha: hechoEnPasada(j, t, d) && !refugadaEn(t, d), refugada: refugadaEn(t, d), estado: estadoTrabajo(t, d), aislado: (d.extras ?? []).some((x) => x.id === t.id), check: soloCheck(t) || (t.clase === 'sanitario' && !t.datos.includes('enfermedad') && !t.datos.includes('curacion')) })),
     { k: 'asis', label: 'Asistencia', modulo: 'Jornada', hecha: true, refugada: false, estado: `Hecho: ${actual!.hora.slice(0, 5)}`, aislado: false, check: false },
   ] : [];
   const pesoAnt = animal ? ultimoPesoAntes((trabajosPor.get(animal.id) ?? []).map((e) => ({ ...e, animal: e.animalId })), j.fecha) : null;
@@ -1021,7 +1025,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   <div key={t.k} className={'tarea' + (t.hecha ? ' hecha' : '') + (t.refugada ? ' refugada' : '') + (t.aislado ? ' aislada' : '') + (t.check ? ' toca' : '')}
                     title={t.check ? (t.hecha ? 'Toca si no se trabajó' : 'Toca si se trabajó') : mayusculaInicial(t.modulo)}
                     role={t.check ? 'button' : undefined} tabIndex={t.check ? 0 : undefined} aria-pressed={t.check ? t.hecha : undefined}
-                    onClick={t.check ? () => { const h = new Set(d.hechos ?? []); if (h.has(t.k)) h.delete(t.k); else h.add(t.k); cambiar(actual, { hechos: [...h] }); } : undefined}>
+                    onClick={t.check ? () => { const h = new Set(d.hechos ?? []); if (h.has(t.k)) h.delete(t.k); else h.add(t.k); cambiar(actual, { hechos: [...h], hechosAMano: true }); } : undefined}>
                     <span className="ico">{t.refugada ? '✕' : t.hecha ? '✓' : i + 1}</span>
                     <span className="label">{t.label}{t.aislado ? <span className="marca-aislado">aislado</span> : null}</span>
                     <span className="estado">{t.estado.replace(/^Hecho: /, '').replace(/^Pendiente · /, '').replace(/^Refugo: /, '')}</span>
@@ -1209,7 +1213,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
             <div className="caja-pasada ambar">
               <span className="t">{d.noTrab!.escapo ? 'Se escapó de la manga' : `No se trabajó: ${d.noTrab!.motivo}`}</span>
               <span className="l">{d.noTrab!.escapo ? 'Queda la asistencia. Si vuelve a pasar hoy, léela de nuevo y se trabaja.' : /^No (inseminada|transferida)/.test(d.noTrab!.motivo) ? 'Queda solo la asistencia. Si fue un error, toca «Sí se trabajó: deshacer».' : 'Queda la asistencia. Para trabajarla igual, toca «Trabajar de todos modos».'}</span>
-              <div><button className="boton chico" onClick={() => { const t = actA.servicio ? toroDe(actual.animalId)?.toro : ''; cambiar(actual, { noTrab: null, ...(actual.datos.hechos?.length ? {} : { hechos: hechosAlPasar(tsA) }), ...(t ? { servicio: { toro: t } } : {}) }); enfocarSiguiente('scan'); }}>{/^No (inseminada|transferida)/.test(d!.noTrab!.motivo) ? 'Sí se trabajó: deshacer' : 'Trabajar de todos modos'}</button></div>
+              <div><button className="boton chico" onClick={() => { const t = actA.servicio ? toroDe(actual.animalId)?.toro : ''; cambiar(actual, { noTrab: null, hechosAMano: true, ...(actual.datos.hechos?.length ? {} : { hechos: hechosAlPasar(tsA) }), ...(t ? { servicio: { toro: t } } : {}) }); enfocarSiguiente('scan'); }}>{/^No (inseminada|transferida)/.test(d!.noTrab!.motivo) ? 'Sí se trabajó: deshacer' : 'Trabajar de todos modos'}</button></div>
             </div>
           )}
           {actual && d && descForm !== null && (

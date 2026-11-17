@@ -7,7 +7,7 @@ import { esServicio, noAsistio, SE_PASO, SIN_APLICAR, REFUGADA, TRABAJADA } from
 import type { Fecha } from './texto.ts';
 import { diasEntre, sumarDias } from './texto.ts';
 import type { ActividadesViejas, PlanCampana } from './tipoTrabajo.ts';
-import { esJornadaDia0, nombreTrabajo, situacionDia0, trabajadaEn } from './tipoTrabajo.ts';
+import { esJornadaDia0, hechoEnPasada, nombreTrabajo, pasadaConTrabajo, situacionDia0 } from './tipoTrabajo.ts';
 
 export interface Campana {
   id: string;
@@ -52,11 +52,11 @@ export interface TrabajoElegible {
 
 /** Una pasada por la manga cuenta como trabajada si no se marcó «No trabajar» ni «Se escapó» (el refugo sí se trabajó). */
 /** Trabajada: se le aplicó algo (la sola asistencia no cuenta). En un Día 0, solo las calificadas Buena o Regular. */
-export const pasadaTrabajada = (p: Pasada, j?: { tipo: string; actividades: ActividadesViejas } | null) =>
-  j && esJornadaDia0(j) ? situacionDia0(p.datos).tipo === 'trabajada' : !p.datos.noTrab || !!p.datos.noTrab.refugo;
+export const pasadaTrabajada = (p: Pasada, j?: { tipo: string; actividades: ActividadesViejas; alcance?: { animales: string[] } | null; campanaId?: string | null } | null) =>
+  j && esJornadaDia0(j) ? situacionDia0(p.datos).tipo === 'trabajada' : j ? pasadaConTrabajo(j, p.datos) : !p.datos.noTrab || !!p.datos.noTrab.refugo;
 
 interface Entrada {
-  jornadas: { id: string; nombre: string; fecha: Fecha; campanaId?: string | null; tipo?: string; actividades?: ActividadesViejas }[];
+  jornadas: { id: string; nombre: string; fecha: Fecha; campanaId?: string | null; tipo?: string; actividades?: ActividadesViejas; alcance?: { animales: string[] } | null }[];
   pasadas: Pasada[];
   campanas: { id: string; nombre: string; desde: Fecha | null }[];
   /** Eventos reproductivos del Excel (por programa). */
@@ -90,7 +90,7 @@ export function trabajosElegibles(e: Entrada): TrabajoElegible[] {
       for (const x of [t, tc]) {
         if (!x) continue;
         x.vinieron.add(p.animalId);
-        if (pasadaTrabajada(p, j.actividades ? { tipo: j.tipo ?? '', actividades: j.actividades } : null)) x.trabajados.add(p.animalId);
+        if (pasadaTrabajada(p, j.actividades ? { tipo: j.tipo ?? '', actividades: j.actividades, alcance: j.alcance, campanaId: j.campanaId } : null)) x.trabajados.add(p.animalId);
       }
     }
     // una jornada con varios trabajos: cada trabajo se puede elegir solo («Vacuna · Aftosa» de esa jornada)
@@ -101,7 +101,7 @@ export function trabajosElegibles(e: Entrada): TrabajoElegible[] {
         x.fecha = j.fecha;
         for (const p of porJornada.get(j.id) ?? []) {
           x.vinieron.add(p.animalId);
-          if (trabajadaEn(tr, p.datos)) x.trabajados.add(p.animalId);
+          if (j.actividades && hechoEnPasada({ tipo: j.tipo ?? '', actividades: j.actividades, alcance: j.alcance, campanaId: j.campanaId }, tr, p.datos)) x.trabajados.add(p.animalId);
         }
       }
     }

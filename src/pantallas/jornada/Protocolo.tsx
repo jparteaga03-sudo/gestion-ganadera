@@ -7,7 +7,7 @@ import type { Campana } from '../../../packages/reglas/src/campanas.ts';
 import type { EvProt, GrupoProtocolo, PasoPlantilla, ProtocoloCampana } from '../../../packages/reglas/src/protocolo.ts';
 import {
   PLANTILLAS, RETIRO_IMPLANTES, claveEtapa, compararDias, deEtapa, diaDeEtapa, diaParaHoy, diasDePlantilla, embudoGrupos, listaDelDia, ordenarDias,
-  protocoloDesdeExcel, situacionesDia0, textoEtapa,
+  fueraDelProtocolo, protocoloDesdeExcel, situacionesDia0, textoEtapa,
 } from '../../../packages/reglas/src/protocolo.ts';
 import { refugoDia0, resumirProgramas } from '../../../packages/reglas/src/historial.ts';
 import type { DiaPlan } from '../../../packages/reglas/src/tipoTrabajo.ts';
@@ -435,6 +435,7 @@ export function ComparacionProtocolo({ datos, programa, dias, eventos, porId: po
             {!soloTrabajadas && fila('Refugadas', (c) => n(c.refugadas, c))}
             {!soloTrabajadas && fila('Se pasó', (c) => n(c.sePaso, c))}
             {!soloTrabajadas && fila('No asistió', (c) => n(c.noAsistieron, c), 'falta')}
+            {!soloTrabajadas && cols.some((c) => c.pasaron) && fila('Pasaron a otro protocolo', (c) => n(c.pasaron, c), 'sub')}
             {!soloTrabajadas && fila('Refugo', (c) => (c.refugo ? `${num(c.refugo.n)} · ${num(c.refugo.pct, 1)} %` : ''), 'fuerte')}
             {hayD0 && califs.filter((k) => !soloTrabajadas || k === 'Buena' || k === 'Regular').map((k) => fila(`Calificación: ${k}`, (c) => (c.calif ? n(c.calif[k] ?? 0, c) : ''), 'sub'))}
             {hayServ && fila(dias.some((d) => d.prot?.tipo === 'transferencia') ? 'Servidas (inseminadas o transferidas)' : 'Inseminadas', (c) => (c.servicios ? n(c.servicios.total, c) : ''), 'ok fuerte')}
@@ -461,7 +462,7 @@ export function ComparacionProtocolo({ datos, programa, dias, eventos, porId: po
         );
       })()}
       {!soloTrabajadas && r0 && r0.vinieron > 0 && <span className="refugo-total">Refugo del Día 0 de todo el protocolo (cada vaca una vez): <strong>{num(r0.refugadas)} de {num(r0.vinieron)} ({num((r0.refugadas * 100) / r0.vinieron, 1)} %)</strong></span>}
-      {!soloTrabajadas && <span className="suave">Refugo = las que vinieron y no entraron (vino sin aplicar o refugada) sobre las que vinieron; no cuentan las que vinieron sin ser de ese día (en el Día 0, las que entraron en otro grupo; después, las de otro grupo o refugadas). «No asistió» se cuenta cuando la jornada de ese día termina.</span>}
+      {!soloTrabajadas && <span className="suave">Refugo = las que vinieron y no entraron (vino sin aplicar o refugada) sobre las que vinieron; no cuentan las que vinieron sin ser de ese día (en el Día 0, las que entraron en otro grupo; después, las de otro grupo, refugadas o que ya salieron del protocolo). «No asistió» se cuenta cuando la jornada de ese día termina: la que falta a un día después del Día 0 sale del protocolo y ya no está en la lista de los días que siguen (si no era el día del servicio, la manga avisa que hay que retirarle el implante). La que se trabajó en el día de otro protocolo pasa a ese.</span>}
       {embudo.length > 0 && embudo.some((g) => g.entraron) && (
         <>
           <span className="etiqueta-seccion" style={{ marginTop: 8 }}>Del Día 0 a la preñez{embudo.length > 1 ? ', por grupo' : ''}</span>
@@ -577,5 +578,11 @@ export function ArmarProtocolo({ tipo, hoy, armar }: { tipo: 'IATF' | 'FIV'; hoy
 /** La lista del día de un protocolo (para la banda de la manga y el Avance). */
 export function situacionDelPrograma(datos: Datos, programa: string) {
   return situacionesDia0(datos.eventos.filter((e) => e.programa === programa).map(aProt), programa);
+}
+
+/** Las que salieron del protocolo: no vinieron a un día (después del Día 0) o se pasaron a otro protocolo (17/11/2026). */
+export function fueraDelPrograma(datos: Pick<Datos, 'eventos'>, programa: string, sit?: ReturnType<typeof situacionesDia0>) {
+  const evs = datos.eventos.filter((e) => e.programa === programa).map(aProt);
+  return fueraDelProtocolo(evs, sit ?? situacionesDia0(evs, programa));
 }
 export { listaDelDia };

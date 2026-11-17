@@ -11,11 +11,14 @@ import { nuevoId } from '../../datos/convertir.ts';
 // Lista compartida por el aviso y el botón (se lee una vez y se recarga al guardar).
 let cache: AlertaManga[] = [];
 let cargado = false;
+let leidas = false;
 const subs = new Set<() => void>();
 async function recargarAlertas() {
-  try { cache = await api.alertasManga(); } catch { cache = []; }
+  try { cache = await api.alertasManga(); leidas = true; } catch { cache = []; }
   subs.forEach((f) => f());
 }
+/** ¿Ya se leyeron las alertas de la base? (antes, la lista vacía no quiere decir que no haya ninguna). */
+export const alertasMangaLeidas = (): boolean => leidas;
 /** v0.9.22: volver a leer las alertas (después de dejar avisos desde el AVANCE o ASISTENCIAS). */
 export function recargarAlertasManga(): Promise<void> { cargado = true; return recargarAlertas(); }
 /** v0.9.21: la lista de alertas de la manga para cualquier pantalla (Avance, INICIO, ANIMALES). */

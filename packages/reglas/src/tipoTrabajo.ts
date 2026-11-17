@@ -455,6 +455,38 @@ export function trabajadaEn(t: TrabajoJornada, d: DatosHechos): boolean {
   });
 }
 
+/**
+ * La jornada tiene su lista elegida (con filtros, una lista de animales o una campaña): los que pasan sin estar en ella
+ * vienen a tomar asistencia; solo cuentan como trabajados si se les hizo algo (17/11/2026, la OPU de las donantes Nelore
+ * vacías: se leyó a toda la tropa y «Trabajadas» daba todas las que vinieron).
+ */
+export const listaElegida = (j: { alcance?: { animales: string[] } | null; campanaId?: string | null }): boolean => !!j.campanaId || !!j.alcance?.animales.length;
+
+interface JornadaConTrabajos {
+  tipo: string;
+  actividades: ActividadesViejas & { protocolo?: unknown };
+  alcance?: { animales: string[] } | null;
+  campanaId?: string | null;
+}
+type DatosPasadaHechos = DatosHechos & { fueraDeLista?: boolean; hechosAMano?: boolean; alta?: boolean; extras?: TrabajoJornada[] };
+
+/**
+ * ¿Se le hizo este trabajo en la pasada? Como `trabajadaEn`, pero los ✓ que se ponían solos al pasar a un animal fuera de
+ * la lista elegida (hasta la v0.9.33) no cuentan: desde la 0.9.34 a ese animal no se le marca nada solo (`hechosAMano`).
+ */
+export function hechoEnPasada(j: JornadaConTrabajos, t: TrabajoJornada, d: DatosPasadaHechos): boolean {
+  const auto = !!d.fueraDeLista && !d.hechosAMano && !d.alta && !j.actividades.protocolo && listaElegida(j);
+  return trabajadaEn(t, auto ? { ...d, hechos: [] } : d);
+}
+
+/** ¿Se trabajó en la pasada? Se le hizo al menos uno de los trabajos (en una jornada de solo asistencia, venir). */
+export function pasadaConTrabajo(j: JornadaConTrabajos, d: DatosPasadaHechos): boolean {
+  if (d.noTrab && !d.noTrab.refugo) return false;
+  const ts = [...trabajosDe(j), ...(d.extras ?? [])].filter((t) => t.clase !== 'asistencia');
+  if (!ts.length) return true;
+  return ts.some((t) => hechoEnPasada(j, t, d));
+}
+
 // ---------------------------------------------------------------- cambiar el plan de una campaña ya creada
 
 /** Un día del plan mientras se edita: `orig` = la fecha que tenía al abrir el editor (vacío = día nuevo). */

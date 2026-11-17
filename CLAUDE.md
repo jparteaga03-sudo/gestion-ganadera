@@ -1497,3 +1497,39 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   servirse—, 4 atrasadas), septiembre 44 (16, 12, 16), octubre 0 (no hay servicios de enero en ese Excel); 20 atrasadas en
   el último año. Muchas atrasadas pueden ser terneros que no están enlazados a su madre en el inventario.
 - Sin migración ni cambios en Rust. Recorrido: `scratchpad/cump/rec.py`.
+
+## Salir del protocolo, pasar a otro protocolo y trabajadas con lista elegida (17/11/2026; v0.9.34)
+- Pedido del dueño (FIV N°10: 99 en el Día 0, 89 en el Día 6, y la manga del retiro seguía con 99). Respuestas: vale para
+  **cualquier día del protocolo después del Día 0**, en FIV e IATF; la que falta **sale del protocolo** («No asistió», no es
+  refugo: el refugo solo lo decide él); si el día que faltó no era el del servicio, queda el aviso de la manga **«Retirar
+  implante»**; si faltó a la transferencia o la IATF solo sale (no cuenta para el diagnóstico, sin aviso).
+- `fueraDelProtocolo(evs, sit)` (protocolo.ts): por vaca que entró (trabajada en su Día 0), `noAsistio` = el primer «No
+  asistió» de un día después del Día 0 sin volver a **trabajarse** después (venir sin aplicar no la devuelve; «Trabajar de
+  todos modos» sí), `desde` = el día siguiente; `otroProtocolo` = tiene «Pasó a otro protocolo». `listaDelDia(…, fuera,
+  fecha)` y `porQueNoEsDelDia(…, fuera, fecha)` («Salió del protocolo: no vino al Día 6 (14/11/2026)», «Pasó a FIV B el
+  15/11/2026 (Día 6)»); App `jornadasEf`, el «No asistió» de `eventosProtocoloManga` (día por día, con lo anterior ya
+  anotado) y la banda de la manga (`fueraDelPrograma`) los usan.
+- **Pasar a otro protocolo** (`movidasEntreProtocolos`, dentro de `eventosProtocoloManga`): una vaca trabajada (o servida)
+  en un día después del Día 0 de otro protocolo («Trabajar de todos modos»), que entró al Día 0 de otro protocolo en los 40
+  días anteriores, pasa a ese: recibe un Día 0 en el nuevo (con su calificación y la fecha de su Día 0 de verdad, detalle
+  «Día 0 en … : pasó a este protocolo el …»; así `ajenasDelProtocolo` la suma a la campaña) y en el de antes queda el evento
+  «Pasó a otro protocolo» (`PASO_OTRO`); sale de sus listas desde el primer día después de su última asistencia.
+  También si entra (Buena o Regular) al **Día 0** de otro protocolo hasta 9 días después de su Día 0: se pasa a ese (le pone
+  su implante), sin aviso de implante en el de antes.
+- `compararDias`: **«Vinieron» = solo las de la lista de ese día** (antes sumaba las que vinieron sin ser de ese día: «Vinieron
+  444» con 99 en la lista porque se leyó a toda la tropa); fila nueva «Pasaron a otro protocolo» (`pasaron`); las que ya
+  salieron cuentan como «vinieron sin ser de este día».
+- Aviso del implante (Jornada.tsx, efecto como el de las ajenas): por cada `noAsistio` que no sea del servicio, en campañas
+  abiertas y de los últimos 45 días, una alerta de la manga «Retirar implante · <programa>: tiene el implante de progesterona
+  del Día 0 (…) y no vino al … (…). Salió del protocolo…» (`AVISO_IMPLANTE`), una sola vez (aunque se haya visto). Si
+  después volvió o se pasó a otro protocolo, la que no se vio se quita sola. Espera a que se lean las alertas
+  (`alertasMangaLeidas`).
+- **Trabajadas con lista elegida** (la OPU de donantes Nelore vacías: se leyó a toda la tropa y «Trabajadas» daba todas las
+  que vinieron): `listaElegida(j)` = jornada con lista de animales o de una campaña. En la manga, el que pasa fuera de esa
+  lista ya no recibe los ✓ solos (`hechos: []`, `hechosAMano: true`); tocar una tarea o «Trabajar de todos modos» marca
+  `hechosAMano`. `hechoEnPasada` / `pasadaConTrabajo` (tipoTrabajo.ts): trabajada = se le hizo al menos un trabajo (los ✓
+  que se pusieron solos a los de fuera de la lista, antes de la 0.9.34, no cuentan; los días de protocolo no cambian); en
+  una jornada de solo asistencia, venir. `resumirJornada` suma `soloVinieron` y `vinieronDeLista`; el Avance lo dice;
+  `pasadaTrabajada` (campañas, selección por trabajos) usa lo mismo.
+- Sin migración ni Rust. Pruebas en protocolo.test.ts y jornada.test.ts; recorrido con dos FIV sembradas sobre el inventario
+  real (fuera del repo): A Día 6 en lista 4 · vinieron 3 · no asistió 1 · pasaron 1 · 5 sin ser del día; retiro 3; B Día 0 = 3.

@@ -238,3 +238,73 @@ test('editar el plan de un protocolo: la etapa de cada día sigue a lo que se ha
   const r4 = protocoloDelPlan(prot, viejo, [{ ...viejo[0], orig: '2026-11-04' }, { ...viejo[1], orig: '2026-11-10', trabajos: [nuevoTrabajo('pesaje', 'pesaje')] }]);
   assert.equal(r4.dias[1].prot, null);
 });
+
+test('17/11/2026: la que falta a un día sale del protocolo; la que se trabajó en otro protocolo pasa a ese', async () => {
+  const { fueraDelProtocolo } = await import('../src/protocolo.ts');
+  const plan = (prog: string, d0: string): DiaPlan[] => diasDePlantilla([
+    { etapa: 'Día 0', tipo: 'dia0', dias: 0 }, { etapa: 'Día 6', tipo: 'dia', dias: 6 }, { etapa: 'Retiro de implantes (Día 8)', tipo: 'dia', dias: 8 }, { etapa: 'Transferencia (Día 17)', tipo: 'transferencia', dias: 17 },
+  ], [{ nombre: '', dia0: d0 }]).map((d) => ({ ...d, detalle: `${prog} ${d.detalle}` }));
+  const dA = plan('A', '2026-11-08'), dB = plan('B', '2026-11-09');
+  const cA = { id: 'cA', plan: { dias: dA, protocolo: { tipo: 'FIV' as const, programa: 'FIV A', deExcel: false, grupos: [{ nombre: '', dia0: '2026-11-08' }] } } };
+  const cB = { id: 'cB', plan: { dias: dB, protocolo: { tipo: 'FIV' as const, programa: 'FIV B', deExcel: false, grupos: [{ nombre: '', dia0: '2026-11-09' }] } } };
+  const jor = (id: string, c: typeof cA, d: DiaPlan, estado: 'abierta' | 'cerrada') => ({ id, nombre: id, fecha: d.fecha, estado, campanaId: c.id, actividades: { protocolo: { campanaId: c.id, ...d.prot! } } });
+  const jornadas = [
+    jor('A0', cA, dA[0], 'cerrada'), jor('B0', cB, dB[0], 'cerrada'), jor('A6', cA, dA[1], 'cerrada'), jor('B6', cB, dB[1], 'cerrada'),
+    jor('A8', cA, dA[2], 'cerrada'), jor('ATE', cA, dA[3], 'cerrada'),
+  ];
+  const pasadas = [
+    ...['a1', 'a2', 'a3', 'a4', 'a5'].map((a, i) => pasada('p0' + a, 'A0', a, i + 1, { calif: 'Buena' })),
+    ...['b1', 'b2'].map((a, i) => pasada('q0' + a, 'B0', a, i + 1, { calif: 'Regular' })),
+    pasada('p6a1', 'A6', 'a1', 1), pasada('p6a2', 'A6', 'a2', 2), pasada('p6a5', 'A6', 'a5', 3), // a3 y a4 faltaron
+    pasada('q6b1', 'B6', 'b1', 1), pasada('q6b2', 'B6', 'b2', 2), pasada('q6a3', 'B6', 'a3', 3, { fueraDeLista: true }), // a3: «Trabajar de todos modos»
+    pasada('p8a1', 'A8', 'a1', 1), pasada('p8a2', 'A8', 'a2', 2), pasada('p8a5', 'A8', 'a5', 3), pasada('p8a4', 'A8', 'a4', 4, { fueraDeLista: true, noTrab: { motivo: 'No es de este día' } }),
+    pasada('pTa1', 'ATE', 'a1', 1, { transferencia: { embrion: 'E-1' } }), pasada('pTa5', 'ATE', 'a5', 2, { transferencia: { embrion: 'E-2' } }), // a2 faltó a la TE
+  ];
+  const miembros = [...['a1', 'a2', 'a3', 'a4', 'a5'].map((a) => ({ campanaId: 'cA', animalId: a })), ...['b1', 'b2'].map((a) => ({ campanaId: 'cB', animalId: a }))];
+  const m = eventosProtocoloManga({ jornadas, pasadas, campanas: [cA, cB], miembros, base: [], hoy: '2026-11-26' });
+  // a3 entra al Día 0 de B (con su calificación y la fecha de su Día 0) y en A queda «Pasó a otro protocolo»
+  const d0a3 = m.find((e) => e.programa === 'FIV B' && e.animal === 'a3' && e.titulo.endsWith('Día 0'))!;
+  assert.equal(d0a3.resultado, 'Trabajada'); assert.equal(d0a3.fecha, '2026-11-08');
+  assert.match(d0a3.detalle, /Calificación: Buena · Día 0 en FIV A \(08\/11\/2026\): pasó a este protocolo el 15\/11\/2026/);
+  assert.equal(m.find((e) => e.programa === 'FIV A' && e.animal === 'a3' && e.resultado === 'Pasó a otro protocolo')!.fecha, '2026-11-15');
+  // «No asistió»: a4 al Día 6 (a3 no: se pasó), a2 a la transferencia; nadie más
+  const na = m.filter((e) => e.resultado === 'No asistió').map((e) => `${e.animal} ${e.titulo}`).sort();
+  assert.deepEqual(na, ['a2 FIV A · Transferencia', 'a4 FIV A · Día 6']);
+  const evA = m.filter((e) => e.programa === 'FIV A');
+  const sitA = situacionesDia0(evA, 'FIV A');
+  const fuera = fueraDelProtocolo(evA, sitA);
+  assert.deepEqual({ ...fuera.get('a4')!, animal: undefined }, { animal: undefined, motivo: 'noAsistio', desde: '2026-11-15', fecha: '2026-11-14', etapa: 'Día 6', servicio: false, destino: '' });
+  assert.equal(fuera.get('a3')!.motivo, 'otroProtocolo'); assert.equal(fuera.get('a3')!.destino, 'FIV B'); assert.equal(fuera.get('a3')!.desde, '2026-11-09');
+  assert.equal(fuera.get('a2')!.servicio, true, 'faltó a la transferencia: sin aviso de implante');
+  // las listas: el retiro de A ya no tiene a a3 ni a a4; los días de B suman a a3
+  const animA = miembros.filter((x) => x.campanaId === 'cA').map((x) => x.animalId);
+  assert.deepEqual(listaDelDia(dA[1].prot!, animA, sitA, fuera, '2026-11-14').sort(), ['a1', 'a2', 'a4', 'a5'], 'el Día 6 de A: sin a3 (se pasó)');
+  assert.deepEqual(listaDelDia(dA[2].prot!, animA, sitA, fuera, '2026-11-16').sort(), ['a1', 'a2', 'a5']);
+  const evB = m.filter((e) => e.programa === 'FIV B');
+  assert.deepEqual(listaDelDia(dB[2].prot!, ['b1', 'b2'], situacionesDia0(evB, 'FIV B'), undefined, '2026-11-17').sort(), ['a3', 'b1', 'b2']);
+  assert.equal(porQueNoEsDelDia('a4', dA[2].prot!, new Set(animA), sitA, dA, fuera, '2026-11-16'), 'Salió del protocolo: no vino al Día 6 (14/11/2026)');
+  assert.equal(porQueNoEsDelDia('a3', dA[2].prot!, new Set(animA), sitA, dA, fuera, '2026-11-16'), 'Pasó a FIV B el 15/11/2026 (Día 6)');
+  // la comparación de A: el Día 6 cuenta 4 en la lista (sin a3), 3 vinieron, 1 no asistió y 1 pasó a otro protocolo
+  const cols = compararDias(dA, evA, '2026-11-26');
+  const c6 = cols.find((c) => c.etapa.etapa === 'Día 6')!;
+  assert.deepEqual([c6.enLista, c6.vinieron, c6.noAsistieron, c6.pasaron], [4, 3, 1, 1]);
+  const c8 = cols.find((c) => c.etapa.etapa.startsWith('Retiro'))!;
+  assert.deepEqual([c8.enLista, c8.vinieron, c8.trabajadas, c8.otroGrupo, c8.pasaron], [3, 3, 3, 1, 0], 'a4 vino al retiro, pero ya no es del protocolo');
+  // la comparación de B: a3 cuenta en su Día 0
+  assert.equal(compararDias(dB, evB, '2026-11-26').find((c) => c.etapa.tipo === 'dia0')!.trabajadas, 3);
+});
+
+test('17/11/2026: la que entra al Día 0 de otro protocolo pocos días después se pasa a ese (sin aviso de implante)', async () => {
+  const { fueraDelProtocolo } = await import('../src/protocolo.ts');
+  const pasos = [{ etapa: 'Día 0', tipo: 'dia0' as const, dias: 0 }, { etapa: 'Día 6', tipo: 'dia' as const, dias: 6 }];
+  const mk = (id: string, prog: string, d0: string) => ({ id, plan: { dias: diasDePlantilla(pasos, [{ nombre: '', dia0: d0 }]), protocolo: { tipo: 'IATF' as const, programa: prog, deExcel: false, grupos: [{ nombre: '', dia0: d0 }] } } });
+  const cA = mk('cA', 'IATF A', '2026-11-08'), cB = mk('cB', 'IATF B', '2026-11-14');
+  const jor = (id: string, c: ReturnType<typeof mk>, i: number) => ({ id, nombre: id, fecha: c.plan.dias[i].fecha, estado: 'cerrada' as const, campanaId: c.id, actividades: { protocolo: { campanaId: c.id, ...c.plan.dias[i].prot! } } });
+  const pasadas = [pasada('1', 'A0', 'v', 1, { calif: 'Buena' }), pasada('2', 'A0', 'w', 2, { calif: 'Buena' }), pasada('3', 'B0', 'v', 1, { calif: 'Regular' }), pasada('4', 'A6', 'w', 1)];
+  const m = eventosProtocoloManga({ jornadas: [jor('A0', cA, 0), jor('B0', cB, 0), jor('A6', cA, 1)], pasadas, campanas: [cA, cB], miembros: [{ campanaId: 'cA', animalId: 'v' }, { campanaId: 'cA', animalId: 'w' }], base: [], hoy: '2026-11-20' });
+  const evA = m.filter((e) => e.programa === 'IATF A');
+  const f = fueraDelProtocolo(evA, situacionesDia0(evA, 'IATF A'));
+  assert.equal(f.get('v')!.motivo, 'otroProtocolo');
+  assert.equal(f.get('v')!.destino, 'IATF B');
+  assert.equal(evA.filter((e) => e.resultado === 'No asistió').length, 0, 'v no «no asistió» al Día 6 de A: se pasó a B');
+});

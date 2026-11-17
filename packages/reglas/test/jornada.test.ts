@@ -118,3 +118,25 @@ test('un animal que pasó y después murió queda en la historia pero no cuenta'
   assert.equal(r.promedio, 400);
   assert.deepEqual(r.porCalif, { Buena: 1 });
 });
+
+test('17/11/2026: con la lista elegida (OPU de donantes), las que solo vinieron a la asistencia no son trabajadas', async () => {
+  const { nuevoTrabajo } = await import('../src/tipoTrabajo.ts');
+  const opu = { ...nuevoTrabajo('reproductivo', 'aspiracion'), id: 'opu' };
+  const check = { ...opu, id: 'opuc', datos: [] }; // aspiración con «solo el check»
+  for (const t of [opu, check]) {
+    const jo: Jornada = { id: 'jo', nombre: 'OPU', tipo: 'Aspiración', fecha: '2026-11-16', actividades: { calif: false, peso: false, cc: false, trabajos: [t] }, alcance: { lotes: [], animales: ['0419', '0427'] }, nota: '', estado: 'abierta', cerradaEn: null };
+    const p = (id: string, a: string, o: number, d: Partial<Pasada['datos']> = {}) => ({ ...pasada(id, a, o, d), jornadaId: 'jo' });
+    const ps = [
+      p('o1', '0419', 1, t.datos.length ? { opu: { aspirados: 12, viables: 8 } } : { hechos: ['opuc'] }),
+      p('o2', '0427', 2, t.datos.length ? {} : { hechos: ['opuc'] }), // de la lista, sin ovocitos todavía (con el check, ya está)
+      p('o3', '0437', 3, { fueraDeLista: true, hechos: t.datos.length ? [] : ['opuc'] }), // antes de la 0.9.34 el ✓ se ponía solo
+      p('o4', '0455', 4, { fueraDeLista: true, hechos: [], hechosAMano: true }), // desde la 0.9.34: nada solo
+    ];
+    const r = resumirJornada(jo, ps, animales);
+    assert.equal(r.vinieron, 4);
+    assert.equal(r.vinieronDeLista, 2);
+    assert.equal(r.trabajadas, t.datos.length ? 1 : 2, t.id);
+    assert.equal(r.soloVinieron, t.datos.length ? 3 : 2, t.id);
+    assert.equal(r.porTrabajo[t.id], r.trabajadas);
+  }
+});

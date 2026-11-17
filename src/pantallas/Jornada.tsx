@@ -5,10 +5,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Jornada } from '../../packages/reglas/src/jornada.ts';
 import { cambiosReproDeJornada, pasadasQueSonDelDia, resumirJornada } from '../../packages/reglas/src/jornada.ts';
 import { nombreTrabajo, trabajosDe } from '../../packages/reglas/src/tipoTrabajo.ts';
-import { fmt, toDate } from '../../packages/reglas/src/texto.ts';
+import { fmt, sumarDias, toDate } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import * as api from '../datos/api.ts';
-import { cambiosParaGuardar, datosCampanaAnimales, datosJornadaCambio, datosJornadaNueva, datosPasada } from '../datos/convertir.ts';
+import { cambiosParaGuardar, datosCampanaAnimales, datosJornadaCambio, datosJornadaNueva, datosPasada, nuevoId } from '../datos/convertir.ts';
 import { ajenasDelProtocolo } from '../../packages/reglas/src/protocolo.ts';
 import { conBaja } from '../datos/identidad.ts';
 import { num, ordenarConteo } from '../util.ts';
@@ -19,7 +19,9 @@ import { DetalleCampana, ListaCampanas } from './jornada/Campanas.tsx';
 import type { InicialJornada } from './jornada/TipoTrabajo.tsx';
 import { NuevoTrabajo } from './jornada/TipoTrabajo.tsx';
 import { EditarTrabajosJornada } from './jornada/EditarPlan.tsx';
-import { abrirDia, situacionDelPrograma } from './jornada/Protocolo.tsx';
+import { abrirDia, fueraDelPrograma, situacionDelPrograma } from './jornada/Protocolo.tsx';
+import { alertasMangaLeidas, recargarAlertasManga, useAlertasManga } from './jornada/AlertasManga.tsx';
+import { AVISO_IMPLANTE } from '../../packages/reglas/src/protocolo.ts';
 import type { QueEliminar } from './jornada/Eliminar.tsx';
 import { DialogoEliminar } from './jornada/Eliminar.tsx';
 
@@ -124,13 +126,66 @@ export default function JornadaPantalla({ datos, ir, recargar, recargarManga, vi
         }
         if (textos.length) {
           await recargar();
-          setAviso({ ok: true, t: `Se sumaron a la campaña las vacas que entraron al protocolo en su Día 0 desde otra tropa: ${textos.join('; ')}.` });
+          setAviso({ ok: true, t: `Se sumaron a la campaña las vacas que entraron a su protocolo desde otra tropa (en el Día 0) o desde otro protocolo («Trabajar de todos modos»): ${textos.join('; ')}.` });
         }
       } finally {
         sumando.current = false;
       }
     })();
   }, [datos.campanas, datos.miembros, datos.eventos]);
+
+  // 17/11/2026: la vaca que faltó a un día del protocolo (no el del servicio) salió de él con el implante de progesterona
+  // puesto: le queda un aviso para la próxima vez que pase por la manga, hasta «Visto». Si después volvió al protocolo o se
+  // pasó a otro (que se lo retira), el aviso que todavía no se vio se quita solo.
+  const alertasM = useAlertasManga();
+  const implantes = useRef(false);
+  const implantesFallo = useRef(false);
+  useEffect(() => {
+    if (implantes.current || implantesFallo.current || !alertasMangaLeidas() || !datos.eventos.length) return;
+    const porId = new Map(datos.animales.map((a) => [a.id, a]));
+    const limite = sumarDias(datos.hoy, -45);
+    const nuevas: { animal: string; texto: string; jornada: string }[] = [];
+    const vigentes = new Set<string>();
+    const revisados = new Set<string>();
+    for (const c of datos.campanas) {
+      const prot = c.plan?.protocolo;
+      if (!prot || revisados.has(prot.programa) || !datos.eventos.some((e) => e.programa === prot.programa)) continue;
+      revisados.add(prot.programa);
+      const sit = situacionDelPrograma(datos, prot.programa);
+      for (const f of fueraDelPrograma(datos, prot.programa, sit).values()) {
+        if (f.motivo !== 'noAsistio' || f.servicio) continue;
+        vigentes.add(`${f.animal}|${prot.programa}`);
+        if (c.estado !== 'abierta' || f.fecha < limite) continue;
+        const a = porId.get(f.animal);
+        if (!a || conBaja(a)) continue;
+        const pref = `${AVISO_IMPLANTE} · ${prot.programa}:`;
+        if (alertasM.some((x) => x.animalId === f.animal && x.texto.startsWith(pref))) continue;
+        const d0 = sit.get(f.animal)?.fecha;
+        nuevas.push({ animal: f.animal, jornada: c.nombre, texto: `${pref} tiene el implante de progesterona del Día 0${d0 ? ` (${fmt(d0)})` : ''} y no vino al ${f.etapa} (${fmt(f.fecha)}). Salió del protocolo: hay que retirarle el implante.` });
+      }
+    }
+    const quitar = alertasM.filter((x) => {
+      if (x.vista || !x.texto.startsWith(AVISO_IMPLANTE + ' · ')) return false;
+      const resto = x.texto.slice(AVISO_IMPLANTE.length + 3);
+      const prog = resto.slice(0, resto.indexOf(': '));
+      return revisados.has(prog) && !vigentes.has(`${x.animalId}|${prog}`);
+    });
+    if (!nuevas.length && !quitar.length) return;
+    implantes.current = true;
+    void (async () => {
+      try {
+        for (const n of nuevas) await api.guardarAlertaManga({ nueva: { id: nuevoId(), animalId: n.animal, texto: n.texto, fecha: datos.hoy, jornada: n.jornada, pasadaId: '', ...equipo } });
+        for (const x of quitar) await api.guardarAlertaManga({ quitar: x.id });
+        await recargarAlertasManga();
+        if (nuevas.length) setAviso({ ok: true, t: `${num(nuevas.length)} ${nuevas.length === 1 ? 'vaca salió' : 'vacas salieron'} de su protocolo por no venir a un día después del Día 0: ${nuevas.length === 1 ? 'le queda' : 'les queda'} el aviso «${AVISO_IMPLANTE}» para la próxima vez que pasen por la manga.` });
+      } catch (err) {
+        implantesFallo.current = true;
+        setAviso({ ok: false, t: 'No se pudieron dejar los avisos de retirar el implante: ' + api.textoError(err) });
+      } finally {
+        implantes.current = false;
+      }
+    })();
+  }, [datos.campanas, datos.eventos, datos.animales, alertasM]);
 
   if (!datos.animales.length) {
     return (

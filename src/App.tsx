@@ -9,7 +9,7 @@ import { nacimientosPorMadre } from './datos/candidatas.ts';
 import { aplicaRepro } from '../packages/reglas/src/campos.ts';
 import { indiceFamilia, ultimoParto } from '../packages/reglas/src/familia.ts';
 import { ESTADO_PENDIENTE, pendienteConfirmacion, reproDeManga, rotuloTecnico } from '../packages/reglas/src/reproManga.ts';
-import { claveEvento, eventosProtocoloManga, listaDelDia, situacionesDia0 } from '../packages/reglas/src/protocolo.ts';
+import { claveEvento, eventosProtocoloManga, fueraDelProtocolo, listaDelDia, situacionesDia0 } from '../packages/reglas/src/protocolo.ts';
 import { aspiracionesDeSesiones, transferenciasDeSesiones } from '../packages/reglas/src/asocebu.ts';
 import type { SesionAso } from './datos/asocebu.ts';
 import { leerSesionesFiv } from './datos/asocebu.ts';
@@ -337,6 +337,7 @@ export default function App() {
     for (const m of miembros) por.set(m.campanaId, [...(por.get(m.campanaId) ?? []), m.animalId]);
     // un día de un protocolo: las de ese grupo que entraron en su Día 0 (o todas, en un pre-servicio)
     const sitDe = new Map<string, ReturnType<typeof situacionesDia0>>();
+    const fueraDe = new Map<string, ReturnType<typeof fueraDelProtocolo>>();
     const aProt = (e: EventoRepro) => ({ id: e.id, animal: e.animalId, programa: e.programa, tipo: e.tipo, titulo: e.titulo, resultado: e.resultado, detalle: e.detalle, fecha: e.fecha, toro: e.toro, vieneDe: e.vieneDe });
     return jornadas.map((j) => {
       if (!j.campanaId) return j;
@@ -344,8 +345,14 @@ export default function App() {
       const x = j.actividades.protocolo;
       const prog = x ? campanas.find((c) => c.id === j.campanaId)?.plan?.protocolo?.programa : undefined;
       if (!x || !prog) return { ...j, alcance: { lotes: [], animales: todos } };
-      if (!sitDe.has(prog)) sitDe.set(prog, situacionesDia0(eventosEf.filter((e) => e.programa === prog).map(aProt), prog));
-      return { ...j, alcance: { lotes: [], animales: listaDelDia(x, todos, sitDe.get(prog)!) } };
+      if (!sitDe.has(prog)) {
+        const evs = eventosEf.filter((e) => e.programa === prog).map(aProt);
+        const sit = situacionesDia0(evs, prog);
+        sitDe.set(prog, sit);
+        fueraDe.set(prog, fueraDelProtocolo(evs, sit));
+      }
+      // 17/11/2026: las que faltaron a un día anterior (o se pasaron a otro protocolo) ya no están en la lista
+      return { ...j, alcance: { lotes: [], animales: listaDelDia(x, todos, sitDe.get(prog)!, fueraDe.get(prog), j.fecha) } };
     });
   }, [jornadas, miembros, campanas, eventosEf]);
   // cada tropa con el mismo color en toda la app (píldoras de las tablas)

@@ -342,17 +342,90 @@ export function ajenasDelProtocolo(campana: { id: string; plan?: { protocolo?: P
   return [...sit].filter(([a, s]) => s.resultado === TRABAJADA && !set.has(a)).map(([a]) => a);
 }
 
-export function listaDelDia(x: EtapaDia, animalesCampana: string[], sit: Map<string, SituacionDia0>): string[] {
+// ---------------------------------------------------------------- salir del protocolo (17/11/2026)
+
+/** Comienzo del aviso de la manga para la vaca que salió del protocolo con el implante puesto. */
+export const AVISO_IMPLANTE = 'Retirar implante';
+
+/** Resultado del evento que deja en un protocolo la vaca que se trabajó en otro (se pasó al del día siguiente). */
+export const PASO_OTRO = 'Pasó a otro protocolo';
+
+/**
+ * Por qué una vaca que entró al protocolo (trabajada en su Día 0) ya no está en él (pedido del 17/11/2026):
+ * - `noAsistio`: no vino a un día del protocolo (después del Día 0) y no volvió después. Sale de la lista de los días que
+ *   siguen. Si el día que faltó no era el del servicio, todavía tiene el implante de progesterona: se avisa en la manga.
+ * - `otroProtocolo`: faltó y se trabajó en el mismo día de otro protocolo («Trabajar de todos modos»): sigue en ese.
+ * `desde` = el primer día del que ya no es (los días con esa fecha o después no la cuentan).
+ */
+export interface FueraProtocolo {
+  animal: string;
+  motivo: 'noAsistio' | 'otroProtocolo';
+  desde: Fecha;
+  /** El día que faltó o el día en que se trabajó en el otro protocolo. */
+  fecha: Fecha;
+  /** La etapa que faltó («Día 6») o la del otro protocolo. */
+  etapa: string;
+  /** Faltó al día del servicio (inseminación o transferencia): ya no tiene implante. */
+  servicio: boolean;
+  /** El otro protocolo (solo `otroProtocolo`). */
+  destino: string;
+}
+
+const ASISTE = new Set([TRABAJADA, SIN_APLICAR, REFUGADA, SE_PASO]);
+const esServicioEv = (e: { tipo: string }) => e.tipo === 'inseminacion' || e.tipo === 'transferencia';
+/** ¿Vino ese día a algo del protocolo? (trabajada, sin aplicar, refugada, se pasó o servida). */
+const asistio = (e: EvProt) => esServicioEv(e) || ((e.tipo === 'protocolo' || e.tipo === 'preservicio') && ASISTE.has(e.resultado));
+
+/** Las vacas que entraron al protocolo y salieron de él (`evs` = los eventos de ese protocolo). */
+export function fueraDelProtocolo(evs: EvProt[], sit: Map<string, SituacionDia0>): Map<string, FueraProtocolo> {
+  const out = new Map<string, FueraProtocolo>();
+  const por = new Map<string, EvProt[]>();
+  for (const e of evs) if (e.fecha && sit.get(e.animal)?.resultado === TRABAJADA) { const l = por.get(e.animal); if (l) l.push(e); else por.set(e.animal, [e]); }
+  for (const [a, l0] of por) {
+    const l = [...l0].sort((x, y) => x.fecha!.localeCompare(y.fecha!));
+    const mov = [...l].reverse().find((e) => e.resultado === PASO_OTRO);
+    if (mov) {
+      const ultima = [...l].reverse().find((e) => e.fecha! < mov.fecha! && asistio(e));
+      const m = /^A (.+?) el \d{2}\/\d{2}\/\d{4}(?: · (.*))?$/.exec(mov.detalle.trim());
+      out.set(a, { animal: a, motivo: 'otroProtocolo', desde: ultima ? sumarDias(ultima.fecha!, 1) : mov.fecha!, fecha: mov.fecha!, etapa: m?.[2] ?? '', servicio: false, destino: m?.[1] ?? '' });
+      continue;
+    }
+    // el primer día que faltó (después del Día 0) sin volver a venir después
+    for (const e of l) {
+      if (e.tipo !== 'protocolo' || !noAsistio(e.resultado) || etiquetaDia(e) === 'Día 0') continue;
+      // volvió: se trabajó (o se sirvió) en un día posterior del protocolo («Trabajar de todos modos»); venir sin aplicar no
+      if (l.some((y) => y.fecha! > e.fecha! && (esServicioEv(y) || (y.tipo === 'protocolo' && y.resultado === TRABAJADA)))) continue;
+      const et = etiquetaDia(e);
+      out.set(a, { animal: a, motivo: 'noAsistio', desde: sumarDias(e.fecha!, 1), fecha: e.fecha!, etapa: et, servicio: et === 'Inseminación' || et === 'Transferencia', destino: '' });
+      break;
+    }
+  }
+  return out;
+}
+
+/** ¿Ya no es del protocolo ese día? (salió antes de esa fecha). */
+const salio = (f: FueraProtocolo | undefined, fecha: Fecha | null | undefined): boolean => !!f && !!fecha && f.desde <= fecha;
+
+/** Lo que dice la manga de una vaca que salió del protocolo. */
+export function textoFuera(f: FueraProtocolo): string {
+  return f.motivo === 'otroProtocolo'
+    ? `Pasó a ${f.destino || 'otro protocolo'} el ${fmt(f.fecha)}${f.etapa ? ` (${f.etapa})` : ''}`
+    : `Salió del protocolo: no vino ${f.servicio ? 'a la' : 'al'} ${f.etapa} (${fmt(f.fecha)})`;
+}
+
+export function listaDelDia(x: EtapaDia, animalesCampana: string[], sit: Map<string, SituacionDia0>, fuera?: Map<string, FueraProtocolo>, fecha?: Fecha): string[] {
   const animales = miembrosDelProtocolo(animalesCampana, sit);
   if (x.tipo === 'preservicio') return animales;
   if (x.tipo === 'dia0') return animales.filter((a) => { const s = sit.get(a); return !s || s.resultado !== TRABAJADA || !x.grupo || s.grupo === x.grupo; });
   if (!sit.size) return animales;
-  return animales.filter((a) => { const s = sit.get(a); return !!s && s.resultado === TRABAJADA && (!x.grupo || s.grupo === x.grupo); });
+  return animales.filter((a) => { const s = sit.get(a); return !!s && s.resultado === TRABAJADA && (!x.grupo || s.grupo === x.grupo) && !salio(fuera?.get(a), fecha); });
 }
 
 /** Por qué un animal que se leyó no está en la lista del día (para la banda de la manga); vacío si está. */
-export function porQueNoEsDelDia(animal: string, x: EtapaDia, animales: Set<string>, sit: Map<string, SituacionDia0>, dias: DiaPlan[]): string {
+export function porQueNoEsDelDia(animal: string, x: EtapaDia, animales: Set<string>, sit: Map<string, SituacionDia0>, dias: DiaPlan[], fuera?: Map<string, FueraProtocolo>, fecha?: Fecha): string {
   const s = sit.get(animal);
+  const f = fuera?.get(animal);
+  if (x.tipo !== 'dia0' && x.tipo !== 'preservicio' && s?.resultado === TRABAJADA && salio(f, fecha)) return textoFuera(f!);
   if (!animales.has(animal) && !(s && s.resultado === TRABAJADA)) return 'No es de este protocolo';
   if (x.tipo === 'preservicio') return '';
   if (x.tipo === 'dia0') return s && s.resultado === TRABAJADA && x.grupo && s.grupo !== x.grupo ? `Ya entró en el Día 0 del ${s.grupo}${s.fecha ? ` (${fmt(s.fecha)})` : ''}` : '';
@@ -459,8 +532,11 @@ export function eventosProtocoloManga(e: {
       });
     }
   }
+  // 17/11/2026: la vaca de un protocolo que se trabajó en un día (después del Día 0) de OTRO protocolo («Trabajar de
+  // todos modos»: faltó al suyo y vino al del día siguiente) se pasa a ese: entra a su Día 0 (con la calificación y la
+  // fecha de su Día 0 de verdad) y en el suyo queda «Pasó a otro protocolo» (sale de sus listas desde el día que faltó)
+  out.push(...movidasEntreProtocolos(orden, porJornada, e.campanas, [...e.base, ...out]));
   // «No asistió»: los de la lista del día que no pasaron por ninguna jornada de ese día (cuando el día terminó)
-  const todos = [...e.base, ...out];
   const vistos = new Set<string>();
   for (const j of orden) {
     const x = j.actividades.protocolo!;
@@ -477,17 +553,78 @@ export function eventosProtocoloManga(e: {
     if (!delDia.every((y) => y.estado === 'cerrada' || y.fecha < e.hoy)) continue;
     if (!(hechoEn.get(k)?.size)) continue;
     vistos.add(k);
+    // con lo de los días anteriores ya anotado (las que faltaron antes ya salieron del protocolo)
+    const todos = [...e.base, ...out].filter((y) => y.programa === prot.programa);
     const sit = situacionesDia0(todos, prot.programa);
     const animales = [...new Set(e.miembros.filter((m) => e.campanas.some((w) => w.id === m.campanaId && w.plan?.protocolo?.programa === prot.programa)).map((m) => m.animalId))];
     const vinieron = hechoEn.get(k) ?? new Set();
     const ult = delDia.map((y) => y.fecha).sort().pop()!;
-    const ya = new Set(e.base.filter((b) => b.programa === prot.programa && deEtapa(b, x)).map((b) => b.animal));
-    for (const a of listaDelDia(x, animales, sit)) {
+    const ya = new Set(todos.filter((b) => deEtapa(b, x)).map((b) => b.animal));
+    const desdeAntes = delDia.map((y) => y.fecha).sort()[0];
+    for (const a of listaDelDia(x, animales, sit, fueraDelProtocolo(todos, sit), desdeAntes)) {
       if (vinieron.has(a) || ya.has(a)) continue;
       out.push({
         id: `prot-na|${c.id}|${claveEtapa(x)}|${a}`, animal: a, programa: prot.programa, tipo: x.tipo === 'preservicio' ? 'preservicio' : 'protocolo',
         titulo: `${prot.programa} · ${etiquetaEtapa(x)}`, resultado: NO_ASISTIO, detalle: x.grupo, fecha: ult, fechaAprox: false, toro: '', vieneDe: null,
         origen: `Manga · ${textoEtapa(x)} (no pasó por la manga)`,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Las vacas que se trabajaron en un día de un protocolo (después de su Día 0) sin haber entrado a él, y que sí entraron
+ * (trabajadas) en el Día 0 de otro protocolo en los 40 días anteriores: se pasan al protocolo donde se trabajaron.
+ * Devuelve, por cada una, el Día 0 que se le suma al protocolo nuevo y «Pasó a otro protocolo» en el de antes.
+ */
+function movidasEntreProtocolos(orden: JornadaProt[], porJornada: Map<string, Pasada[]>, campanas: CampanaProt[], evs: EvProt[]): EventoProtManga[] {
+  const out: EventoProtManga[] = [];
+  // Día 0 trabajado de cada vaca, en cada protocolo
+  const d0 = new Map<string, EvProt[]>();
+  for (const x of evs) if (x.tipo === 'protocolo' && x.resultado === TRABAJADA && x.fecha && etiquetaDia(x) === 'Día 0') { const l = d0.get(x.animal); if (l) l.push(x); else d0.set(x.animal, [x]); }
+  const hechas = new Set<string>();
+  for (const j of [...orden].sort((a, b) => a.fecha.localeCompare(b.fecha))) {
+    const x = j.actividades.protocolo!;
+    if (x.tipo === 'preservicio') continue;
+    const prot = campanas.find((k) => k.id === j.campanaId)?.plan?.protocolo;
+    if (!prot) continue;
+    const ultima = new Map<string, Pasada>();
+    for (const p of [...(porJornada.get(j.id) ?? [])].sort((a, b) => a.orden - b.orden)) ultima.set(p.animalId, p);
+    if (x.tipo === 'dia0') {
+      // entró (Buena o Regular) al Día 0 de este protocolo hasta 9 días después de entrar al de otro (antes de su servicio):
+      // se pasó a este, que le pone su implante; en el otro queda «Pasó a otro protocolo» (sin aviso de implante)
+      for (const p of ultima.values()) {
+        const cal = califDe(p.datos);
+        if ((p.datos.noTrab && !p.datos.noTrab.refugo) || (cal !== 'Buena' && cal !== 'Regular')) continue;
+        const de = (d0.get(p.animalId) ?? []).filter((y) => y.programa !== prot.programa && y.fecha! < j.fecha && diasEntre(y.fecha!, j.fecha) <= 9).sort((a, b) => a.fecha!.localeCompare(b.fecha!)).pop();
+        if (!de || hechas.has(`${p.animalId}|${de.programa}>`)) continue;
+        hechas.add(`${p.animalId}|${de.programa}>`);
+        out.push({
+          id: `prot-mov|${de.programa}|${p.animalId}`, animal: p.animalId, programa: de.programa, tipo: 'protocolo', titulo: `${de.programa} · ${PASO_OTRO}`, resultado: PASO_OTRO,
+          detalle: `A ${prot.programa} el ${fmt(j.fecha)} · ${textoEtapa(x)}`, fecha: j.fecha, fechaAprox: false, toro: '', vieneDe: null, origen: `Manga · ${j.nombre}`,
+        });
+      }
+      continue;
+    }
+    for (const p of ultima.values()) {
+      const d = p.datos;
+      if (d.noTrab && !d.noTrab.refugo) continue;
+      if ((x.tipo === 'inseminacion' && !d.servicio?.toro?.trim()) || (x.tipo === 'transferencia' && !d.transferencia?.embrion?.trim())) continue;
+      const suyos = d0.get(p.animalId) ?? [];
+      if (suyos.some((y) => y.programa === prot.programa) || hechas.has(`${p.animalId}|${prot.programa}`)) continue;
+      const de = suyos.filter((y) => y.fecha! <= j.fecha && diasEntre(y.fecha!, j.fecha) <= 40).sort((a, b) => a.fecha!.localeCompare(b.fecha!)).pop();
+      if (!de) continue;
+      hechas.add(`${p.animalId}|${prot.programa}`);
+      const calif = /Calificación: [^·]+/.exec(de.detalle)?.[0]?.trim();
+      out.push({
+        id: `prot-mov0|${prot.programa}|${p.animalId}`, animal: p.animalId, programa: prot.programa, tipo: 'protocolo', titulo: `${prot.programa} · Día 0`, resultado: TRABAJADA,
+        detalle: [x.grupo, calif ?? '', `Día 0 en ${de.programa} (${fmt(de.fecha!)}): pasó a este protocolo el ${fmt(j.fecha)}`].filter(Boolean).join(' · '),
+        fecha: de.fecha, fechaAprox: false, toro: de.toro, vieneDe: null, origen: `Manga · ${j.nombre} (trabajada de todos modos)`,
+      });
+      out.push({
+        id: `prot-mov|${de.programa}|${p.animalId}`, animal: p.animalId, programa: de.programa, tipo: 'protocolo', titulo: `${de.programa} · ${PASO_OTRO}`, resultado: PASO_OTRO,
+        detalle: `A ${prot.programa} el ${fmt(j.fecha)} · ${textoEtapa(x)}`, fecha: j.fecha, fechaAprox: false, toro: '', vieneDe: null, origen: `Manga · ${j.nombre}`,
       });
     }
   }
@@ -512,6 +649,8 @@ export interface ColumnaDia {
   refugadas: number;
   sePaso: number;
   noAsistieron: number;
+  /** Faltaron a un día anterior y se trabajaron en otro protocolo: desde este día ya no son de este (17/11/2026). */
+  pasaron: number;
   /** Las que vinieron y no entraron (vino sin aplicar o refugada) sobre las que vinieron; solo Día 0 y servicio. */
   refugo: { n: number; pct: number } | null;
   /** Día 0: Buena, Regular, Refugo, Descarte. */
@@ -529,7 +668,12 @@ const pct = (n: number, de: number) => (de ? Math.round((n * 1000) / de) / 10 : 
 export function compararDias(dias: DiaPlan[], evs: EvProt[], hoy: Fecha, cuenta: (animal: string) => boolean = () => true, listas: Map<string, number> = new Map()): ColumnaDia[] {
   const L: ColumnaDia[] = [];
   const sitDe = new Map<string, Map<string, SituacionDia0>>();
-  for (const d of ordenarDias(dias.filter((x) => x.prot))) {
+  const fueraDe = new Map<string, Map<string, FueraProtocolo>>();
+  const ordenados = ordenarDias(dias.filter((x) => x.prot));
+  // el primer día (después del Día 0, del mismo grupo) en que cada vaca pasada a otro protocolo ya no es de este
+  const primerDiaSin = (f: FueraProtocolo, grupo: string): Fecha | null =>
+    ordenados.find((y) => y.prot!.tipo !== 'dia0' && y.prot!.tipo !== 'preservicio' && (!grupo || !y.prot!.grupo || y.prot!.grupo === grupo) && y.fecha >= f.desde)?.fecha ?? null;
+  for (const d of ordenados) {
     const x = d.prot!;
     const clave = claveEtapa(x);
     // un evento por animal: el último
@@ -541,11 +685,15 @@ export function compararDias(dias: DiaPlan[], evs: EvProt[], hoy: Fecha, cuenta:
     const prog = l[0]?.programa ?? '';
     if (prog && !sitDe.has(prog)) sitDe.set(prog, situacionesDia0(evs, prog));
     const sit = sitDe.get(prog) ?? new Map<string, SituacionDia0>();
+    if (prog && !fueraDe.has(prog)) fueraDe.set(prog, fueraDelProtocolo(evs.filter((e) => e.programa === prog), sit));
+    const fuera = fueraDe.get(prog) ?? new Map<string, FueraProtocolo>();
     const ajena = (e: EvProt): boolean => {
       if (serv.includes(e) || x.tipo === 'preservicio') return false;
       const st = sit.get(e.animal);
       if (x.tipo === 'dia0') return !!x.grupo && e.resultado === SIN_APLICAR && st?.resultado === TRABAJADA && st.grupo !== x.grupo;
       if (!sit.size) return false;
+      // salió del protocolo antes de este día (no vino a uno anterior, o se pasó a otro protocolo)
+      if (salio(fuera.get(e.animal), d.fecha)) return true;
       return !(st && st.resultado === TRABAJADA && (!x.grupo || st.grupo === x.grupo));
     };
     const otroGrupo = l.filter((e) => ajena(e) && !noAsistio(e.resultado)).length;
@@ -555,7 +703,11 @@ export function compararDias(dias: DiaPlan[], evs: EvProt[], hoy: Fecha, cuenta:
     const refugadas = r((e) => e.resultado === REFUGADA);
     const sePaso = r((e) => e.resultado === SE_PASO);
     const noAsistieron = r((e) => noAsistio(e.resultado));
-    const vinieron = trabajadas + sinAplicar + otroGrupo + refugadas + sePaso;
+    // vinieron = las de la lista de este día; las que vinieron sin ser de este día van aparte (17/11/2026: en la FIV N.º 10
+    // decía «Vinieron 444» con 99 en la lista, porque se leyó a toda la tropa para tomar asistencia)
+    const vinieron = trabajadas + sinAplicar + refugadas + sePaso;
+    const pasaron = x.tipo === 'dia0' || x.tipo === 'preservicio' ? 0
+      : [...fuera.values()].filter((f) => f.motivo === 'otroProtocolo' && cuenta(f.animal) && (!x.grupo || sit.get(f.animal)?.grupo === x.grupo) && primerDiaSin(f, sit.get(f.animal)?.grupo ?? '') === d.fecha).length;
     const algo = l.length > 0;
     const estado: ColumnaDia['estado'] = d.fecha === hoy ? 'hoy' : algo ? 'hecho' : d.fecha < hoy ? 'atrasado' : 'pendiente';
     const conRefugo = x.tipo === 'dia0' || x.tipo === 'inseminacion' || x.tipo === 'transferencia';
@@ -571,9 +723,9 @@ export function compararDias(dias: DiaPlan[], evs: EvProt[], hoy: Fecha, cuenta:
     for (const e of serv) { const t = e.toro || e.titulo.split(' · ').slice(1).join(' · ').replace(/^toro /, '') || 'sin anotar'; toros.set(t, (toros.get(t) ?? 0) + 1); }
     L.push({
       clave, etapa: x, fecha: d.fecha, estado,
-      enLista: Math.max(vinieron - otroGrupo + noAsistieron, listas.get(clave) ?? 0),
-      vinieron, trabajadas, sinAplicar, otroGrupo, refugadas, sePaso, noAsistieron,
-      refugo: conRefugo && vinieron - otroGrupo ? { n: sinAplicar + refugadas, pct: pct(sinAplicar + refugadas, vinieron - otroGrupo) } : null,
+      enLista: Math.max(vinieron + noAsistieron, listas.get(clave) ?? 0),
+      vinieron, trabajadas, sinAplicar, otroGrupo, refugadas, sePaso, noAsistieron, pasaron,
+      refugo: conRefugo && vinieron ? { n: sinAplicar + refugadas, pct: pct(sinAplicar + refugadas, vinieron) } : null,
       calif,
       servicios: x.tipo === 'inseminacion' || x.tipo === 'transferencia' ? { total: serv.length, porToro: [...toros.entries()].sort((a, b) => b[1] - a[1]) } : null,
     });

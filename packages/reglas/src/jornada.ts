@@ -9,7 +9,7 @@ import type { Fecha } from './texto.ts';
 import { diasEntre, fmt, sumarDias } from './texto.ts';
 import { aplicaRepro } from './campos.ts';
 import type { TrabajoJornada, VerManga } from './tipoTrabajo.ts';
-import { cargasDe, esJornadaDia0, hechosAlPasar, nombreTrabajo, situacionDia0, soloCheck, trabajadaEn, trabajosDe } from './tipoTrabajo.ts';
+import { cargasDe, esJornadaDia0, hechoEnPasada, hechosAlPasar, nombreTrabajo, pasadaConTrabajo, situacionDia0, soloCheck, trabajosDe } from './tipoTrabajo.ts';
 import type { ProtocoloJornada } from './protocolo.ts';
 import { servicioEstimado, textoGestacion } from './gestacion.ts';
 
@@ -73,6 +73,8 @@ export interface DatosPasada {
   noTrab: NoTrabajar | null;
   /** No estaba en la lista de la jornada (otro lote): se trabajó igual. */
   fueraDeLista: boolean;
+  /** Los `hechos` los marcó la persona (desde la v0.9.34, al que pasa fuera de la lista elegida no se le marca nada solo). */
+  hechosAMano?: boolean;
   /** Control lechero: litros de la mañana y de la tarde (vacía = seca). */
   leche?: { am: number | null; pm: number | null; seca?: boolean } | null;
   /** Día 0: toro o semen asignado para el servicio (nombre y RGD). */
@@ -337,8 +339,12 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
 export interface ResumenJornada {
   enLista: number;
   vinieron: number;
+  /** De las de la lista, cuántas vinieron. */
+  vinieronDeLista: number;
   trabajadas: number;
   noTrabajadas: number;
+  /** Vinieron y no se les hizo nada (solo la asistencia): fuera de la lista elegida, o sin cargar nada todavía. */
+  soloVinieron: number;
   refugadas: number;
   descartes: number;
   fueraDeLista: number;
@@ -378,7 +384,7 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
   const ultimaDe = new Map<string, Pasada>();
   for (const p of [...suyas].sort((x, y) => x.orden - y.orden)) ultimaDe.set(p.animalId, p);
   let lProd = 0, lSecas = 0, litrosT = 0;
-  let trabajadas = 0, noTrabajadas = 0, refugadas = 0, descartes = 0, fueraDeLista = 0, pesados = 0, suma = 0;
+  let trabajadas = 0, noTrabajadas = 0, soloVinieron = 0, refugadas = 0, descartes = 0, fueraDeLista = 0, pesados = 0, suma = 0;
   const porCalif: Record<string, number> = {};
   const motivos: Record<string, Record<string, number>> = {};
   const ts = trabajosDe(j);
@@ -390,7 +396,7 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
   const sinEntrarLista: { animalId: string; motivo: string }[] = [];
   for (const p of ultimaDe.values()) {
     const d = p.datos;
-    for (const t of ts) if (trabajadaEn(t, d)) porTrabajo[t.id]++;
+    for (const t of ts) if (hechoEnPasada(j, t, d)) porTrabajo[t.id]++;
     if (d.tropa && (!d.noTrab || d.noTrab.refugo)) porTropa[d.tropa] = (porTropa[d.tropa] ?? 0) + 1;
     if (d.diag?.resultado === 'Preñada') diag.prenadas++;
     else if (d.diag?.resultado === 'Vacía') diag.vacias++;
@@ -402,7 +408,9 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
       else if (sit.tipo === 'vino') sinEntrarLista.push({ animalId: p.animalId, motivo: sit.motivo });
       else { refugadas++; refugadasLista.push({ animalId: p.animalId, motivo: sit.motivo }); }
     } else if (d.noTrab && !d.noTrab.refugo) noTrabajadas++;
-    else trabajadas++;
+    // 17/11/2026: trabajada = se le hizo algo; la que solo vino (fuera de la lista elegida, o sin cargar nada) no cuenta
+    else if (pasadaConTrabajo(j, d)) trabajadas++;
+    else soloVinieron++;
     if (d.calif) {
       porCalif[d.calif] = (porCalif[d.calif] ?? 0) + 1;
       if (!dia0 && esRefugo(d.calif)) refugadas++;
@@ -436,7 +444,7 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
     lotes.set(a.lote, r);
   }
   return {
-    enLista: lista.length, vinieron: vinieron.size, trabajadas, noTrabajadas, refugadas, descartes, fueraDeLista,
+    enLista: lista.length, vinieron: vinieron.size, vinieronDeLista: lista.filter((a) => vinieron.has(a.id)).length, trabajadas, noTrabajadas, soloVinieron, refugadas, descartes, fueraDeLista,
     faltan: lista.filter((a) => !vinieron.has(a.id)).map((a) => a.id),
     porCalif: Object.fromEntries(CALIFICACIONES.filter((k) => porCalif[k]).map((k) => [k, porCalif[k]])),
     motivosPorCalif: motivos,
