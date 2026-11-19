@@ -1558,3 +1558,28 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
 - Recorrido con el inventario real (fuera del repo): Nelore 10 · Gyr 20 · Girolando 11 · Holstein 3; quitar y agregar;
   manga con 2 de la lista y 1 de lechería (Trab. 2 · Faltan 8 · Otra tropa 1), segunda lectura verde y roja; ovocitos
   guardados (14 y 9). Sin migración ni Rust.
+
+## Trabajos aislados aparte y vacía al palpar = aborto (19/11/2026; v0.9.36)
+- Error de la piloto: en un día de protocolo «Trabajadas» dio 54 en lugar de 53 porque a una vaca de otra tropa (L.A.
+  VACIAS) se le hizo una palpación como trabajo aislado (para eso se tocó «Trabajar de todos modos»), y el aislado la
+  contaba como trabajada. Pedido del dueño: **«+ Trabajo aislado» siempre a la vista** (aunque el animal no sea de la
+  jornada, no sea de ese día o tenga «No trabajar»), **no suma en trabajadas** y al terminar se detalla aparte.
+- `pasadaConTrabajo` ya no cuenta los `extras` (solo los trabajos de la jornada); `hechoEnPasada` no les quita los ✓ a
+  los aislados. `agregarAislado` (Manga) ya no borra el `noTrab`: la vaca sigue «No es de este día» y el aislado se ve
+  como tarea «aislado» con ×. `eventosDePasada` deja lo de un aislado aunque la pasada no se trabajó (`datosDeAislados`:
+  peso, CC, diagnóstico, aborto, secado, celo, revisión, casos, curaciones, hormonal, los de solo el check);
+  `sanidadDePasada` también; `cambiosReproDeJornada` toma el diagnóstico o el aborto aislado de una no trabajada.
+  `resumirJornada` no cuenta en diagnósticos ni en pesadas lo que vino de un aislado. En un día de protocolo, la pasada
+  con solo aislados queda «Vino sin aplicar» con «Solo trabajo aislado: …» (`soloAisladoEn` en protocolo.ts). Se arregla
+  solo hacia atrás (la vaca de la piloto pasa a no contar: 53).
+- AVANCE: «Trabajos aislados de esta jornada» (`aisladosDeJornada`, `detalleAislado`): hora, animal, tropa, trabajo, lo que
+  se registró y si vino solo para eso; la tarjeta Trabajadas lo menciona; hoja «Trabajos aislados» en el Excel. «En lista»
+  dice «animales elegidos» cuando la lista se eligió animal por animal (antes «todos los activos»).
+- **Vacía al palpar**: la ficha preñada con un diagnóstico Vacía (o un aborto) de la manga después de su servicio se ve
+  **Vacía** al momento en toda la app (`animalesEf` en App; se guarda en la ficha al terminar la jornada, como siempre).
+  `abortosDetectados`: un vacío de la manga (origen «Manga…») cuenta como aborto hasta 365 días después del servicio (antes
+  265, para no confundirlo con un parto sin anotar; el veterinario que palpa lo confirma). Así la vaca con «Parto atrasado»
+  que se palpa vacía suma un aborto y la alerta se va (Cumplimiento de partos la da como aborto). Un vacío del Excel sigue
+  con el límite de 265. Si parió después del servicio, no es aborto.
+- Recorrido: OPU de 10 donantes + una vaca de LOTE MATERNIDAD con parto atrasado palpada vacía como trabajo aislado →
+  Trab. 1, «Vacía», «Abortos» en su ficha, sin «Parto atrasado» y la fila en «Trabajos aislados». Sin migración ni Rust.

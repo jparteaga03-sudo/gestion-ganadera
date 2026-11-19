@@ -291,12 +291,14 @@ export interface EventoSanidadManga {
  */
 export function sanidadDePasada(
   j: { nombre: string; fecha: Fecha },
-  p: { animalId: string; hora: string; datos: { noTrab: { refugo?: boolean } | null; hechos?: string[] } },
+  p: { animalId: string; hora: string; datos: { noTrab: { refugo?: boolean } | null; hechos?: string[]; extras?: TrabajoJornada[] } },
   ts: TrabajoJornada[],
 ): EventoSanidadManga[] {
-  if (p.datos.noTrab && !p.datos.noTrab.refugo) return [];
+  // no trabajada: solo lo de sus trabajos aislados (19/11/2026: el trabajo aislado se hace aunque no aplique a la jornada)
+  const noTrab = !!p.datos.noTrab && !p.datos.noTrab.refugo;
+  const aislados = new Set((p.datos.extras ?? []).map((t) => t.id));
   const hechos = new Set(p.datos.hechos ?? []);
-  return ts.filter((t) => (t.clase === 'sanitario' || t.hormonal) && t.producto?.nombre && hechos.has(t.id)).map((t) => ({
+  return ts.filter((t) => (t.clase === 'sanitario' || t.hormonal) && t.producto?.nombre && hechos.has(t.id) && (!noTrab || aislados.has(t.id))).map((t) => ({
     animal: p.animalId, fecha: j.fecha, tipo: t.hormonal ? 'tratamiento' : tipoEventoSanidad(t.sub), productoId: t.producto!.id, producto: t.producto!.nombre,
     dosis: t.producto!.dosis, trabajo: j.nombre, origen: `Manga · ${j.nombre} · ${p.hora.slice(0, 5)}`, detalle: [t.hormonal ? 'Tratamiento hormonal' : t.sub, t.via ? `Vía ${t.via.toLowerCase()}` : ''].filter(Boolean).join(' · '), motivo: t.motivo?.trim() ?? '',
     ...(t.hormonal || t.caso || t.via ? { datos: { ...(t.hormonal ? { hormonal: true } : {}), ...(t.caso ? { caso: t.caso } : {}), ...(t.via ? { via: t.via } : {}) } } : {}),
@@ -475,9 +477,18 @@ type DatosPasadaHechos = DatosHechos & { fueraDeLista?: boolean; hechosAMano?: b
  * la lista elegida (hasta la v0.9.33) no cuentan: desde la 0.9.34 a ese animal no se le marca nada solo (`hechosAMano`).
  */
 export function hechoEnPasada(j: JornadaConTrabajos, t: TrabajoJornada, d: DatosPasadaHechos): boolean {
+  // un trabajo aislado se marca a mano (o al guardarlo): nunca se le quitan sus ✓
+  if ((d.extras ?? []).some((x) => x.id === t.id)) return esAspiracion(t) ? aspiradaEn(t, d) : trabajadaEn(t, d);
   const auto = !!d.fueraDeLista && !d.hechosAMano && !d.alta && !j.actividades.protocolo && listaElegida(j);
   const dd = auto ? { ...d, hechos: [] } : d;
   return esAspiracion(t) ? aspiradaEn(t, dd) : trabajadaEn(t, dd);
+}
+
+/** Lo que registran los trabajos aislados de una pasada: sus datos («diagnostico», «peso», «aborto»…) y su variante. */
+export function datosDeAislados(d: { extras?: TrabajoJornada[] | null }): Set<string> {
+  const s = new Set<string>();
+  for (const t of d.extras ?? []) { for (const x of t.datos) s.add(x); s.add(t.sub); }
+  return s;
 }
 
 /** ¿Es la aspiración folicular (OPU)? */
@@ -494,10 +505,14 @@ export function aspiradaEn(t: Pick<TrabajoJornada, 'id'>, d: DatosPasadaHechos):
   return !d.fueraDeLista || (d.hechos ?? []).includes(t.id);
 }
 
-/** ¿Se trabajó en la pasada? Se le hizo al menos uno de los trabajos (en una jornada de solo asistencia, venir). */
+/**
+ * ¿Se trabajó en la pasada? Se le hizo al menos uno de los trabajos DE LA JORNADA (en una jornada de solo asistencia,
+ * venir). 19/11/2026: los trabajos aislados no cuentan (una palpación aislada a una vaca de otra tropa no es una
+ * «trabajada» del protocolo); se detallan aparte en el Avance (`aisladosDeJornada`).
+ */
 export function pasadaConTrabajo(j: JornadaConTrabajos, d: DatosPasadaHechos): boolean {
   if (d.noTrab && !d.noTrab.refugo) return false;
-  const ts = [...trabajosDe(j), ...(d.extras ?? [])].filter((t) => t.clase !== 'asistencia');
+  const ts = trabajosDe(j).filter((t) => t.clase !== 'asistencia');
   if (!ts.length) return true;
   return ts.some((t) => hechoEnPasada(j, t, d));
 }

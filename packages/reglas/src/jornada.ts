@@ -9,7 +9,7 @@ import type { Fecha } from './texto.ts';
 import { diasEntre, fmt, sumarDias } from './texto.ts';
 import { aplicaRepro } from './campos.ts';
 import type { TrabajoJornada, VerManga } from './tipoTrabajo.ts';
-import { cargasDe, esAspiracion, esJornadaDia0, hechoEnPasada, hechosAlPasar, nombreTrabajo, pasadaConTrabajo, situacionDia0, soloCheck, trabajosDe } from './tipoTrabajo.ts';
+import { cargasDe, datosDeAislados, esAspiracion, esJornadaDia0, hechoEnPasada, hechosAlPasar, nombreTrabajo, pasadaConTrabajo, situacionDia0, soloCheck, trabajosDe } from './tipoTrabajo.ts';
 import type { ProtocoloJornada } from './protocolo.ts';
 import { servicioEstimado, textoGestacion } from './gestacion.ts';
 
@@ -270,14 +270,18 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
   const base = { animal: p.animalId, fecha: j.fecha, fechaAprox: false, trabajo: j.nombre, origen: `Manga · ${j.nombre} · ${p.hora.slice(0, 5)}` };
   const evs: EventoTrabajo[] = [];
   const trabajada = !d.noTrab || !!d.noTrab.refugo;
+  // 19/11/2026: lo de un trabajo aislado queda aunque el animal no se trabajó en la jornada («No es de este día»…)
+  const ais = datosDeAislados(d);
+  const ok = (k: string) => trabajada || ais.has(k);
+  const esAislado = (t: TrabajoJornada) => (d.extras ?? []).some((x) => x.id === t.id);
   const tec = d.tecnico?.trim() ?? '';
   evs.push({
     ...base, tipo: 'asistencia', valor: null, texto: '',
     nota: [d.noTrab && !d.noTrab.refugo ? d.noTrab.motivo : d.nota, d.obs?.trim() ? `Observación: ${d.obs.trim()}` : ''].filter(Boolean).join(' · '),
     resultado: !d.noTrab ? 'Vino' : d.noTrab.escapo ? 'Se pasó' : d.noTrab.refugo ? 'Vino' : 'Vino sin aplicar',
   });
-  if (trabajada && d.peso !== null) evs.push({ ...base, tipo: 'peso', valor: d.peso, texto: '', nota: '', resultado: '' });
-  if (trabajada && d.cc !== null) evs.push({ ...base, tipo: 'cc', valor: d.cc, texto: '', nota: '', resultado: '' });
+  if (ok('peso') && d.peso !== null) evs.push({ ...base, tipo: 'peso', valor: d.peso, texto: '', nota: '', resultado: '' });
+  if (ok('cc') && d.cc !== null) evs.push({ ...base, tipo: 'cc', valor: d.cc, texto: '', nota: '', resultado: '' });
   if (trabajada && d.leche && (d.leche.seca || d.leche.am !== null || d.leche.pm !== null)) {
     const total = d.leche.seca ? 0 : Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 100) / 100;
     // secada hoy después de ordeñarla: queda «Seca» y la nota guarda con cuántos litros se secó
@@ -297,19 +301,19 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
   }
   if (trabajada && d.transferencia?.embrion.trim()) evs.push({ ...base, tipo: 'servicio', valor: null, texto: d.transferencia.embrion.trim(), resultado: 'Transferida', nota: tec ? `Transfirió: ${tec}` : '', datos: { tipo: 'transferencia', ...(tec ? { tecnico: tec } : {}) } });
   // v0.9.21: secado, celo, revisión ginecológica, casos, curaciones y tratamientos hormonales
-  if (trabajada && d.secado?.fecha) evs.push({ ...base, fecha: d.secado.fecha, tipo: 'secado', valor: null, texto: 'Seca', nota: d.secado.nota, resultado: 'Seca' });
-  if (trabajada && d.celo?.fecha) evs.push({ ...base, fecha: d.celo.fecha, tipo: 'celo', valor: null, texto: 'Celo observado', nota: d.celo.nota, resultado: '' });
-  if (trabajada && d.gineco?.hallazgo) {
+  if (ok('secado') && d.secado?.fecha) evs.push({ ...base, fecha: d.secado.fecha, tipo: 'secado', valor: null, texto: 'Seca', nota: d.secado.nota, resultado: 'Seca' });
+  if (ok('celo') && d.celo?.fecha) evs.push({ ...base, fecha: d.celo.fecha, tipo: 'celo', valor: null, texto: 'Celo observado', nota: d.celo.nota, resultado: '' });
+  if (ok('gineco') && d.gineco?.hallazgo) {
     evs.push({ ...base, fecha: d.gineco.fecha, tipo: 'ginecologia', valor: null, texto: d.gineco.hallazgo, nota: d.gineco.nota, resultado: '', ...(d.gineco.caso ? { datos: { caso: d.gineco.caso } } : {}) });
     if (d.gineco.caso) evs.push({ ...base, fecha: d.gineco.fecha, tipo: 'caso', valor: null, texto: d.gineco.hallazgo, nota: d.gineco.nota, resultado: 'Abierto', datos: { caso: d.gineco.caso, parte: 'Aparato reproductor' } });
   }
-  if (trabajada) for (const c of d.casos ?? []) evs.push({ ...base, tipo: 'caso', valor: null, texto: c.enfermedad, nota: c.nota, resultado: 'Abierto', datos: { caso: c.id, parte: c.parte } });
-  if (trabajada) for (const c of d.curaciones ?? []) evs.push({ ...base, tipo: 'curacion', valor: null, texto: c.producto, nota: c.parte, resultado: '', datos: { parte: c.parte, producto: c.producto, ...(c.caso ? { caso: c.caso } : {}) } });
-  if (trabajada) {
+  if (ok('enfermedad')) for (const c of d.casos ?? []) evs.push({ ...base, tipo: 'caso', valor: null, texto: c.enfermedad, nota: c.nota, resultado: 'Abierto', datos: { caso: c.id, parte: c.parte } });
+  if (ok('curacion')) for (const c of d.curaciones ?? []) evs.push({ ...base, tipo: 'curacion', valor: null, texto: c.producto, nota: c.parte, resultado: '', datos: { parte: c.parte, producto: c.producto, ...(c.caso ? { caso: c.caso } : {}) } });
+  {
     const hechos = new Set(d.hechos ?? []);
     for (const t of d.extras ?? []) if (t.hormonal && t.producto?.nombre && hechos.has(t.id)) evs.push({ ...base, tipo: 'hormonal', valor: null, texto: t.producto.nombre, nota: [t.producto.dosis, t.motivo].filter(Boolean).join(' · '), resultado: '', ...(t.caso ? { datos: { caso: t.caso } } : {}) });
   }
-  if (trabajada && d.diag?.resultado) {
+  if (ok('diagnostico') && d.diag?.resultado) {
     const dias = d.diag.resultado === 'Preñada' && d.diag.dias ? d.diag.dias : null;
     const fd = d.diag.fecha || j.fecha;
     evs.push({
@@ -318,13 +322,13 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
       ...(dias || d.diag.metodo ? { datos: { ...(dias ? { gestacionDias: dias, servicioEstimado: servicioEstimado(fd, dias) } : {}), ...(d.diag.metodo ? { metodo: d.diag.metodo } : {}) } } : {}),
     });
   }
-  if (trabajada && d.aborto?.fecha) {
+  if (ok('aborto') && d.aborto?.fecha) {
     evs.push({ ...base, fecha: d.aborto.fecha, tipo: 'aborto', valor: null, texto: 'Aborto', nota: d.aborto.nota, resultado: 'Aborto' });
   }
   if (trabajada && d.tropa) evs.push({ ...base, tipo: 'tropa', valor: null, texto: d.tropa, nota: '', resultado: 'Asignada' });
   // los trabajos de solo el check (pre-servicio, día del protocolo, solo asistencia con detalle…)
-  if (trabajada) {
-    for (const t of trabajosDePasada(j, d).filter((x) => soloCheck(x) && x.clase !== 'asistencia' && (d.hechos ?? []).includes(x.id))) {
+  {
+    for (const t of trabajosDePasada(j, d).filter((x) => (trabajada || esAislado(x)) && soloCheck(x) && x.clase !== 'asistencia' && (d.hechos ?? []).includes(x.id))) {
       evs.push({ ...base, tipo: 'trabajo', valor: null, texto: nombreTrabajo(t), nota: '', resultado: 'Trabajado' });
     }
   }
@@ -401,8 +405,9 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
     const d = p.datos;
     for (const t of ts) if (hechoEnPasada(j, t, d)) porTrabajo[t.id]++;
     if (d.tropa && (!d.noTrab || d.noTrab.refugo)) porTropa[d.tropa] = (porTropa[d.tropa] ?? 0) + 1;
-    if (d.diag?.resultado === 'Preñada') diag.prenadas++;
-    else if (d.diag?.resultado === 'Vacía') diag.vacias++;
+    const ais = datosDeAislados(d);
+    if (d.diag?.resultado === 'Preñada' && !ais.has('diagnostico')) diag.prenadas++;
+    else if (d.diag?.resultado === 'Vacía' && !ais.has('diagnostico')) diag.vacias++;
     if (d.fueraDeLista) fueraDeLista++;
     if (dia0) {
       const sit = situacionDia0(d);
@@ -424,7 +429,7 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
         motivos[k] = { ...(motivos[k] ?? {}), [m]: (motivos[k]?.[m] ?? 0) + 1 };
       }
     }
-    if (d.peso !== null && (!d.noTrab || d.noTrab.refugo)) { pesados++; suma += d.peso; }
+    if (d.peso !== null && (!d.noTrab || d.noTrab.refugo) && !ais.has('peso')) { pesados++; suma += d.peso; }
     if (d.leche && !d.noTrab) {
       const t = d.leche.seca ? 0 : (d.leche.am ?? 0) + (d.leche.pm ?? 0);
       if (d.leche.seca || (d.leche.am !== null || d.leche.pm !== null) && !t) lSecas++;
@@ -500,7 +505,9 @@ export function cambiosReproDeJornada(
   const ultima = new Map<string, Pasada>();
   for (const p of [...pasadas].sort((a, b) => a.orden - b.orden)) {
     const d = p.datos;
-    if (d.noTrab && !d.noTrab.refugo) { ultima.delete(p.animalId); continue; }
+    // no trabajada: solo cuenta si un trabajo aislado le dejó un diagnóstico o un aborto (19/11/2026)
+    const ais = datosDeAislados(d);
+    if (d.noTrab && !d.noTrab.refugo && !(ais.has('diagnostico') && d.diag?.resultado) && !(ais.has('aborto') && d.aborto?.fecha)) { ultima.delete(p.animalId); continue; }
     ultima.set(p.animalId, p);
   }
   const out: CambioRepro[] = [];
@@ -537,4 +544,59 @@ export function cambiosReproDeJornada(
 export function tecnicoAnterior(pasadasJornada: { orden: number; datos: { tecnico?: string } }[]): string {
   const l = pasadasJornada.filter((p) => p.datos.tecnico?.trim()).sort((a, b) => a.orden - b.orden);
   return l.length ? l[l.length - 1].datos.tecnico!.trim() : '';
+}
+
+/** Un trabajo aislado hecho en una jornada (para el Avance y su Excel). */
+export interface AisladoJornada {
+  pasadaId: string;
+  animalId: string;
+  hora: string;
+  orden: number;
+  clase: string;
+  /** Qué se hizo («Diagnóstico de preñez», «Tratamiento · Oxitetraciclina (metritis)»). */
+  trabajo: string;
+  /** Lo que se registró («Vacía · palpación rectal», «412 kg · CC 3,5»). */
+  detalle: string;
+  /** El animal no se trabajó en la jornada (no era de la lista, no era de ese día, no trabajar…). */
+  soloAislado: boolean;
+}
+
+const n1 = (v: number) => String(Math.round(v * 10) / 10).replace('.', ',');
+
+/** Lo que registró un trabajo aislado en su pasada, en una línea. */
+export function detalleAislado(t: TrabajoJornada, d: DatosPasada): string {
+  if (t.clase === 'reproductivo' && t.sub === 'diagnostico' && d.diag?.resultado) {
+    return [d.diag.resultado, d.diag.metodo?.toLowerCase() ?? '', d.diag.resultado === 'Preñada' && d.diag.dias ? `gestación ${textoGestacion(d.diag.dias)}` : ''].filter(Boolean).join(' · ');
+  }
+  if (t.sub === 'aborto' && d.aborto) return [`Aborto el ${fmt(d.aborto.fecha)}`, d.aborto.nota].filter(Boolean).join(' · ');
+  if (t.sub === 'celo' && d.celo) return ['Celo observado', d.celo.nota].filter(Boolean).join(' · ');
+  if (t.sub === 'gineco' && d.gineco) return [d.gineco.hallazgo, d.gineco.nota].filter(Boolean).join(' · ');
+  if (t.sub === 'secado' && d.secado) return ['Seca', d.secado.nota].filter(Boolean).join(' · ');
+  if (t.sub === 'enfermedad') return (d.casos ?? []).filter((c) => c.trabajo === t.id).map((c) => [c.enfermedad, c.parte, c.nota].filter(Boolean).join(' · ')).join('; ');
+  if (t.sub === 'curacion') return (d.curaciones ?? []).filter((c) => c.trabajo === t.id).map((c) => [c.parte, c.producto].filter(Boolean).join(' · ')).join('; ');
+  if (t.clase === 'pesaje') return [d.peso !== null ? `${n1(d.peso)} kg` : '', d.cc !== null ? `CC ${n1(d.cc)}` : ''].filter(Boolean).join(' · ');
+  if (t.producto?.nombre) {
+    const hecho = (d.hechos ?? []).includes(t.id);
+    return [t.producto.dosis, t.via ? `vía ${t.via.toLowerCase()}` : '', hecho ? '' : 'no aplicado'].filter(Boolean).join(' · ');
+  }
+  return (d.hechos ?? []).includes(t.id) ? 'Hecho' : '';
+}
+
+/**
+ * 19/11/2026 (pedido del dueño): los trabajos aislados no suman en «trabajadas»; al terminar la jornada se detallan aparte:
+ * qué se hizo y a qué animal. Se toma la última pasada de cada animal (la que vale), sin los que hoy tienen baja.
+ */
+export function aisladosDeJornada(j: { id: string; tipo: string; actividades: Jornada['actividades'] }, pasadas: Pasada[]): AisladoJornada[] {
+  const ultima = new Map<string, Pasada>();
+  for (const p of pasadas.filter((x) => x.jornadaId === j.id).sort((a, b) => a.orden - b.orden)) ultima.set(p.animalId, p);
+  const out: AisladoJornada[] = [];
+  for (const p of ultima.values()) {
+    const d = p.datos;
+    if (!d.extras?.length) continue;
+    const solo = !pasadaConTrabajo(j, d);
+    for (const t of d.extras) {
+      out.push({ pasadaId: p.id, animalId: p.animalId, hora: p.hora.slice(0, 5), orden: p.orden, clase: t.clase, trabajo: nombreTrabajo(t), detalle: detalleAislado(t, d), soloAislado: solo });
+    }
+  }
+  return out.sort((a, b) => a.orden - b.orden);
 }

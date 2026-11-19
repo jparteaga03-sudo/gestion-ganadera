@@ -2,7 +2,8 @@
 // pasada con la opción de anularla. Se baja a Excel.
 import { useMemo, useState } from 'react';
 import type { Jornada } from '../../../packages/reglas/src/jornada.ts';
-import { CALIF_OPCIONES, califConMotivo, enHorario, enLista, leerHora, resumirJornada } from '../../../packages/reglas/src/jornada.ts';
+import { CALIF_OPCIONES, aisladosDeJornada, califConMotivo, enHorario, enLista, leerHora, resumirJornada } from '../../../packages/reglas/src/jornada.ts';
+import type { AisladoJornada } from '../../../packages/reglas/src/jornada.ts';
 import type { Pasada } from '../../../packages/reglas/src/jornada.ts';
 import { pasadaTrabajada } from '../../../packages/reglas/src/campanas.ts';
 import type { Animal } from '../../datos/tipos.ts';
@@ -39,6 +40,8 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
   const [aviso, setAviso] = useState('');
   const porId = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
   const suyas = useMemo(() => datos.pasadas.filter((p) => p.jornadaId === j.id).sort((x, y) => x.orden - y.orden), [datos.pasadas, j.id]);
+  // 19/11/2026: los trabajos aislados no suman en «trabajadas»: se detallan aparte (qué se hizo y a quién)
+  const aislados = useMemo(() => aisladosDeJornada(j, suyas), [j, suyas]);
   // v0.9.22: cada animal en la tropa que tenía el día de la jornada (al terminarla, los que se dividieron cambiaron de tropa)
   const { cambios } = useCambiosTropa(datos);
   const animalesDia = useMemo(() => animalesEnFecha(datos.animales, j.fecha, cambios), [datos.animales, j.fecha, cambios]);
@@ -81,6 +84,10 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
                 })),
               },
               {
+                nombre: 'Trabajos aislados', titulos: ['Hora', 'Tropa', 'Trabajo aislado', 'Lo que se registró', 'Trabajada en la jornada'],
+                filas: aislados.map((x) => ({ a: porId.get(x.animalId), resto: [x.hora, porId.get(x.animalId)?.lote ?? '', x.trabajo, x.detalle, x.soloAislado ? 'No (solo el trabajo aislado)' : 'Sí'] })),
+              },
+              {
                 nombre: 'Faltan', titulos: ['Tropa ese día', 'De la lista', 'Última vez en la manga', 'En qué trabajo', 'Hace'],
                 filas: faltasTropa.faltan.map((f) => { const u = ultima.get(f.animalId); return { a: porId.get(f.animalId), resto: [f.tropa, f.deLaLista ? 'Sí' : 'No (otra tropa que vino)', { fecha: u?.fecha ?? null }, u?.trabajo ?? 'Nunca pasó por la manga', textoHace(u?.fecha, datos.hoy)] }; }),
               },
@@ -93,17 +100,18 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
       </div>
       {aviso && <div className="aviso error" onClick={() => setAviso('')}><span>{aviso}</span></div>}
       <div className="rejilla">
-        <div className="tarjeta dato"><span className="etiqueta">En lista</span><span className="valor">{num(r.enLista)}</span><span className="detalle">{j.alcance.lotes.length ? j.alcance.lotes.join(', ') : 'todos los activos'}</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">En lista</span><span className="valor">{num(r.enLista)}</span><span className="detalle">{j.alcance.lotes.length ? j.alcance.lotes.join(', ') : j.alcance.animales?.length || j.campanaId ? 'animales elegidos' : 'todos los activos'}</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Vinieron</span><span className="valor">{num(r.vinieron)}</span><span className="detalle">{pct0} de la lista{r.fueraDeLista ? ` · ${num(r.fueraDeLista)} fuera de lista` : ''}{r.conBaja.length ? ` · Sin contar ${num(r.conBaja.length)} con baja` : ''}</span></div>
         <div className="tarjeta dato"><span className="etiqueta">Faltan</span><span className="valor" style={{ color: r.faltan.length ? 'var(--rojo)' : undefined }}>{num(r.faltan.length)}</span><span className="detalle">En lista y todavía no pasaron{faltasTropa.faltan.length > r.faltan.length ? ` · ${num(faltasTropa.faltan.length - r.faltan.length)} más de las otras tropas que vinieron` : ''}</span></div>
         {conLeche && <div className="tarjeta dato"><span className="etiqueta">Leche del día</span><span className="valor">{num(r.leche.litros, 1)} L</span><span className="detalle">{num(r.leche.enProduccion)} en producción · {num(r.leche.secas)} secas{r.leche.promedio !== null ? ` · ${num(r.leche.promedio, 1)} L por vaca` : ''}</span></div>}
-        <div className="tarjeta dato"><span className="etiqueta">Trabajadas</span><span className="valor">{num(r.trabajadas)}</span><span className="detalle">{r.dia0 ? 'Calificadas Buena o Regular: entran al protocolo' : [`${num(r.noTrabajadas)} no se trabajaron (con motivo)`, r.soloVinieron ? `${num(r.soloVinieron)} solo vinieron (asistencia, sin hacerles nada)` : '', r.enLista && r.enLista < r.vinieron + r.faltan.length ? `${num(r.vinieronDeLista)} de las ${num(r.enLista)} de la lista vinieron` : ''].filter(Boolean).join(' · ')}</span></div>
+        <div className="tarjeta dato"><span className="etiqueta">Trabajadas</span><span className="valor">{num(r.trabajadas)}</span><span className="detalle">{r.dia0 ? 'Calificadas Buena o Regular: entran al protocolo' : [`${num(r.noTrabajadas)} no se trabajaron (con motivo)`, r.soloVinieron ? `${num(r.soloVinieron)} solo vinieron (asistencia, sin hacerles nada)` : '', r.enLista && r.enLista < r.vinieron + r.faltan.length ? `${num(r.vinieronDeLista)} de las ${num(r.enLista)} de la lista vinieron` : '', aislados.length ? `${num(new Set(aislados.map((x) => x.animalId)).size)} con trabajo aislado (no suman, ver abajo)` : ''].filter(Boolean).join(' · ')}</span></div>
         {r.dia0 && <div className="tarjeta dato"><span className="etiqueta">Refugadas</span><span className="valor" style={{ color: r.refugadas ? 'var(--rojo)' : undefined }}>{num(r.refugadas)}</span><span className="detalle">{r.vinieron ? `${pct(r.refugadas, r.trabajadas + r.refugadas)} de las que vinieron a trabajarse` : ''}{r.noTrabajadas ? ` · ${num(r.noTrabajadas)} no se trabajaron` : ''}{r.sinEntrarLista.length ? ` · ${num(r.sinEntrarLista.length)} vinieron sin calificar (no entran al protocolo y no son refugo)` : ''}</span></div>}
         {j.actividades.calif && !r.dia0 && <div className="tarjeta dato"><span className="etiqueta">Calificación</span><span className="valor">{num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))}</span><span className="detalle">Entran a servicio · {num(r.refugadas)} refugo · {num(r.descartes)} descarte</span></div>}
         {j.actividades.peso && <div className="tarjeta dato"><span className="etiqueta">Pesadas</span><span className="valor">{num(r.pesados)}</span><span className="detalle">{r.promedio !== null ? `promedio ${num(r.promedio, 1)} kg` : ''}</span></div>}
       </div>
 
       {r.dia0 && r.refugadasLista.length > 0 && <ListaRefugadas lista={r.refugadasLista} porId={porId} pasadas={suyas} />}
+      <AisladosDeLaJornada lista={aislados} porId={porId} />
       <NotasDeLaJornada pasadas={suyas} porId={porId} />
 
       {(() => {
@@ -322,6 +330,34 @@ function ListaRefugadas({ lista, porId, pasadas }: { lista: { animalId: string; 
           { titulo: 'Tropa', valor: (x) => porId.get(x.animalId)?.lote ?? '' },
           { titulo: 'Motivo', valor: (x) => x.motivo, clase: (x) => (x.motivo === 'Sin calificación' ? 'resultado falta' : 'resultado mal') },
           { titulo: 'Qué se cargó', valor: (x) => { const p = hora.get(x.animalId); return p ? resumenPasada(p.datos) : ''; } },
+        ]}
+      />
+    </div>
+  );
+}
+
+/** 19/11/2026: los trabajos aislados de la jornada (no suman en «trabajadas»), con lo que se registró. */
+function AisladosDeLaJornada({ lista, porId }: { lista: AisladoJornada[]; porId: Map<string, Animal> }) {
+  if (!lista.length) return null;
+  const animales = new Set(lista.map((x) => x.animalId)).size;
+  const porTrabajo = [...lista.reduce((m, x) => m.set(x.trabajo, (m.get(x.trabajo) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
+  const solo = new Set(lista.filter((x) => x.soloAislado).map((x) => x.animalId)).size;
+  return (
+    <div className="panel">
+      <span className="etiqueta-seccion">Trabajos aislados de esta jornada: {num(lista.length)} a {num(animales)} {animales === 1 ? 'animal' : 'animales'}</span>
+      <span className="muted" style={{ fontSize: 13 }}>
+        No suman en «Trabajadas».{solo ? ` ${num(solo)} ${solo === 1 ? 'animal vino solo para esto' : 'animales vinieron solo para esto'} (no eran de la jornada o no se trabajaron en ella).` : ''}{' '}
+        {porTrabajo.map(([t, n]) => `${t}: ${num(n)}`).join(' · ')}
+      </span>
+      <TablaDatos<AisladoJornada>
+        filas={lista} clave={(x) => x.pasadaId + x.trabajo + x.detalle} alto="min(40vh, 360px)" animal={(x) => porId.get(x.animalId)}
+        columnas={[
+          { titulo: 'Hora', valor: (x) => x.hora },
+          { titulo: 'Animal', valor: (x) => porId.get(x.animalId)?.eid ?? '', celda: (x) => { const a = porId.get(x.animalId); return a ? <ChipAnimal a={a} /> : x.animalId; } },
+          { titulo: 'Tropa', valor: (x) => porId.get(x.animalId)?.lote ?? '' },
+          { titulo: 'Trabajo aislado', valor: (x) => x.trabajo, celda: (x) => <strong>{x.trabajo}</strong> },
+          { titulo: 'Lo que se registró', valor: (x) => x.detalle },
+          { titulo: 'En la jornada', valor: (x) => (x.soloAislado ? 'Solo el trabajo aislado' : 'También se trabajó'), clase: (x) => 'resultado ' + (x.soloAislado ? 'falta' : 'ok') },
         ]}
       />
     </div>

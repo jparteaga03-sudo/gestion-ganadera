@@ -1,9 +1,9 @@
 import { limpiarToro } from '../packages/reglas/src/importador.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { alertasDe, contextoAlertas } from '../packages/reglas/src/alertas.ts';
-import { fmt, hoyLocal } from '../packages/reglas/src/texto.ts';
+import { diasEntre, fmt, hoyLocal, sumarDias } from '../packages/reglas/src/texto.ts';
 import { abortosDetectados } from '../packages/reglas/src/infertilidad.ts';
-import { partoProbableAjustado } from '../packages/reglas/src/gestacion.ts';
+import { DIAS_GESTACION, partoProbableAjustado } from '../packages/reglas/src/gestacion.ts';
 import { TIPO_ANULADO, claveAnulacion, revisarRepro, textoErrorDiagnostico, textoImposible } from '../packages/reglas/src/revisionRepro.ts';
 import { nacimientosPorMadre } from './datos/candidatas.ts';
 import { aplicaRepro } from '../packages/reglas/src/campos.ts';
@@ -124,7 +124,7 @@ function conRevisionRepro(l0: EventoRepro[], animales: Animal[], partos: Parto[]
  * de vida como «Aborto (detectado)», así cuenta en el historial de partos, la producción y las candidatas a descarte.
  */
 function conAbortosDetectados(l: EventoRepro[], nac: Map<string, string[]>): EventoRepro[] {
-  const det = abortosDetectados(l.map((e) => ({ id: e.id, animal: e.animalId, tipo: e.tipo, fecha: e.fecha, resultado: e.resultado, vieneDe: e.vieneDe, programa: e.programa, toro: e.toro })), nac);
+  const det = abortosDetectados(l.map((e) => ({ id: e.id, animal: e.animalId, tipo: e.tipo, fecha: e.fecha, resultado: e.resultado, vieneDe: e.vieneDe, programa: e.programa, toro: e.toro, origen: e.origen })), nac);
   if (!det.length) return l;
   return [...l, ...det.map((a): EventoRepro => ({
     id: `abort|${a.animal}|${a.fecha}`, animalId: a.animal, importacionId: '', fecha: a.fecha, fechaAprox: false, tipo: 'control',
@@ -310,7 +310,17 @@ export default function App() {
       // v0.9.33: gestación de 290 días; el parto probable del Excel (servicio + 283) se muestra con 290 (no se guarda)
       const pp = partoProbableAjustado(a0);
       const a = pp === a0.partoProbable ? a0 : ((cambio = true), { ...a0, partoProbable: pp });
-      if (a.estado !== 'Activo' || !aplicaRepro(a) || /pre/i.test(a.estadoRepro) || !por.has(a.id)) return a;
+      if (a.estado !== 'Activo' || !aplicaRepro(a) || !por.has(a.id)) return a;
+      if (/pre/i.test(a.estadoRepro)) {
+        // 19/11/2026: la ficha dice preñada, pero en la manga se palpó vacía (o se anotó un aborto) después del servicio:
+        // se ve Vacía al momento (se guarda en la ficha al terminar la jornada)
+        const desde = a.fechaServicio ?? (a.partoProbable ? sumarDias(a.partoProbable, -DIAS_GESTACION) : null);
+        const ult = por.get(a.id)!.filter((e) => e.fecha && /^Manga\b/.test(e.origen) && (e.tipo === 'diagnostico' || /abort/i.test(e.resultado))
+          && (desde ? e.fecha > desde : diasEntre(e.fecha, hoy) <= 300)).sort((x, y) => x.fecha!.localeCompare(y.fecha!)).pop();
+        if (!ult || /^preñ/i.test(ult.resultado)) return a;
+        cambio = true;
+        return { ...a, estadoRepro: 'Vacía', partoProbable: null };
+      }
       const up = [ultimoParto(a, familia, porId), partosApp.get(a.id) ?? null].filter(Boolean).sort().pop() ?? null;
       const p = pendienteConfirmacion(por.get(a.id)!, hoy, up);
       if (!p) return a;

@@ -15,6 +15,8 @@ export interface EvInf {
   vieneDe: string | null;
   programa: string;
   toro: string;
+  /** De dónde salió (los de la manga empiezan con «Manga»). */
+  origen?: string;
 }
 
 export const esAborto = (r: string) => /abort/i.test(r);
@@ -42,7 +44,8 @@ function serviciosDe(evs: EvInf[]): EvInf[] {
 /**
  * Preñada → vacía sin parto en el medio = aborto. Para no confundir un parto que no está anotado con un aborto, el vacío
  * tiene que llegar antes de que pudiera haber parido: hasta 265 días después del servicio (o 245 después del
- * diagnóstico de preñez si no se sabe el servicio).
+ * diagnóstico de preñez si no se sabe el servicio). Un vacío de la manga (lo palpó el veterinario) vale hasta 365 días
+ * (decisión del 19/11/2026: la vaca con parto atrasado que se palpa vacía suma un aborto).
  */
 export function abortosDetectados(evs: EvInf[], nacimientos: Map<string, Fecha[]>): AbortoDetectado[] {
   const porAnimal = new Map<string, EvInf[]>();
@@ -66,7 +69,10 @@ export function abortosDetectados(evs: EvInf[], nacimientos: Map<string, Fecha[]
       if (it.que === 'P') { preg = preg ?? { fecha: it.fecha }; continue; }
       if (!preg) continue;
       const serv = [...servs].reverse().find((s) => s.fecha! <= preg!.fecha && diasEntre(s.fecha!, preg!.fecha) <= 300) ?? null;
-      const limite = serv ? sumarDias(serv.fecha!, 265) : sumarDias(preg.fecha, 245);
+      // 19/11/2026: si el vacío lo encontró el veterinario en la manga (palpación o ecografía), él confirma que perdió la
+      // preñez aunque ya hubiera pasado la fecha de parto (no parió: no tiene parto anotado) → aborto, hasta un año
+      const enManga = /^Manga\b/.test(it.e?.origen ?? '');
+      const limite = enManga ? (serv ? sumarDias(serv.fecha!, 365) : sumarDias(preg.fecha, 345)) : serv ? sumarDias(serv.fecha!, 265) : sumarDias(preg.fecha, 245);
       if (it.fecha > preg.fecha && it.fecha <= limite) out.push({ animal, fecha: it.fecha, prenadaEl: preg.fecha, servicio: serv });
       preg = null;
     }

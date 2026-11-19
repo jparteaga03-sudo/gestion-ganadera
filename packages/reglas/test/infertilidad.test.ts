@@ -55,3 +55,17 @@ test('dos abortos o tres servicios seguidos sin ternero = candidata a descarte',
   assert.equal(c.find((x) => x.animalId === 'd')!.motivo, '2 abortos (01/05/2025, 01/04/2026)');
   assert.equal(c.find((x) => x.animalId === 'e')!.motivo, '3 servicios seguidos sin ternero (01/03/2025, 01/05/2025, 01/06/2025)');
 });
+
+test('19/11/2026: la vaca con parto atrasado que el veterinario palpa vacía en la manga suma un aborto', () => {
+  const evs = [
+    ev('g', 'transferencia', '2026-02-01', 'Transferida', null, 'g1'),
+    ev('g', 'diagnostico', '2026-03-08', 'Preñada', 'g1'),
+    { ...ev('g', 'diagnostico', '2026-11-16', 'Vacía'), origen: 'Manga · Asistencia · 16/11/2026 · 14:47' },
+    // h: el mismo vacío tardío, pero del Excel: puede ser un parto sin anotar (no se cuenta)
+    ev('h', 'transferencia', '2026-02-01', 'Transferida', null, 'h1'),
+    ev('h', 'diagnostico', '2026-03-08', 'Preñada', 'h1'),
+    ev('h', 'diagnostico', '2026-11-16', 'Vacía'),
+  ];
+  const r = abortosDetectados(evs, new Map());
+  assert.deepEqual(r.map((x) => [x.animal, x.fecha, x.servicio?.id ?? null]), [['g', '2026-11-16', 'g1']]);
+});

@@ -10,7 +10,7 @@ import type { CSSProperties } from 'react';
 import type { DatosPasada, Jornada, NoTrabajar, Pasada } from '../../../packages/reglas/src/jornada.ts';
 import {
   CALIF_OPCIONES, MOTIVOS_DESCARTE, MOTIVOS_NO_TRABAJAR, MOTIVOS_REFUGO, MOTIVO_ESCAPO, RANGO_CC, RANGO_PESO, califConMotivo, enLista, leerLectura, leerNumero, pesoRaro, resumirJornada,
-  tecnicoAnterior, trabajosDePasada, ultimoPesoAntes,
+  detalleAislado, tecnicoAnterior, trabajosDePasada, ultimoPesoAntes,
 } from '../../../packages/reglas/src/jornada.ts';
 import { prenezDe } from '../../datos/gestacionAnimal.ts';
 import { TIPOS_SEMEN, toroAsignado } from '../../../packages/reglas/src/toroAsignado.ts';
@@ -462,7 +462,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     const v: Partial<DatosPasada> = { ...valores };
     if (valores.casos) v.casos = [...(actual.datos.casos ?? []), ...valores.casos];
     if (valores.curaciones) v.curaciones = [...(actual.datos.curaciones ?? []), ...valores.curaciones];
-    cambiar(actual, { extras: [...(actual.datos.extras ?? []), t], hechos: marcar ? [...(actual.datos.hechos ?? []), t.id] : actual.datos.hechos, noTrab: actual.datos.noTrab?.refugo ? actual.datos.noTrab : null, ...v });
+    // 19/11/2026: el trabajo aislado ya no quita el «No trabajar» / «No es de este día»: se hace aparte y no la vuelve trabajada
+    cambiar(actual, { extras: [...(actual.datos.extras ?? []), t], hechos: marcar ? [...(actual.datos.hechos ?? []), t.id] : actual.datos.hechos, ...v });
     if (aviso) { setAvisoGuardado(aviso); setTimeout(() => setAvisoGuardado((x) => (x === aviso ? null : x)), 3200); }
     if (valores.peso !== undefined) setPesoTxt(fmtN(valores.peso));
     if (valores.cc !== undefined) setCcTxt(fmtN(valores.cc));
@@ -1013,12 +1014,12 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
               <h2 style={{ fontSize: 16 }}>Trabajo de hoy</h2>
               {actual && animal && (
                 <span className="fila" style={{ gap: 6 }}>
-                  {!noTrabajada && <button type="button" className="boton chico aislado-btn" onClick={() => setAislado(aislado ? null : 'nuevo')}>+ Trabajo aislado</button>}
+                  {<button type="button" className="boton chico aislado-btn" title="Para este animal, aunque no sea de la jornada. No suma en «trabajadas»: se detalla aparte en el Avance." onClick={() => setAislado(aislado ? null : 'nuevo')}>+ Trabajo aislado</button>}
                 </span>
               )}
             </div>
             <span style={{ fontSize: 13, color: 'var(--texto-2)' }}>
-              {!actual ? 'Lee un animal para empezar.' : noTrabajada ? (d!.noTrab!.escapo ? 'Se escapó de la manga: si vuelve a pasar hoy, léela de nuevo y se trabaja.' : `No se trabajó («${d!.noTrab!.motivo}»). Queda la asistencia.`) : `${num(tareas.filter((t) => t.hecha).length)} de ${num(tareas.length)} tareas hechas.`}
+              {!actual ? 'Lee un animal para empezar.' : noTrabajada ? (d!.noTrab!.escapo ? 'Se escapó de la manga: si vuelve a pasar hoy, léela de nuevo y se trabaja.' : `No se trabajó («${d!.noTrab!.motivo}»). Queda la asistencia. Si hace falta, «+ Trabajo aislado» (no suma en trabajadas).`) : `${num(tareas.filter((t) => t.hecha).length)} de ${num(tareas.length)} tareas hechas.`}
             </span>
           </div>
           {/* v0.9.15: el día del protocolo, lo que se hace (fijo) y los trabajos extra de ese día */}
@@ -1032,6 +1033,19 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
           {actual && d && aislado && (
             <AgregarAislado productos={datos.productos} inicial={aislado === 'nuevo' ? null : aislado} agregar={agregarAislado} porAnimal fecha={j.fecha} nuevoProducto={nuevoProductoManga} cerrar={() => { setAislado(null); enfocarScan(); }}
               casosAbiertos={[...(infoA?.casos ?? []).filter(casoAbierto).map((c) => ({ id: c.id, texto: textoCaso(c, fmt) })), ...(d.casos ?? []).map((c) => ({ id: c.id, texto: `${c.enfermedad}${c.parte ? ` (${c.parte})` : ''} · Hoy` })), ...(d.gineco?.caso ? [{ id: d.gineco.caso, texto: `${d.gineco.hallazgo} · Hoy` }] : [])].filter((x, i, l) => l.findIndex((y) => y.id === x.id) === i)} />
+          )}
+          {/* 19/11/2026: el animal no se trabajó en la jornada, pero se le hizo un trabajo aislado (no suma en trabajadas) */}
+          {actual && d && noTrabajada && !!d.extras?.length && (
+            <div className="tareas compactas">
+              {d.extras.map((t) => (
+                <div key={t.id} className="tarea hecha aislada">
+                  <span className="ico">✓</span>
+                  <span className="label">{nombreTrabajo(t)}<span className="marca-aislado">aislado</span></span>
+                  <span className="estado">{detalleAislado(t, d)}</span>
+                  <button type="button" className="quitar-aislado" aria-label={`Quitar ${nombreTrabajo(t)}`} title="Quitar este trabajo aislado" onClick={() => quitarAislado(t.id)}>×</button>
+                </div>
+              ))}
+            </div>
           )}
           {actual && d && !noTrabajada && (
             <>

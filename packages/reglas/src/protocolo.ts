@@ -481,6 +481,13 @@ const califDe = (d: Pasada['datos']) => d.calif ?? (d.descarte?.motivo ? 'Descar
  * los da reproDeManga; aquí van solo los que no se sirvieron. `base` = los eventos que ya hay (el Excel), para saber el
  * grupo y el Día 0 de cada animal.
  */
+/** La pasada solo tiene trabajos aislados: ningún ✓ del día, sin servicio ni transferencia (19/11/2026). */
+function soloAisladoEn(d: Pasada['datos']): boolean {
+  const ex = d.extras ?? [];
+  if (!ex.length || d.servicio?.toro?.trim() || d.transferencia?.embrion?.trim()) return false;
+  return (d.hechos ?? []).every((h) => ex.some((t) => t.id === h));
+}
+
 export function eventosProtocoloManga(e: {
   jornadas: JornadaProt[];
   pasadas: Pasada[];
@@ -517,6 +524,8 @@ export function eventosProtocoloManga(e: {
       else if (d.noTrab?.refugo || (x.tipo === 'dia0' && !!cal && cal !== 'Buena' && cal !== 'Regular')) resultado = REFUGADA; // Día 0: solo Buena y Regular entran
       else if (x.tipo === 'dia0' && !cal) resultado = SIN_APLICAR; // sin calificar (solo otros trabajos): no es refugo (01/11/2026)
       else if (d.noTrab) resultado = SIN_APLICAR;
+      // 19/11/2026: solo se le hizo un trabajo aislado (una palpación a una vaca de otra tropa): vino, pero no es del día
+      else if (soloAisladoEn(d)) { resultado = SIN_APLICAR; det.push(`Solo trabajo aislado: ${(d.extras ?? []).map((t) => t.nombre).join(', ')}`); }
       else if (x.tipo === 'inseminacion' || x.tipo === 'transferencia') continue; // servida (o todavía sin cargar): lo da reproDeManga (con la observación)
       else resultado = TRABAJADA;
       if (x.tipo === 'dia0' && cal) det.push(`Calificación: ${cal}`);

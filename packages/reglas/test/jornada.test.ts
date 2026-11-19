@@ -144,3 +144,30 @@ test('17 y 19/11/2026: con la lista elegida (OPU de donantes), trabajadas = las 
     assert.equal(r.porTrabajo[t.id], r.trabajadas);
   }
 });
+
+test('19/11/2026: el trabajo aislado no suma en «trabajadas», queda en la hoja de vida y se detalla aparte', async () => {
+  const { nuevoTrabajo, pasadaConTrabajo } = await import('../src/tipoTrabajo.ts');
+  const { aisladosDeJornada, cambiosReproDeJornada, eventosDePasada } = await import('../src/jornada.ts');
+  const dia = { ...nuevoTrabajo('reproductivo', 'preservicio'), id: 'd6' };
+  const jp: Jornada = { id: 'jp', nombre: 'Día 6 · FIV', tipo: 'Reproductivo', fecha: '2026-11-17', actividades: { calif: false, peso: false, cc: false, trabajos: [dia] }, alcance: { lotes: [], animales: ['0419'] }, nota: '', estado: 'abierta', cerradaEn: null };
+  const palp = { ...nuevoTrabajo('reproductivo', 'diagnostico'), id: 'x1' };
+  const p = (id: string, a: string, o: number, d: Partial<Pasada['datos']> = {}) => ({ ...pasada(id, a, o, d), jornadaId: 'jp' });
+  const diag = { resultado: 'Vacía' as const, metodo: 'Palpación rectal' as const, fecha: '2026-11-17' };
+  const ps = [
+    p('a', '0419', 1, { hechos: ['d6'] }), // de la lista, trabajada
+    // de otra tropa: no se trabaja en la jornada («No es de este día») pero se palpa como trabajo aislado
+    p('b', '0437', 2, { fueraDeLista: true, noTrab: { motivo: 'No es de este día' }, extras: [palp], diag }),
+    // el caso de la piloto: sin «No trabajar» (antes el aislado lo quitaba), sin ✓ del día y con la palpación aislada
+    p('c', '0427', 3, { fueraDeLista: true, hechos: [], extras: [palp], diag }),
+  ];
+  const r = resumirJornada(jp, ps, animales);
+  assert.equal(r.trabajadas, 1, 'solo la de la lista');
+  assert.deepEqual(r.diag, { prenadas: 0, vacias: 0 }, 'el diagnóstico aislado no cuenta en la jornada');
+  assert.equal(pasadaConTrabajo(jp, ps[2].datos), false);
+  const evs = eventosDePasada(jp, ps[1]);
+  assert.deepEqual(evs.map((e) => [e.tipo, e.resultado]), [['asistencia', 'Vino sin aplicar'], ['diagnostico', 'Vacía']], 'lo del aislado queda aunque no se trabajó');
+  const ais = aisladosDeJornada(jp, ps);
+  assert.deepEqual(ais.map((x) => [x.animalId, x.trabajo, x.detalle, x.soloAislado]), [['0437', 'Diagnóstico de preñez', 'Vacía · palpación rectal', true], ['0427', 'Diagnóstico de preñez', 'Vacía · palpación rectal', true]]);
+  const cr = cambiosReproDeJornada('2026-11-17', ps, () => ({ estadoRepro: 'Preñada (FIV)', fechaServicio: '2026-02-01' }));
+  assert.deepEqual(cr.map((c) => [c.animalId, c.estadoRepro]), [['0437', 'Vacía'], ['0427', 'Vacía']], 'la palpación aislada cambia el estado al terminar');
+});
