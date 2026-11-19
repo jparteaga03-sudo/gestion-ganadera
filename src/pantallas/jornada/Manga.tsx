@@ -50,7 +50,7 @@ import { historialSinGrupos } from '../Reproduccion.tsx';
 import { conBaja } from '../Identidad.tsx';
 import { gananciaTxt } from '../pesajes/comun.tsx';
 import { COLOR_CATEGORIA, COLOR_FUNCION, colorRepro, colorTropa } from '../../colores.ts';
-import { cargasDe, hechoEnPasada, hechosAlPasar, listaElegida, nombreCorto, nombreTrabajo, soloCheck, trabajadaEn, trabajosDe, tropaPorPeso, txtRango } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import { cargasDe, esAspiracion, hechoEnPasada, hechosAlPasar, listaElegida, nombreCorto, nombreTrabajo, soloCheck, trabajadaEn, trabajosDe, tropaPorPeso, txtRango } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import type { TrabajoJornada } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { cambiosParaGuardar } from '../../datos/convertir.ts';
 import { EditorAnimal } from '../editorContexto.ts';
@@ -227,8 +227,10 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
    * animal nuevo de la jornada; dos pitidos iguales = ya pasó hoy; alarma grave que baja (tres golpes) = no es de la
    * jornada, tiene baja o no está. Ondas cuadradas y de sierra mezcladas, con un compresor para que suene fuerte sin
    * romperse, y cada nota termina con su caída (no se corta).
+   * 19/11/2026: segunda lectura de un animal que sí es de la jornada (se separa leyendo a todos y después se vuelve a leer
+   * a los separados) = «segunda»: dos pares de notas que suben («ti-ta, ti-taa»); la de uno que no es, repite la alarma.
    */
-  const sonar = useCallback((tipo: 'nuevo' | 'repetido' | 'error') => {
+  const sonar = useCallback((tipo: 'nuevo' | 'repetido' | 'segunda' | 'error') => {
     if (!sonido) return;
     try {
       const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -245,6 +247,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         ? [[1046, 1046, 0, 0.11], [1318, 1318, 0.11, 0.11], [1568, 1568, 0.22, 0.11], [2093, 2093, 0.33, 0.3]]
         : tipo === 'repetido'
           ? [[988, 988, 0, 0.2], [988, 988, 0.3, 0.2]]
+          : tipo === 'segunda'
+            ? [[1318, 1318, 0, 0.09], [1760, 1760, 0.09, 0.11], [1318, 1318, 0.3, 0.09], [1760, 1760, 0.39, 0.24]]
           : [[260, 150, 0, 0.26], [260, 150, 0.32, 0.26], [240, 110, 0.64, 0.5]];
       const ondas: OscillatorType[] = tipo === 'error' ? ['sawtooth', 'square'] : ['square', 'sawtooth'];
       for (const [f0, f1, t0, dur] of notas) {
@@ -357,7 +361,9 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     setDescForm(null);
     setLlegada((n) => n + 1);
     if (ya) {
-      sonar('repetido');
+      // 19/11/2026: segunda lectura. Si es de la jornada, el sonido de «correcta, segunda vez»; si no, la misma alarma
+      const deLaJornada = !conBaja(a) && enLista(j, a);
+      sonar(deLaJornada ? 'segunda' : 'error');
       setPesoTxt(fmtN(ya.datos.peso));
       setCcTxt(fmtN(ya.datos.cc));
       setToroTxt(ya.datos.toro || (j.campanaId ? datos.miembros.find((m) => m.campanaId === j.campanaId && m.animalId === a.id)?.toro ?? '' : ''));
@@ -387,9 +393,12 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         setActual(ya);
         // control lechero, segundo turno: ya tiene la mañana y le falta la tarde → va directo a la tarde
         const turnoTarde = act.leche && !ya.datos.leche?.seca && ya.datos.leche?.am != null && ya.datos.leche?.pm == null;
+        const reg = registroDe(a);
         setBanda(turnoTarde
           ? { n: 'verde' as const, t: 'Turno de la tarde: anota la leche de la tarde', d: `Mañana ${fmtN(ya.datos.leche!.am)} L · Pasó a las ${ya.hora.slice(0, 5)}` }
-          : { n: 'ambar' as const, t: 'Ya pasó hoy: estás corrigiendo esa pasada', d: `N.º ${num(ya.orden)} de hoy · ${ya.hora.slice(0, 5)}` });
+          : deLaJornada
+            ? { n: 'verde' as const, t: `Segunda lectura: es de esta jornada${reg ? ` · ${reg}` : ''}`, d: `N.º ${num(ya.orden)} de hoy · pasó a las ${ya.hora.slice(0, 5)} · estás viendo esa pasada` }
+            : { n: 'rojo' as const, t: `Segunda lectura: ${conBaja(a) ? `tiene baja (${a.estado.toLowerCase()})` : protJ ? noEsDelDia(a.id) || 'no está en la lista del día' : j.campanaId ? 'no es de la campaña' : `no es de esta jornada (tropa ${a.lote || 'sin tropa'})`}`, d: `N.º ${num(ya.orden)} de hoy · pasó a las ${ya.hora.slice(0, 5)}` });
         if (turnoTarde) { setTimeout(() => pmRef.current?.select(), 0); return; }
       }
       enfocarSiguiente('scan', cargasDe(trabajosDePasada(j, ya.datos)));
@@ -784,6 +793,12 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const d = actual?.datos;
   const noTrabajada = !!d?.noTrab && !d.noTrab.refugo;
   const estadoTrabajo = (t: TrabajoJornada, x: DatosPasada): string => {
+    // 19/11/2026: la aspiración se da por hecha con venir (de la lista); los ovocitos se anotan después
+    if (esAspiracion(t)) {
+      const o = x.opu && x.opu.aspirados !== null ? `${fmtN(x.opu.aspirados)} ovocitos${x.opu.viables !== null ? ` (${fmtN(x.opu.viables)} viables)` : ''}` : '';
+      if (hechoEnPasada(j, t, x)) return `Aspirada${o ? `: ${o}` : ' · ovocitos después, en REPRODUCCIÓN › Aspiraciones'}`;
+      return x.fueraDeLista ? 'No es de la lista · Toca si se aspiró igual' : 'Pendiente';
+    }
     if (t.clase === 'sanitario' && !t.datos.includes('enfermedad') && !t.datos.includes('curacion')) return (x.hechos ?? []).includes(t.id) ? `Hecho: ${t.producto?.dosis || 'aplicado'}` : 'Pendiente · No se aplicó';
     if (soloCheck(t)) return (x.hechos ?? []).includes(t.id) ? 'Hecho' : 'Pendiente · Toca si se trabajó';
     const v = t.datos.map((k) => k === 'calif' ? x.calif ?? '' : k === 'peso' ? (x.peso !== null ? `${fmtN(x.peso)} kg` : '') : k === 'cc' ? (x.cc !== null ? `CC ${fmtN(x.cc)}` : '')
@@ -806,7 +821,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   /** Día 0 calificado Refugo, Preñada o Descarte: no es un ✓ de trabajada. */
   const refugadaEn = (t: TrabajoJornada, x: DatosPasada) => t.datos.includes('calif') && !!x.calif && x.calif !== 'Buena' && x.calif !== 'Regular';
   const tareas = d ? [
-    ...tsA.filter((t) => t.clase !== 'asistencia').map((t) => ({ k: t.id, label: nombreTrabajo(t), modulo: t.clase, hecha: hechoEnPasada(j, t, d) && !refugadaEn(t, d), refugada: refugadaEn(t, d), estado: estadoTrabajo(t, d), aislado: (d.extras ?? []).some((x) => x.id === t.id), check: soloCheck(t) || (t.clase === 'sanitario' && !t.datos.includes('enfermedad') && !t.datos.includes('curacion')) })),
+    ...tsA.filter((t) => t.clase !== 'asistencia').map((t) => ({ k: t.id, label: nombreTrabajo(t), modulo: t.clase, hecha: hechoEnPasada(j, t, d) && !refugadaEn(t, d), refugada: refugadaEn(t, d), estado: estadoTrabajo(t, d), aislado: (d.extras ?? []).some((x) => x.id === t.id), check: soloCheck(t) || (t.clase === 'sanitario' && !t.datos.includes('enfermedad') && !t.datos.includes('curacion')) || (esAspiracion(t) && !!d.fueraDeLista) })),
     { k: 'asis', label: 'Asistencia', modulo: 'Jornada', hecha: true, refugada: false, estado: `Hecho: ${actual!.hora.slice(0, 5)}`, aislado: false, check: false },
   ] : [];
   const pesoAnt = animal ? ultimoPesoAntes((trabajosPor.get(animal.id) ?? []).map((e) => ({ ...e, animal: e.animalId })), j.fecha) : null;
@@ -1110,6 +1125,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                     <input value={opuTxt.v} inputMode="numeric" aria-label="Ovocitos viables" placeholder="viables" onChange={(e) => setOpuTxt({ ...opuTxt, v: e.currentTarget.value })} onBlur={() => commitOpu('v')} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitOpu('v'); enfocarScan(); } }} />
                   </label>
                   {actual && <CampoTecnico key={actual.id} rotulo="Quién aspiró" valor={actual.datos.tecnico ?? ''} opciones={tecnicos} cambiar={(t) => cambiar(actual, { tecnico: t })} enfocarScan={enfocarScan} />}
+                  <span className="suave" style={{ flexBasis: '100%', fontSize: 12 }}>Opcional: los ovocitos se pueden anotar después, con los resultados del laboratorio, en REPRODUCCIÓN › Aspiraciones.</span>
                 </div>
               )}
               {actA.leche && (

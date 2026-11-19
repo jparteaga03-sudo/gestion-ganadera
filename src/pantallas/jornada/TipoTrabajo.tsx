@@ -12,7 +12,7 @@ import type { Campana } from '../../../packages/reglas/src/campanas.ts';
 import { TIPOS_CAMPANA, seleccionarPorTrabajos } from '../../../packages/reglas/src/campanas.ts';
 import type { ClaseTrabajo, DatoTrabajo, DiaEditado, DiaPlan, Programado, RangoPeso, TrabajoJornada, VerManga } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import {
-  CATALOGO_TRABAJOS, NOMBRE_DATO, actividadesDeTrabajos, claseDe, nombreCorto, nombreTrabajo, nuevoTrabajo, revisarTrabajos, soloCheck, subDe, tipoDeTrabajos,
+  CATALOGO_TRABAJOS, NOMBRE_DATO, actividadesDeTrabajos, claseDe, esAspiracion, nombreCorto, nombreTrabajo, nuevoTrabajo, revisarTrabajos, soloCheck, subDe, tipoDeTrabajos,
   trabajosProgramados, txtRango,
 } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { CAMPOS_ANIMAL } from '../../../packages/reglas/src/campos.ts';
@@ -28,6 +28,8 @@ import { ElegirTrabajos, TrabajosPorTipo, columnasDatos, useTrabajos } from './C
 import ListaMultiple from '../../componentes/ListaMultiple.tsx';
 import { ArmarProtocolo } from './Protocolo.tsx';
 import { PanelSeleccion, useSeleccion } from './ElegirAnimales.tsx';
+import type { EleccionOpu } from './ElegirAspiracion.tsx';
+import { ElegirAspiracion } from './ElegirAspiracion.tsx';
 import type { EtapaDia, ProtocoloCampana } from '../../../packages/reglas/src/protocolo.ts';
 import { textoEtapa } from '../../../packages/reglas/src/protocolo.ts';
 
@@ -285,6 +287,9 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
   const [ver, setVer] = useState<VerManga>(() => inicial?.campana?.plan?.ver ?? { campos: [], trabajos: [] });
   const [fechaTxt, setFechaTxt] = useState(fmt(inicial?.dia?.fecha ?? inicial?.fecha ?? datos.hoy));
   const s = useSeleccion(datos);
+  // 19/11/2026: una aspiración se arma por raza (donantes que se pueden aspirar); se puede volver a los filtros de siempre
+  const [asp, setAsp] = useState<EleccionOpu>({ ids: [], texto: '' });
+  const [aspFiltros, setAspFiltros] = useState(false);
   const [nombre, setNombre] = useState(inicial?.nombre ?? '');
   const [nota, setNota] = useState(inicial?.nota ?? inicial?.dia?.detalle ?? '');
   const [guardando, setGuardando] = useState(false);
@@ -298,7 +303,9 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
   const varios = modo === 'campana';
   const fecha = toDate(fechaTxt.trim());
   const miembros = campana ? datos.miembros.filter((m) => m.campanaId === campana.id) : [];
-  const visibles = s.visibles;
+  const esOpu = !varios && !campana && trabajos.some(esAspiracion);
+  const porRaza = esOpu && !aspFiltros;
+  const visibles = porRaza ? datos.animales.filter((a) => asp.ids.includes(a.id)) : s.visibles;
 
   const diasOrden = [...dias].sort((x, y) => x.fecha.localeCompare(y.fecha));
   const todos = varios ? diasOrden.flatMap((d) => d.trabajos) : trabajos;
@@ -363,7 +370,7 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
     }
     const errs = revisarTrabajos(trabajos);
     if (!fecha) errs.unshift('Escribe la fecha como dd/mm/aaaa.');
-    if (!campana && s.filtrado && !visibles.length) errs.push('No quedó ningún animal: revisa los filtros.');
+    if (!campana && (s.filtrado || porRaza) && !visibles.length) errs.push(porRaza ? 'No quedó ninguna donante: elige al menos una raza.' : 'No quedó ningún animal: revisa los filtros.');
     setErrores(errs);
     if (errs.length || !fecha) return;
     const ts = trabajos;
@@ -371,8 +378,8 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
     await crear({
       id: nuevoId(), nombre: nombre.trim() || sugerido, tipo: tipoDeTrabajos(ts), fecha,
       actividades: { ...actividadesDeTrabajos(ts), ver, ...(campana?.plan?.protocolo && diaProt ? { protocolo: { campanaId: campana.id, ...diaProt } } : {}) },
-      alcance: campana ? { lotes: [], animales: [] } : s.filtrado ? { lotes: [], animales: visibles.map((a) => a.id) } : { lotes: s.lotes, animales: [] },
-      nota: [nota.trim(), !campana && s.filtrado ? `Animales: ${seleccionTxt()}` : ''].filter(Boolean).join(' · '), estado: 'abierta', cerradaEn: null, campanaId: campana?.id ?? null,
+      alcance: campana ? { lotes: [], animales: [] } : porRaza || s.filtrado ? { lotes: [], animales: visibles.map((a) => a.id) } : { lotes: s.lotes, animales: [] },
+      nota: [nota.trim(), porRaza ? asp.texto : !campana && s.filtrado ? `Animales: ${seleccionTxt()}` : ''].filter(Boolean).join(' · '), estado: 'abierta', cerradaEn: null, campanaId: campana?.id ?? null,
     });
     setGuardando(false);
   };
@@ -441,6 +448,14 @@ export function NuevoTrabajo({ datos, crear, cancelar, inicial, campanaCreada, m
             <h2 className="paso">3. Qué animales</h2>
             {campana ? (
               <span className="muted" style={{ fontSize: 14 }}>Los {num(miembros.length)} animales de la campaña (se cambian en «Editar el plan» de la campaña).</span>
+            ) : esOpu ? (
+              <>
+                <div className="fila" style={{ gap: 8 }}>
+                  <button type="button" className={'boton chico' + (!aspFiltros ? ' activo-opu' : '')} onClick={() => setAspFiltros(false)}>Donantes para aspirar, por raza</button>
+                  <button type="button" className={'boton chico' + (aspFiltros ? ' activo-opu' : '')} onClick={() => setAspFiltros(true)}>Con los filtros de siempre</button>
+                </div>
+                {aspFiltros ? <PanelSeleccion s={s} /> : <ElegirAspiracion datos={datos} cambiar={setAsp} />}
+              </>
             ) : (
               <PanelSeleccion s={s} fija={varios} pie={varios ? 'La campaña queda con estos animales; después se pueden cambiar en «Editar el plan».' : undefined} />
             )}

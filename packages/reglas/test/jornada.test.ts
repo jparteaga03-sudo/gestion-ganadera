@@ -119,7 +119,7 @@ test('un animal que pasó y después murió queda en la historia pero no cuenta'
   assert.deepEqual(r.porCalif, { Buena: 1 });
 });
 
-test('17/11/2026: con la lista elegida (OPU de donantes), las que solo vinieron a la asistencia no son trabajadas', async () => {
+test('17 y 19/11/2026: con la lista elegida (OPU de donantes), trabajadas = las de la lista que vinieron', async () => {
   const { nuevoTrabajo } = await import('../src/tipoTrabajo.ts');
   const opu = { ...nuevoTrabajo('reproductivo', 'aspiracion'), id: 'opu' };
   const check = { ...opu, id: 'opuc', datos: [] }; // aspiración con «solo el check»
@@ -135,8 +135,12 @@ test('17/11/2026: con la lista elegida (OPU de donantes), las que solo vinieron 
     const r = resumirJornada(jo, ps, animales);
     assert.equal(r.vinieron, 4);
     assert.equal(r.vinieronDeLista, 2);
-    assert.equal(r.trabajadas, t.datos.length ? 1 : 2, t.id);
-    assert.equal(r.soloVinieron, t.datos.length ? 3 : 2, t.id);
+    // 19/11/2026: en la aspiración, trabajada = de la lista y vino (los ovocitos se anotan después)
+    assert.equal(r.trabajadas, 2, t.id);
+    assert.equal(r.soloVinieron, 2, t.id);
+    const { eventosDePasada } = await import('../src/jornada.ts');
+    assert.equal(eventosDePasada(jo, ps[1]).filter((e) => e.tipo === 'aspiracion').length, 1, 'la de la lista sin ovocitos queda aspirada');
+    assert.equal(eventosDePasada(jo, ps[2]).filter((e) => e.tipo === 'aspiracion').length, 0, 'la de fuera de la lista, no');
     assert.equal(r.porTrabajo[t.id], r.trabajadas);
   }
 });

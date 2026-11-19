@@ -476,7 +476,22 @@ type DatosPasadaHechos = DatosHechos & { fueraDeLista?: boolean; hechosAMano?: b
  */
 export function hechoEnPasada(j: JornadaConTrabajos, t: TrabajoJornada, d: DatosPasadaHechos): boolean {
   const auto = !!d.fueraDeLista && !d.hechosAMano && !d.alta && !j.actividades.protocolo && listaElegida(j);
-  return trabajadaEn(t, auto ? { ...d, hechos: [] } : d);
+  const dd = auto ? { ...d, hechos: [] } : d;
+  return esAspiracion(t) ? aspiradaEn(t, dd) : trabajadaEn(t, dd);
+}
+
+/** ¿Es la aspiración folicular (OPU)? */
+export const esAspiracion = (t: Pick<TrabajoJornada, 'clase' | 'sub'>): boolean => t.clase === 'reproductivo' && t.sub === 'aspiracion';
+
+/**
+ * Aspiración (19/11/2026): los ovocitos se conocen después, en el laboratorio. Trabajada = de la lista de la jornada y vino
+ * (sin «No trabajar»); la que vino fuera de la lista (se lee a toda la tropa para separar) solo si se marcó a mano o ya
+ * tiene ovocitos anotados. Los ovocitos se anotan en REPRODUCCIÓN › Aspiraciones.
+ */
+export function aspiradaEn(t: Pick<TrabajoJornada, 'id'>, d: DatosPasadaHechos): boolean {
+  if (d.noTrab && !d.noTrab.refugo) return false;
+  if (d.opu && (d.opu.aspirados !== null || (d.opu as { viables?: number | null }).viables != null)) return true;
+  return !d.fueraDeLista || (d.hechos ?? []).includes(t.id);
 }
 
 /** ¿Se trabajó en la pasada? Se le hizo al menos uno de los trabajos (en una jornada de solo asistencia, venir). */

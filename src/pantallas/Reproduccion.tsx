@@ -12,6 +12,7 @@ import type { DatosAsocebu } from '../datos/asocebu.ts';
 import { leerAsocebu } from '../datos/asocebu.ts';
 import { PestanaEmbriones } from './asocebu/Embriones.tsx';
 import { HistorialPartos, partosDeDatos } from './repro/Partos.tsx';
+import OvocitosManga from './repro/OvocitosManga.tsx';
 import { SubTrabajos } from './repro/Trabajos.tsx';
 import { CampanasProtocolo } from './jornada/Protocolo.tsx';
 import { EventosReproTodos, TrabajosRepro } from './repro/AnalisisProtocolo.tsx';
@@ -221,6 +222,7 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
       {sub === 'iatf' && <SubTrabajos {...comun} tipos={['IATF', 'Pre-servicio']} clase="servicio" vacio="Todavía no hay protocolos IATF: salen de las columnas de IATF de tu Excel (pasa el historial) y de las campañas." />}
       {sub === 'fiv' && <SubTrabajos {...comun} tipos={['FIV']} clase="servicio" vacio="Todavía no hay trabajos de FIV: salen de las columnas de FIV de tu Excel." />}
       {sub === 'monta' && <SubTrabajos {...comun} tipos={['Monta']} clase="servicio" vacio="Todavía no hay servicios por monta natural: tu Excel no tiene columnas de monta. Cuando se registren (toro, vacas y período), aquí verás cada monta con su producción real de terneros, igual que en IATF y FIV." />}
+      {sub === 'aspiraciones' && <OvocitosManga datos={datos} recargar={recargar} />}
       {sub === 'aspiraciones' && <SubTrabajos {...comun} tipos={['Aspiración']} clase="aspiracion" vacio="Todavía no hay aspiraciones: pasa tu planilla TRABAJOS_DONANTES en «Donantes y acasalamiento»." />}
       {sub === 'controles' && <SubTrabajos {...comun} tipos={['Control', 'Diagnóstico', 'Ecografía']} clase="control" vacio="Todavía no hay controles ni diagnósticos reproductivos." />}
       {sub === 'embriones' && <EmbrionesRepro datos={datos} porId={porId} familia={familia} toros={toros} />}

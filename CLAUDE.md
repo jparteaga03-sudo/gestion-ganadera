@@ -1533,3 +1533,28 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   `pasadaTrabajada` (campañas, selección por trabajos) usa lo mismo.
 - Sin migración ni Rust. Pruebas en protocolo.test.ts y jornada.test.ts; recorrido con dos FIV sembradas sobre el inventario
   real (fuera del repo): A Día 6 en lista 4 · vinieron 3 · no asistió 1 · pasaron 1 · 5 sin ser del día; retiro 3; B Día 0 = 3.
+
+## Aspiraciones: donantes por raza, trabajadas sin ovocitos y segunda lectura (19/11/2026; v0.9.35)
+- Respuestas del dueño: **no se cambia ningún sonido**; uno nuevo para la **segunda lectura** de un animal que sí es de la
+  jornada (en todas las jornadas): `sonar('segunda')` (dos pares de notas iguales que suben). Si al volver a leerlo no es de
+  la jornada (otra tropa, baja, no es del día), suena el de error. Banda verde «Segunda lectura: es de esta jornada ·
+  <registro>» o roja «Segunda lectura: <porqué>». El segundo escaneo se hace para ver el registro de cada donante.
+- **OPU**: trabajada = de la lista elegida y vino (los ovocitos no hacen falta: se conocen después en el laboratorio); faltan
+  = de la lista y no vino. Fuera de la lista solo es asistencia, salvo que se toque la tarea («Toca si se aspiró igual»).
+  `esAspiracion`, `aspiradaEn` (tipoTrabajo.ts; `hechoEnPasada` la usa); `eventosDePasada` deja el evento `aspiracion`
+  aunque no tenga números. Los ovocitos se anotan a mano en REPRODUCCIÓN › Aspiraciones › «Ovocitos de las aspiraciones
+  de la manga» (`repro/OvocitosManga.tsx`: elegir la jornada, totales y viables por donante aspirada —enteros 0–999,
+  viables ≤ totales—, guarda con `guardarPasada`). No hay Excel para esto.
+- **Elegir donantes por raza** (`packages/reglas/src/aspiracion.ts`, `jornada/ElegirAspiracion.tsx`): en una jornada (un
+  día) cuyo trabajo es Aspiración, el paso «Qué animales» ofrece «Donantes para aspirar, por raza» (o los filtros de
+  siempre). Se eligen una o más razas; un bloque por raza con la cantidad y sus tropas (algunas están en lechería).
+  Donante = Primípara o Multípara activa con RGD de esa raza. Entran: vacías (o en anestro) o preñadas de **3 meses o
+  menos** (`MAX_GESTACION_OPU` 91 días), con **30 días o más posparto** (`MIN_POSPARTO_OPU`). No entran: pendientes de
+  confirmación, parto dudoso (preñez atrasada o con la fecha pasada sin parto, de `cumplimientoDe`), preñadas sin fecha
+  de servicio. Las **L.A.** normalmente no se aspiran: casilla «Sumar las L.A. de <raza>» y, de a una, «Quitar» y, en «Ver
+  las que no entran» (con el porqué), «Agregar». La jornada queda con esa lista (`alcance.animales`) y la nota lo resume.
+- Títulos sin espacios: `eq` de columnas.ts también reconoce el título escrito todo junto («ESTADOREPRODUCTIVO» =
+  «ESTADO REPRODUCTIVO»; en una copia del inventario el estado reproductivo quedaba vacío).
+- Recorrido con el inventario real (fuera del repo): Nelore 10 · Gyr 20 · Girolando 11 · Holstein 3; quitar y agregar;
+  manga con 2 de la lista y 1 de lechería (Trab. 2 · Faltan 8 · Otra tropa 1), segunda lectura verde y roja; ovocitos
+  guardados (14 y 9). Sin migración ni Rust.

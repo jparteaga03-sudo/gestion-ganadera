@@ -9,7 +9,7 @@ import type { Fecha } from './texto.ts';
 import { diasEntre, fmt, sumarDias } from './texto.ts';
 import { aplicaRepro } from './campos.ts';
 import type { TrabajoJornada, VerManga } from './tipoTrabajo.ts';
-import { cargasDe, esJornadaDia0, hechoEnPasada, hechosAlPasar, nombreTrabajo, pasadaConTrabajo, situacionDia0, soloCheck, trabajosDe } from './tipoTrabajo.ts';
+import { cargasDe, esAspiracion, esJornadaDia0, hechoEnPasada, hechosAlPasar, nombreTrabajo, pasadaConTrabajo, situacionDia0, soloCheck, trabajosDe } from './tipoTrabajo.ts';
 import type { ProtocoloJornada } from './protocolo.ts';
 import { servicioEstimado, textoGestacion } from './gestacion.ts';
 
@@ -284,8 +284,11 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
     const conLitros = d.leche.seca && (d.leche.am !== null || d.leche.pm !== null) ? Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 100) / 100 : null;
     evs.push({ ...base, tipo: 'leche', valor: total, texto: d.leche.seca || !total ? 'Seca' : 'En producción', nota: conLitros !== null ? `Secada con ${String(conLitros).replace('.', ',')} L` : '', resultado: '', datos: { am: d.leche.seca ? 0 : d.leche.am, pm: d.leche.seca ? 0 : d.leche.pm, ...(conLitros !== null ? { secadaCon: conLitros } : {}) } });
   }
-  if (trabajada && d.opu && (d.opu.aspirados !== null || d.opu.viables !== null)) {
-    evs.push({ ...base, tipo: 'aspiracion', valor: d.opu.viables, texto: '', nota: tec ? `Aspiró: ${tec}` : '', resultado: '', datos: { aspirados: d.opu.aspirados, viables: d.opu.viables, ...(tec ? { tecnico: tec } : {}) } });
+  // 19/11/2026: la aspirada queda en REPRODUCCIÓN aunque todavía no tenga los ovocitos (llegan después, del laboratorio)
+  const asp = trabajosDePasada(j, d).find(esAspiracion);
+  if (trabajada && ((d.opu && (d.opu.aspirados !== null || d.opu.viables !== null)) || (asp && hechoEnPasada(j, asp, d)))) {
+    const o = d.opu ?? { aspirados: null, viables: null };
+    evs.push({ ...base, tipo: 'aspiracion', valor: o.viables, texto: '', nota: tec ? `Aspiró: ${tec}` : '', resultado: '', datos: { aspirados: o.aspirados, viables: o.viables, ...(tec ? { tecnico: tec } : {}) } });
   }
   if (trabajada && d.toro?.trim()) evs.push({ ...base, tipo: 'toro', valor: null, texto: d.toro.trim(), nota: d.semen ? `Semen ${d.semen.toLowerCase()}` : '', resultado: 'Asignado', ...(d.semen ? { datos: { semen: d.semen } } : {}) });
   if (trabajada && d.servicio?.toro.trim()) {

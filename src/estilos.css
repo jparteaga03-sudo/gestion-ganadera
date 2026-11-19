@@ -1603,3 +1603,8 @@ button.linea-preg:hover { background: #fff; }
 .tabla tbody tr.fila-protocolo td:first-child { box-shadow: inset 4px 0 0 #2F6FC0; }
 .tabla tbody tr.fila-prenada td { background: #eef7f1; color: #3d5a48; }
 .tabla tbody tr.fila-prenada td:first-child { box-shadow: inset 4px 0 0 #1E7A4C; }
+.tabla tbody tr.fila-error td { background: #fdecea; }
+/* Armar una aspiración por raza (19/11/2026) */
+.elegir-opu { display: flex; flex-direction: column; gap: 10px; }
+.elegir-opu .bloque-opu { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; --color: #9D174D; }
+.boton.activo-opu { background: var(--primario); border-color: var(--primario); color: #fff; }

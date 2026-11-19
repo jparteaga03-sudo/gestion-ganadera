@@ -37,7 +37,9 @@ export interface DefCampo<K extends string = string> {
   fijo: number | null;
 }
 
-const eq = (...xs: string[]) => (t: string) => xs.includes(t);
+// Iguales también si el título viene sin espacios («ESTADOREPRODUCTIVO» = «ESTADO REPRODUCTIVO»).
+const sinEsp = (t: string) => t.replace(/ /g, '');
+const eq = (...xs: string[]) => (t: string) => xs.includes(t) || xs.some((x) => x.includes(' ') && sinEsp(x) === sinEsp(t));
 const palabra = (t: string, w: string) => new RegExp(`(^| )${w}( |$)`).test(t);
 const esTernero = (t: string) => /^(N |NUM |NUMERO |NRO )?(DE )?TERNERO( N| NUM| NUMERO| NRO)?$/.test(t);
 
