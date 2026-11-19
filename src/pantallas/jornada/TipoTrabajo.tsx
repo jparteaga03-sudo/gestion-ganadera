@@ -103,6 +103,12 @@ function TarjetaTrabajo({ datos, t, cambiar, quitar, tropasCampana }: { datos: D
           <input type="text" aria-label="Detalle del trabajo" value={t.detalle ?? ''} placeholder={t.sub === 'preservicio' ? 'Ej. Día 8, retiro del implante' : 'Qué se hace, para recordarlo'} onChange={(e) => cambiar({ ...t, detalle: e.currentTarget.value })} />
         </label>
       )}
+      {/* 19/11/2026: la empresa que aspira (se puede anotar o corregir después en REPRODUCCIÓN › Aspiraciones) */}
+      {t.clase === 'reproductivo' && t.sub === 'aspiracion' && (
+        <label className="detalle">Empresa que aspira (opcional)
+          <input type="text" aria-label="Empresa que aspira" value={t.empresa ?? ''} placeholder="Ej. Fertiliza" onChange={(e) => cambiar({ ...t, empresa: e.currentTarget.value })} />
+        </label>
+      )}
       {t.clase === 'alta' && (
         <div className="fila-campos">
           <label>Procedencia

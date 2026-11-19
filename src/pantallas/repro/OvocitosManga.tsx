@@ -2,14 +2,16 @@
 // lista que vinieron quedan aspiradas; los ovocitos se conocen después, en el laboratorio. Aquí se elige la jornada de
 // aspiración y se anotan a mano los ovocitos totales y viables de cada aspirada. Se guardan en su pasada de la manga
 // (así quedan en la hoja de vida, el puntaje de las donantes y todo lo demás).
+// 19/11/2026 (pedido del dueño): para evitar errores, solo se ofrecen las aspiraciones con ovocitos por anotar y la
+// ventana se cierra sola cuando quedan todos anotados; «Corregir los ovocitos de una aspiración ya cargada» la reabre.
 import { useMemo, useState } from 'react';
-import { esAspiracion, hechoEnPasada } from '../../../packages/reglas/src/tipoTrabajo.ts';
+import { esAspiracion, hechoEnPasada, trabajosDe } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { enLista, trabajosDePasada } from '../../../packages/reglas/src/jornada.ts';
-import type { Pasada } from '../../../packages/reglas/src/jornada.ts';
+import type { Jornada, Pasada } from '../../../packages/reglas/src/jornada.ts';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import * as api from '../../datos/api.ts';
-import { datosPasada } from '../../datos/convertir.ts';
+import { datosJornadaCambio, datosPasada } from '../../datos/convertir.ts';
 import { registroDe } from '../../datos/identidad.ts';
 import { num } from '../../util.ts';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
@@ -23,18 +25,38 @@ const leer = (t: string): number | null | 'error' => {
   return Number(x);
 };
 
+type FilaOvo = { p: Pasada; a: Datos['animales'][number] };
+
+/** Las donantes aspiradas de una jornada (su última pasada). */
+export function aspiradasDe(j: Jornada, pasadas: Pasada[], porId: Map<string, Datos['animales'][number]>): FilaOvo[] {
+  const ultima = new Map<string, Pasada>();
+  for (const p of pasadas.filter((x) => x.jornadaId === j.id).sort((a, b) => a.orden - b.orden)) ultima.set(p.animalId, p);
+  return [...ultima.values()].filter((p) => trabajosDePasada(j, p.datos).some((t) => esAspiracion(t) && hechoEnPasada(j, t, p.datos)))
+    .map((p) => ({ p, a: porId.get(p.animalId) })).filter((x): x is FilaOvo => !!x.a);
+}
+
+/** Aspiradas (activas) a las que les faltan los ovocitos. Una con baja no deja la aspiración pendiente. */
+const faltanOvocitos = (l: FilaOvo[]) => l.filter(({ p, a }) => a.estado === 'Activo' && p.datos.opu?.aspirados == null && p.datos.opu?.viables == null).length;
+
+/** Empresa que aspiró en una jornada de aspiración. */
+export const empresaDeJornada = (j: Jornada): string => trabajosDe(j).find(esAspiracion)?.empresa ?? '';
+
+/** Guarda la empresa en el trabajo de aspiración de la jornada. */
+export function cambioEmpresa(j: Jornada, empresa: string) {
+  return datosJornadaCambio(j.id, { actividades: { ...j.actividades, trabajos: trabajosDe(j).map((t) => (esAspiracion(t) ? { ...t, empresa: empresa.trim() } : t)) } });
+}
+
 export default function OvocitosManga({ datos, recargar }: { datos: Datos; recargar: () => Promise<void> }) {
-  const jornadas = useMemo(() => datos.jornadas.filter((j) => trabajosDePasada(j, null).some(esAspiracion)).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.nombre.localeCompare(a.nombre)), [datos.jornadas]);
+  const porId = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
+  const todas = useMemo(() => datos.jornadas.filter((j) => trabajosDePasada(j, null).some(esAspiracion)).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.nombre.localeCompare(a.nombre)), [datos.jornadas]);
+  const pendientes = useMemo(() => todas.filter((j) => faltanOvocitos(aspiradasDe(j, datos.pasadas, porId)) > 0), [todas, datos.pasadas, porId]);
+  const [corregir, setCorregir] = useState(false);
+  const jornadas = corregir ? todas : pendientes;
   const [jId, setJId] = useState('');
   const j = jornadas.find((x) => x.id === jId) ?? jornadas[0] ?? null;
-  const porId = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
-  const filas = useMemo(() => {
-    if (!j) return [];
-    const ultima = new Map<string, Pasada>();
-    for (const p of datos.pasadas.filter((x) => x.jornadaId === j.id).sort((a, b) => a.orden - b.orden)) ultima.set(p.animalId, p);
-    return [...ultima.values()].filter((p) => trabajosDePasada(j, p.datos).some((t) => esAspiracion(t) && hechoEnPasada(j, t, p.datos)))
-      .map((p) => ({ p, a: porId.get(p.animalId) })).filter((x): x is { p: Pasada; a: NonNullable<typeof x.a> } => !!x.a);
-  }, [j, datos.pasadas, porId]);
+  const [empresaTxt, setEmpresaTxt] = useState<string | null>(null);
+  const empresa = empresaTxt ?? (j ? empresaDeJornada(j) : '');
+  const filas = useMemo(() => (j ? aspiradasDe(j, datos.pasadas, porId) : []), [j, datos.pasadas, porId]);
   const faltaron = useMemo(() => (j ? datos.animales.filter((a) => enLista(j, a) && !datos.pasadas.some((p) => p.jornadaId === j.id && p.animalId === a.id)).length : 0), [j, datos.animales, datos.pasadas]);
   const [txt, setTxt] = useState<Record<string, Txt>>({});
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
@@ -54,6 +76,7 @@ export default function OvocitosManga({ datos, recargar }: { datos: Datos; recar
   };
   const conDatos = filas.filter(({ p }) => { const t = de(p); return leer(t.a) !== null || leer(t.v) !== null; }).length;
 
+  const cambiaEmpresa = !!j && empresa.trim() !== empresaDeJornada(j).trim();
   const guardar = async () => {
     if (!j) return;
     const malos = cambiados.filter(({ p }) => errorDe(p));
@@ -61,6 +84,7 @@ export default function OvocitosManga({ datos, recargar }: { datos: Datos; recar
     setGuardando(true);
     let n = 0;
     try {
+      if (cambiaEmpresa) await api.guardarJornada(cambioEmpresa(j, empresa));
       for (const { p } of cambiados) {
         const t = de(p);
         const a = leer(t.a) as number | null, v = leer(t.v) as number | null;
@@ -69,7 +93,10 @@ export default function OvocitosManga({ datos, recargar }: { datos: Datos; recar
       }
       await recargar();
       setTxt({});
-      setMsg({ ok: true, t: `Ovocitos guardados de ${num(n)} ${n === 1 ? 'donante' : 'donantes'}.` });
+      setEmpresaTxt(null);
+      // la ventana se cierra: queda solo el aviso (y, si hay, la próxima aspiración con ovocitos por anotar)
+      setCorregir(false);
+      setMsg({ ok: true, t: `Ovocitos guardados: ${num(n)} ${n === 1 ? 'donante' : 'donantes'} de «${j.nombre}»${cambiaEmpresa ? ` · Empresa: ${empresa.trim() || '(sin empresa)'}` : ''}. Los ves en «Aspiraciones por fecha».` });
     } catch (e) {
       setMsg({ ok: false, t: `Se guardaron ${num(n)}; el resto no: ${api.textoError(e)}` });
     } finally {
@@ -77,24 +104,43 @@ export default function OvocitosManga({ datos, recargar }: { datos: Datos; recar
     }
   };
 
-  if (!jornadas.length) return null;
+  const aviso = msg && <div className={'aviso ' + (msg.ok ? 'ok' : 'error')} onClick={() => setMsg(null)} style={{ marginBottom: 10 }}><span>{msg.t}</span></div>;
+  if (!todas.length) return null;
+  if (!jornadas.length) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 12 }}>
+        {aviso}
+        <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
+          <span className="suave">Todos los ovocitos de las aspiraciones de la manga están anotados.</span>
+          <button className="boton chico" onClick={() => { setCorregir(true); setJId(''); setMsg(null); }}>Corregir los ovocitos de una aspiración ya cargada</button>
+        </div>
+      </div>
+    );
+  }
   const tot = filas.reduce((s, { p }) => { const t = de(p); const a = leer(t.a), v = leer(t.v); return { a: s.a + (typeof a === 'number' ? a : 0), v: s.v + (typeof v === 'number' ? v : 0) }; }, { a: 0, v: 0 });
   return (
     <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 14 }}>
-      <h2 style={{ margin: 0 }}>Ovocitos de las aspiraciones de la manga</h2>
-      <span className="muted">En la manga, las donantes de la lista que vinieron quedan aspiradas. Cuando lleguen los resultados del laboratorio, anota aquí los ovocitos totales y viables de cada una y toca «Guardar los ovocitos».</span>
+      <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <h2 style={{ margin: 0 }}>{corregir ? 'Corregir los ovocitos de una aspiración' : `Ovocitos por anotar${pendientes.length > 1 ? ` (${num(pendientes.length)} aspiraciones)` : ''}`}</h2>
+        {corregir && <button className="boton chico" onClick={() => { setCorregir(false); setJId(''); setTxt({}); setMsg(null); }}>Cerrar</button>}
+      </div>
+      <span className="muted">En la manga, las donantes de la lista que vinieron quedan aspiradas. Cuando lleguen los resultados del laboratorio, anota aquí los ovocitos totales y viables de cada una y toca «Guardar los ovocitos». Al guardarlos todos, esta ventana se cierra.</span>
       <div className="fila" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <label className="campo" style={{ minWidth: 320 }}>Aspiración
-          <select value={j?.id ?? ''} onChange={(e) => { setJId(e.currentTarget.value); setTxt({}); setMsg(null); }} aria-label="Aspiración">
+          <select value={j?.id ?? ''} onChange={(e) => { setJId(e.currentTarget.value); setTxt({}); setEmpresaTxt(null); setMsg(null); }} aria-label="Aspiración">
             {jornadas.map((x) => <option key={x.id} value={x.id}>{fmt(x.fecha)} · {x.nombre}</option>)}
           </select>
         </label>
+        <label className="campo" style={{ minWidth: 180 }}>Empresa que aspiró
+          <input type="text" value={empresa} onChange={(e) => setEmpresaTxt(e.currentTarget.value)} placeholder="Ej. Fertiliza (opcional)" aria-label="Empresa que aspiró" list="empresas-opu" />
+        </label>
+        <datalist id="empresas-opu">{[...new Set(datos.eventos.filter((e) => e.tipo === 'aspiracion' && e.empresa).map((e) => e.empresa))].map((x) => <option key={x} value={x} />)}</datalist>
         <span><strong>{num(filas.length)}</strong> aspiradas · {num(conDatos)} con ovocitos · faltaron {num(faltaron)} de la lista</span>
         {conDatos > 0 && <span className="muted">Total: {num(tot.a)} ovocitos, {num(tot.v)} viables</span>}
         <span style={{ flex: 1 }} />
-        <button className="boton primario" disabled={guardando || !cambiados.length} onClick={() => void guardar()}>{guardando ? 'Guardando…' : `Guardar los ovocitos${cambiados.length ? ` (${num(cambiados.length)})` : ''}`}</button>
+        <button className="boton primario" disabled={guardando || (!cambiados.length && !cambiaEmpresa)} onClick={() => void guardar()}>{guardando ? 'Guardando…' : `Guardar los ovocitos${cambiados.length ? ` (${num(cambiados.length)})` : ''}`}</button>
       </div>
-      {msg && <div className={'aviso ' + (msg.ok ? 'ok' : 'error')} onClick={() => setMsg(null)}><span>{msg.t}</span></div>}
+      {aviso}
       <TablaDatos filas={filas} clave={(f) => f.p.id} animal={(f) => f.a} vacio="En esta aspiración todavía no hay donantes aspiradas." filaClase={(f) => (errorDe(f.p) ? 'fila-error' : '')} columnas={[
         { titulo: 'Donante', valor: (f) => f.a.eid || registroDe(f.a), celda: (f) => <ChipAnimal a={f.a} /> },
         { titulo: 'Registro', valor: (f) => registroDe(f.a) },

@@ -84,6 +84,10 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
                 })),
               },
               {
+                nombre: 'Dados de baja', titulos: ['Hora', 'Raza', 'Categoría', 'Baja', 'Destino', 'Comprador', 'Peso (kg)'],
+                filas: r.bajas.map((b) => { const a = porId.get(b.animalId); return { a, resto: [b.hora, a?.raza ?? '', a?.categoria ?? '', b.tipo, a?.bajaDestino ?? '', a?.bajaComprador ?? '', b.peso ?? ''] }; }),
+              },
+              {
                 nombre: 'Trabajos aislados', titulos: ['Hora', 'Tropa', 'Trabajo aislado', 'Lo que se registró', 'Trabajada en la jornada'],
                 filas: aislados.map((x) => ({ a: porId.get(x.animalId), resto: [x.hora, porId.get(x.animalId)?.lote ?? '', x.trabajo, x.detalle, x.soloAislado ? 'No (solo el trabajo aislado)' : 'Sí'] })),
               },
@@ -107,10 +111,12 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
         <div className="tarjeta dato"><span className="etiqueta">Trabajadas</span><span className="valor">{num(r.trabajadas)}</span><span className="detalle">{r.dia0 ? 'Calificadas Buena o Regular: entran al protocolo' : [`${num(r.noTrabajadas)} no se trabajaron (con motivo)`, r.soloVinieron ? `${num(r.soloVinieron)} solo vinieron (asistencia, sin hacerles nada)` : '', r.enLista && r.enLista < r.vinieron + r.faltan.length ? `${num(r.vinieronDeLista)} de las ${num(r.enLista)} de la lista vinieron` : '', aislados.length ? `${num(new Set(aislados.map((x) => x.animalId)).size)} con trabajo aislado (no suman, ver abajo)` : ''].filter(Boolean).join(' · ')}</span></div>
         {r.dia0 && <div className="tarjeta dato"><span className="etiqueta">Refugadas</span><span className="valor" style={{ color: r.refugadas ? 'var(--rojo)' : undefined }}>{num(r.refugadas)}</span><span className="detalle">{r.vinieron ? `${pct(r.refugadas, r.trabajadas + r.refugadas)} de las que vinieron a trabajarse` : ''}{r.noTrabajadas ? ` · ${num(r.noTrabajadas)} no se trabajaron` : ''}{r.sinEntrarLista.length ? ` · ${num(r.sinEntrarLista.length)} vinieron sin calificar (no entran al protocolo y no son refugo)` : ''}</span></div>}
         {j.actividades.calif && !r.dia0 && <div className="tarjeta dato"><span className="etiqueta">Calificación</span><span className="valor">{num((r.porCalif.Buena ?? 0) + (r.porCalif.Regular ?? 0))}</span><span className="detalle">Entran a servicio · {num(r.refugadas)} refugo · {num(r.descartes)} descarte</span></div>}
+        {r.bajas.length > 0 && <div className="tarjeta dato"><span className="etiqueta">Dados de baja hoy</span><span className="valor" style={{ color: 'var(--rojo)' }}>{num(r.bajas.length)}</span><span className="detalle">{[...r.bajas.reduce((m, b) => m.set(b.tipo, (m.get(b.tipo) ?? 0) + 1), new Map<string, number>())].map(([t, n]) => `${t}: ${num(n)}`).join(' · ')}{r.bajas.some((b) => b.peso !== null) ? ` · ${num(r.bajas.reduce((t, b) => t + (b.peso ?? 0), 0), 1)} kg en total` : ''}</span></div>}
         {j.actividades.peso && <div className="tarjeta dato"><span className="etiqueta">Pesadas</span><span className="valor">{num(r.pesados)}</span><span className="detalle">{r.promedio !== null ? `promedio ${num(r.promedio, 1)} kg` : ''}</span></div>}
       </div>
 
       {r.dia0 && r.refugadasLista.length > 0 && <ListaRefugadas lista={r.refugadasLista} porId={porId} pasadas={suyas} />}
+      <BajasDeLaJornada lista={r.bajas} porId={porId} />
       <AisladosDeLaJornada lista={aislados} porId={porId} />
       <NotasDeLaJornada pasadas={suyas} porId={porId} />
 
@@ -335,6 +341,32 @@ function ListaRefugadas({ lista, porId, pasadas }: { lista: { animalId: string; 
     </div>
   );
 }
+
+/** 19/11/2026: los animales dados de baja en la jornada (despacho de venta o descarte), con su peso. */
+function BajasDeLaJornada({ lista, porId }: { lista: ResumenBajas; porId: Map<string, Animal> }) {
+  if (!lista.length) return null;
+  const pesados = lista.filter((b) => b.peso !== null);
+  const kg = pesados.reduce((t, b) => t + (b.peso ?? 0), 0);
+  return (
+    <div className="panel">
+      <span className="etiqueta-seccion">Dados de baja en esta jornada: {num(lista.length)}{pesados.length ? ` · ${num(kg, 1)} kg (${num(pesados.length)} pesados, promedio ${num(kg / pesados.length, 1)} kg)` : ''}</span>
+      <TablaDatos<ResumenBajas[number]>
+        filas={lista} clave={(b) => b.animalId} alto="min(40vh, 360px)"
+        columnas={[
+          { titulo: 'Hora', valor: (b) => b.hora },
+          { titulo: 'Animal', valor: (b) => porId.get(b.animalId)?.eid ?? '', celda: (b) => { const a = porId.get(b.animalId); return a ? <ChipAnimal a={a} /> : b.animalId; } },
+          { titulo: 'Raza', valor: (b) => porId.get(b.animalId)?.raza ?? '' },
+          { titulo: 'Categoría', valor: (b) => porId.get(b.animalId)?.categoria ?? '' },
+          { titulo: 'Baja', valor: (b) => b.tipo },
+          { titulo: 'Destino', valor: (b) => porId.get(b.animalId)?.bajaDestino ?? '' },
+          { titulo: 'Comprador', valor: (b) => porId.get(b.animalId)?.bajaComprador ?? '' },
+          { titulo: 'Peso (kg)', num: true, valor: (b) => b.peso, celda: (b) => (b.peso === null ? '' : num(b.peso, 1)) },
+        ]}
+      />
+    </div>
+  );
+}
+type ResumenBajas = ReturnType<typeof resumirJornada>['bajas'];
 
 /** 19/11/2026: los trabajos aislados de la jornada (no suman en «trabajadas»), con lo que se registró. */
 function AisladosDeLaJornada({ lista, porId }: { lista: AisladoJornada[]; porId: Map<string, Animal> }) {

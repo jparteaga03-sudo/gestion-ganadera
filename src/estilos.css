@@ -1608,3 +1608,5 @@ button.linea-preg:hover { background: #fff; }
 .elegir-opu { display: flex; flex-direction: column; gap: 10px; }
 .elegir-opu .bloque-opu { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; --color: #9D174D; }
 .boton.activo-opu { background: var(--primario); border-color: var(--primario); color: #fff; }
+/* 19/11/2026: la fila elegida de una tabla (p. ej. la aspiración que se está viendo) */
+.tabla tbody tr.seleccionada td { background: #E6F0F5; font-weight: 600; }

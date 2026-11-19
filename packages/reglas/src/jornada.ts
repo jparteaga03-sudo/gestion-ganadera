@@ -377,6 +377,11 @@ export interface ResumenJornada {
   refugadasLista: { animalId: string; motivo: string }[];
   /** Día 0: vinieron sin calificación (solo otros trabajos): no entran al protocolo y no son refugo. */
   sinEntrarLista: { animalId: string; motivo: string }[];
+  /**
+   * 19/11/2026 (despacho de animales): los dados de baja EN ESTA JORNADA (venta o descarte), con el peso de la pasada. La
+   * baja es el trabajo de esa pasada: cuentan en vinieron y trabajadas (no en conBaja).
+   */
+  bajas: { animalId: string; tipo: string; peso: number | null; hora: string }[];
 }
 
 export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJornada[]): ResumenJornada {
@@ -385,8 +390,10 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
   const estadoDe = new Map(animales.map((a) => [a.id, a.estado]));
   const deBaja = (id: string) => { const e = estadoDe.get(id); return !!e && e !== 'Activo'; };
   const todas = pasadas.filter((p) => p.jornadaId === j.id);
-  const conBaja = [...new Set(todas.filter((p) => deBaja(p.animalId)).map((p) => p.animalId))];
-  const suyas = todas.filter((p) => !deBaja(p.animalId));
+  // la baja registrada en esta jornada (despacho) es su trabajo: sí cuenta
+  const bajaAqui = new Set(todas.filter((p) => p.datos.baja).map((p) => p.animalId));
+  const conBaja = [...new Set(todas.filter((p) => deBaja(p.animalId) && !bajaAqui.has(p.animalId)).map((p) => p.animalId))];
+  const suyas = todas.filter((p) => !deBaja(p.animalId) || bajaAqui.has(p.animalId));
   const vinieron = new Set(suyas.map((p) => p.animalId));
   const ultimaDe = new Map<string, Pasada>();
   for (const p of [...suyas].sort((x, y) => x.orden - y.orden)) ultimaDe.set(p.animalId, p);
@@ -460,6 +467,8 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
     leche: { enProduccion: lProd, secas: lSecas, litros: Math.round(litrosT * 10) / 10, promedio: lProd ? Math.round((litrosT / lProd) * 100) / 100 : null },
     porLote: [...lotes.entries()].map(([lote, r]) => ({ lote, ...r })).sort((x, y) => y.enLista - x.enLista),
     porTrabajo, porTropa, diag, conBaja, dia0, refugadasLista, sinEntrarLista,
+    bajas: [...ultimaDe.values()].filter((p) => p.datos.baja && deBaja(p.animalId)).sort((x, y) => x.orden - y.orden)
+      .map((p) => ({ animalId: p.animalId, tipo: estadoDe.get(p.animalId) ?? p.datos.baja!, peso: p.datos.peso, hora: p.hora.slice(0, 5) })),
   };
 }
 

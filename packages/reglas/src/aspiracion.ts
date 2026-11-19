@@ -97,3 +97,125 @@ export function listaOpu<T extends DonanteOpu>(l: T[], razas: string[], incluirL
     return evaluarOpu(a, info(a.id), incluirLA.has(a.raza)).entra;
   });
 }
+
+// ------------------------------------------------------------------ historial de aspiraciones (pedido del 19/11/2026)
+// «¿Cuántas donantes Nelore llevan 4 aspiraciones?»: la recomendación es aspirar como máximo 4 veces seguidas y después
+// servirla (inseminar o transferir) para preñarla. Se cuentan las aspiraciones desde su último servicio o parto.
+
+/** Aspiraciones seguidas recomendadas como máximo antes de servir a la donante. */
+export const MAX_ASPIRACIONES_SEGUIDAS = 4;
+
+/** Una aspiración de una donante (de la planilla de donantes, de la manga o de una sesión de embriones). */
+export interface AspiracionDonante {
+  id: string;
+  animal: string;
+  fecha: Fecha;
+  /** Trabajo (sesión) al que pertenece. */
+  programa: string;
+  empresa: string;
+  tecnico: string;
+  aspirados: number | null;
+  viables: number | null;
+}
+
+/** Una sesión de aspiración (un trabajo en una fecha) con sus donantes y su producción. */
+export interface SesionAspiracion {
+  clave: string;
+  programa: string;
+  fecha: Fecha;
+  empresas: string[];
+  tecnicos: string[];
+  /** Raza → donantes aspiradas de esa raza. */
+  razas: [string, number][];
+  donantes: number;
+  /** Donantes con los ovocitos anotados. */
+  conOvocitos: number;
+  aspirados: number;
+  viables: number;
+  aspiraciones: AspiracionDonante[];
+}
+
+const sinRepetir = (l: string[]) => [...new Set(l.map((x) => x.trim()).filter(Boolean))];
+
+/** Agrupa las aspiraciones por trabajo y fecha (lo más nuevo primero). Una donante cuenta una vez por sesión. */
+export function sesionesAspiracion(l: AspiracionDonante[], razaDe: (animal: string) => string): SesionAspiracion[] {
+  const por = new Map<string, AspiracionDonante[]>();
+  for (const a of l) {
+    const k = `${a.programa}|${a.fecha}`;
+    const x = por.get(k);
+    if (x) x.push(a); else por.set(k, [a]);
+  }
+  const out: SesionAspiracion[] = [];
+  for (const [clave, l0] of por) {
+    const una = new Map<string, AspiracionDonante>();
+    for (const a of l0) { const ya = una.get(a.animal); if (!ya || (ya.aspirados === null && a.aspirados !== null)) una.set(a.animal, a); }
+    const as = [...una.values()];
+    const razas = new Map<string, number>();
+    for (const a of as) { const r = razaDe(a.animal) || 'Sin raza'; razas.set(r, (razas.get(r) ?? 0) + 1); }
+    out.push({
+      clave, programa: as[0].programa, fecha: as[0].fecha,
+      empresas: sinRepetir(as.map((a) => a.empresa)), tecnicos: sinRepetir(as.map((a) => a.tecnico)),
+      razas: [...razas].sort((a, b) => b[1] - a[1]), donantes: as.length,
+      conOvocitos: as.filter((a) => a.aspirados !== null || a.viables !== null).length,
+      aspirados: as.reduce((s, a) => s + (a.aspirados ?? 0), 0), viables: as.reduce((s, a) => s + (a.viables ?? 0), 0),
+      aspiraciones: as,
+    });
+  }
+  return out.sort((a, b) => b.fecha.localeCompare(a.fecha) || a.programa.localeCompare(b.programa));
+}
+
+/** Lo de cada donante: sus aspiraciones (en el período) y cuántas lleva seguidas desde su último servicio o parto. */
+export interface DonanteAspirada {
+  animal: string;
+  /** Aspiraciones dentro de lo que se eligió (fechas, sesiones). */
+  enPeriodo: AspiracionDonante[];
+  aspirados: number;
+  viables: number;
+  /** Aspiraciones con ovocitos anotados (para el promedio). */
+  conOvocitos: number;
+  ultima: Fecha | null;
+  /** Aspiraciones seguidas sin servirla (desde su último servicio o parto), hasta hoy. */
+  seguidas: number;
+  /** Desde cuándo cuenta la serie (el servicio o parto que la cortó); null = nunca se sirvió ni parió. */
+  corte: Fecha | null;
+  /** Total histórico de aspiraciones. */
+  total: number;
+}
+
+/**
+ * Por donante. `todas` = su historial completo (para contar las seguidas), `periodo` = las que entran en el filtro.
+ * `cortes(animal)` = fechas de servicios (inseminación, transferencia, monta) y partos: una aspiración después de la última
+ * fecha de corte suma a la serie; un corte el mismo día que una aspiración la corta (se aspiró y se sirvió después).
+ */
+export function donantesAspiradas(todas: AspiracionDonante[], periodo: AspiracionDonante[], cortes: (animal: string) => Fecha[]): DonanteAspirada[] {
+  const fechasDe = new Map<string, Fecha[]>();
+  for (const a of todas) { const l = fechasDe.get(a.animal); if (l) { if (!l.includes(a.fecha)) l.push(a.fecha); } else fechasDe.set(a.animal, [a.fecha]); }
+  const perDe = new Map<string, AspiracionDonante[]>();
+  for (const a of periodo) { const l = perDe.get(a.animal); if (l) l.push(a); else perDe.set(a.animal, [a]); }
+  const out: DonanteAspirada[] = [];
+  for (const [animal, per] of perDe) {
+    const fs = (fechasDe.get(animal) ?? []).sort();
+    const corte = cortes(animal).filter((c) => !!c).sort().pop() ?? null;
+    const seguidas = fs.filter((f) => !corte || f > corte).length;
+    const conO = per.filter((a) => a.aspirados !== null || a.viables !== null);
+    out.push({
+      animal, enPeriodo: [...per].sort((a, b) => a.fecha.localeCompare(b.fecha)),
+      aspirados: per.reduce((s, a) => s + (a.aspirados ?? 0), 0), viables: per.reduce((s, a) => s + (a.viables ?? 0), 0),
+      conOvocitos: conO.length, ultima: fs.length ? fs[fs.length - 1] : null, seguidas, corte, total: fs.length,
+    });
+  }
+  return out;
+}
+
+/** El número de aspiración seguida de cada aspiración (1.ª, 2.ª…) desde el corte anterior a ella. */
+export function numeroEnSerie(fecha: Fecha, fechasDonante: Fecha[], cortes: Fecha[]): number {
+  const corte = cortes.filter((c) => c < fecha).sort().pop() ?? null;
+  return [...new Set(fechasDonante)].filter((f) => f <= fecha && (!corte || f > corte)).length;
+}
+
+/** Cuántas donantes llevan 1, 2, 3, 4 o más aspiraciones seguidas. */
+export function distribucionSeguidas(l: DonanteAspirada[]): { n: number; donantes: number }[] {
+  const m = new Map<number, number>();
+  for (const d of l) { const k = Math.min(d.seguidas, MAX_ASPIRACIONES_SEGUIDAS); m.set(k, (m.get(k) ?? 0) + 1); }
+  return [...m].map(([n, donantes]) => ({ n, donantes })).sort((a, b) => a.n - b.n);
+}

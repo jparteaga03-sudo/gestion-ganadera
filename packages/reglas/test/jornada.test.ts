@@ -171,3 +171,15 @@ test('19/11/2026: el trabajo aislado no suma en «trabajadas», queda en la hoja
   const cr = cambiosReproDeJornada('2026-11-17', ps, () => ({ estadoRepro: 'Preñada (FIV)', fechaServicio: '2026-02-01' }));
   assert.deepEqual(cr.map((c) => [c.animalId, c.estadoRepro]), [['0437', 'Vacía'], ['0427', 'Vacía']], 'la palpación aislada cambia el estado al terminar');
 });
+
+test('19/11/2026: despacho de animales: las bajas de la jornada se cuentan (las que subieron al camión)', async () => {
+  const { nuevoTrabajo } = await import('../src/tipoTrabajo.ts');
+  const venta = { ...nuevoTrabajo('baja', 'venta'), id: 'v' };
+  const jv: Jornada = { id: 'jv', nombre: 'Despacho', tipo: 'Baja', fecha: '2026-11-19', actividades: { calif: false, peso: true, cc: false, trabajos: [venta] }, alcance: { lotes: [], animales: [] }, nota: '', estado: 'abierta', cerradaEn: null };
+  const p = (id: string, a: string, o: number, d: Partial<Pasada['datos']> = {}) => ({ ...pasada(id, a, o, d), jornadaId: 'jv' });
+  const an2 = [...animales.map((a) => (a.id === '0419' || a.id === '0427' ? { ...a, estado: 'Vendido' } : a))];
+  const r = resumirJornada(jv, [p('a', '0419', 1, { baja: 'Vendido', peso: 300 }), p('b', '0427', 2, { baja: 'Vendido', peso: 280 }), p('c', '0444', 3)], an2);
+  assert.deepEqual(r.bajas.map((b) => [b.animalId, b.tipo, b.peso]), [['0419', 'Vendido', 300], ['0427', 'Vendido', 280]]);
+  assert.equal(r.vinieron, 2, 'las vendidas hoy cuentan; la muerta de antes no');
+  assert.deepEqual(r.conBaja, ['0444']);
+});

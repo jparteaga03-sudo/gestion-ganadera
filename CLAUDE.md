@@ -1583,3 +1583,27 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   con el límite de 265. Si parió después del servicio, no es aborto.
 - Recorrido: OPU de 10 donantes + una vaca de LOTE MATERNIDAD con parto atrasado palpada vacía como trabajo aislado →
   Trab. 1, «Vacía», «Abortos» en su ficha, sin «Parto atrasado» y la fila en «Trabajos aislados». Sin migración ni Rust.
+
+## Aspiraciones por fecha y por donante, ovocitos que se cierran, bajas del despacho (19/11/2026; v0.9.37)
+- **Ovocitos** (`repro/OvocitosManga.tsx`): solo se ofrecen las aspiraciones de la manga con ovocitos por anotar (una donante
+  con baja no la deja pendiente); al guardar, si quedó completa, la ventana se cierra y queda el aviso. «Corregir los
+  ovocitos de una aspiración ya cargada» la reabre con todas. Casilla «Empresa que aspiró» (se guarda en la jornada).
+- **Empresa**: `TrabajoJornada.empresa` en el trabajo de aspiración (al crear la jornada, al anotar los ovocitos o en el
+  detalle de la aspiración: `cambioEmpresa` → `guardar_jornada` con actividades); App la pone en el `empresa` de los eventos
+  de aspiración de la manga (`empresaDe` por nombre de jornada). Sin migración.
+- **REPRODUCCIÓN › Aspiraciones rehecho** (`repro/Aspiraciones.tsx`, reemplaza a SubTrabajos para aspiraciones): filtros
+  raza (botones con donantes), desde/hasta y empresa; tarjetas «Con 4 o más aspiraciones seguidas» y 1/2/3 (donantes
+  activas); pestañas **Aspiraciones por fecha** (cada sesión: fecha, trabajo, raza(s), empresa, quién aspiró, donantes,
+  ovocitos, viables y por donante; al tocarla, su detalle con cada donante, «Aspiración seguida N.º» y Excel) y **Donantes**
+  (seguidas sin servir —en rojo desde 4, «servirla»—, desde qué servicio o parto, en el período, ovocitos, viables, por
+  aspiración, última, total; filtro «Con 4 o más seguidas»; Excel).
+- Reglas (`aspiracion.ts`, con prueba): `MAX_ASPIRACIONES_SEGUIDAS` = 4 (lo recomendado: aspirar 4 veces y después servirla
+  para preñarla), `sesionesAspiracion` (por trabajo y fecha), `donantesAspiradas` (seguidas = aspiraciones después de su
+  último servicio —inseminación, transferencia, monta— o parto, sin importar el filtro de fechas), `numeroEnSerie`,
+  `distribucionSeguidas`.
+- **Despacho de animales** (venta o descarte en la manga): `resumirJornada.bajas` = los dados de baja EN ESTA jornada
+  (`datos.baja` de la pasada), con su peso; cuentan en vinieron y trabajadas (antes la baja los sacaba de todo y el despacho
+  mostraba «0 Trab.»). Píldora roja «N Bajas · kg» en la barra de la manga, tarjeta «Dados de baja hoy» y tabla en el Avance
+  (raza, categoría, destino, comprador, peso), hoja «Dados de baja» en el Excel.
+- Pendiente de respuesta del dueño: jornada con trabajos distintos para vacas y sus terneros al pie («¿A quiénes?» por
+  trabajo y «Sumar a sus terneros al pie»).

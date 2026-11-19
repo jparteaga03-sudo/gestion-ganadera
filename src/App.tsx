@@ -4,6 +4,7 @@ import { alertasDe, contextoAlertas } from '../packages/reglas/src/alertas.ts';
 import { diasEntre, fmt, hoyLocal, sumarDias } from '../packages/reglas/src/texto.ts';
 import { abortosDetectados } from '../packages/reglas/src/infertilidad.ts';
 import { DIAS_GESTACION, partoProbableAjustado } from '../packages/reglas/src/gestacion.ts';
+import { esAspiracion, trabajosDe } from '../packages/reglas/src/tipoTrabajo.ts';
 import { TIPO_ANULADO, claveAnulacion, revisarRepro, textoErrorDiagnostico, textoImposible } from '../packages/reglas/src/revisionRepro.ts';
 import { nacimientosPorMadre } from './datos/candidatas.ts';
 import { aplicaRepro } from '../packages/reglas/src/campos.ts';
@@ -269,6 +270,8 @@ export default function App() {
     }));
     const grupoDe = new Map(jornadas.filter((j) => j.actividades.protocolo).map((j) => [j.nombre, j.actividades.protocolo!.grupo]));
     const obsDe = new Map(pasadas.filter((p) => p.datos.obs?.trim()).map((p) => [p.id, p.datos.obs!.trim()]));
+    // 19/11/2026: la empresa que aspiró (se anota en la jornada de aspiración)
+    const empresaDe = new Map(jornadas.map((j) => [j.nombre, trabajosDe(j).find(esAspiracion)?.empresa?.trim() ?? '']));
     // v0.9.13: cada pasada de un día del protocolo es un evento de ese día (y «No asistió» al terminar el día)
     const aProt = (e: EventoRepro) => ({ id: e.id, animal: e.animalId, programa: e.programa, tipo: e.tipo, titulo: e.titulo, resultado: e.resultado, detalle: e.detalle, fecha: e.fecha, toro: e.toro, vieneDe: e.vieneDe });
     const deDias = conProt ? eventosProtocoloManga({ jornadas, pasadas, campanas, miembros, base: base0.map(aProt), hoy }) : [];
@@ -285,7 +288,7 @@ export default function App() {
         if (semen) datosEv.semen = semen;
         if (ovocitos?.aspirados != null) datosEv.aspirados = ovocitos.aspirados;
         if (ovocitos?.viables != null) datosEv.viables = ovocitos.viables;
-        return { ...resto, importacionId: '', fechaAprox: false, donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: '', detalle: [g, semen ? `Semen ${semen.toLowerCase()}` : '', tecnico ? `${rotuloTecnico(x.tipo)}: ${tecnico}` : '', (x.tipo === 'celo' || x.tipo === 'revision' || x.tipo === 'tratamiento') && tm?.nota ? tm.nota : '', obs ? `Observación: ${obs}` : '', 'Registrado en la manga'].filter(Boolean).join(' · '), datos: datosEv };
+        return { ...resto, importacionId: '', fechaAprox: false, donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: x.tipo === 'aspiracion' ? empresaDe.get(jn) ?? '' : '', detalle: [g, semen ? `Semen ${semen.toLowerCase()}` : '', tecnico ? `${rotuloTecnico(x.tipo)}: ${tecnico}` : '', (x.tipo === 'celo' || x.tipo === 'revision' || x.tipo === 'tratamiento') && tm?.nota ? tm.nota : '', obs ? `Observación: ${obs}` : '', 'Registrado en la manga'].filter(Boolean).join(' · '), datos: datosEv };
       }),
       ...deDias.map((x) => ({
         id: x.id, animalId: x.animal, importacionId: '', fecha: x.fecha, fechaAprox: false, tipo: x.tipo, titulo: x.titulo, resultado: x.resultado, toro: x.toro,

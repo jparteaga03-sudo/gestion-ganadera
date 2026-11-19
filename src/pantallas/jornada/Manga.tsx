@@ -856,6 +856,17 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         <span className="pildora ok"><span className="n">{num(resumen.vinieron)}</span><span className="t">Vinieron</span></span>
         <span className={'pildora ' + (faltanN ? 'ambar' : 'ok')}><span className="n">{num(faltanN)}</span><span className="t">Faltan</span></span>
         <span className="pildora"><span className="n">{num(resumen.trabajadas)}</span><span className="t">Trab.</span></span>
+        {/* 19/11/2026: despacho (venta o descarte): cuántos se dieron de baja en esta jornada (los que subieron al camión) */}
+        {(act.baja || resumen.bajas.length > 0) && (() => {
+          const kg = resumen.bajas.reduce((t, b) => t + (b.peso ?? 0), 0);
+          const conPeso = resumen.bajas.filter((b) => b.peso !== null).length;
+          const porTipo = [...resumen.bajas.reduce((m, b) => m.set(b.tipo, (m.get(b.tipo) ?? 0) + 1), new Map<string, number>())].map(([t, n]) => `${t}: ${num(n)}`).join(' · ');
+          return (
+            <span className="pildora rojo" title={`Dados de baja en esta jornada${porTipo ? ` · ${porTipo}` : ''}${conPeso ? ` · ${fmtN(kg)} kg (${num(conPeso)} pesados)` : ''}`}>
+              <span className="n">{num(resumen.bajas.length)}</span><span className="t">{resumen.bajas.length === 1 ? 'Baja' : 'Bajas'}{conPeso ? ` · ${fmtN(kg)} kg` : ''}</span>
+            </span>
+          );
+        })()}
         {resumen.noTrabajadas > 0 && <span className="pildora ambar"><span className="n">{num(resumen.noTrabajadas)}</span><span className="t">Sin trab.</span></span>}
         {act.calif && <span className="pildora ok"><span className="n">{num((resumen.porCalif.Buena ?? 0) + (resumen.porCalif.Regular ?? 0))}</span><span className="t">Entran</span></span>}
         {act.calif && <span className={'pildora ' + (resumen.refugadas ? 'rojo' : '')}><span className="n">{num(resumen.refugadas)}</span><span className="t">Refugo</span></span>}

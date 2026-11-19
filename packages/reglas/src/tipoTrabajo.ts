@@ -48,6 +48,8 @@ export interface TrabajoJornada {
   motivo?: string;
   /** Sanitario (trabajo aislado, 01/11/2026): vía de aplicación. */
   via?: string;
+  /** Aspiración (19/11/2026): empresa que aspiró (FERTILIZA…); se anota al crear la jornada o al cargar los ovocitos. */
+  empresa?: string;
   /** Dividir tropas: tropas nuevas o existentes, rangos de peso y lo asignado antes de empezar (animal → tropa). */
   tropas?: string[];
   rangos?: RangoPeso[];
