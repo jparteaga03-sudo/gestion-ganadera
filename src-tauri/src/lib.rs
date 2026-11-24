@@ -355,6 +355,7 @@ fn listar(estado: State<'_, Estado>, tabla: String) -> Result<Vec<Value>, String
         "alertas_manga" => "SELECT * FROM alertas_manga WHERE anulado = 0 ORDER BY creado_en",
         // v0.9.22 ASISTENCIAS: los cambios de tropa guardados en la auditoría (solo lectura)
         "auditoria_lotes" => SQL_AUDITORIA_LOTES,
+        "auditoria_repro" => SQL_AUDITORIA_REPRO,
         _ => return Err(format!("Tabla desconocida: {tabla}")),
     };
     filas(&con, sql, [])
@@ -363,6 +364,10 @@ fn listar(estado: State<'_, Estado>, tabla: String) -> Result<Vec<Value>, String
 /// Ediciones de ANIMALES que cambiaron la tropa (el detalle trae «lote» antes y después).
 const SQL_AUDITORIA_LOTES: &str = "SELECT id, fecha, usuario, registro_id, detalle FROM auditoria \
      WHERE accion = 'editar' AND tabla = 'animales' AND detalle LIKE '%\"lote\"%' ORDER BY id";
+
+/// Ediciones de ANIMALES que cambiaron el estado reproductivo (23/11/2026: desde cuándo dice lo que dice la ficha).
+const SQL_AUDITORIA_REPRO: &str = "SELECT id, fecha, usuario, registro_id, detalle FROM auditoria \
+     WHERE accion = 'editar' AND tabla = 'animales' AND detalle LIKE '%\"estado_repro\"%' ORDER BY id";
 
 /// Importa todo en una sola transacción. Si ya había datos, primero crea un respaldo
 /// y anula (no borra) los registros de la importación anterior.
@@ -1953,6 +1958,7 @@ mod pruebas {
         aplicar_cambios(&mut con, &datos2, "eq").unwrap();
         let l = filas(&con, SQL_AUDITORIA_LOTES, []).unwrap();
         assert_eq!(l.len(), 1, "solo el cambio de tropa");
+        assert!(filas(&con, SQL_AUDITORIA_REPRO, []).unwrap().iter().all(|f| f["detalle"].as_str().unwrap_or("").contains("estado_repro")));
         assert_eq!(l[0]["registro_id"], "a1");
         assert!(l[0]["detalle"].as_str().unwrap().contains("DONANTES"));
     }

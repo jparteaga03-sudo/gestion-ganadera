@@ -16,6 +16,8 @@ export interface DatosCump {
   trabajos: EventoTrabajo[];
   partos: Parto[];
   hoy: string;
+  /** 23/11/2026: el estado reproductivo guardado en la ficha y desde cuándo. */
+  fichas?: Map<string, { repro: string; desde: string | null }>;
 }
 
 /** Una preñez esperada con su madre y la raza que se espera de la cría. */
@@ -69,7 +71,7 @@ export function partosParaCumplimiento(animales: Animal[], partos: Parto[]): Map
 
 const evCump = (e: EventoRepro): EvCump => ({
   id: e.id, animal: e.animalId, tipo: e.tipo, fecha: e.fecha, resultado: e.resultado, vieneDe: e.vieneDe, programa: e.programa, toro: e.toro,
-  donante: e.donante, razaEsperada: e.razaEsperada, titulo: e.titulo, sinServicio: !!e.datos?.sinServicio,
+  donante: e.donante, razaEsperada: e.razaEsperada, titulo: e.titulo, sinServicio: !!e.datos?.sinServicio || !!e.datos?.desdePalpacion,
 });
 
 /** La gestación que se estimó al palpar (manga, lápiz o historial de la manga). */
@@ -86,12 +88,12 @@ let ultimo: { clave: unknown[]; filas: FilaCumplimiento[] } | null = null;
 
 /** Todas las preñeces esperadas de la base con lo que pasó con cada una (con caché). */
 export function cumplimientoDe(d: DatosCump): FilaCumplimiento[] {
-  const clave = [d.animales, d.eventos, d.trabajos, d.partos, d.hoy];
+  const clave = [d.animales, d.eventos, d.trabajos, d.partos, d.hoy, d.fichas];
   if (ultimo && ultimo.clave.every((x, i) => x === clave[i])) return ultimo.filas;
   const hembras = d.animales.filter((a) => a.sexo !== 'Macho' && aplicaRepro(a));
   const ids = new Set(hembras.map((a) => a.id));
   const porId = new Map(d.animales.map((a) => [a.id, a]));
-  const madres: MadreCump[] = hembras.map((a) => ({ id: a.id, estado: a.estado, bajaFecha: a.bajaFecha ?? null, estadoRepro: a.estadoRepro, fechaServicio: a.fechaServicio, partoProbable: a.partoProbable }));
+  const madres: MadreCump[] = hembras.map((a) => ({ id: a.id, estado: a.estado, bajaFecha: a.bajaFecha ?? null, estadoRepro: a.estadoRepro, fechaServicio: a.fechaServicio, partoProbable: a.partoProbable, ficha: d.fichas?.get(a.id) ?? null }));
   const l = cumplimientoPartos(madres, d.eventos.filter((e) => ids.has(e.animalId)).map(evCump), partosParaCumplimiento(d.animales, d.partos), d.hoy, estimadasDe(d.trabajos));
   // la raza que se espera: la del servicio (RAZA ESPERADA), si no la de la donante (FIV) o la de la madre
   const donantePorReg = new Map<string, Animal>();
@@ -109,3 +111,6 @@ export function cumplimientoDe(d: DatosCump): FilaCumplimiento[] {
 export function atrasadasDe(d: DatosCump, dias = 365): FilaCumplimiento[] {
   return cumplimientoDe(d).filter((p) => p.resultado === 'atrasada' && p.a.estado === 'Activo' && (p.atraso ?? 0) <= dias);
 }
+
+/** Lo último que se calculó (para revisar en una prueba con datos reales). */
+export const ultimoCumplimiento = (): FilaCumplimiento[] => ultimo?.filas ?? [];

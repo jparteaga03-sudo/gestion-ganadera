@@ -404,7 +404,7 @@ export function BloqueCria({ a, familia, porId, pasaronHoy, lotesDestino, partos
       const dm = lotesDestino?.get(m.id) ?? '';
       L.push({ k: 'Su madre', v: `…${partesChip(m)[1]}${registroDe(m) ? ' · ' + registroDe(m) : ''} · ${dm ? `va a ${dm}` : `tropa ${m.lote}`}${h ? ` · Pasó hoy ${h}` : ' · Todavía no pasó hoy'}`, n: h ? 'ok' : 'ambar' });
       const mc = familia.madreCorregida.get(a.id);
-      if (mc) L.push({ k: 'Corrige tu Excel', v: `En tu Excel su madre dice ${mc.escrito}; se enlazó con ${m.eid || registroDe(m)} (${mc.como})`, n: 'ambar' });
+      if (mc) L.push({ k: 'Madre mal escrita', v: `Su madre está escrita ${mc.escrito}; se enlazó con ${m.eid || registroDe(m)} (${mc.como}). Corrígelo con el lápiz ✎ (Madre)`, n: 'ambar' });
       if (dm && destinoPropio && dm !== destinoPropio) L.push({ k: '¡Cuidado!', v: `Su madre va a ${dm} y este ternero a ${destinoPropio}: quedarían separados`, n: 'rojo' });
     }
   }
@@ -427,7 +427,7 @@ export function BloqueCria({ a, familia, porId, pasaronHoy, lotesDestino, partos
     const malEscrito = (familia.hijosParidos.get(a.id) ?? []).map((id) => ({ id, c: familia.madreCorregida.get(id) })).filter((x) => x.c);
     for (const x of malEscrito) {
       const h = porId.get(x.id);
-      if (h) L.push({ k: 'Corrige tu Excel', v: `Su ternero …${partesChip(h)[1]}${h.nacimiento ? ` (nació el ${fmt(h.nacimiento)})` : ''} tiene la madre escrita ${x.c!.escrito}: se enlazó con ella`, n: 'ambar' });
+      if (h) L.push({ k: 'Madre mal escrita', v: `Su ternero …${partesChip(h)[1]}${h.nacimiento ? ` (nació el ${fmt(h.nacimiento)})` : ''} tiene la madre escrita ${x.c!.escrito}: se enlazó con ella`, n: 'ambar' });
     }
   }
   if (!L.length) return null;

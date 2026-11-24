@@ -295,6 +295,15 @@ export async function auditoriaTropas(): Promise<{ id: number | string; fecha: s
   }
 }
 
+/** 23/11/2026: ediciones de ANIMALES que cambiaron el estado reproductivo (para saber desde cuándo dice lo que dice la ficha). */
+export async function auditoriaRepro(): Promise<{ fecha: string; registro_id: string; detalle: string }[]> {
+  try {
+    return (await llamar<Fila[]>('listar', { tabla: 'auditoria_repro' })).map((f) => ({ fecha: String(f.fecha ?? ''), registro_id: String(f.registro_id ?? ''), detalle: String(f.detalle ?? '') }));
+  } catch {
+    return [];
+  }
+}
+
 /** Filas de una tabla tal como vienen de la base (ASOCEBÚ las convierte en src/datos/asocebu.ts). */
 export function listarFilas(tabla: string): Promise<Fila[]> {
   return llamar<Fila[]>('listar', { tabla });

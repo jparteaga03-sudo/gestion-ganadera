@@ -65,7 +65,7 @@ export function BotonAnularRegistro({ e, datos, recargar, alListo }: { e: Evento
   );
 }
 
-type Tipo = 'Error de diagnóstico' | 'Registro imposible' | 'Parto sin servicio registrado' | 'Madre mal escrita en el Excel' | 'Anulado por ti';
+type Tipo = 'Error de diagnóstico' | 'Registro imposible' | 'Parto sin servicio registrado' | 'Madre mal escrita' | 'Anulado por ti';
 interface Fila { id: string; tipo: Tipo; a: Animal | undefined; fecha: string | null; que: string; e?: EventoRepro }
 
 /** REPRODUCCIÓN › Registros para revisar. */
@@ -74,7 +74,7 @@ export function RevisarRegistros({ datos, porId, recargar }: { datos: Datos; por
   const [ver, setVer] = useState<Tipo | ''>('');
   const filas = useMemo(() => filasRevision(datos, porId), [datos, porId]);
   const conteo = (t: Tipo) => filas.filter((f) => f.tipo === t).length;
-  const TIPOS: Tipo[] = ['Error de diagnóstico', 'Registro imposible', 'Parto sin servicio registrado', 'Madre mal escrita en el Excel', 'Anulado por ti'];
+  const TIPOS: Tipo[] = ['Error de diagnóstico', 'Registro imposible', 'Parto sin servicio registrado', 'Madre mal escrita', 'Anulado por ti'];
   const lista = ver ? filas.filter((f) => f.tipo === ver) : filas;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -106,17 +106,19 @@ export function RevisarRegistros({ datos, porId, recargar }: { datos: Datos; por
 }
 
 const DETALLE: Record<Tipo, string> = {
-  'Error de diagnóstico': 'Anotada vacía y parió antes de 240 días: estaba preñada',
+  'Error de diagnóstico': 'Anotada vacía y parió antes de 240 días, o la gestación palpada no cuadra con lo anotado',
   'Registro imposible': 'Servicio anotado cuando ya estaba preñada',
-  'Parto sin servicio registrado': 'Parió sin un servicio que cuadre (monta natural)',
-  'Madre mal escrita en el Excel': 'Un número distinto en el chip: se enlazó igual',
+  'Parto sin servicio registrado': 'Parió (o se palpó preñada) sin un servicio que cuadre: monta natural',
+  'Madre mal escrita': 'Un número distinto en el chip: se enlazó igual',
   'Anulado por ti': 'Registros que anulaste, con tu motivo',
 };
 
 export function filasRevision(datos: Datos, porId: Map<string, Animal>): Fila[] {
   const out: Fila[] = [];
   for (const e of datos.eventos) {
-    if (e.datos?.errorDiagnostico) out.push({ id: e.id, tipo: 'Error de diagnóstico', a: porId.get(e.animalId), fecha: e.fecha, que: e.detalle.split(' · ')[0], e });
+    if (e.datos?.errorGestacion) out.push({ id: e.id, tipo: 'Error de diagnóstico', a: porId.get(e.animalId), fecha: e.fecha, que: e.detalle.split(' · ')[0], e });
+    else if (e.datos?.desdePalpacion) out.push({ id: e.id, tipo: 'Parto sin servicio registrado', a: porId.get(e.animalId), fecha: e.fecha, que: e.detalle, e });
+    else if (e.datos?.errorDiagnostico) out.push({ id: e.id, tipo: 'Error de diagnóstico', a: porId.get(e.animalId), fecha: e.fecha, que: e.detalle.split(' · ')[0], e });
     else if (e.datos?.imposible) out.push({ id: e.id, tipo: 'Registro imposible', a: porId.get(e.animalId), fecha: e.fecha, que: `${e.titulo.replace(/^Registro imposible: /, '')}: ${e.detalle.split(' · ')[0]}`, e });
     else if (e.datos?.sinServicio) out.push({ id: e.id, tipo: 'Parto sin servicio registrado', a: porId.get(e.animalId), fecha: String(e.datos.sinServicio), que: `Parió el ${fmt(String(e.datos.sinServicio))}; servicio estimado el ${fmt(e.fecha)} (aprox.)`, e });
   }
@@ -124,7 +126,7 @@ export function filasRevision(datos: Datos, porId: Map<string, Animal>): Fila[] 
   for (const [id, c] of fam.madreCorregida) {
     const cria = porId.get(id);
     const m = porId.get(fam.madreId.get(id) ?? '');
-    out.push({ id: 'madre|' + id, tipo: 'Madre mal escrita en el Excel', a: m, fecha: cria?.nacimiento ?? null, que: `Su cría ${cria ? textoAnimal(cria) : ''} tiene la madre escrita ${c.escrito} (${c.como}): corrígelo en tu Excel` });
+    out.push({ id: 'madre|' + id, tipo: 'Madre mal escrita', a: m, fecha: cria?.nacimiento ?? null, que: `Su cría ${cria ? textoAnimal(cria) : ''} tiene la madre escrita ${c.escrito} (${c.como}): se enlazó igual; corrígelo con el lápiz ✎ de la cría (Madre)` });
   }
   for (const t of datos.trabajos) {
     if (t.tipo !== TIPO_ANULADO) continue;

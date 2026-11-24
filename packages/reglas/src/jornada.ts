@@ -88,7 +88,11 @@ export interface DatosPasada {
   /** Inseminación / IATF: toro o semen usado. */
   servicio?: { toro: string; semen?: '' | 'Convencional' | 'Sexado' } | null;
   /** Transferencia: embrión transferido (donante × toro). */
-  transferencia?: { embrion: string } | null;
+  /**
+   * Transferencia: el embrión (donante × toro). Desde el 23/11/2026 la donante y el toro van en casillas separadas (para la
+   * comunicación de servicio); `embrion` sigue siendo «donante × toro».
+   */
+  transferencia?: { embrion: string; donante?: string; toro?: string } | null;
   /** Quién inseminó, transfirió o aspiró (v0.9.17; se repite solo de la pasada anterior de la jornada). */
   tecnico?: string;
   /** Diagnóstico de preñez; si se palpó preñada sin fecha de servicio, la gestación que estimó el veterinario (días). */
@@ -124,7 +128,15 @@ export interface Pasada {
   hora: string;
   orden: number;
   datos: DatosPasada;
+  /** Cuándo pasó de verdad (fecha y hora en que se leyó; una corrección no la cambia). */
+  creadoEn?: string;
 }
+
+/**
+ * 23/11/2026: el día en que pasó el animal. Una jornada abierta un día antes (o que siguió al día siguiente) tiene otra
+ * fecha: el servicio va con el día real (la transferencia de la FIV N°9 se hizo el 21/11 en una jornada del 20/11).
+ */
+export const diaDePasada = (p: Pick<Pasada, 'creadoEn'>, j: { fecha: Fecha }): Fecha => (p.creadoEn && /^\d{4}-\d{2}-\d{2}/.test(p.creadoEn) ? p.creadoEn.slice(0, 10) : j.fecha);
 
 export const TIPOS_JORNADA: { tipo: string; actividades: ActividadesJornada; ayuda: string }[] = [
   { tipo: 'Día 0', actividades: { calif: true, peso: true, cc: true }, ayuda: 'Calificación para el servicio (Buena, Regular, Refugo o Descarte), peso y condición corporal.' },
@@ -297,9 +309,12 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
   if (trabajada && d.toro?.trim()) evs.push({ ...base, tipo: 'toro', valor: null, texto: d.toro.trim(), nota: d.semen ? `Semen ${d.semen.toLowerCase()}` : '', resultado: 'Asignado', ...(d.semen ? { datos: { semen: d.semen } } : {}) });
   if (trabajada && d.servicio?.toro.trim()) {
     const sem = d.servicio.semen ?? '';
-    evs.push({ ...base, tipo: 'servicio', valor: null, texto: d.servicio.toro.trim(), resultado: 'Inseminada', nota: [sem ? `Semen ${sem.toLowerCase()}` : '', tec ? `Inseminó: ${tec}` : ''].filter(Boolean).join(' · '), datos: { tipo: 'inseminacion', ...(tec ? { tecnico: tec } : {}), ...(sem ? { semen: sem } : {}) } });
+    evs.push({ ...base, fecha: diaDePasada(p, j), tipo: 'servicio', valor: null, texto: d.servicio.toro.trim(), resultado: 'Inseminada', nota: [sem ? `Semen ${sem.toLowerCase()}` : '', tec ? `Inseminó: ${tec}` : ''].filter(Boolean).join(' · '), datos: { tipo: 'inseminacion', ...(tec ? { tecnico: tec } : {}), ...(sem ? { semen: sem } : {}) } });
   }
-  if (trabajada && d.transferencia?.embrion.trim()) evs.push({ ...base, tipo: 'servicio', valor: null, texto: d.transferencia.embrion.trim(), resultado: 'Transferida', nota: tec ? `Transfirió: ${tec}` : '', datos: { tipo: 'transferencia', ...(tec ? { tecnico: tec } : {}) } });
+  if (trabajada && d.transferencia?.embrion.trim()) {
+    const x = d.transferencia;
+    evs.push({ ...base, fecha: diaDePasada(p, j), tipo: 'servicio', valor: null, texto: x.embrion.trim(), resultado: 'Transferida', nota: tec ? `Transfirió: ${tec}` : '', datos: { tipo: 'transferencia', ...(x.donante?.trim() ? { donante: x.donante.trim() } : {}), ...(x.toro?.trim() ? { toro: x.toro.trim() } : {}), ...(tec ? { tecnico: tec } : {}) } });
+  }
   // v0.9.21: secado, celo, revisión ginecológica, casos, curaciones y tratamientos hormonales
   if (ok('secado') && d.secado?.fecha) evs.push({ ...base, fecha: d.secado.fecha, tipo: 'secado', valor: null, texto: 'Seca', nota: d.secado.nota, resultado: 'Seca' });
   if (ok('celo') && d.celo?.fecha) evs.push({ ...base, fecha: d.celo.fecha, tipo: 'celo', valor: null, texto: 'Celo observado', nota: d.celo.nota, resultado: '' });
@@ -423,6 +438,8 @@ export function resumirJornada(j: Jornada, pasadas: Pasada[], animales: AnimalJo
       else if (sit.tipo === 'vino') sinEntrarLista.push({ animalId: p.animalId, motivo: sit.motivo });
       else { refugadas++; refugadasLista.push({ animalId: p.animalId, motivo: sit.motivo }); }
     } else if (d.noTrab && !d.noTrab.refugo) noTrabajadas++;
+    // 23/11/2026: refugada el día de la transferencia (o del servicio): botón REFUGO de la manga
+    else if (d.noTrab?.refugo && !d.calif) { refugadas++; refugadasLista.push({ animalId: p.animalId, motivo: d.noTrab.motivo.replace(/^Refugo en la transferencia:?\s*/i, '') || 'Sin motivo' }); }
     // 17/11/2026: trabajada = se le hizo algo; la que solo vino (fuera de la lista elegida, o sin cargar nada) no cuenta
     else if (pasadaConTrabajo(j, d)) trabajadas++;
     else soloVinieron++;
@@ -536,17 +553,30 @@ export function cambiosReproDeJornada(
       const prev = ultimoServicio(id);
       // un servicio de hace más de 300 días no explica esta preñez
       const reciente = prev && diasEntre(prev.fecha, fecha) <= 300 ? prev : null;
-      const serv = d.transferencia?.embrion.trim() ? { tipo: 'transferencia' as const, fecha } : d.servicio?.toro.trim() ? { tipo: 'inseminacion' as const, fecha } : reciente;
+      const fp = diaDePasada(p, { fecha });
+      const serv = d.transferencia?.embrion.trim() ? { tipo: 'transferencia' as const, fecha: fp } : d.servicio?.toro.trim() ? { tipo: 'inseminacion' as const, fecha: fp } : reciente;
       const fs = serv?.fecha ?? a.fechaServicio;
       const te = serv?.tipo === 'transferencia';
       out.push({ animalId: id, estadoRepro: te ? 'Preñada (FIV)' : 'Preñada (IATF)', fechaServicio: fs, partoProbable: fs ? sumarDias(fs, te ? GESTACION_DIAS - EMBRION_DIAS : GESTACION_DIAS) : null, que: 'preñada' });
     } else if (d.diag?.resultado === 'Vacía' || d.aborto?.fecha) {
       out.push({ animalId: id, estadoRepro: 'Vacía', partoProbable: null, que: 'vacía' });
     } else if (d.servicio?.toro.trim() || d.transferencia?.embrion.trim()) {
-      out.push({ animalId: id, estadoRepro: 'Pendiente de confirmación', fechaServicio: fecha, partoProbable: null, que: d.transferencia?.embrion.trim() ? 'transferida' : 'inseminada' });
+      out.push({ animalId: id, estadoRepro: 'Pendiente de confirmación', fechaServicio: diaDePasada(p, { fecha }), partoProbable: null, que: d.transferencia?.embrion.trim() ? 'transferida' : 'inseminada' });
     }
   }
   return out;
+}
+
+/** Embrión «donante × toro» con sus dos partes. */
+export const embrionDe = (donante: string, toro: string) => ({ embrion: [donante.trim(), toro.trim()].filter(Boolean).join(' × '), donante: donante.trim(), toro: toro.trim() });
+
+/**
+ * El acasalamiento (donante × toro) de la última transferencia de la jornada: la siguiente vaca lo trae escrito hasta que
+ * cambie (decisión del dueño, 23/11/2026).
+ */
+export function transferenciaAnterior(pasadasJornada: { orden: number; datos: { transferencia?: DatosPasada['transferencia'] } }[]): NonNullable<DatosPasada['transferencia']> | null {
+  const l = pasadasJornada.filter((p) => p.datos.transferencia?.embrion.trim()).sort((a, b) => a.orden - b.orden);
+  return l.length ? l[l.length - 1].datos.transferencia! : null;
 }
 
 /** El técnico de la pasada anterior de la jornada (quien insemina, transfiere o aspira suele ser el mismo todo el día). */

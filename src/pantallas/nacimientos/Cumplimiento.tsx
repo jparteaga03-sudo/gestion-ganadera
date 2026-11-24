@@ -49,8 +49,10 @@ function mesPasado(hoy: string): string {
   return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, '0')}`;
 }
 
-export default function Cumplimiento({ datos, registrar, recargar, avisar, inicial }: {
+export default function Cumplimiento({ datos, registrar, recargar, avisar, inicial, plegado }: {
   datos: Datos; registrar: (id: string) => void; recargar: () => Promise<void>; avisar: (ok: boolean, t: string) => void; inicial?: 'atrasadas';
+  /** 23/11/2026: arriba de «Partos y nacimientos», la lista de cada vaca se abre al tocar un número. */
+  plegado?: boolean;
 }) {
   const hoy = datos.hoy;
   const todas = useMemo(() => cumplimientoDe(datos), [datos.animales, datos.eventos, datos.trabajos, datos.partos, hoy]);
@@ -71,6 +73,7 @@ export default function Cumplimiento({ datos, registrar, recargar, avisar, inici
   const [trabajos, setTrabajos] = useState<string[]>([]);
   const [ver, setVer] = useState<ResultadoParto | 'todas'>(inicial === 'atrasadas' ? 'atrasada' : 'todas');
   const [por, setPor] = useState<Por>('trabajo');
+  const [abierta, setAbierta] = useState(!plegado || inicial === 'atrasadas');
   const [visibles, setVisibles] = useState<FilaCumplimiento[]>([]);
   const [aborto, setAborto] = useState<FilaCumplimiento | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -169,7 +172,7 @@ export default function Cumplimiento({ datos, registrar, recargar, avisar, inici
   };
 
   const tarjeta = (k: ResultadoParto | 'todas', etiqueta: string, valor: number, detalle: string, clase = '') => (
-    <button className={'tarjeta dato tile ' + clase + (ver === k ? ' sel' : '')} onClick={() => setVer(ver === k ? 'todas' : k)} aria-pressed={ver === k}>
+    <button className={'tarjeta dato tile ' + clase + (abierta && ver === k ? ' sel' : '')} onClick={() => { if (!abierta) { setAbierta(true); setVer(k); } else setVer(ver === k ? 'todas' : k); }} aria-pressed={abierta && ver === k}>
       <span className="etiqueta">{etiqueta}</span><span className="valor">{num(valor)}</span><span className="detalle">{detalle}</span>
     </button>
   );
@@ -241,13 +244,20 @@ export default function Cumplimiento({ datos, registrar, recargar, avisar, inici
               {sinAviso.length ? `Avisar en la manga (${num(sinAviso.length)})` : 'Todas tienen el aviso en la manga'}
             </button>
             <button className="boton chico" disabled={guardando} onClick={() => void crearJornada()}>Crear una jornada para revisarlas</button>
-            {ver !== 'atrasada' && <button className="boton chico primario" onClick={() => setVer('atrasada')}>Ver solo las atrasadas</button>}
+            {(ver !== 'atrasada' || !abierta) && <button className="boton chico primario" onClick={() => { setAbierta(true); setVer('atrasada'); }}>Ver solo las atrasadas</button>}
           </span>
         </div>
       )}
 
       {aborto && <DialogoAborto f={aborto} hoy={hoy} guardando={guardando} cerrar={() => setAborto(null)} guardar={guardarAborto} />}
 
+      {!abierta && (
+        <div className="fila" style={{ gap: 10, alignItems: 'center' }}>
+          <button className="boton chico" onClick={() => setAbierta(true)}>Ver cada vaca y el desglose por trabajo, toro o tropa</button>
+          <span className="muted">o toca un número de arriba.</span>
+        </div>
+      )}
+      {abierta && (<>
       <div className="fila" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <h3 style={{ margin: 0 }}>{ver === 'todas' ? 'Cada vaca' : TEXTO_RESULTADO[ver]}</h3>
         <span className="muted">Tocando un número de arriba se ve solo eso.</span>
@@ -302,6 +312,8 @@ export default function Cumplimiento({ datos, registrar, recargar, avisar, inici
         Fecha esperada = servicio + 290 días (transferencia + 283). Parió = cría en el inventario con esta madre o parto registrado aquí, hasta 60 días antes o 90 después de la fecha.
         Aborto = anotado, o detectado (salió vacía antes de poder parir, o se volvió a servir). Una vaca que salió vacía cerca de su fecha y no tiene parto anotado queda atrasada hasta que lo confirmes.
       </p>
+      {plegado && <button className="boton chico" style={{ alignSelf: 'flex-start' }} onClick={() => { setAbierta(false); setVer('todas'); }}>Ocultar la lista de cada vaca</button>}
+      </>)}
     </div>
   );
 }
@@ -310,14 +322,18 @@ function DialogoAborto({ f, hoy, guardando, cerrar, guardar }: { f: FilaCumplimi
   const [fecha, setFecha] = useState(fmt(hoy));
   const [nota, setNota] = useState('');
   return (
-    <div className="panel raya" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderLeftColor: 'var(--rojo)' }} role="dialog" aria-label="Anotar aborto">
+    // 23/11/2026: flota en el centro de la pantalla (antes se abría arriba de la lista y, desde más abajo, parecía que el
+    // botón no hacía nada)
+    <div className="fondo-flotante" onClick={(e) => { if (e.target === e.currentTarget) cerrar(); }}>
+    <div className="panel raya flotante" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderLeftColor: 'var(--rojo)' }} role="dialog" aria-label="Anotar aborto">
       <div className="fila" style={{ gap: 8, alignItems: 'center' }}><strong>Anotar aborto ·</strong> <ChipAnimal a={f.a} sinLapiz /> <span className="muted">debía parir el {fmt(f.esperado)}</span></div>
       <div className="fila" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-        <label className="campo">Fecha del aborto (o de hoy si no se sabe)<input value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} placeholder="dd/mm/aaaa" aria-label="Fecha del aborto" style={{ width: 120 }} /></label>
+        <label className="campo">Fecha del aborto (o de hoy si no se sabe)<input type="text" autoFocus value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} placeholder="dd/mm/aaaa" aria-label="Fecha del aborto" style={{ width: 120 }} /></label>
         <label className="campo ancho" style={{ flex: 1 }}>Nota (opcional)<input value={nota} onChange={(e) => setNota(e.currentTarget.value)} placeholder="Qué se vio, si se palpó vacía…" aria-label="Nota del aborto" /></label>
         <button className="boton primario" disabled={guardando} onClick={() => guardar(fecha, nota)}>{guardando ? 'Guardando…' : 'Guardar el aborto'}</button>
         <button className="boton" onClick={cerrar}>Cancelar</button>
       </div>
+    </div>
     </div>
   );
 }

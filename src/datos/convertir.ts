@@ -17,7 +17,7 @@ import type { AlertaSilenciada, Animal, EventoRepro, EventoSanidad, EventoTrabaj
 type Fila = Record<string, unknown>;
 
 /** Versión de la app que hizo la importación (las de la 0.1 leían columnas fijas). */
-export const VERSION_APP = '0.9.37';
+export const VERSION_APP = '0.9.38';
 
 /** Identificador único (UUID v4) con crypto.getRandomValues. */
 export function nuevoId(): string {
@@ -661,8 +661,10 @@ export interface DatosPasadaGuardar {
 }
 
 /** Una pasada (nueva o corregida) con lo que deja en la hoja de vida, lista para `guardar_pasada`. */
-export function datosPasada(j: Jornada, p: Pasada, equipo: Equipo): DatosPasadaGuardar {
+export function datosPasada(j: Jornada, p0: Pasada, equipo: Equipo): DatosPasadaGuardar {
   const cuando = ahoraLocal();
+  // una pasada nueva pasa ahora (para la fecha real del servicio); una corregida conserva cuándo pasó
+  const p = p0.creadoEn ? p0 : { ...p0, creadoEn: cuando };
   const comun = comunDe(equipo, cuando);
   const eventos: Fila[] = eventosDePasada(j, p).map((ev) => ({
     ...comun, id: nuevoId(), animal_id: ev.animal, importacion_id: null, pasada_id: p.id, fecha: ev.fecha, fecha_aprox: 0,
@@ -686,6 +688,7 @@ export function pasadaDeFila(f: Fila): Pasada {
   return {
     id: txt(f.id), jornadaId: txt(f.jornada_id), animalId: txt(f.animal_id), hora: txt(f.hora), orden: Number(f.orden ?? 0),
     datos: { leido: '', por: '', peso: null, cc: null, calif: null, nota: '', noTrab: null, fueraDeLista: false, ...d },
+    ...(f.creado_en ? { creadoEn: txt(f.creado_en) } : {}),
   };
 }
 

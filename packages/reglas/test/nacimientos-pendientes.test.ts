@@ -35,7 +35,7 @@ test('todas las preñadas, con su servicio; las sin fecha quedan al final', () =
     vaca('c'), // preñada sin fecha
     vaca('d', { estadoRepro: 'Vacía' }),
     vaca('e', { estado: 'Vendido', partoProbable: '2026-11-01' }),
-    vaca('f', { estadoRepro: 'Vacía', partoProbable: '2026-10-01' }), // fecha reciente sin parto: sigue pendiente
+    vaca('f', { estadoRepro: 'Vacía', partoProbable: '2026-10-01' }), // 23/11/2026: vacía = perdió la preñez (aborto): ya no está pendiente
     vaca('g', { estadoRepro: 'Vacía', partoProbable: '2026-10-01' }), // ya parió
     vaca('h', { partoProbable: '2027-06-01' }),
   ];
@@ -44,7 +44,7 @@ test('todas las preñadas, con su servicio; las sin fecha quedan al final', () =
     ['b', [sv({ fecha: '2026-03-01', programa: 'IATF MARZO' })]],
   ]);
   const l = partosPendientes(vacas, servicios, HOY, new Map([['g', '2026-09-28']]));
-  assert.deepEqual(l.map((x) => x.a.id), ['f', 'a', 'b', 'h', 'c']);
+  assert.deepEqual(l.map((x) => x.a.id), ['a', 'b', 'h', 'c']);
   const a = l.find((x) => x.a.id === 'a')!;
   assert.equal(a.metodo, 'FIV');
   assert.equal(a.toro, 'TORO FIV');

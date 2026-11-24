@@ -71,6 +71,8 @@ export interface EventoRepro {
   origen: string;
   /** Números del evento (ovocitos aspirados y viables de una aspiración). */
   datos: Record<string, number | string>;
+  /** Tipo del protocolo de la app (campaña) al que pertenece: manda sobre el nombre del trabajo. */
+  tipoProt?: 'IATF' | 'FIV';
 }
 
 export interface Toro {

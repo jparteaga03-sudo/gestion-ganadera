@@ -77,6 +77,19 @@ export default function OvocitosManga({ datos, recargar }: { datos: Datos; recar
   const conDatos = filas.filter(({ p }) => { const t = de(p); return leer(t.a) !== null || leer(t.v) !== null; }).length;
 
   const cambiaEmpresa = !!j && empresa.trim() !== empresaDeJornada(j).trim();
+  // 23/11/2026 (punto 2): una donante anotada que no se aspiró sale de la aspiración (queda solo su asistencia)
+  const [quitar, setQuitar] = useState<{ id: string; motivo: string } | null>(null);
+  const noSeAspiro = async (p: Pasada, motivo: string) => {
+    if (!j) return;
+    try {
+      await api.guardarPasada(datosPasada(j, { ...p, datos: { ...p.datos, opu: null, noTrab: { motivo: `No se aspiró${motivo.trim() ? `: ${motivo.trim()}` : ''}` } } }, { cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' }));
+      setQuitar(null);
+      await recargar();
+      setMsg({ ok: true, t: 'Listo: la donante salió de la aspiración (queda su asistencia).' });
+    } catch (e) {
+      setMsg({ ok: false, t: 'No se pudo quitar: ' + api.textoError(e) });
+    }
+  };
   const guardar = async () => {
     if (!j) return;
     const malos = cambiados.filter(({ p }) => errorDe(p));
@@ -158,6 +171,16 @@ export default function OvocitosManga({ datos, recargar }: { datos: Datos; recar
           ),
         },
         { titulo: '', sinFiltro: true, valor: (f) => errorDe(f.p), celda: (f) => (errorDe(f.p) ? <span className="error-txt">{errorDe(f.p)}</span> : txt[f.p.id] && cambiados.some((c) => c.p.id === f.p.id) ? <span className="suave">Sin guardar</span> : '') },
+        {
+          titulo: '', sinFiltro: true, valor: () => '', celda: (f) => (quitar?.id === f.p.id ? (
+            <span className="fila" style={{ gap: 6, flexWrap: 'nowrap' }}>
+              <input type="text" autoFocus value={quitar.motivo} onChange={(e) => setQuitar({ id: f.p.id, motivo: e.currentTarget.value })} placeholder="Motivo (opcional)" aria-label="Motivo" style={{ width: 150 }}
+                onKeyDown={(e) => { if (e.key === 'Enter') void noSeAspiro(f.p, quitar.motivo); }} />
+              <button className="boton chico rojo" onClick={() => void noSeAspiro(f.p, quitar.motivo)}>Quitar</button>
+              <button className="boton chico" onClick={() => setQuitar(null)}>Cancelar</button>
+            </span>
+          ) : <button className="boton chico" title="Se anotó, pero no se aspiró: sale de la aspiración" onClick={() => setQuitar({ id: f.p.id, motivo: '' })}>No se aspiró</button>),
+        },
       ]} />
     </div>
   );

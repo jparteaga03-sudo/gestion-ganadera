@@ -98,6 +98,31 @@ export function Desplegable({ titulo, opciones, sel, cambiar, nombre = (v) => v 
 
 const imprimir = imprimirHtml;
 
+/** Las preñadas que esperan parto (una sola fuente para la pestaña y los números de arriba de NACIMIENTOS). */
+export function pendientesDe(datos: Datos): FilaPlanilla[] {
+  const hoy = datos.hoy;
+  const porId = new Map(datos.animales.map((a) => [a.id, a]));
+  const servicios = new Map<string, ServicioPendiente[]>();
+  for (const e of datos.eventos) {
+    if (e.tipo !== 'inseminacion' && e.tipo !== 'transferencia' && e.tipo !== 'monta') continue;
+    const don = e.donanteId ? porId.get(e.donanteId) : undefined;
+    const l = servicios.get(e.animalId) ?? [];
+    l.push({ tipo: e.tipo, fecha: e.fecha, toro: e.toro.trim(), donante: e.donante, programa: e.programa.trim(), titulo: e.titulo, razaEsperada: e.razaEsperada || (e.tipo === 'transferencia' ? don?.raza ?? '' : '') });
+    servicios.set(e.animalId, l);
+  }
+  const ultimo = new Map<string, string>();
+  const anotar = (id: string, fe: string | null | undefined) => { if (fe && (!ultimo.has(id) || fe > ultimo.get(id)!)) ultimo.set(id, fe); };
+  for (const p of datos.partos) anotar(p.madreId, p.fecha);
+  const toros = indiceToros(datos.toros);
+  const razaHijos = razasPorToro(datos.animales);
+  return partosPendientes(datos.animales, servicios, hoy, ultimo).map((x) => {
+    // v0.9.28: proporción racial esperada de la cría (Girolando): toro del catálogo + madre genética (en FIV, la donante)
+    const genetica = x.servicio?.donante ? donanteDe(x.servicio.donante, datos.animales) : x.a;
+    const p = proporcionDeCria(genetica, x.toro, datos.toros, razaHijos);
+    return { ...x, toroTexto: toros.texto(x.toro), proporcion: p.aplica ? p.texto : '' };
+  });
+}
+
 export default function PartosPendientes({ datos, dias, setDias, registrar }: { datos: Datos; dias: number | null; setDias: (d: number | null) => void; registrar: (id: string) => void }) {
   const hoy = datos.hoy;
   const [f, setF] = useState<FiltroPendientes>(FILTRO_PENDIENTES_VACIO);
@@ -107,28 +132,7 @@ export default function PartosPendientes({ datos, dias, setDias, registrar }: { 
   const [orden, setOrden] = useState<Orden>('fecha');
   const [visibles, setVisibles] = useState<FilaPlanilla[]>([]);
 
-  const todos = useMemo<FilaPlanilla[]>(() => {
-    const porId = new Map(datos.animales.map((a) => [a.id, a]));
-    const servicios = new Map<string, ServicioPendiente[]>();
-    for (const e of datos.eventos) {
-      if (e.tipo !== 'inseminacion' && e.tipo !== 'transferencia' && e.tipo !== 'monta') continue;
-      const don = e.donanteId ? porId.get(e.donanteId) : undefined;
-      const l = servicios.get(e.animalId) ?? [];
-      l.push({ tipo: e.tipo, fecha: e.fecha, toro: e.toro.trim(), donante: e.donante, programa: e.programa.trim(), titulo: e.titulo, razaEsperada: e.razaEsperada || (e.tipo === 'transferencia' ? don?.raza ?? '' : '') });
-      servicios.set(e.animalId, l);
-    }
-    const ultimo = new Map<string, string>();
-    const anotar = (id: string, fe: string | null | undefined) => { if (fe && (!ultimo.has(id) || fe > ultimo.get(id)!)) ultimo.set(id, fe); };
-    for (const p of datos.partos) anotar(p.madreId, p.fecha);
-    const toros = indiceToros(datos.toros);
-    const razaHijos = razasPorToro(datos.animales);
-    return partosPendientes(datos.animales, servicios, hoy, ultimo).map((x) => {
-      // v0.9.28: proporción racial esperada de la cría (Girolando): toro del catálogo + madre genética (en FIV, la donante)
-      const genetica = x.servicio?.donante ? donanteDe(x.servicio.donante, datos.animales) : x.a;
-      const p = proporcionDeCria(genetica, x.toro, datos.toros, razaHijos);
-      return { ...x, toroTexto: toros.texto(x.toro), proporcion: p.aplica ? p.texto : '' };
-    });
-  }, [datos.animales, datos.eventos, datos.partos, datos.toros, hoy]);
+  const todos = useMemo(() => pendientesDe(datos), [datos.animales, datos.eventos, datos.partos, datos.toros, hoy]);
 
   const filtro: FiltroPendientes = useMemo(() => {
     const d = leerFecha(desdeTxt), h = leerFecha(hastaTxt);

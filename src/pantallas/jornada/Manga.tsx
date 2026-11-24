@@ -10,7 +10,7 @@ import type { CSSProperties } from 'react';
 import type { DatosPasada, Jornada, NoTrabajar, Pasada } from '../../../packages/reglas/src/jornada.ts';
 import {
   CALIF_OPCIONES, MOTIVOS_DESCARTE, MOTIVOS_NO_TRABAJAR, MOTIVOS_REFUGO, MOTIVO_ESCAPO, RANGO_CC, RANGO_PESO, califConMotivo, enLista, leerLectura, leerNumero, pesoRaro, resumirJornada,
-  detalleAislado, tecnicoAnterior, trabajosDePasada, ultimoPesoAntes,
+  detalleAislado, tecnicoAnterior, trabajosDePasada, transferenciaAnterior, ultimoPesoAntes,
 } from '../../../packages/reglas/src/jornada.ts';
 import { prenezDe } from '../../datos/gestacionAnimal.ts';
 import { TIPOS_SEMEN, toroAsignado } from '../../../packages/reglas/src/toroAsignado.ts';
@@ -25,7 +25,7 @@ import { ultimaPrueba } from '../../../packages/reglas/src/sanidad.ts';
 import { fmt, mayusculaInicial } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import * as api from '../../datos/api.ts';
-import { ahoraLocal, datosCampanaCambio, datosPasada, nuevoId } from '../../datos/convertir.ts';
+import { ahoraLocal, datosCampanaCambio, datosJornadaCambio, datosPasada, nuevoId } from '../../datos/convertir.ts';
 import { normTitulo } from '../../../packages/reglas/src/columnas.ts';
 import { partesChip, registroDe } from '../../datos/identidad.ts';
 import { indiceToros } from '../../datos/toros.ts';
@@ -82,6 +82,10 @@ const datosVacios = (leido: string, por: string, fueraDeLista: boolean): DatosPa
 
 /** Resumen de una pasada en una línea: «Buena · 412 kg · CC 3,5» o «No se trabajó: enferma». */
 export function resumenPasada(d: DatosPasada): string {
+  if (d.noTrab?.refugo && !d.calif && /^Refugo en la transferencia/i.test(d.noTrab.motivo)) {
+    const m = d.noTrab.motivo.replace(/^Refugo en la transferencia:?\s*/i, '').trim();
+    return `Refugo${m ? ' (' + m.toLowerCase() + ')' : ''}`;
+  }
   if (d.noTrab && !d.noTrab.refugo) return (d.noTrab.escapo ? 'Se escapó' : 'No se trabajó: ' + d.noTrab.motivo.toLowerCase());
   const p = [d.calif ? (califConMotivo(d.calif) || d.calif === 'Preñada' ? `${d.calif}${d.noTrab?.motivo ? ' (' + d.noTrab.motivo.toLowerCase() + ')' : ''}` : d.calif) : '', d.peso !== null ? fmtN(d.peso) + ' kg' : '', d.cc !== null ? 'CC ' + fmtN(d.cc) : '', d.leche?.seca ? 'Seca' : d.leche && (d.leche.am !== null || d.leche.pm !== null) ? `${fmtN(Math.round(((d.leche.am ?? 0) + (d.leche.pm ?? 0)) * 10) / 10)} L` : '', d.toro ? `Toro ${d.toro}` : '', d.opu && d.opu.aspirados !== null ? `${fmtN(d.opu.aspirados)} ovocitos (${fmtN(d.opu.viables)} viables)` : '',
     d.servicio?.toro ? `IA ${d.servicio.toro}` : '', d.transferencia?.embrion ? `TE ${d.transferencia.embrion}` : '', d.diag?.resultado ?? '', d.tropa ? `→ ${d.tropa}` : '',
@@ -216,6 +220,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   /** Tropa elegida antes de empezar (filtros del trabajo o asignación de la campaña). */
   const preasignada = (id: string) => dividir?.asignados?.[id] || destinos.get(id) || '';
   const opcionesToro = useMemo(() => datos.toros.filter((t) => !t.quitado && !pareceChip(t.nombre)).map((t) => `${t.nombre} (${t.rgd ? 'RGD ' + t.rgd : 'sin RGD'})`).sort((a, b) => a.localeCompare(b)), [datos.toros]);
+  // 23/11/2026: las donantes para elegir en la transferencia (por su registro)
+  const donantesTe = useMemo(() => [...new Set(datos.animales.filter((a) => (a.funciones ?? []).includes('Donante') || a.categoria === 'Donante').map((a) => a.rgd || a.la || a.rgn || a.numRegistro).filter(Boolean))].sort(), [datos.animales]);
 
   const enfocarScan = useCallback(() => { setTimeout(() => scanRef.current?.focus(), 0); }, []);
   /** El animal recién dado de alta en la manga: su primera pasada lleva la marca de alta. */
@@ -410,6 +416,11 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     const ajena = !!protJ && !conBaja(a) && !enLista(j, a);
     // 17/11/2026: fuera de la lista elegida (filtros, lista o campaña) viene a tomar asistencia: no se le marca nada solo
     const soloAsiste = !protJ && !enLista(j, a) && listaElegida(j);
+    // 23/11/2026: la jornada abierta otro día (p. ej. el día anterior) pasa a la fecha en que de verdad se trabaja
+    if (!suyas.length && j.estado === 'abierta' && j.fecha !== hoy) {
+      const nombre = /\d{2}\/\d{2}\/\d{4}$/.test(j.nombre) ? j.nombre.replace(/\d{2}\/\d{2}\/\d{4}$/, fmt(hoy)) : j.nombre;
+      void api.guardarJornada(datosJornadaCambio(j.id, { fecha: hoy, nombre })).then(() => recargar()).catch(() => undefined);
+    }
     const p: Pasada = {
       id: nuevoId(), jornadaId: j.id, animalId: a.id, hora: horaAhora(), orden: (suyas[suyas.length - 1]?.orden ?? 0) + 1,
       datos: {
@@ -419,6 +430,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         ...(act.servicio && toroCampana && !ajena ? { servicio: { toro: toroCampana, semen: asignadoA?.semen ?? '' } } : {}),
         // quien insemina, transfiere o aspira suele ser el mismo todo el día: se repite el de la pasada anterior
         ...((act.servicio || act.transferencia || act.opu) && tecnicoAnterior(suyas) ? { tecnico: tecnicoAnterior(suyas) } : {}),
+        // 23/11/2026: el mismo acasalamiento (donante × toro) de la vaca anterior, hasta que se cambie
+        ...(act.transferencia && !ajena && !conBaja(a) && transferenciaAnterior(suyas) ? { transferencia: transferenciaAnterior(suyas)! } : {}),
         ...(tropasManga.length && pre ? { tropa: pre, tropaPor: 'antes' as const } : {}),
         ...(extraPasada.current?.id === a.id ? { alta: true } : {}),
       },
@@ -537,9 +550,15 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const confirmarMotivo = () => {
     if (!actual || !motivoForm) return;
     const motivo = motivoForm.motivo.trim();
-    if (!motivo) { setCampoAviso('Elige o escribe el motivo.'); return; }
+    const esRefugoTe = motivoForm.tipo === 'noServir' && motivoForm.que === 'transferida';
+    if (!motivo && !esRefugoTe) { setCampoAviso('Elige o escribe el motivo.'); return; }
     setCampoAviso('');
-    if (motivoForm.tipo === 'noServir') {
+    if (esRefugoTe) {
+      // 23/11/2026 (punto 5): REFUGO el día de la transferencia (el motivo no es obligatorio)
+      cambiar(actual, { noTrab: { motivo: `Refugo en la transferencia${motivo ? `: ${motivo}` : ''}`, refugo: true }, transferencia: null, calif: null });
+      setMotivoForm(null);
+      enfocarScan();
+    } else if (motivoForm.tipo === 'noServir') {
       // no se inseminó (o no se transfirió): queda solo la asistencia con el motivo
       cambiar(actual, { noTrab: { motivo: `No ${motivoForm.que ?? 'inseminada'}: ${motivo}` }, servicio: null, transferencia: null, calif: null });
       setMotivoForm(null);
@@ -816,11 +835,16 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
       const r = x.calif === 'Preñada' ? 'Refugo: Preñada' : `${x.calif}${m ? ': ' + m : ''}`;
       return `Refugo: ${[r, ...v.filter((y) => y !== x.calif)].join(' · ')}`;
     }
+    // 23/11/2026: REFUGO el día de la transferencia
+    if (t.datos.includes('transferencia') && x.noTrab?.refugo && !x.calif) {
+      const m = x.noTrab.motivo.replace(/^Refugo en la transferencia:?\s*/i, '').trim();
+      return `Refugo${m ? ': ' + m : ''}`;
+    }
     if (t.datos.includes('calif') && !x.calif) return `Pendiente${v.length ? ' · ' + v.join(' · ') + ' · Falta la calificación' : ''}`;
     return trabajadaEn(t, x) ? `Hecho: ${v.join(' · ') || '✓'}` : 'Pendiente';
   };
   /** Día 0 calificado Refugo, Preñada o Descarte: no es un ✓ de trabajada. */
-  const refugadaEn = (t: TrabajoJornada, x: DatosPasada) => t.datos.includes('calif') && !!x.calif && x.calif !== 'Buena' && x.calif !== 'Regular';
+  const refugadaEn = (t: TrabajoJornada, x: DatosPasada) => (t.datos.includes('calif') && !!x.calif && x.calif !== 'Buena' && x.calif !== 'Regular') || (t.datos.includes('transferencia') && !!x.noTrab?.refugo && !x.calif);
   const tareas = d ? [
     ...tsA.filter((t) => t.clase !== 'asistencia').map((t) => ({ k: t.id, label: nombreTrabajo(t), modulo: t.clase, hecha: hechoEnPasada(j, t, d) && !refugadaEn(t, d), refugada: refugadaEn(t, d), estado: estadoTrabajo(t, d), aislado: (d.extras ?? []).some((x) => x.id === t.id), check: soloCheck(t) || (t.clase === 'sanitario' && !t.datos.includes('enfermedad') && !t.datos.includes('curacion')) || (esAspiracion(t) && !!d.fueraDeLista) })),
     { k: 'asis', label: 'Asistencia', modulo: 'Jornada', hecha: true, refugada: false, estado: `Hecho: ${actual!.hora.slice(0, 5)}`, aislado: false, check: false },
@@ -1075,7 +1099,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
               </div>
               {/* v0.9.14: el toro asignado va a la derecha, con lo que se carga (pedido del 27/10/2026) */}
               {animal && <LineaToroAsignado animal={animal} asignado={toroDe(animal.id)} opciones={opcionesToro} fecha={j.fecha} jornada={j.nombre} datos={datos} recargar={recargarRapido ? () => recargarRapido() : recargar}
-                mostrar={!actA.servicio && !actA.calif && (esProtocolo || !!toroDe(animal.id))} enUso={d.servicio?.toro || d.toro || ''} />}
+                mostrar={!actA.servicio && !actA.calif && !actA.transferencia && (esProtocolo || !!toroDe(animal.id))} enUso={d.servicio?.toro || d.toro || ''} />}
               {actA.calif && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <span className="etiqueta-seccion">Calificación para el servicio</span>
@@ -1107,7 +1131,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
               )}
               {motivoForm && (
                 <div className="form-notrab">
-                  <span className="titulo">{motivoForm.tipo === 'noServir' ? `¿Por qué no fue ${motivoForm.que ?? 'inseminada'}?` : motivoForm.tipo === 'Refugo' ? 'Motivo del refugo' : motivoForm.tipo === 'Descarte' ? 'Motivo del descarte' : 'Motivo para no trabajarla'}</span>
+                  <span className="titulo">{motivoForm.tipo === 'noServir' && motivoForm.que === 'transferida' ? 'Motivo del refugo (no es obligatorio)' : motivoForm.tipo === 'noServir' ? `¿Por qué no fue ${motivoForm.que ?? 'inseminada'}?` : motivoForm.tipo === 'Refugo' ? 'Motivo del refugo' : motivoForm.tipo === 'Descarte' ? 'Motivo del descarte' : 'Motivo para no trabajarla'}</span>
                   {/* el motivo del descarte se escribe a mano (decisión del 25/10/2026); refugo y no trabajar traen atajos */}
                   {motivoForm.tipo !== 'Descarte' && (
                     <div className="chips-motivo">
@@ -1122,14 +1146,14 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmarMotivo(); } }}
                   />
                   <div className="acciones">
-                    <button className="principal" onClick={confirmarMotivo}>{motivoForm.tipo === 'noServir' ? `No ${motivoForm.que ?? 'inseminada'}` : motivoForm.tipo === 'Refugo' ? 'Refugar' : motivoForm.tipo === 'Descarte' ? 'Descartar' : 'No trabajar'}</button>
+                    <button className="principal" onClick={confirmarMotivo}>{motivoForm.tipo === 'noServir' && motivoForm.que === 'transferida' ? 'Refugar' : motivoForm.tipo === 'noServir' ? `No ${motivoForm.que ?? 'inseminada'}` : motivoForm.tipo === 'Refugo' ? 'Refugar' : motivoForm.tipo === 'Descarte' ? 'Descartar' : 'No trabajar'}</button>
                     <button className="boton" onClick={() => { setMotivoForm(null); setCampoAviso(''); enfocarScan(); }}>Cancelar</button>
                   </div>
                 </div>
               )}
               {animal && (
                 <TrabajosManga
-                  key={actual.id} ts={tsA} d={d} animal={animal} fechaJornada={j.fecha} asignado={toroDe(animal.id)}
+                  key={actual.id} ts={tsA} d={d} animal={animal} fechaJornada={j.fecha} asignado={toroDe(animal.id)} donantes={donantesTe}
                   noServir={(que) => { setMotivoForm({ tipo: 'noServir', motivo: '', que }); setCampoAviso(''); }}
                   sinFechaServicio={!prenezDe(animal, (reproPor.get(animal.id) ?? []).filter((e) => !(trabajosPor.get(animal.id) ?? []).some((x) => x.pasadaId === actual.id && e.id === 'manga-' + x.id)), (trabajosPor.get(animal.id) ?? []).filter((e) => e.pasadaId !== actual.id), j.fecha)} tropas={tropasManga} lotesTodos={lotesTodos} opcionesToro={opcionesToro} enfocarScan={enfocarScan} tecnicos={tecnicos}
                   recomendada={(() => { const rec = dividir?.rangos?.length && d.peso !== null ? tropaPorPeso(dividir.rangos, d.peso) : null; const r = rec ? dividir!.rangos!.find((x) => x.tropa === rec) : null; return rec && r ? { tropa: rec, por: `${fmtN(d.peso)} kg: ${txtRango(r)}` } : null; })()}

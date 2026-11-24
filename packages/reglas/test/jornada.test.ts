@@ -183,3 +183,26 @@ test('19/11/2026: despacho de animales: las bajas de la jornada se cuentan (las 
   assert.equal(r.vinieron, 2, 'las vendidas hoy cuentan; la muerta de antes no');
   assert.deepEqual(r.conBaja, ['0444']);
 });
+
+test('23/11/2026: transferencia con donante y toro, el mismo acasalamiento sigue, REFUGO cuenta y el servicio va con el día real', async () => {
+  const { nuevoTrabajo } = await import('../src/tipoTrabajo.ts');
+  const { embrionDe, transferenciaAnterior, eventosDePasada, cambiosReproDeJornada, diaDePasada } = await import('../src/jornada.ts');
+  const { partesEmbrion } = await import('../src/reproManga.ts');
+  const te = { ...nuevoTrabajo('reproductivo', 'transferencia'), id: 'te' };
+  const jt: Jornada = { id: 'jt', nombre: 'FIV · Transferencia · 20/11/2026', tipo: 'Reproductivo', fecha: '2026-11-20', actividades: { calif: false, peso: false, cc: false, trabajos: [te] }, alcance: { lotes: [], animales: [] }, nota: '', estado: 'abierta', cerradaEn: null };
+  const p = (id: string, a: string, o: number, d: Partial<Pasada['datos']> = {}) => ({ ...pasada(id, a, o, d), jornadaId: 'jt', creadoEn: '2026-11-21T10:46:00' });
+  const x = embrionDe('ROI-697', 'KORINGA');
+  assert.deepEqual(x, { embrion: 'ROI-697 × KORINGA', donante: 'ROI-697', toro: 'KORINGA' });
+  assert.deepEqual(partesEmbrion('AFSA-198 x KORINGA'), { donante: 'AFSA-198', toro: 'KORINGA' });
+  const ps = [p('a', '0419', 1, { transferencia: x }), p('b', '0427', 2, { noTrab: { motivo: 'Refugo en la transferencia', refugo: true } })];
+  assert.deepEqual(transferenciaAnterior(ps), x);
+  const ev = eventosDePasada(jt, ps[0]).find((e) => e.tipo === 'servicio')!;
+  assert.equal(ev.fecha, '2026-11-21', 'el día en que pasó la vaca');
+  assert.deepEqual(ev.datos, { tipo: 'transferencia', donante: 'ROI-697', toro: 'KORINGA' });
+  assert.equal(diaDePasada({}, jt), '2026-11-20');
+  const r = resumirJornada(jt, ps, animales);
+  assert.equal(r.refugadas, 1);
+  assert.deepEqual(r.refugadasLista, [{ animalId: '0427', motivo: 'Sin motivo' }]);
+  const cr = cambiosReproDeJornada('2026-11-20', ps, () => ({ estadoRepro: 'Vacía', fechaServicio: null }));
+  assert.deepEqual(cr.map((c) => [c.animalId, c.fechaServicio]), [['0419', '2026-11-21']]);
+});

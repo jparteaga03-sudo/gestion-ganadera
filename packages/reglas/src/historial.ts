@@ -380,6 +380,8 @@ export interface EventoParaResumen {
   vieneDe: string | null;
   /** Números del evento (ovocitos aspirados y viables de una aspiración). */
   datos?: Record<string, unknown> | null;
+  /** Tipo del protocolo de la app al que pertenece (23/11/2026): manda sobre el nombre («FIN N°11» es FIV). */
+  tipoProt?: 'IATF' | 'FIV';
 }
 
 export interface InfoPrograma {
@@ -391,6 +393,8 @@ export interface InfoPrograma {
 /** Tipo de programa según sus eventos (para los guardados, que no recuerdan el bloque del Excel). */
 export function tipoDePrograma(nombre: string, evs: EventoParaResumen[]): TipoPrograma {
   if (evs.some((e) => e.tipo === 'aspiracion')) return 'Aspiración';
+  const prot = evs.find((e) => e.tipoProt)?.tipoProt;
+  if (prot) return prot;
   if (nombre.startsWith('FIV') || evs.some((e) => e.tipo === 'transferencia')) return 'FIV';
   if (nombre.startsWith('IATF') || evs.some((e) => e.tipo === 'inseminacion' || e.tipo === 'protocolo')) return 'IATF';
   if (evs.some((e) => e.tipo === 'control')) return 'Control';

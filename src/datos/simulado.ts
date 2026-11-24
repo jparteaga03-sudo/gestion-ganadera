@@ -30,13 +30,23 @@ function respaldar(nombre: string): string {
 
 const vivos = (t: string) => tablas[t].filter((f) => !f.anulado);
 
+/**
+ * Solo para probar en el navegador con una copia de una base real (fuera del repositorio): carga sus filas vigentes,
+ * la auditoría y la configuración. La app de escritorio nunca la usa.
+ */
+export function sembrar(d: { tablas: Record<string, Fila[]>; auditoria?: Fila[]; config?: Record<string, string> }): void {
+  for (const [t, l] of Object.entries(d.tablas)) if (t in tablas) tablas[t] = l;
+  if (d.auditoria) auditoria.push(...d.auditoria);
+  if (d.config) Object.assign(config, d.config);
+}
+
 export async function simulado(cmd: string, args: Record<string, unknown> = {}): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 30));
   switch (cmd) {
     case 'info': {
       const imps = vivos('importaciones');
       return {
-        version: '0.9.37 (simulada)',
+        version: '0.9.38 (simulada)',
         rutaBd: 'C:\\Usuarios\\(simulado)\\ganadera.db',
         rutaRespaldos: 'C:\\Usuarios\\(simulado)\\respaldos',
         activos: vivos('animales').filter((a) => a.estado === 'Activo').length,
@@ -60,6 +70,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
         }));
       }
       if (t === 'auditoria_lotes') return auditoria.filter((f) => String(f.detalle).includes('"lote"'));
+      if (t === 'auditoria_repro') return auditoria.filter((f) => String(f.detalle).includes('"estado_repro"'));
       if (t in tablas) return t === 'importaciones' ? [...tablas[t]].reverse() : vivos(t);
       throw new Error('Tabla desconocida: ' + t);
     }

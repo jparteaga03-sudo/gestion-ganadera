@@ -3,7 +3,7 @@
 // elijas; la sola asistencia no cuenta) y por datos del animal (cada columna con su lista de casillas, como en Excel,
 // también «(En blanco)»). En la campaña: tropas de destino (existentes o nuevas), toro asignado antes de empezar, sus
 // jornadas de manga y la asistencia de cada animal a cada jornada. Al terminarla, se confirman los cambios de tropa.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { nombreToroLimpio, pareceChip } from '../../datos/toros.ts';
 import { TIPOS_SEMEN, conSemen, semenDe } from '../../../packages/reglas/src/toroAsignado.ts';
 import type { ReactNode } from 'react';
@@ -356,6 +356,7 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
         <div className="tarjeta dato"><span className="etiqueta">Por toro asignado</span><span className="detalle" style={{ fontSize: 14 }}>{porToro.map(([k, n]) => `${k}: ${num(n)}`).join(' · ')}</span></div>
       </div>
 
+      {c.plan?.protocolo && <TipoDelProtocolo campana={c} guardar={guardar} />}
       {c.plan?.protocolo && <PanelProtocolo datos={datos} campana={c} abrir={abrirDia} recargar={recargar} />}
 
       {(c.plan?.dias.length ?? 0) > 0 && !c.plan?.protocolo && (
@@ -408,6 +409,58 @@ export function DetalleCampana({ datos, campana: c, recargar, nuevaJornada, abri
         <TablaDatos filas={miembros} clave={(m) => m.id} columnas={columnas} alFiltrar={setVisibles} alto="520px" animal={(m) => m.a} />
         <span className="suave">✓ = trabajado ese día · «·» = vino sin trabajarse · Vacío = no vino.</span>
       </div>
+    </div>
+  );
+}
+
+/**
+ * 23/11/2026 (punto 8): cómo aparece el protocolo en REPRODUCCIÓN (IATF o FIV, y con qué nombre). Sirve para corregir un
+ * protocolo que se guardó con otro tipo o con el nombre mal escrito («FIN N°11»). El nombre de un protocolo del Excel no
+ * se cambia (sus datos del Excel tienen ese nombre).
+ */
+function TipoDelProtocolo({ campana: c, guardar }: { campana: Campana; guardar: (cambios: Parameters<typeof datosCampanaCambio>[1], asign?: [], ok?: string) => Promise<void> }) {
+  const pr = c.plan!.protocolo!;
+  const [abierto, setAbierto] = useState(false);
+  const [tipo, setTipo] = useState<'IATF' | 'FIV'>(pr.tipo);
+  const [nombre, setNombre] = useState(pr.programa);
+  useEffect(() => { setTipo(pr.tipo); setNombre(pr.programa); }, [pr.tipo, pr.programa]);
+  const distinto = !pr.deExcel && pr.programa.trim() !== c.nombre.trim();
+  const sirve = c.plan!.dias.some((d) => d.prot?.tipo === (tipo === 'FIV' ? 'transferencia' : 'inseminacion'));
+  const otroServicio = c.plan!.dias.some((d) => d.prot?.tipo === (tipo === 'FIV' ? 'inseminacion' : 'transferencia'));
+  const ok = async () => {
+    const n = nombre.trim();
+    if (!n) return;
+    const cambiaNombre = n !== pr.programa;
+    if (cambiaNombre && !window.confirm(`El trabajo pasa a llamarse «${n}» en REPRODUCCIÓN (lo trabajado en la manga lo sigue). ¿Confirmas?`)) return;
+    await guardar({ plan: { ...c.plan!, protocolo: { ...pr, tipo, programa: n } }, ...(c.tipo.startsWith('Protocolo') ? { tipo: `Protocolo ${tipo}` } : {}) }, [],
+      `Listo: en REPRODUCCIÓN aparece como ${tipo} «${n}».`);
+    setAbierto(false);
+  };
+  return (
+    <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div className="fila" style={{ gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
+        <span>En REPRODUCCIÓN aparece en <strong>{pr.tipo}</strong> como <strong>«{pr.programa}»</strong>
+          {distinto && <span className="resultado falta"> (distinto del nombre de la campaña)</span>}</span>
+        {!abierto && <button className="boton chico" onClick={() => setAbierto(true)}>Cambiar el tipo o el nombre</button>}
+      </div>
+      {abierto && (
+        <div className="fila" style={{ gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <label className="campo">Tipo de protocolo
+            <select value={tipo} onChange={(e) => setTipo(e.currentTarget.value as 'IATF' | 'FIV')} aria-label="Tipo de protocolo">
+              <option value="IATF">IATF (inseminación)</option>
+              <option value="FIV">FIV (transferencia de embriones)</option>
+            </select>
+          </label>
+          <label className="campo" style={{ flex: 1, minWidth: 260 }}>Nombre del trabajo en REPRODUCCIÓN
+            <input value={nombre} disabled={pr.deExcel} onChange={(e) => setNombre(e.currentTarget.value)} aria-label="Nombre del trabajo" />
+          </label>
+          {distinto && <button className="boton chico" onClick={() => setNombre(c.nombre)}>Usar el nombre de la campaña</button>}
+          <button className="boton chico primario" disabled={!nombre.trim() || (tipo === pr.tipo && nombre.trim() === pr.programa)} onClick={() => void ok()}>Guardar</button>
+          <button className="boton chico" onClick={() => { setAbierto(false); setTipo(pr.tipo); setNombre(pr.programa); }}>Cancelar</button>
+          {pr.deExcel && <span className="suave">Sigue un protocolo del Excel: el nombre queda como en el Excel.</span>}
+          {otroServicio && !sirve && <span className="resultado falta">El día del servicio del plan es {tipo === 'FIV' ? 'una inseminación' : 'una transferencia'}: cámbialo con «Editar el plan».</span>}
+        </div>
+      )}
     </div>
   );
 }

@@ -1607,3 +1607,45 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   (raza, categoría, destino, comprador, peso), hoja «Dados de baja» en el Excel.
 - Pendiente de respuesta del dueño: jornada con trabajos distintos para vacas y sus terneros al pie («¿A quiénes?» por
   trabajo y «Sumar a sus terneros al pie»).
+
+## Correcciones del documento CORRECCIONES_APP (23/11/2026; v0.9.38)
+- Regla del dueño: hace más de un mes que no usa el Excel; **la única fuente es lo que guarda la app**. Las correcciones se
+  calculan sobre lo guardado (nada del Excel se vuelve a pasar).
+- **Una sola situación de la preñez** (puntos 1, 7, 10, 11): App calcula `cumplimientoDe` sobre los animales (`cumpBase`) y
+  con eso: la ficha preñada cuya preñez terminó (parió, abortó o la perdió) se ve **Vacía**; una vaca que no está preñada no
+  tiene parto probable en ninguna parte (`animalesEf`; lo guardado no cambia); la alerta «Parto atrasado» sale de las
+  atrasadas del cumplimiento; Partos pendientes = solo preñadas (`partosPendientes`) y los números de arriba de NACIMIENTOS
+  salen de la misma lista (`pendientesDe` en nacimientos/Pendientes.tsx).
+- **Preñez perdida = aborto** (cumplimiento.ts, `perdida`): la señal más temprana entre un vacío (de cualquier origen), un
+  servicio nuevo, un Día 0 trabajado de otro protocolo o la ficha que pasó a Vacía (auditoría `auditoria_repro`:
+  `SQL_AUDITORIA_REPRO`, solo los cambios reales de estado_repro → `datos.fichas`). App agrega el evento «Aborto
+  (detectado)» (`perd|animal|fecha`). Si la ficha volvió a decir preñada después, queda «Por confirmar en la próxima
+  palpación» (alerta `Preñez por confirmar…`), no aborto. «Anotar aborto» abre un cuadro flotante.
+- **Revisión por gestación** (puntos 3 y 4, `revisarPorGestacion` en revisionRepro.ts): la palpación con gestación estimada
+  da la concepción (palpación − días); el servicio a ±20 días (TE −7) es el que la preñó (el diagnóstico se enlaza a él); si
+  no hay, «Servicio no registrado (monta natural)» (`palp|…`, `datos.desdePalpacion`). Un vacío o aborto entre la concepción
+  + 55 días y la palpación, y un «preñada» anterior a la concepción − 20 sin parto ni pérdida en medio, quedan «Error de
+  diagnóstico» (no suman aborto); un servicio después de la concepción + 25 = «Registro imposible». Todo queda en la hoja de
+  vida y en REPRODUCCIÓN › Registros para revisar. La ficha toma la fecha de servicio y el parto de la palpación más nueva.
+- **Transferencia en la manga** (punto 5): Donante (madre) y Toro (padre) en casillas separadas («ROI-697 × KORINGA»,
+  `embrionDe`, `partesEmbrion`; el evento lleva `datos.donante` y `datos.toro`); la vaca siguiente trae el mismo
+  acasalamiento (`transferenciaAnterior`) hasta que se cambie; sin «Toro asignado»; **REFUGO** con motivo opcional
+  (`noTrab` «Refugo en la transferencia…», `refugo: true`, cuenta en refugadas, tarea en rojo y «Refugo» en Últimos leídos).
+- **Fecha real de cada pasada** (punto 6): `Pasada.creadoEn` (`creado_en`); el servicio y la transferencia van con el día en
+  que pasó la vaca (`diaDePasada`). Una jornada abierta otro día pasa a la fecha de hoy con la primera pasada. JORNADA avisa
+  las jornadas cuyas pasadas son todas de otro día y las corrige con un toque («Corregir las fechas»: jornada, pasadas y la
+  fecha de servicio y el parto de la ficha). En la base del dueño: FIV N°9 Transferencia 20/11 → 21/11 e IATF N.º 9 IA
+  12/11 → 13/11.
+- **«No se aspiró»** (punto 2) en REPRODUCCIÓN › Aspiraciones › ovocitos: saca a la donante de la aspiración (motivo opcional).
+- **Tipo del protocolo** (punto 8): el tipo (IATF o FIV) sale de la campaña (`plan.protocolo.tipo` → `EventoRepro.tipoProt`,
+  `tipoDePrograma` lo prefiere al nombre). En el detalle de la campaña, «En REPRODUCCIÓN aparece en … como «…»» con «Cambiar
+  el tipo o el nombre» (`TipoDelProtocolo`; el nombre de uno del Excel no se cambia). «FIN N°11» se arregla con «Usar el
+  nombre de la campaña».
+- **NACIMIENTOS** (punto 9): dos pestañas (Partos pendientes · Partos y nacimientos) y un solo botón «+ Registrar parto» a
+  la derecha. «Partos y nacimientos» = Cumplimiento (con `plegado`: la lista de cada vaca se abre al tocar un número) +
+  `nacimientos/Nacidos.tsx`: todos los nacimientos (inventario y app; comprados sin madre en el hato no), del más nuevo al
+  más viejo, con filtro por fecha y trabajo reproductivo (IATF, IA, FIV, TE, MN, sin dato: servicio de la madre a 245–310
+  días o el método del parto registrado), nacidos por mes y peso al nacer de lo filtrado, Excel y «Anular parto».
+  Reemplaza a «Historial de partos» y «Nacidos y peso al nacer».
+- Sin migración. Rust: `listar` acepta `auditoria_repro`. Recorridos con la base real del dueño (fuera del repo, en una vista
+  sembrada con `sembrar()` de simulado.ts).

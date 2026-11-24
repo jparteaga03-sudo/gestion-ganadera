@@ -9,23 +9,21 @@ import { RAZAS_APP, funcionesSugeridas, identificacionDe, leerFecha, tipoRegistr
 import { claveRegistro, esLoteLecheria, indiceFamilia } from '../../packages/reglas/src/familia.ts';
 import type { CriaForm, CriaParto, Parto } from '../../packages/reglas/src/nacimientos.ts';
 import {
-  PARTO_SIN_VIVAS, TIPOS_PARTO, categoriaTrasParto, leerPeso, numeroPartos, partosEsperados, pesoNacerPorRazaSexo, propuestaDelServicio, quedaAlPie, revisarParto,
+  PARTO_SIN_VIVAS, TIPOS_PARTO, categoriaTrasParto, leerPeso, numeroPartos, propuestaDelServicio, quedaAlPie, revisarParto,
 } from '../../packages/reglas/src/nacimientos.ts';
 import { fmt } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import * as api from '../datos/api.ts';
 import { cambiosParaGuardar, datosPartoNuevo, nuevoId } from '../datos/convertir.ts';
-import { excelLista, nombreArchivo } from '../datos/exportarSanidad.ts';
 import type { Animal } from '../datos/tipos.ts';
-import { num, ordenarConteo } from '../util.ts';
-import TablaDatos from '../componentes/TablaDatos.tsx';
+import { num } from '../util.ts';
 import { Dibujo } from '../componentes/Dibujos.tsx';
-import { ChipAnimal, coincideAnimal, conBaja, puntajeAnimal, registroDe, textoAnimal } from './Identidad.tsx';
+import { ChipAnimal, coincideAnimal, conBaja, puntajeAnimal, registroDe } from './Identidad.tsx';
 import { Buscador } from './repro/comun.tsx';
-import { BotonExcel } from './sanidad/comun.tsx';
 import { donanteDe, proporcionDeCria, razasPorToro } from '../datos/proporcionCria.ts';
-import PartosPendientes from './nacimientos/Pendientes.tsx';
+import PartosPendientes, { pendientesDe } from './nacimientos/Pendientes.tsx';
 import Cumplimiento from './nacimientos/Cumplimiento.tsx';
+import Nacidos from './nacimientos/Nacidos.tsx';
 
 interface Props {
   datos: Datos;
@@ -35,23 +33,23 @@ interface Props {
   vistaInicial?: string;
 }
 
-type Pestana = 'esperados' | 'cumplimiento' | 'registrar' | 'historial' | 'resumen';
-const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
-const mesTxt = (k: string) => `${MESES[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`;
+type Pestana = 'esperados' | 'nacimientos' | 'registrar';
 const kg = (v: number | null | undefined) => (v === null || v === undefined ? '' : `${num(v, 1).replace(',0', '')} kg`);
 const criaVacia = (raza: string, viva = true): CriaForm => ({ ternero: '', eid: '', sexo: '', peso: '', viva, raza });
 const equipoDe = (datos: Datos) => ({ cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' });
 
 export default function Nacimientos({ datos, ir, recargar, vistaInicial }: Props) {
-  const [pestana, setPestana] = useState<Pestana>(vistaInicial === 'cumplimiento' || vistaInicial === 'atrasadas' ? 'cumplimiento' : 'esperados');
+  const [pestana, setPestana] = useState<Pestana>(vistaInicial === 'cumplimiento' || vistaInicial === 'atrasadas' || vistaInicial === 'nacimientos' ? 'nacimientos' : 'esperados');
   const [plazo, setPlazo] = useState<number | null>(null);
   const [madreId, setMadreId] = useState<string | null>(null);
   const [aviso, setAviso] = useState<{ ok: boolean; t: string } | null>(null);
   const hoy = datos.hoy;
   const porId = useMemo(() => new Map(datos.animales.map((a) => [a.id, a])), [datos.animales]);
-  const esp30 = useMemo(() => partosEsperados(datos.animales, hoy, 30).filter((x) => x.faltan >= 0).length, [datos.animales, hoy]);
-  const esp60 = useMemo(() => partosEsperados(datos.animales, hoy, 60).filter((x) => x.faltan >= 0).length, [datos.animales, hoy]);
-  const atrasados = useMemo(() => partosEsperados(datos.animales, hoy, 0).filter((x) => x.faltan < 0).length, [datos.animales, hoy]);
+  // punto 10 (23/11/2026): los números de arriba salen de la misma lista que «Partos pendientes»
+  const pend = useMemo(() => pendientesDe(datos), [datos.animales, datos.eventos, datos.partos, datos.toros, hoy]);
+  const esp30 = pend.filter((x) => x.faltan !== null && x.faltan >= 0 && x.faltan <= 30).length;
+  const esp60 = pend.filter((x) => x.faltan !== null && x.faltan >= 0 && x.faltan <= 60).length;
+  const atrasados = pend.filter((x) => x.faltan !== null && x.faltan < 0).length;
   const anio = hoy.slice(0, 4);
   const partosAnio = datos.partos.filter((p) => p.fecha.startsWith(anio));
   const conPeso = datos.animales.filter((a) => a.pesoNacimiento !== null && a.pesoNacimiento !== undefined);
@@ -77,10 +75,7 @@ export default function Nacimientos({ datos, ir, recargar, vistaInicial }: Props
         <span className="portada"><Dibujo nombre="parto" tam={40} /></span>
         <div className="titulos">
           <h1>NACIMIENTOS</h1>
-          <span className="muted">Partos pendientes, cumplimiento de partos (de las que debían parir, cuántas parieron, abortaron o siguen sin parto), registro de cada parto y el historial. Parto probable = servicio + 290 días (283 desde la transferencia).</span>
-        </div>
-        <div className="acciones-sub">
-          <button className="boton chico primario" onClick={() => { setMadreId(null); setPestana('registrar'); }}>+ Registrar un parto</button>
+          <span className="muted">Partos pendientes; partos y nacimientos (cumplimiento de partos y todos los nacimientos, del más nuevo al más viejo); registrar un parto. Parto probable = servicio + 290 días (283 desde la transferencia).</span>
         </div>
       </div>
       {aviso && <div className={'aviso ' + (aviso.ok ? 'ok' : 'error')} onClick={() => setAviso(null)}><span>{aviso.t}</span></div>}
@@ -88,31 +83,37 @@ export default function Nacimientos({ datos, ir, recargar, vistaInicial }: Props
       <div className="rejilla">
         <button className="tarjeta dato tile" onClick={() => { setPlazo(30); setPestana('esperados'); }}><span className="etiqueta">Partos en 30 días</span><span className="valor">{num(esp30)}</span><span className="detalle">{atrasados ? `${num(atrasados)} con la fecha ya pasada (sin registrar)` : 'según la fecha probable de parto'}</span></button>
         <button className="tarjeta dato tile" onClick={() => { setPlazo(60); setPestana('esperados'); }}><span className="etiqueta">Partos en 60 días</span><span className="valor">{num(esp60)}</span><span className="detalle">Preñadas con parto probable</span></button>
-        <button className="tarjeta dato tile" onClick={() => setPestana('historial')}><span className="etiqueta">Partos registrados en {anio}</span><span className="valor">{num(partosAnio.length)}</span><span className="detalle">{num(partosAnio.reduce((x, p) => x + p.crias.filter((c) => c.viva).length, 0))} crías vivas · {num(partosAnio.reduce((x, p) => x + p.crias.filter((c) => !c.viva).length, 0))} muertas</span></button>
-        <button className="tarjeta dato tile" onClick={() => setPestana('resumen')}><span className="etiqueta">Peso al nacer</span><span className="valor">{pesoProm === null ? '—' : kg(Math.round(pesoProm * 10) / 10)}</span><span className="detalle">Promedio de {num(conPeso.length)} animales con peso al nacer</span></button>
+        <button className="tarjeta dato tile" onClick={() => setPestana('nacimientos')}><span className="etiqueta">Partos registrados en {anio}</span><span className="valor">{num(partosAnio.length)}</span><span className="detalle">{num(partosAnio.reduce((x, p) => x + p.crias.filter((c) => c.viva).length, 0))} crías vivas · {num(partosAnio.reduce((x, p) => x + p.crias.filter((c) => !c.viva).length, 0))} muertas</span></button>
+        <button className="tarjeta dato tile" onClick={() => setPestana('nacimientos')}><span className="etiqueta">Peso al nacer</span><span className="valor">{pesoProm === null ? '—' : kg(Math.round(pesoProm * 10) / 10)}</span><span className="detalle">Promedio de {num(conPeso.length)} animales con peso al nacer</span></button>
       </div>
 
-      <div className="pestanas" role="tablist">
-        {([['esperados', 'Partos pendientes'], ['cumplimiento', 'Cumplimiento de partos'], ['registrar', 'Registrar un parto'], ['historial', 'Historial de partos'], ['resumen', 'Nacidos y peso al nacer']] as [Pestana, string][]).map(([p, t]) => (
-          <button key={p} role="tab" aria-selected={pestana === p} className={pestana === p ? 'activa' : ''} onClick={() => setPestana(p)}>{t}</button>
-        ))}
+      {/* 23/11/2026 (punto 9): dos pestañas y un solo botón para registrar, a la derecha y bien visible */}
+      <div className="fila pestanas-nac" style={{ alignItems: 'center', gap: 10 }}>
+        <div className="pestanas" role="tablist">
+          {([['esperados', 'Partos pendientes'], ['nacimientos', 'Partos y nacimientos']] as [Pestana, string][]).map(([p, t]) => (
+            <button key={p} role="tab" aria-selected={pestana === p} className={pestana === p ? 'activa' : ''} onClick={() => setPestana(p)}>{t}</button>
+          ))}
+        </div>
+        <span style={{ flex: 1 }} />
+        <button className={'boton primario registrar-parto' + (pestana === 'registrar' ? ' activo' : '')} onClick={() => { setMadreId(null); setAviso(null); setPestana('registrar'); }}>+ Registrar parto</button>
       </div>
 
       {pestana === 'esperados' && <PartosPendientes datos={datos} dias={plazo} setDias={setPlazo} registrar={registrar} />}
 
-      {pestana === 'cumplimiento' && <Cumplimiento datos={datos} registrar={registrar} recargar={recargar} avisar={(ok, t) => setAviso({ ok, t })} inicial={vistaInicial === 'atrasadas' ? 'atrasadas' : undefined} />}
+      {pestana === 'nacimientos' && (<>
+        <Cumplimiento datos={datos} registrar={registrar} recargar={recargar} avisar={(ok, t) => setAviso({ ok, t })} inicial={vistaInicial === 'atrasadas' ? 'atrasadas' : undefined} plegado />
+        <Nacidos datos={datos} recargar={recargar} avisar={(ok, t) => setAviso({ ok, t })} />
+      </>)}
 
       {pestana === 'registrar' && !madre && <ElegirMadre datos={datos} elegir={registrar} />}
       {pestana === 'registrar' && madre && (
         <FormParto
           key={madre.id} datos={datos} madre={madre} cambiarMadre={() => setMadreId(null)}
-          guardado={async (t) => { await recargar(); setMadreId(null); setAviso({ ok: true, t }); setPestana('historial'); }}
+          guardado={async (t) => { await recargar(); setMadreId(null); setAviso({ ok: true, t }); setPestana('nacimientos'); }}
           fallo={(t) => setAviso({ ok: false, t })}
         />
       )}
 
-      {pestana === 'historial' && <HistorialPartos datos={datos} porId={porId} recargar={recargar} avisar={(ok, t) => setAviso({ ok, t })} />}
-      {pestana === 'resumen' && <Resumen datos={datos} />}
     </div>
   );
 }
@@ -319,98 +320,6 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
         <button className="boton primario" disabled={guardando} onClick={() => void guardar()}>{guardando ? 'Guardando…' : 'Guardar el parto'}</button>
         <button className="boton" onClick={cambiarMadre} disabled={guardando}>Cancelar</button>
         <span className="suave">Al guardar, cada cría con número o chip nace en la app con su madre, padre y tropa; la madre pasa a vacía con un parto más.</span>
-      </div>
-    </div>
-  );
-}
-
-function HistorialPartos({ datos, porId, recargar, avisar }: { datos: Datos; porId: Map<string, Animal>; recargar: () => Promise<void>; avisar: (ok: boolean, t: string) => void }) {
-  const anular = async (p: Parto) => {
-    const motivo = window.prompt('¿Por qué anulas este parto? (las crías creadas siguen en ANIMALES: dales de baja o corrígelas con el lápiz)');
-    if (motivo === null) return;
-    try {
-      await api.anularParto(p.id, motivo.trim());
-      // La madre vuelve a la categoría que tenía antes de este parto (si nadie la cambió después y no hay otro parto más nuevo).
-      const m = porId.get(p.madreId);
-      const otroDespues = datos.partos.some((x) => x.id !== p.id && x.madreId === p.madreId && x.fecha >= p.fecha);
-      const vuelve = m && p.categoriaAntes && p.categoriaDespues && m.categoria === p.categoriaDespues && p.categoriaAntes !== p.categoriaDespues && !otroDespues;
-      if (vuelve) await api.guardarCambios(cambiosParaGuardar(new Map([[m.id, m]]), new Map([[m.id, { categoria: p.categoriaAntes }]]), [], new Set(), datos.hoy, equipoDe(datos)));
-      await recargar();
-      avisar(true, vuelve ? `Parto anulado. La madre vuelve a ${p.categoriaAntes}.` : 'Parto anulado.');
-    } catch (err) {
-      avisar(false, 'No se pudo anular: ' + api.textoError(err));
-    }
-  };
-  const criasTxt = (p: Parto) => p.crias.map((c) => [c.ternero || 'sin número', c.sexo ? c.sexo.toLowerCase() : '', c.peso !== null ? kg(c.peso) : '', c.viva ? 'viva' : 'muerta'].filter(Boolean).join(' ')).join(' · ') || 'sin cría';
-  return (
-    <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <h2>Partos registrados ({num(datos.partos.length)})</h2>
-        <BotonExcel texto="Descargar Excel" armar={() => ({
-          nombre: nombreArchivo('Partos', datos.hoy),
-          datos: excelLista([{ nombre: 'Partos', titulos: ['Fecha del parto', 'Tipo', 'Crías', 'Vivas', 'Muertas', 'Al pie', 'Padre', 'Método', 'Donante', 'Nota'], filas: datos.partos.map((p) => ({ a: porId.get(p.madreId), resto: [{ fecha: p.fecha }, p.tipo, criasTxt(p), p.crias.filter((c) => c.viva).length, p.crias.filter((c) => !c.viva).length, p.alPie ? 'Sí' : 'Separadas', p.padre, p.metodo, p.donante, p.nota] })) }]),
-        })} />
-      </div>
-      <TablaDatos filas={datos.partos} clave={(p) => p.id} vacio="Todavía no registraste ningún parto en la app." animal={(p) => porId.get(p.madreId)} columnas={[
-        { titulo: 'Fecha', valor: (p) => p.fecha, celda: (p) => <strong>{fmt(p.fecha)}</strong> },
-        { titulo: 'Madre', valor: (p) => { const m = porId.get(p.madreId); return m ? textoAnimal(m) : ''; }, celda: (p) => { const m = porId.get(p.madreId); return m ? <ChipAnimal a={m} /> : '—'; } },
-        { titulo: 'Tipo', valor: (p) => p.tipo, clase: (p) => (PARTO_SIN_VIVAS.has(p.tipo) ? 'resultado mal' : '') },
-        { titulo: 'Crías', valor: (p) => criasTxt(p) },
-        { titulo: 'Sexo', valor: (p) => p.crias.map((c) => c.sexo || '¿?').join(' · ') },
-        { titulo: 'Peso al nacer', valor: (p) => p.crias.map((c) => kg(c.peso)).filter(Boolean).join(' · ') },
-        { titulo: 'Vivas / muertas', valor: (p) => `${p.crias.filter((c) => c.viva).length} / ${p.crias.filter((c) => !c.viva).length}` },
-        { titulo: 'Al pie', valor: (p) => (p.alPie ? 'Al pie' : 'Separadas'), clase: (p) => (p.alPie ? 'resultado ok' : '') },
-        { titulo: 'Padre', valor: (p) => p.padre },
-        { titulo: 'Método', valor: (p) => p.metodo },
-        { titulo: 'Nota', valor: (p) => p.nota },
-        { titulo: '', sinFiltro: true, valor: () => '', celda: (p) => <button className="boton chico" onClick={() => void anular(p)}>Anular</button> },
-      ]} />
-      <span className="suave">Los nacimientos que ya estaban en tu Excel salen en «Nacidos y peso al nacer» y en la hoja de vida de cada madre.</span>
-    </div>
-  );
-}
-
-function Resumen({ datos }: { datos: Datos }) {
-  // nacidos por mes: todos los animales con fecha de nacimiento (del Excel y de la app) y las crías muertas sin número
-  const porMes = useMemo(() => {
-    const m = new Map<string, { vivos: number; muertos: number; machos: number; hembras: number }>();
-    const add = (k: string, vivo: boolean, sexo: string) => {
-      const x = m.get(k) ?? { vivos: 0, muertos: 0, machos: 0, hembras: 0 };
-      if (vivo) x.vivos++; else x.muertos++;
-      if (sexo === 'Macho') x.machos++; else if (sexo === 'Hembra') x.hembras++;
-      m.set(k, x);
-    };
-    for (const a of datos.animales) if (a.nacimiento) add(a.nacimiento.slice(0, 7), a.estado === 'Activo' || a.estado === 'Vendido', a.sexo);
-    for (const p of datos.partos) for (const c of p.crias) if (!c.animalId) add(p.fecha.slice(0, 7), c.viva, c.sexo);
-    return [...m.entries()].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 36);
-  }, [datos.animales, datos.partos]);
-  const pesos = useMemo(() => pesoNacerPorRazaSexo(datos.animales), [datos.animales]);
-  const porTipo = ordenarConteo(datos.partos.reduce((m, p) => { m[p.tipo] = (m[p.tipo] ?? 0) + 1; return m; }, {} as Record<string, number>));
-  return (
-    <div className="fila" style={{ alignItems: 'stretch' }}>
-      <div className="tarjeta" style={{ flex: '1 1 420px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <h2>Nacidos por mes</h2>
-        <TablaDatos sinCuenta alto="460px" filas={porMes} clave={(x) => x[0]} columnas={[
-          { titulo: 'Mes', valor: (x) => x[0], celda: (x) => mesTxt(x[0]) },
-          { titulo: 'Nacidos', num: true, valor: (x) => x[1].vivos + x[1].muertos },
-          { titulo: 'Vivos hoy', num: true, valor: (x) => x[1].vivos },
-          { titulo: 'Muertos', num: true, valor: (x) => x[1].muertos, clase: (x) => (x[1].muertos ? 'resultado mal' : '') },
-          { titulo: 'Machos', num: true, valor: (x) => x[1].machos },
-          { titulo: 'Hembras', num: true, valor: (x) => x[1].hembras },
-        ]} />
-        <span className="suave">Por la fecha de nacimiento de cada animal (del Excel y de los partos registrados aquí). «Muertos» incluye los que murieron después de nacer.</span>
-      </div>
-      <div className="tarjeta" style={{ flex: '1 1 380px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <h2>Peso al nacer por raza y sexo</h2>
-        <TablaDatos sinCuenta filas={pesos} clave={(x) => x.raza + x.sexo} vacio="Todavía no hay pesos al nacer." columnas={[
-          { titulo: 'Raza', valor: (x) => x.raza },
-          { titulo: 'Sexo', valor: (x) => x.sexo },
-          { titulo: 'Animales', num: true, valor: (x) => x.n },
-          { titulo: 'Promedio', num: true, valor: (x) => x.promedio, celda: (x) => kg(x.promedio) },
-          { titulo: 'Mínimo', num: true, valor: (x) => x.min, celda: (x) => kg(x.min) },
-          { titulo: 'Máximo', num: true, valor: (x) => x.max, celda: (x) => kg(x.max) },
-        ]} />
-        {porTipo.length > 0 && <span className="suave">Partos registrados por tipo: {porTipo.map(([k, n]) => `${k} ${num(n)}`).join(' · ')}.</span>}
       </div>
     </div>
   );

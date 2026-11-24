@@ -63,6 +63,11 @@ export interface MadreCump {
   estadoRepro: string;
   fechaServicio: Fecha | null;
   partoProbable: Fecha | null;
+  /**
+   * 23/11/2026: el estado reproductivo que tiene GUARDADO la ficha y desde cuándo (el último cambio con el lápiz, al
+   * terminar una jornada o, si nunca se cambió, la importación). «Vacía» desde una fecha posterior a la preñez = la perdió.
+   */
+  ficha?: { repro: string; desde: Fecha | null } | null;
 }
 
 /** La gestación que el veterinario estimó al palpar (manga o lápiz). */
@@ -97,6 +102,14 @@ export interface PrenezEsperada {
   atraso: number | null;
   detalle: string;
   crias: string[];
+  /**
+   * 23/11/2026: cómo se supo que perdió la preñez sin parto (para sumar el aborto aunque no haya un evento): «vacia» (un
+   * diagnóstico), «servicio» (se volvió a servir), «dia0» (entró al Día 0 de un protocolo) o «ficha» (la ficha dice Vacía).
+   * Vacío si el aborto ya estaba anotado o detectado.
+   */
+  perdida?: 'vacia' | 'servicio' | 'dia0' | 'ficha';
+  /** Decisión del dueño (23/11/2026): la ficha dice Preñada pero la hoja de vida dice que la perdió: se confirma al palpar. */
+  porConfirmar?: boolean;
 }
 
 const esServicio = (t: string) => t === 'inseminacion' || t === 'transferencia' || t === 'monta';
@@ -135,10 +148,15 @@ function prenecesDe(m: MadreCump, evs: EvCump[], estimadas: EstimadaCump[]): Bas
     return servs.some((y) => y.id === id) ? id : null;
   };
   const out: Base[] = [];
+  // 23/11/2026: la concepción que dice cada palpación con gestación; un diagnóstico de preñez posterior a una concepción
+  // más nueva que el servicio es de esa preñez (la palpada), no del servicio viejo
+  const concepciones = estimadas.map((e) => sumarDias(e.fecha, -e.dias));
   for (let i = 0; i < servs.length; i++) {
     const s = servs[i], sig = servs[i + 1];
     const hasta = sig ? sig.fecha! : sumarDias(s.fecha!, 260);
+    const despues = concepciones.filter((c) => c > sumarDias(s.fecha!, 20)).sort()[0] ?? null;
     const d = diags.find((x) => {
+      if (despues && x.fecha! >= sumarDias(despues, -20)) return false;
       const v = propio(x);
       if (v) return v === s.id;
       return x.fecha! > s.fecha! && x.fecha! <= hasta && diasEntre(s.fecha!, x.fecha!) >= 20;
@@ -207,7 +225,7 @@ export function cumplimientoPartos(
       const abortoEv = luego.find((e) => esAborto(e.resultado) && (esDiag(e.tipo) || e.tipo === 'aborto'));
       const limiteVacia = p.fechaServicio ? sumarDias(p.fechaServicio, VACIA_ES_ABORTO) : sumarDias(p.diag ?? desdeP, VACIA_ES_ABORTO_DIAG);
       const vacia = luego.find((e) => esDiag(e.tipo) && esVacia(e.resultado));
-      const reservida = luego.find((e) => esServicio(e.tipo) && !e.sinServicio && e.fecha! < sumarDias(p.esperado, -TOLERANCIA_PARTO) && (!s || diasEntre(s.fecha!, e.fecha!) > 5));
+      const reservida = luego.find((e) => esServicio(e.tipo) && !e.sinServicio && (!s || diasEntre(s.fecha!, e.fecha!) > 5));
       const partoAborto = parto?.aborto ? parto : null;
       if (parto && !partoAborto && (!abortoEv || abortoEv.fecha! >= parto.fecha) && (!vacia || vacia.fecha! >= parto.fecha || vacia.fecha! > limiteVacia)) {
         usados.add(parto);
@@ -232,14 +250,26 @@ export function cumplimientoPartos(
         fila.detalle = `Aborto el ${fmt(f)}${partoAborto ? ' (registrado en NACIMIENTOS)' : /detectad/i.test(abortoEv!.resultado) ? ' (detectado: estaba preñada y salió vacía)' : /confirmado/i.test(abortoEv!.titulo ?? '') ? ' (lo confirmaste al revisar los partos)' : ' (anotado)'}`;
         continue;
       }
-      // la primera señal de que perdió la preñez: salió vacía a tiempo o se volvió a servir
-      const vaciaTemprana = vacia && vacia.fecha! <= limiteVacia ? vacia : null;
-      if (vaciaTemprana || reservida) {
-        const porVacia = !!vaciaTemprana && (!reservida || vaciaTemprana.fecha! <= reservida.fecha!);
-        const f = porVacia ? vaciaTemprana!.fecha! : reservida!.fecha!;
+      // la primera señal de que perdió la preñez (23/11/2026, regla del dueño: una vaca que estaba preñada y aparece vacía sin
+      // parto cuenta como aborto, también si es tarde): salió vacía, se volvió a servir, entró al Día 0 de un protocolo o
+      // su ficha dice Vacía desde después del diagnóstico
+      const dia0 = luego.find((e) => e.tipo === 'protocolo' && /D[ií]a 0\b/i.test(e.titulo ?? '') && /^Trabajada/i.test(e.resultado));
+      const ficha = i === base.length - 1 && m.ficha && /^vac[ií]a|anestro/i.test(m.ficha.repro.trim()) && m.ficha.desde && m.ficha.desde > (p.diag ?? desdeP) ? m.ficha.desde : null;
+      const senales: { f: Fecha; por: NonNullable<PrenezEsperada['perdida']> }[] = [];
+      if (vacia) senales.push({ f: vacia.fecha!, por: 'vacia' });
+      if (reservida) senales.push({ f: reservida.fecha!, por: 'servicio' });
+      if (dia0) senales.push({ f: dia0.fecha!, por: 'dia0' });
+      if (ficha) senales.push({ f: ficha, por: 'ficha' });
+      senales.sort((a, b) => a.f.localeCompare(b.f));
+      if (senales.length) {
+        const x = senales[0];
         fila.resultado = 'aborto';
-        fila.fechaResultado = f;
-        fila.detalle = porVacia ? `Aborto (detectado): estaba preñada y salió vacía el ${fmt(f)}` : `Perdió la preñez: se volvió a servir el ${fmt(f)} sin parto en el medio`;
+        fila.fechaResultado = x.f;
+        fila.perdida = x.por;
+        fila.detalle = x.por === 'vacia' ? `Aborto: estaba preñada y salió vacía el ${fmt(x.f)}, sin parto anotado`
+          : x.por === 'servicio' ? `Perdió la preñez: se volvió a servir el ${fmt(x.f)} sin parto en el medio`
+          : x.por === 'dia0' ? `Perdió la preñez: entró al Día 0 de un protocolo el ${fmt(x.f)} sin parto en el medio`
+          : `Aborto: su ficha dice Vacía desde el ${fmt(x.f)}, sin parto anotado`;
         continue;
       }
       if (m.estado !== 'Activo') {
@@ -250,13 +280,6 @@ export function cumplimientoPartos(
         continue;
       }
       const pasado = -fila.faltan;
-      if (vacia) {
-        // salió vacía cerca del parto, sin parto anotado: ¿parió y no se anotó, o abortó tarde? Lo confirma el dueño
-        fila.resultado = 'atrasada';
-        fila.atraso = Math.max(0, pasado);
-        fila.detalle = `Salió vacía el ${fmt(vacia.fecha!)} y no tiene parto anotado: ¿parió sin anotarse o abortó?`;
-        continue;
-      }
       if (pasado <= TOLERANCIA_PARTO) {
         fila.resultado = 'plazo';
         fila.detalle = pasado < 0 ? `Faltan ${-pasado} días` : pasado === 0 ? 'Hoy es su fecha probable' : `Pasó su fecha hace ${pasado} días (todavía en plazo)`;
@@ -266,6 +289,17 @@ export function cumplimientoPartos(
       fila.atraso = pasado;
       fila.detalle = `Debía parir el ${fmt(p.esperado)}: ${pasado} días sin parto anotado (¿aborto o cría muerta?)`;
     }
+  }
+  // la ficha dice Preñada desde DESPUÉS de la pérdida: lo que dice la hoja de vida se confirma en la próxima palpación
+  const madrePor = new Map(madres.map((m) => [m.id, m]));
+  const ultimaPor = new Map<string, PrenezEsperada>();
+  for (const f of out) { const u = ultimaPor.get(f.animalId); if (!u || f.esperado > u.esperado) ultimaPor.set(f.animalId, f); }
+  for (const f of ultimaPor.values()) {
+    const m = madrePor.get(f.animalId);
+    if (f.resultado !== 'aborto' || !m?.ficha?.desde || !f.fechaResultado || m.estado !== 'Activo') continue;
+    if (!/preñ/i.test(m.ficha.repro) || m.ficha.desde <= f.fechaResultado) continue;
+    f.porConfirmar = true;
+    f.detalle = `Por confirmar en la próxima palpación: ${f.detalle.charAt(0).toLowerCase()}${f.detalle.slice(1)}, pero su ficha dice ${m.ficha.repro} desde el ${fmt(m.ficha.desde)}`;
   }
   return out.sort((a, b) => a.esperado.localeCompare(b.esperado) || a.animalId.localeCompare(b.animalId));
 }

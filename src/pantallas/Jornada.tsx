@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Jornada } from '../../packages/reglas/src/jornada.ts';
 import { cambiosReproDeJornada, pasadasQueSonDelDia, resumirJornada } from '../../packages/reglas/src/jornada.ts';
 import { nombreTrabajo, trabajosDe } from '../../packages/reglas/src/tipoTrabajo.ts';
-import { fmt, sumarDias, toDate } from '../../packages/reglas/src/texto.ts';
+import { diasEntre, fmt, sumarDias, toDate } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import * as api from '../datos/api.ts';
 import { cambiosParaGuardar, datosCampanaAnimales, datosJornadaCambio, datosJornadaNueva, datosPasada, nuevoId } from '../datos/convertir.ts';
@@ -361,6 +361,7 @@ export default function JornadaPantalla({ datos, ir, recargar, recargarManga, vi
           <button className="boton primario" onClick={() => setVista('nueva')}>+ Nueva jornada o campaña</button>
         </div>
         {aviso && <div className={'aviso ' + (aviso.ok ? 'ok' : 'error')} onClick={() => setAviso(null)}><span>{aviso.t}</span></div>}
+        <FechasDesfasadas datos={datos} equipo={equipo} recargar={recargar} avisar={setAviso} />
         {eliminar && (
           <DialogoEliminar datos={datos} que={eliminar} cerrar={() => setEliminar(null)} listo={async (t) => {
             if (activaId && eliminar.jornadas.includes(activaId)) setActivaId(null);
@@ -428,3 +429,57 @@ export default function JornadaPantalla({ datos, ir, recargar, recargarManga, vi
     </>
   );
 }
+
+/**
+ * 23/11/2026 (pedido del dueño, punto 6): una jornada abierta un día y trabajada otro (la transferencia de la FIV N°9 se
+ * abrió el 20/11 y se hizo el 21/11) quedó con la fecha equivocada, y con ella la fecha de servicio. Si todos sus animales
+ * pasaron otro mismo día, se ofrece pasarla a ese día: la fecha y el nombre de la jornada, lo que dejó cada pasada en la hoja
+ * de vida y la fecha de servicio que se guardó en la ficha al terminarla.
+ */
+function FechasDesfasadas({ datos, equipo, recargar, avisar }: { datos: Datos; equipo: { cabanaId: string; dispositivoId: string }; recargar: () => Promise<void>; avisar: (a: { ok: boolean; t: string }) => void }) {
+  const [trabajando, setTrabajando] = useState(false);
+  const l = useMemo(() => datos.jornadas.map((j) => {
+    const ps = datos.pasadas.filter((p) => p.jornadaId === j.id && p.creadoEn);
+    const dias = [...new Set(ps.map((p) => p.creadoEn!.slice(0, 10)))];
+    return dias.length === 1 && dias[0] !== j.fecha ? { j, dia: dias[0], ps } : null;
+  }).filter((x): x is NonNullable<typeof x> => !!x), [datos.jornadas, datos.pasadas]);
+  if (!l.length) return null;
+  const corregir = async () => {
+    setTrabajando(true);
+    try {
+      const porId = new Map(datos.animales.map((a) => [a.id, a]));
+      const cambios = new Map<string, Record<string, unknown>>();
+      for (const { j, dia, ps } of l) {
+        const nombre = /\d{2}\/\d{2}\/\d{4}$/.test(j.nombre) ? j.nombre.replace(/\d{2}\/\d{2}\/\d{4}$/, fmt(dia)) : j.nombre;
+        await api.guardarJornada(datosJornadaCambio(j.id, { fecha: dia, nombre }));
+        const j2 = { ...j, fecha: dia, nombre };
+        for (const p of ps) {
+          await api.guardarPasada(datosPasada(j2, p, equipo));
+          // la fecha de servicio que se guardó en la ficha al terminar la jornada
+          const a = porId.get(p.animalId);
+          if (a && a.fechaServicio === j.fecha && (p.datos.servicio?.toro.trim() || p.datos.transferencia?.embrion.trim())) {
+            cambios.set(a.id, { fechaServicio: dia, ...(a.partoProbable ? { partoProbable: sumarDias(a.partoProbable, diasEntre(j.fecha, dia)) } : {}) });
+          }
+        }
+      }
+      if (cambios.size) await api.guardarCambios(cambiosParaGuardar(new Map([...cambios.keys()].map((id) => [id, porId.get(id)!])), cambios as never, [], new Set(), datos.hoy, equipo));
+      await recargar();
+      avisar({ ok: true, t: `Listo: ${l.map((x) => `«${x.j.nombre}» pasó al ${fmt(x.dia)}`).join('; ')}${cambios.size ? `. Se corrigió la fecha de servicio de ${num(cambios.size)} animales` : ''}.` });
+    } catch (err) {
+      avisar({ ok: false, t: 'No se pudo corregir la fecha: ' + api.textoError(err) });
+    } finally {
+      setTrabajando(false);
+    }
+  };
+  return (
+    <div className="aviso-atrasadas" style={{ marginBottom: 10 }}>
+      <span>
+        <strong>{l.length === 1 ? 'Una jornada tiene' : `${num(l.length)} jornadas tienen`} una fecha distinta del día en que pasaron sus animales</strong>
+        {' '}(se abrieron un día y se trabajaron otro): {l.map((x) => `«${x.j.nombre}»: ${fmt(x.j.fecha)} → ${fmt(x.dia)} (${num(x.ps.length)} animales)`).join(' · ')}.
+        {' '}Al corregirla, la fecha de servicio de cada vaca pasa al día real.
+      </span>
+      <span><button className="boton chico primario" disabled={trabajando} onClick={() => void corregir()}>{trabajando ? 'Corrigiendo…' : 'Corregir las fechas'}</button></span>
+    </div>
+  );
+}
+

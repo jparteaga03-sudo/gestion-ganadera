@@ -530,7 +530,7 @@ export function eventosProtocoloManga(e: {
       else resultado = TRABAJADA;
       if (x.tipo === 'dia0' && cal) det.push(`Calificación: ${cal}`);
       else if (x.tipo === 'dia0' && resultado === SIN_APLICAR && !d.noTrab) det.push(d.diag?.resultado === 'Preñada' ? 'No entró al protocolo: Preñada' : 'No entró al protocolo: Sin calificación');
-      if (d.noTrab?.motivo && !d.noTrab.escapo) det.push(`Motivo: ${d.noTrab.motivo.replace(/^No (inseminada|transferida): /i, '')}`);
+      if (d.noTrab?.motivo && !d.noTrab.escapo) det.push(`Motivo: ${d.noTrab.motivo.replace(/^No (inseminada|transferida): /i, '').replace(/^Refugo en la transferencia:?\s*/i, '') || 'Sin motivo'}`);
       if (d.obs?.trim()) det.push(`Observación: ${d.obs.trim()}`);
       if (d.fueraDeLista) det.push('Fuera de la lista del día');
       if (x.tipo === 'dia0' && d.toro?.trim() && resultado === TRABAJADA) det.push(`Toro asignado: ${d.toro.trim()}${d.semen ? ` (semen ${d.semen.toLowerCase()})` : ''}`);

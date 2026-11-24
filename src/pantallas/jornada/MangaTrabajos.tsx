@@ -6,7 +6,8 @@ import { useMemo, useRef, useState } from 'react';
 import { nombreToroLimpio, pareceChip } from '../../datos/toros.ts';
 import { TIPOS_SEMEN } from '../../../packages/reglas/src/toroAsignado.ts';
 import { DIAS_POR_MES, leerGestacion, textoGestacion } from '../../../packages/reglas/src/gestacion.ts';
-import { RANGO_CC, RANGO_PESO, leerNumero } from '../../../packages/reglas/src/jornada.ts';
+import { RANGO_CC, RANGO_PESO, embrionDe, leerNumero } from '../../../packages/reglas/src/jornada.ts';
+import { partesEmbrion } from '../../../packages/reglas/src/reproManga.ts';
 import { CATALOGO_TRABAJOS, claseDe, nuevoTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { ENFERMEDADES, HALLAZGOS_GINECO, PARTES_CUERPO, SIN_HALLAZGOS } from '../../../packages/reglas/src/casos.ts';
 import type { ClaseTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
@@ -87,10 +88,12 @@ interface PropsTrabajos {
   noServir?: (que: 'inseminada' | 'transferida') => void;
   /** Nombres de inseminadores y técnicos ya usados. */
   tecnicos?: string[];
+  /** Transferencia: las donantes para elegir (su registro). */
+  donantes?: string[];
 }
 
 /** Los bloques de la derecha para los trabajos que no son calificación, peso, condición, leche ni aspiración. */
-export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, recomendada, opcionesToro, darDeBaja, enfocarScan, sinFechaServicio, fechaJornada, asignado, noServir, tecnicos = [] }: PropsTrabajos) {
+export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, recomendada, opcionesToro, darDeBaja, enfocarScan, sinFechaServicio, fechaJornada, asignado, noServir, tecnicos = [], donantes = [] }: PropsTrabajos) {
   const [servicio, setServicio] = useState(d.servicio?.toro ?? '');
   const [cambiandoToro, setCambiandoToro] = useState(!asignado || (!!d.servicio?.toro && d.servicio.toro !== asignado.toro));
   const [gestTxt, setGestTxt] = useState(d.diag?.dias ? String(Math.round((d.diag.dias / DIAS_POR_MES) * 10) / 10).replace('.', ',') : '');
@@ -109,7 +112,17 @@ export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, reco
     if (g.dias !== d.diag?.dias || d.diag?.resultado !== 'Preñada') cambiar({ diag: { resultado: 'Preñada', dias: g.dias } });
     if (enter) enfocarScan();
   };
-  const [embrion, setEmbrion] = useState(d.transferencia?.embrion ?? '');
+  // 23/11/2026 (punto 5): la donante a la izquierda y el toro a la derecha (para la comunicación de servicio)
+  const pe0 = d.transferencia ? { donante: d.transferencia.donante ?? partesEmbrion(d.transferencia.embrion).donante, toro: d.transferencia.toro ?? partesEmbrion(d.transferencia.embrion).toro } : { donante: '', toro: '' };
+  const [donanteTxt, setDonanteTxt] = useState(pe0.donante || (d.transferencia && !pe0.toro ? d.transferencia.embrion : ''));
+  const [toroTe, setToroTe] = useState(pe0.toro);
+  const guardarTe = (don: string, toro: string) => {
+    if (pareceChip(toro)) { setToroTe(pe0.toro); return; }
+    const x = embrionDe(don, toro);
+    if (x.embrion === (d.transferencia?.embrion ?? '') && x.donante === (d.transferencia?.donante ?? pe0.donante) && x.toro === (d.transferencia?.toro ?? pe0.toro)) return;
+    // escribir el embrión de una refugada la vuelve transferida
+    cambiar({ transferencia: x.embrion ? x : null, ...(x.embrion && d.noTrab?.refugo ? { noTrab: null } : {}) });
+  };
   const tiene = (x: string) => ts.some((t) => t.datos.includes(x as never));
   const baja = ts.find((t) => t.clase === 'baja');
   return (
@@ -142,11 +155,25 @@ export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, reco
             </label>
           )}
           {tiene('transferencia') && (
-            <label className="ancho">Embrión transferido (donante × toro)
-              <input className="texto" value={embrion} aria-label="Embrión transferido" placeholder="ej. REIG-120 × Tsunami"
-                onChange={(e) => setEmbrion(e.currentTarget.value)} onBlur={() => { if (embrion.trim() !== (d.transferencia?.embrion ?? '')) cambiar({ transferencia: embrion.trim() ? { embrion: embrion.trim() } : null }); }}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); cambiar({ transferencia: embrion.trim() ? { embrion: embrion.trim() } : null }); enfocarScan(); } }} />
-            </label>
+            <div className="ancho embrion-te">
+              <span className="etiqueta-seccion">Embrión transferido (acasalamiento)</span>
+              <div className="fila" style={{ gap: 8, alignItems: 'flex-end' }}>
+                <label style={{ flex: 1 }}>Donante (madre)
+                  <input className="texto" list="donantes-te" value={donanteTxt} aria-label="Donante del embrión" placeholder="Registro de la donante (ej. ROI-697)"
+                    onChange={(e) => setDonanteTxt(e.currentTarget.value)} onBlur={() => guardarTe(donanteTxt, toroTe)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); guardarTe(donanteTxt, toroTe); enfocarScan(); } }} />
+                  <datalist id="donantes-te">{donantes.map((x) => <option key={x} value={x} />)}</datalist>
+                </label>
+                <span className="x-te" aria-hidden="true">×</span>
+                <label style={{ flex: 1 }}>Toro (padre)
+                  <input className="texto" list="toros-te" value={toroTe} aria-label="Toro del embrión" placeholder="Escribe o elige del catálogo"
+                    onChange={(e) => setToroTe(e.currentTarget.value)} onBlur={() => guardarTe(donanteTxt, toroTe)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); guardarTe(donanteTxt, toroTe); enfocarScan(); } }} />
+                  <datalist id="toros-te">{opcionesToro.map((t) => <option key={t} value={nombreToroLimpio(t)} label={t} />)}</datalist>
+                </label>
+              </div>
+              <span className="suave">La siguiente vaca trae este mismo acasalamiento hasta que lo cambies.</span>
+            </div>
           )}
           <CampoTecnico rotulo={tiene('transferencia') ? 'Quién transfirió' : 'Inseminador'} valor={d.tecnico ?? ''} opciones={tecnicos} cambiar={(t) => cambiar({ tecnico: t })} enfocarScan={enfocarScan} />
         </div>
@@ -154,8 +181,8 @@ export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, reco
       {noServir && (tiene('servicio') || tiene('transferencia')) && (
         <div className="ancho no-servir">
           {tiene('servicio') && <button type="button" className="boton no-insem" onClick={() => noServir('inseminada')}>NO INSEMINADA</button>}
-          {tiene('transferencia') && <button type="button" className="boton no-insem" onClick={() => noServir('transferida')}>NO TRANSFERIDA</button>}
-          <span className="suave">Pide el motivo y queda solo la asistencia.</span>
+          {tiene('transferencia') && <button type="button" className="boton no-insem" onClick={() => noServir('transferida')}>REFUGO</button>}
+          <span className="suave">{tiene('transferencia') && !tiene('servicio') ? 'Pide el motivo (no es obligatorio) y queda refugada, sin transferencia.' : 'Pide el motivo y queda solo la asistencia.'}</span>
         </div>
       )}
       {tiene('diagnostico') && (

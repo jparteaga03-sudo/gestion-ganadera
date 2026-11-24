@@ -261,12 +261,13 @@ export function metodoServicio(s: Pick<ServicioPendiente, 'tipo' | 'donante' | '
  */
 export function partosPendientes<T extends MadrePendiente>(animales: T[], servicios: Map<string, ServicioPendiente[]>, hoy: Fecha, ultimoParto: Map<string, Fecha> = new Map()): PartoPendiente<T>[] {
   const r: PartoPendiente<T>[] = [];
-  const limite = sumarDias(hoy, -60);
   for (const a of animales) {
     if (a.estado !== 'Activo' || a.sexo === 'Macho') continue;
     const prenada = /preñ/i.test(a.estadoRepro);
-    const fecha = a.partoProbable ?? (a.fechaServicio && prenada ? sumarDias(a.fechaServicio, /FIV|\bTE\b/i.test(a.estadoRepro) ? DIAS_GESTACION_TE : DIAS_GESTACION) : null);
-    if (!prenada && !(fecha && fecha >= limite)) continue;
+    // 23/11/2026: solo las preñadas (la app ya muestra Vacía a la que parió, abortó o perdió la preñez): antes también
+    // entraban las vacías con un parto probable viejo, y una vaca que ya había parido seguía «pendiente»
+    if (!prenada) continue;
+    const fecha = a.partoProbable ?? (a.fechaServicio ? sumarDias(a.fechaServicio, /FIV|\bTE\b/i.test(a.estadoRepro) ? DIAS_GESTACION_TE : DIAS_GESTACION) : null);
     const up = ultimoParto.get(a.id);
     if (up && fecha && up >= sumarDias(fecha, -100)) continue; // ya parió esta preñez
     const sv = (servicios.get(a.id) ?? []).filter((s) => s.fecha && (s.tipo === 'inseminacion' || s.tipo === 'transferencia' || s.tipo === 'monta'))

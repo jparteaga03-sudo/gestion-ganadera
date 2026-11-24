@@ -38,6 +38,8 @@ export interface EventoReproManga {
   semen?: string;
   /** Aspiración: ovocitos aspirados y viables. */
   ovocitos?: { aspirados: number | null; viables: number | null };
+  /** Transferencia: la donante del embrión (23/11/2026). */
+  donante?: string;
 }
 
 /** «Inseminó», «Transfirió» o «Aspiró» según el servicio. */
@@ -79,11 +81,14 @@ export function reproDeManga(
       continue;
     }
     if (t.tipo === 'servicio') {
-      const te = (t.datos as { tipo?: string } | null | undefined)?.tipo === 'transferencia';
+      const dx = (t.datos ?? {}) as { tipo?: string; donante?: string; toro?: string };
+      const te = dx.tipo === 'transferencia';
+      // 23/11/2026: la donante y el toro del embrión (casillas separadas; lo escrito antes «REIG-120 × Tsunami» se separa)
+      const pe = te ? partesEmbrion(t.texto) : null;
       const e: EventoReproManga = {
         id: 'manga-' + t.id, animalId: t.animalId, fecha: t.fecha, tipo: te ? 'transferencia' : 'inseminacion',
         titulo: te ? `Transferencia de embrión${t.texto ? ' · ' + t.texto : ''}` : `IATF · ${t.texto ? 'toro ' + t.texto : 'toro sin anotar'}`,
-        resultado: te ? 'Transferida' : 'Inseminada', toro: te ? '' : t.texto, programa, origen: t.origen, vieneDe: null, tecnico,
+        resultado: te ? 'Transferida' : 'Inseminada', toro: te ? (dx.toro || pe?.toro || '') : t.texto, ...(te ? { donante: dx.donante || pe?.donante || '' } : {}), programa, origen: t.origen, vieneDe: null, tecnico,
         ...(!te && typeof t.datos?.semen === 'string' && t.datos.semen ? { semen: t.datos.semen } : {}),
       };
       out.push(e);
@@ -151,3 +156,10 @@ export function detallePendiente(a: { estadoRepro: string; fechaServicio: Fecha 
   const d = diasEntre(a.fechaServicio, hoy);
   return `Servida el ${fmt(a.fechaServicio)} · Hace ${d} ${d === 1 ? 'día' : 'días'}`;
 }
+
+/** «ROI-697 x KORINGA» → donante ROI-697, toro KORINGA (lo que se escribió en una sola casilla antes del 23/11/2026). */
+export function partesEmbrion(texto: string): { donante: string; toro: string } {
+  const m = /^(.+?)\s+[x×X]\s+(.+)$/.exec(texto.trim());
+  return m ? { donante: m[1].trim(), toro: m[2].trim() } : { donante: '', toro: '' };
+}
+

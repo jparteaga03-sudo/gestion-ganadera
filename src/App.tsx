@@ -1,11 +1,14 @@
 import { limpiarToro } from '../packages/reglas/src/importador.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { alertasDe, contextoAlertas } from '../packages/reglas/src/alertas.ts';
+import { ALERTA, alertasDe, contextoAlertas } from '../packages/reglas/src/alertas.ts';
+import { cumplimientoDe } from './datos/cumplimiento.ts';
+import type { FilaCumplimiento } from './datos/cumplimiento.ts';
 import { diasEntre, fmt, hoyLocal, sumarDias } from '../packages/reglas/src/texto.ts';
 import { abortosDetectados } from '../packages/reglas/src/infertilidad.ts';
-import { DIAS_GESTACION, partoProbableAjustado } from '../packages/reglas/src/gestacion.ts';
+import { DIAS_GESTACION, diasGestacion, partoProbableAjustado } from '../packages/reglas/src/gestacion.ts';
 import { esAspiracion, trabajosDe } from '../packages/reglas/src/tipoTrabajo.ts';
-import { TIPO_ANULADO, claveAnulacion, revisarRepro, textoErrorDiagnostico, textoImposible } from '../packages/reglas/src/revisionRepro.ts';
+import { GESTACION_ESTIMADA, TIPO_ANULADO, claveAnulacion, revisarPorGestacion, revisarRepro, textoErrorDiagnostico, textoErrorGestacion, textoImposible } from '../packages/reglas/src/revisionRepro.ts';
+import type { Palpacion } from '../packages/reglas/src/revisionRepro.ts';
 import { nacimientosPorMadre } from './datos/candidatas.ts';
 import { aplicaRepro } from '../packages/reglas/src/campos.ts';
 import { indiceFamilia, ultimoParto } from '../packages/reglas/src/familia.ts';
@@ -82,6 +85,8 @@ export interface Datos {
   miembros: MiembroCampana[];
   /** NACIMIENTOS: partos registrados en la app (con sus crías). */
   partos: Parto[];
+  /** 23/11/2026: el estado reproductivo guardado en la ficha y desde cuándo (lo usa Cumplimiento de partos). */
+  fichas: Map<string, { repro: string; desde: string | null }>;
   /** PESAJES: planes de pesaje (un grupo que se pesa cada tantos días) con sus animales. */
   planes: PlanPesaje[];
   hoy: string;
@@ -117,7 +122,65 @@ function conRevisionRepro(l0: EventoRepro[], animales: Animal[], partos: Parto[]
       vieneDe: null, origen: 'Regla: parto sin servicio registrado', datos: { sinServicio: x.parto },
     })),
   ];
-  return conAbortosDetectados(l, nac);
+  return conAbortosDetectados(conRevisionGestacion(l, trabajos, nac), nac);
+}
+
+/** Las palpaciones con gestación estimada (manga, lápiz o historial de la manga): id = el del evento de trabajo. */
+function palpacionesDe(trabajos: EventoTrabajo[]): Palpacion[] {
+  const out: Palpacion[] = [];
+  for (const t of trabajos) {
+    const dias = (t.datos as { gestacionDias?: unknown } | null | undefined)?.gestacionDias;
+    if (t.tipo === 'diagnostico' && t.fecha && typeof dias === 'number' && dias > 0) out.push({ id: t.id, animal: t.animalId, fecha: t.fecha, dias });
+  }
+  return out;
+}
+
+/**
+ * 23/11/2026 (pedido del dueño): la gestación palpada contra la hoja de vida (`revisarPorGestacion`). Un vacío o aborto
+ * imposible y un «preñada» de un servicio viejo quedan como «Error de diagnóstico» (se ven en la hoja de vida y en Registros
+ * para revisar, pero ya no cuentan como aborto ni como preñez); la palpación se enlaza al servicio que la preñó o a una
+ * monta natural no registrada; un servicio anotado estando preñada es un registro imposible. Nada guardado cambia.
+ */
+function conRevisionGestacion(l: EventoRepro[], trabajos: EventoTrabajo[], nac: Map<string, string[]>): EventoRepro[] {
+  const palp = palpacionesDe(trabajos);
+  if (!palp.length) return l;
+  const rev = revisarPorGestacion(l.map((e) => ({ id: e.id, animal: e.animalId, tipo: e.tipo, fecha: e.fecha, resultado: e.resultado, toro: e.toro })), palp, nac);
+  if (!rev.errores.length && !rev.imposibles.length && !rev.prenadas.length) return l;
+  const err = new Map(rev.errores.map((x) => [x.evento.id, x]));
+  const imp = new Map(rev.imposibles.map((x) => [x.servicio.id, x]));
+  const pre = new Map(rev.prenadas.map((x) => ['manga-' + x.palpacion.id, x]));
+  const porId = new Map(l.map((e) => [e.id, e]));
+  const nuevos: EventoRepro[] = [];
+  const out = l.map((e): EventoRepro => {
+    const x = err.get(e.id);
+    if (x) {
+      return {
+        ...e, tipo: e.tipo === 'aborto' ? 'control' : e.tipo, resultado: 'Error de diagnóstico',
+        titulo: x.que === 'vacia' ? `Error de diagnóstico: se anotó ${/abort/i.test(e.resultado) ? 'un aborto' : 'vacía'}` : 'Error de diagnóstico: se anotó preñada',
+        detalle: [textoErrorGestacion(x), e.detalle].filter(Boolean).join(' · '),
+        datos: { ...e.datos, errorGestacion: x.palpacion.fecha, anotado: e.resultado },
+      };
+    }
+    const y = imp.get(e.id);
+    if (y) return { ...e, tipo: 'control', resultado: 'Registro imposible', titulo: `Registro imposible: ${e.titulo}`, detalle: [`Ya estaba preñada (la palpación dice que se preñó cerca del ${fmt(sumarDias(y.parto, -GESTACION_ESTIMADA))}): este servicio no pudo ocurrir. Revisa tu registro`, e.detalle].filter(Boolean).join(' · '), datos: { ...e.datos, imposible: e.tipo, fechaOriginal: e.fecha ?? '' } };
+    const z = pre.get(e.id);
+    if (z) {
+      if (z.servicio) {
+        const sv = porId.get(z.servicio.id);
+        return { ...e, vieneDe: z.servicio.id, toro: sv?.toro || e.toro, programa: sv?.programa || e.programa, detalle: [`Preñada del servicio del ${fmt(z.servicio.fecha)}${sv?.toro ? ` (${sv.toro})` : ''}: cuadra con la gestación palpada`, e.detalle].filter(Boolean).join(' · ') };
+      }
+      const id = `palp|${z.animal}|${z.concepcion}`;
+      nuevos.push({
+        id, animalId: z.animal, importacionId: '', fecha: z.concepcion, fechaAprox: true, tipo: 'monta',
+        titulo: 'Servicio no registrado (monta natural)', resultado: 'Preñada', toro: '', donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: '', programa: '',
+        detalle: `La palpación del ${fmt(z.palpacion.fecha)} (${z.palpacion.dias} días de gestación) dice que se preñó cerca del ${fmt(z.concepcion)} y ningún servicio anotado cuadra: monta natural no registrada (aprox.); padre desconocido`,
+        vieneDe: null, origen: 'Regla: gestación palpada sin servicio registrado', datos: { desdePalpacion: z.palpacion.fecha },
+      });
+      return { ...e, vieneDe: id, detalle: ['Preñada de una monta natural no registrada (cuadra con la gestación palpada)', e.detalle].filter(Boolean).join(' · ') };
+    }
+    return e;
+  });
+  return nuevos.length ? [...out, ...nuevos] : out;
 }
 
 /**
@@ -161,6 +224,7 @@ export default function App() {
   const [partos, setPartos] = useState<Parto[]>([]);
   const [planes, setPlanes] = useState<PlanPesaje[]>([]);
   const [sesionesFiv, setSesionesFiv] = useState<SesionAso[]>([]);
+  const [auditRepro, setAuditRepro] = useState<{ fecha: string; registro_id: string; detalle: string }[]>([]);
   const [editando, setEditandoE] = useState<{ id: string; modo?: ModoEditor } | null>(null);
   const setEditando = useCallback((id: string | null, modo?: ModoEditor) => setEditandoE(id ? { id, modo } : null), []);
   const [error, setError] = useState('');
@@ -195,6 +259,7 @@ export default function App() {
       setPartos(par);
       setPlanes(await api.planesPesaje().catch(() => []));
       setSesionesFiv(await leerSesionesFiv().catch(() => []));
+      setAuditRepro(await api.auditoriaRepro());
       setError('');
     } catch (err) {
       setError(api.textoError(err));
@@ -259,7 +324,10 @@ export default function App() {
       });
     }
     const base0 = deSesiones.length ? [...eventos, ...deSesiones] : eventos;
-    const deManga = trabajos.filter((t) => (t.tipo === 'servicio' || t.tipo === 'diagnostico' || t.tipo === 'aborto' || t.tipo === 'aspiracion' || t.tipo === 'celo' || t.tipo === 'ginecologia' || t.tipo === 'hormonal') && t.origen.startsWith('Manga'));
+    // 23/11/2026: el servicio va con el día en que pasó de verdad la vaca (no el de la jornada, si se abrió otro día)
+    const diaPas = new Map(pasadas.filter((p) => p.creadoEn).map((p) => [p.id, p.creadoEn!.slice(0, 10)]));
+    const deManga = trabajos.filter((t) => (t.tipo === 'servicio' || t.tipo === 'diagnostico' || t.tipo === 'aborto' || t.tipo === 'aspiracion' || t.tipo === 'celo' || t.tipo === 'ginecologia' || t.tipo === 'hormonal') && t.origen.startsWith('Manga'))
+      .map((t) => (t.tipo === 'servicio' && t.pasadaId && diaPas.get(t.pasadaId) && diaPas.get(t.pasadaId) !== t.fecha ? { ...t, fecha: diaPas.get(t.pasadaId)! } : t));
     const conProt = jornadas.some((j) => j.actividades.protocolo && j.campanaId);
     if (!deManga.length && !conProt) return torosLimpios(conRevisionRepro(base0, animales, partos, trabajos));
     const porCampana = new Map(campanas.map((c) => [c.id, c]));
@@ -282,13 +350,13 @@ export default function App() {
         const jn = tm?.trabajo ?? '';
         const g = x.tipo !== 'diagnostico' ? grupoDe.get(jn) ?? '' : '';
         const obs = tm?.pasadaId ? obsDe.get(tm.pasadaId) ?? '' : '';
-        const { tecnico = '', ovocitos, semen = '', ...resto } = x;
+        const { tecnico = '', ovocitos, semen = '', donante: donanteTe = '', ...resto } = x;
         const datosEv: Record<string, number | string> = {};
         if (tecnico) datosEv.tecnico = tecnico;
         if (semen) datosEv.semen = semen;
         if (ovocitos?.aspirados != null) datosEv.aspirados = ovocitos.aspirados;
         if (ovocitos?.viables != null) datosEv.viables = ovocitos.viables;
-        return { ...resto, importacionId: '', fechaAprox: false, donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: x.tipo === 'aspiracion' ? empresaDe.get(jn) ?? '' : '', detalle: [g, semen ? `Semen ${semen.toLowerCase()}` : '', tecnico ? `${rotuloTecnico(x.tipo)}: ${tecnico}` : '', (x.tipo === 'celo' || x.tipo === 'revision' || x.tipo === 'tratamiento') && tm?.nota ? tm.nota : '', obs ? `Observación: ${obs}` : '', 'Registrado en la manga'].filter(Boolean).join(' · '), datos: datosEv };
+        return { ...resto, importacionId: '', fechaAprox: false, donante: donanteTe, donanteId: null, sexoFeto: '', razaEsperada: '', empresa: x.tipo === 'aspiracion' ? empresaDe.get(jn) ?? '' : '', detalle: [g, semen ? `Semen ${semen.toLowerCase()}` : '', tecnico ? `${rotuloTecnico(x.tipo)}: ${tecnico}` : '', (x.tipo === 'celo' || x.tipo === 'revision' || x.tipo === 'tratamiento') && tm?.nota ? tm.nota : '', obs ? `Observación: ${obs}` : '', 'Registrado en la manga'].filter(Boolean).join(' · '), datos: datosEv };
       }),
       ...deDias.map((x) => ({
         id: x.id, animalId: x.animal, importacionId: '', fecha: x.fecha, fechaAprox: false, tipo: x.tipo, titulo: x.titulo, resultado: x.resultado, toro: x.toro,
@@ -301,7 +369,29 @@ export default function App() {
     return torosLimpios(conRevisionRepro([...base, ...nuevos], animales, partos, trabajos));
   }, [eventos, trabajos, jornadas, campanas, sesionesFiv, pasadas, miembros, hoy, animales, partos]);
   // servida y sin diagnóstico: «Pendiente de confirmación» con la fecha del servicio (no se guarda: se calcula)
-  const animalesEf = useMemo(() => {
+  // 23/11/2026: desde cuándo la ficha dice lo que dice (el último cambio del estado reproductivo o, si nunca se cambió en la
+  // app, la importación): una ficha Vacía desde después de un diagnóstico de preñez = perdió esa preñez
+  const fichas = useMemo(() => {
+    const ult = new Map<string, string>();
+    for (const f of auditRepro) {
+      // solo los cambios de verdad (la auditoría también guarda el estado cuando se cambió otra cosa, como la categoría)
+      let det: { antes?: Record<string, unknown>; despues?: Record<string, unknown> } = {};
+      try { det = JSON.parse(f.detalle); } catch { continue; }
+      if (!det.despues || !('estado_repro' in det.despues) || String(det.antes?.estado_repro ?? '') === String(det.despues.estado_repro ?? '')) continue;
+      const d = f.fecha.slice(0, 10);
+      if (d && (!ult.get(f.registro_id) || ult.get(f.registro_id)! < d)) ult.set(f.registro_id, d);
+    }
+    const imp = new Map(importaciones.map((i) => [i.id, i.fecha.slice(0, 10)]));
+    return new Map(animales.map((a) => [a.id, { repro: a.estadoRepro, desde: ult.get(a.id) ?? imp.get(a.importacionId) ?? null }]));
+  }, [animales, auditRepro, importaciones]);
+  // 23/11/2026: la ficha que tomó la fecha de la jornada como fecha de servicio, cuando la vaca pasó otro día
+  const servicioReal = useMemo(() => {
+    const dia = new Map(pasadas.filter((p) => p.creadoEn).map((p) => [p.id, p.creadoEn!.slice(0, 10)]));
+    const m = new Map<string, string>();
+    for (const t of trabajos) if (t.tipo === 'servicio' && t.pasadaId && t.fecha && dia.get(t.pasadaId) && dia.get(t.pasadaId) !== t.fecha) m.set(`${t.animalId}|${t.fecha}`, dia.get(t.pasadaId)!);
+    return m;
+  }, [pasadas, trabajos]);
+  const animalesBase = useMemo(() => {
     const por = new Map<string, EventoRepro[]>();
     for (const e of eventosEf) { const l = por.get(e.animalId); if (l) l.push(e); else por.set(e.animalId, [e]); }
     const familia = indiceFamilia(animales);
@@ -312,30 +402,99 @@ export default function App() {
     const l = animales.map((a0) => {
       // v0.9.33: gestación de 290 días; el parto probable del Excel (servicio + 283) se muestra con 290 (no se guarda)
       const pp = partoProbableAjustado(a0);
-      const a = pp === a0.partoProbable ? a0 : ((cambio = true), { ...a0, partoProbable: pp });
+      let a = pp === a0.partoProbable ? a0 : ((cambio = true), { ...a0, partoProbable: pp });
+      const real = a.fechaServicio ? servicioReal.get(`${a.id}|${a.fechaServicio}`) : undefined;
+      if (real) { cambio = true; a = { ...a, fechaServicio: real, partoProbable: a.partoProbable ? sumarDias(a.partoProbable, diasEntre(a.fechaServicio!, real)) : null }; }
       if (a.estado !== 'Activo' || !aplicaRepro(a) || !por.has(a.id)) return a;
+      const evs = por.get(a.id)!;
+      const desdeFicha = fichas.get(a.id)?.desde ?? '';
+      // 23/11/2026: lo último que dijo la manga después de que se guardó la ficha (diagnóstico o aborto) se ve al momento
+      // (se guarda en la ficha al terminar la jornada): preñada con la gestación palpada, o vacía
+      const ultManga = evs.filter((e) => e.fecha && /^Manga\b/.test(e.origen) && (e.tipo === 'diagnostico' || /abort/i.test(e.resultado)) && e.fecha >= desdeFicha)
+        .sort((x, y) => x.fecha!.localeCompare(y.fecha!)).pop();
       if (/pre/i.test(a.estadoRepro)) {
-        // 19/11/2026: la ficha dice preñada, pero en la manga se palpó vacía (o se anotó un aborto) después del servicio:
-        // se ve Vacía al momento (se guarda en la ficha al terminar la jornada)
+        // 19/11/2026: la ficha dice preñada, pero en la manga se palpó vacía (o se anotó un aborto) después del servicio
         const desde = a.fechaServicio ?? (a.partoProbable ? sumarDias(a.partoProbable, -DIAS_GESTACION) : null);
-        const ult = por.get(a.id)!.filter((e) => e.fecha && /^Manga\b/.test(e.origen) && (e.tipo === 'diagnostico' || /abort/i.test(e.resultado))
+        const ult = evs.filter((e) => e.fecha && /^Manga\b/.test(e.origen) && (e.tipo === 'diagnostico' || /abort/i.test(e.resultado))
           && (desde ? e.fecha > desde : diasEntre(e.fecha, hoy) <= 300)).sort((x, y) => x.fecha!.localeCompare(y.fecha!)).pop();
-        if (!ult || /^preñ/i.test(ult.resultado)) return a;
-        cambio = true;
-        return { ...a, estadoRepro: 'Vacía', partoProbable: null };
+        if (ult && !/^preñ/i.test(ult.resultado) && !/^Error/i.test(ult.resultado)) { cambio = true; return { ...a, estadoRepro: 'Vacía', partoProbable: null }; }
       }
+      // 23/11/2026: una palpación con gestación más nueva que la ficha manda sobre la fecha de servicio de la ficha (la
+      // preñez de hoy puede venir de otro servicio, o de una monta no registrada)
+      const palp = ultManga && /^preñ/i.test(ultManga.resultado) ? ultManga : null;
+      const gdias = palp ? Number(trabajos.find((t) => 'manga-' + t.id === palp.id)?.datos?.gestacionDias ?? 0) : 0;
+      if (palp && gdias > 0) {
+        const conc = sumarDias(palp.fecha!, -gdias);
+        const sv = palp.vieneDe ? evs.find((e) => e.id === palp.vieneDe) : null;
+        const fs = sv?.fecha ?? conc;
+        const ficha = a.fechaServicio ?? (a.partoProbable ? sumarDias(a.partoProbable, -DIAS_GESTACION) : null);
+        if (!/pre/i.test(a.estadoRepro) || !ficha || Math.abs(diasEntre(ficha, fs)) > 20) {
+          cambio = true;
+          return { ...a, estadoRepro: /pre/i.test(a.estadoRepro) ? a.estadoRepro : 'Preñada', fechaServicio: fs, partoProbable: sumarDias(fs, diasGestacion(sv?.tipo ?? '')) };
+        }
+      }
+      if (/pre/i.test(a.estadoRepro)) return a;
       const up = [ultimoParto(a, familia, porId), partosApp.get(a.id) ?? null].filter(Boolean).sort().pop() ?? null;
-      const p = pendienteConfirmacion(por.get(a.id)!, hoy, up);
+      const p = pendienteConfirmacion(evs, hoy, up);
       if (!p) return a;
       cambio = true;
       return { ...a, estadoRepro: ESTADO_PENDIENTE, fechaServicio: p.fecha, partoProbable: null };
     });
     return cambio ? l : animales;
-  }, [animales, eventosEf, partos, hoy]);
+  }, [animales, eventosEf, partos, trabajos, fichas, servicioReal, hoy]);
+  // 23/11/2026: una sola «situación de la preñez» para toda la app (Partos pendientes, Cumplimiento, alertas, manga, ANIMALES,
+  // INICIO): lo que dice Cumplimiento de partos sobre la última preñez de cada vaca
+  const cumpBase = useMemo(() => cumplimientoDe({ animales: animalesBase, eventos: eventosEf, trabajos, partos, hoy, fichas }), [animalesBase, eventosEf, trabajos, partos, hoy, fichas]);
+  const animalesEf = useMemo(() => {
+    const ultima = new Map<string, FilaCumplimiento[]>();
+    for (const f of cumpBase) ultima.set(f.animalId, [...(ultima.get(f.animalId) ?? []), f]);
+    let cambio = false;
+    const l = animalesBase.map((a) => {
+      // punto 10: una vaca que no está preñada no tiene parto probable en ninguna parte de la app (INICIO, NACIMIENTOS,
+      // ANIMALES, leche): el de la ficha queda de una preñez que ya terminó (no se borra: se ve al volver a preñarse)
+      if (!/preñ/i.test(a.estadoRepro) && a.partoProbable) { cambio = true; return { ...a, partoProbable: null }; }
+      if (a.estado !== 'Activo' || !/pre/i.test(a.estadoRepro)) return a;
+      const filas = ultima.get(a.id);
+      if (!filas) return a;
+      const esp = a.partoProbable ?? (a.fechaServicio ? sumarDias(a.fechaServicio, /FIV|\bTE\b/i.test(a.estadoRepro) ? DIAS_GESTACION - 7 : DIAS_GESTACION) : null);
+      // la preñez de la ficha: la que espera parto cerca de la misma fecha (o la última, si la ficha no tiene fechas)
+      const f = esp ? filas.find((x) => Math.abs(diasEntre(x.esperado, esp)) <= 45) : filas[filas.length - 1];
+      if (!f || f.porConfirmar || !['vivo', 'muerta', 'aborto'].includes(f.resultado)) return a;
+      cambio = true;
+      return { ...a, estadoRepro: 'Vacía', partoProbable: null };
+    });
+    return cambio ? l : animalesBase;
+  }, [animalesBase, cumpBase]);
+  // 23/11/2026: la preñez que se perdió sin un aborto anotado ni detectado (ficha Vacía, Día 0 de otro protocolo, servicio
+  // nuevo, vacía tarde) suma su aborto en la hoja de vida (así lo cuentan la manga, las candidatas y el historial de partos)
+  const eventosFin = useMemo(() => {
+    const extra: EventoRepro[] = cumpBase.filter((f) => f.resultado === 'aborto' && f.perdida && f.fechaResultado && !f.porConfirmar).map((f) => ({
+      id: `perd|${f.animalId}|${f.fechaResultado}`, animalId: f.animalId, importacionId: '', fecha: f.fechaResultado, fechaAprox: f.perdida === 'ficha', tipo: 'control',
+      titulo: 'Aborto: perdió la preñez sin parto anotado', resultado: 'Aborto (detectado)', toro: f.toro, donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: '',
+      programa: f.programa, detalle: `${f.detalle} · Debía parir el ${fmt(f.esperado)}`, vieneDe: null, origen: 'Regla: preñada que perdió la preñez sin parto', datos: {},
+    }));
+    const l = extra.length ? [...eventosEf, ...extra] : eventosEf;
+    // 23/11/2026 (punto 8): el tipo del protocolo (IATF o FIV) sale de la campaña, no del nombre del trabajo
+    const tipoProt = new Map<string, 'IATF' | 'FIV'>();
+    for (const c of campanas) if (c.plan?.protocolo?.programa) tipoProt.set(c.plan.protocolo.programa, c.plan.protocolo.tipo);
+    return tipoProt.size ? l.map((e) => (tipoProt.has(e.programa) ? { ...e, tipoProt: tipoProt.get(e.programa) } : e)) : l;
+  }, [eventosEf, cumpBase, campanas]);
+  // las alertas «Parto atrasado» y «Preñez por confirmar» salen de la misma situación de la preñez (no de la ficha sola)
+  const cumpFin = useMemo(() => cumplimientoDe({ animales: animalesEf, eventos: eventosFin, trabajos, partos, hoy, fichas }), [animalesEf, eventosFin, trabajos, partos, hoy, fichas]);
   const alertasTodas = useMemo(() => {
     const ctx = contextoAlertas(animalesEf, hoy);
-    return new Map(animalesEf.map((a) => [a.id, alertasDe(a, ctx, { incluirBaja: false })]));
-  }, [animalesEf, hoy]);
+    const atr = new Set<string>(), conf = new Set<string>();
+    const ult = new Map<string, FilaCumplimiento>();
+    for (const f of cumpFin) { const u = ult.get(f.animalId); if (!u || f.esperado > u.esperado) ult.set(f.animalId, f); }
+    for (const f of cumpFin) if (f.resultado === 'atrasada' && f.a.estado === 'Activo') atr.add(f.animalId);
+    for (const f of ult.values()) if (f.porConfirmar && f.a.estado === 'Activo') conf.add(f.animalId);
+    return new Map(animalesEf.map((a) => {
+      const l = alertasDe(a, ctx, { incluirBaja: false }).filter((t) => t !== ALERTA.partoAtrasado);
+      if (atr.has(a.id)) l.push(ALERTA.partoAtrasado);
+      if (conf.has(a.id)) l.push('Preñez por confirmar en la próxima palpación');
+      return [a.id, l];
+    }));
+  }, [animalesEf, cumpFin, hoy]);
   // las desactivadas por el dueño (lápiz) no se muestran
   const alertas = useMemo(() => {
     if (!silenciadas.length) return alertasTodas;
@@ -370,7 +529,7 @@ export default function App() {
   }, [jornadas, miembros, campanas, eventosEf]);
   // cada tropa con el mismo color en toda la app (píldoras de las tablas)
   useMemo(() => fijarTropas(animales.map((a) => a.lote)), [animales]);
-  const datos: Datos = { info, animales: animalesEf, alertas, asocebu, importaciones, eventos: eventosEf, toros, sanidad, productos, trabajos, jornadas: jornadasEf, pasadas, silenciadas, campanas, miembros, partos, planes, hoy };
+  const datos: Datos = { info, animales: animalesEf, alertas, asocebu, importaciones, eventos: eventosFin, fichas, toros, sanidad, productos, trabajos, jornadas: jornadasEf, pasadas, silenciadas, campanas, miembros, partos, planes, hoy };
   const ir = (p: Pantalla, alerta = '') => {
     setFiltroAlerta(alerta);
     if (p !== pantalla) setHistorial((h) => [...h.slice(-20), pantalla]);
