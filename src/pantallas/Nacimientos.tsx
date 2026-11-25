@@ -11,7 +11,7 @@ import type { CriaForm, CriaParto, Parto } from '../../packages/reglas/src/nacim
 import {
   PARTO_SIN_VIVAS, TIPOS_PARTO, categoriaTrasParto, leerPeso, numeroPartos, propuestaDelServicio, quedaAlPie, revisarParto,
 } from '../../packages/reglas/src/nacimientos.ts';
-import { fmt } from '../../packages/reglas/src/texto.ts';
+import { fmt, mayusculaInicial } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import * as api from '../datos/api.ts';
 import { cambiosParaGuardar, datosPartoNuevo, nuevoId } from '../datos/convertir.ts';
@@ -146,9 +146,12 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
 }) {
   const hoy = datos.hoy;
   const servicios = useMemo(() => datos.eventos.filter((e) => e.animalId === madre.id).map((e) => ({ tipo: e.tipo, fecha: e.fecha, toro: e.toro, donante: e.donante, razaEsperada: e.razaEsperada })), [datos.eventos, madre.id]);
-  const [fechaTxt, setFechaTxt] = useState(fmt(hoy));
+  // 25/11/2026: la fecha del parto empieza en blanco (el parto se suele anotar días después: la de hoy llevaba a errores).
+  // Mientras está en blanco, lo propuesto sale de la preñez de la vaca (su parto probable, si ya pasó)
+  const [fechaTxt, setFechaTxt] = useState('');
   const fecha = (() => { const f = leerFecha(fechaTxt); return f && f !== 'error' ? f : null; })();
-  const prop = useMemo(() => propuestaDelServicio(servicios, fecha ?? hoy), [servicios, fecha, hoy]);
+  const referencia = fecha ?? (madre.partoProbable && madre.partoProbable <= hoy ? madre.partoProbable : hoy);
+  const prop = useMemo(() => propuestaDelServicio(servicios, referencia), [servicios, referencia]);
   const donanteAnimal = useMemo(() => (prop.donante ? datos.animales.find((a) => [a.rgn, a.rgd, a.la, a.areteA].filter(Boolean).some((r) => claveRegistro(r) === claveRegistro(prop.donante))) : undefined), [prop.donante, datos.animales]);
   const razaProp = (prop.raza || donanteAnimal?.raza || madre.raza || 'Pendiente');
   const [tipo, setTipo] = useState('Normal');
@@ -263,7 +266,8 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
       </div>
 
       <div className="rejilla-editar">
-        <label className="campo-editar"><span className="k">Fecha del parto</span><input type="text" value={fechaTxt} onChange={(e) => setFechaTxt(e.currentTarget.value)} placeholder="dd/mm/aaaa" aria-label="Fecha del parto" /></label>
+        <label className="campo-editar"><span className="k">Fecha del parto</span><input type="text" autoFocus value={fechaTxt} onChange={(e) => setFechaTxt(e.currentTarget.value)} placeholder="dd/mm/aaaa (el día que parió)" aria-label="Fecha del parto" style={!fechaTxt.trim() ? { borderColor: '#C98A12', background: '#FFF8E6' } : undefined} />
+          {!fechaTxt.trim() && <span className="suave" style={{ fontSize: 12 }}>El día en que parió (no el de hoy si lo anotas después).</span>}</label>
         <label className="campo-editar"><span className="k">Tropa de las crías</span>
           <select value={lote} onChange={(e) => setLote(e.currentTarget.value)} aria-label="Tropa de las crías">{lotes.map((l) => <option key={l} value={l}>{l}</option>)}</select>
         </label>
@@ -330,7 +334,7 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
       </div>
 
       <label className="campo-editar ancho"><span className="k">Nota</span><input value={nota} onChange={(e) => setNota(e.currentTarget.value)} aria-label="Nota del parto" placeholder="Opcional" /></label>
-      {errores.length > 0 && <div className="aviso error" role="alert"><span>{errores.join(' ')}</span></div>}
+      {errores.length > 0 && <div className="aviso error" role="alert"><span>{errores.map(mayusculaInicial).join(' ')}</span></div>}
       <div className="fila" style={{ gap: 8, alignItems: 'center' }}>
         <button className="boton primario" disabled={guardando} onClick={() => void guardar()}>{guardando ? 'Guardando…' : 'Guardar el parto'}</button>
         <button className="boton" onClick={cambiarMadre} disabled={guardando}>Cancelar</button>

@@ -1676,3 +1676,9 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   enviada con su N.º): la clave del servicio de la madre (`CDS|IA|…|fecha`, `CDS|FIV|<receptora>|<fecha>`) está en las
   claves del documento (`cdsDeNacimiento`). Escrito a mano, se copia a las del mismo toro y día; en FIV, a todas las del
   mismo trabajo. Probado con la base del dueño: FIV N.º 6 marcada como enviada con N.º 5 → los 5 terneros con «FIV-5».
+
+## Fecha del parto en blanco (25/11/2026; v0.9.41)
+- Pedido del dueño: el parto se suele anotar días después; la fecha de hoy puesta sola llevaba a errores. En NACIMIENTOS ›
+  Registrar parto, **la fecha del parto empieza en blanco** (con el cursor ahí, en ámbar y «El día en que parió…»); no se
+  guarda sin fecha. Mientras está en blanco, lo propuesto (padre, método, donante, raza) sale del servicio que cuadra con el
+  parto probable de la vaca (si ya pasó) o con hoy. Los errores del formulario van con mayúscula en cada oración.
