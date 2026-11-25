@@ -1728,3 +1728,12 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
 - NACIMIENTOS › Partos y nacimientos: columnas «Madre (en FIV, la receptora)», «Donante (FIV)» y «Registro de la madre»
   = el de la donante en FIV (`registroMadreGenetica`; «Falta la donante» en rojo), el de la madre en lo demás; igual en
   el Excel.
+
+## Contador «Del protocolo» (25/11/2026; v0.9.46)
+- Pedido del dueño: en la transferencia de la FIV N°10 solo se leyó a cada vaca para separar las de hoy (sin cargar el
+  embrión todavía): la barra decía 162 Vinieron · 0 Trab. · 75 Sin trab. y no había cuántas de las que vinieron son del
+  día. Píldora **«N Del protocolo»** (o «De la lista» en una jornada con lista elegida o por tropas) = `vinieronDeLista`
+  de `resumirJornada`, junto a «Vinieron»; en el AVANCE, tarjeta «Vinieron del protocolo» («de las N de la lista, aunque
+  todavía no se les haya cargado nada · M vinieron sin ser de la lista»).
+- Últimos leídos y el cajón de pasadas dicen «No se trabajó: Pertenece al protocolo …» (`resumenDe` en Manga.tsx) para
+  las pasadas guardadas con un «no es de este día» automático de un animal que sigue en otro protocolo.

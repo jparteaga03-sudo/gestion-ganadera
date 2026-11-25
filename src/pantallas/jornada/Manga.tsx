@@ -216,6 +216,15 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   const fueraProt = useMemo(() => (protJ && campana && sitProt ? fueraDelPrograma(datos, campana.plan!.protocolo!.programa, sitProt) : undefined), [protJ, campana, sitProt, datos.eventos]);
   // 25/11/2026: la que no es de este día pero sigue en otro protocolo activo dice a cuál pertenece (dos FIV mezcladas)
   const perteneceA = (id: string) => textoPertenece(otrosProtocolos(datos, id, j.campanaId), datos.hoy, true);
+  // lo que se cargó, en una línea; la que no se trabajó por no ser de hoy dice a qué protocolo pertenece (25/11/2026)
+  const resumenDe = (p: Pasada) => {
+    const nt = p.datos.noTrab;
+    if (nt && !nt.escapo && !nt.refugo && /^No (es|aplica)/i.test(nt.motivo)) {
+      const t = textoPertenece(otrosProtocolos(datos, p.animalId, j.campanaId), datos.hoy);
+      if (t) return 'No se trabajó: ' + t.replace(/^p/, 'P');
+    }
+    return resumenPasada(p.datos);
+  };
   const noEsDelDia = (id: string) => (protJ && sitProt && campana ? perteneceA(id) || porQueNoEsDelDia(id, protJ, deLaCampana, sitProt, campana.plan!.dias, fueraProt, j.fecha) : '');
   const toros = useMemo(() => indiceToros(datos.toros), [datos.toros]);
   /** Tropas para dividir: las del trabajo y las de la campaña. */
@@ -881,6 +890,12 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
             : <span className="sub">{j.alcance.animales.length ? `${num(j.alcance.animales.length)} animales elegidos` : 'todos los activos'}</span>}
         </span>}
         <span className="pildora ok"><span className="n">{num(resumen.vinieron)}</span><span className="t">Vinieron</span></span>
+        {/* 25/11/2026: vinieron y son de la lista de hoy (del protocolo), aunque todavía no se les cargó nada */}
+        {resumen.enLista > 0 && (protJ || resumen.fueraDeLista > 0 || listaElegida(j) || j.alcance.lotes.length > 0) && (
+          <span className="pildora ok de-lista" title={`Vinieron y son de ${protJ ? 'este día del protocolo' : 'la lista de esta jornada'}, aunque todavía no se les haya cargado nada: ${num(resumen.vinieronDeLista)} de ${num(resumen.enLista)}`}>
+            <span className="n">{num(resumen.vinieronDeLista)}</span><span className="t">{protJ ? 'Del protocolo' : 'De la lista'}</span>
+          </span>
+        )}
         <span className={'pildora ' + (faltanN ? 'ambar' : 'ok')}><span className="n">{num(faltanN)}</span><span className="t">Faltan</span></span>
         <span className="pildora"><span className="n">{num(resumen.trabajadas)}</span><span className="t">Trab.</span></span>
         {/* 19/11/2026: despacho (venta o descarte): cuántos se dieron de baja en esta jornada (los que subieron al camión) */}
@@ -1348,11 +1363,11 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
           const notr = !!p.datos.noTrab && !p.datos.noTrab.refugo;
           return (
             <button key={p.id} className={'ult' + (actual?.id === p.id ? ' sel' : '') + (mal ? ' mal' : notr ? ' ambar' : '')} style={{ '--c': a ? colorTropa(a.lote, lotesTodos) : '#64748B' } as CSSProperties}
-              title={`${a?.lote ?? ''}${otra ? ' · Otra tropa' : ''} · ${resumenPasada(p.datos)} · Toca para ver o corregir`}
+              title={`${a?.lote ?? ''}${otra ? ' · Otra tropa' : ''} · ${resumenDe(p)} · Toca para ver o corregir`}
               onClick={() => { if (a) registrar(a, p.datos.leido, p.datos.por); }}>
               <span className="h">{p.hora.slice(0, 5)}</span>
               <span className="id">…{a ? partesChip(a)[1] : '?'}</span>
-              <span className="r">{resumenPasada(p.datos)}</span>
+              <span className="r">{resumenDe(p)}</span>
               {otra && <span className="otra">{protJ ? "No es de hoy" : "Otra tropa"}</span>}
               {p.datos.noTrab?.escapo && <span className="otra">Se escapó</span>}
             </button>
@@ -1377,7 +1392,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                 const p = cajon.tab === 'pasaron' ? suyas.filter((x) => x.animalId === a.id).pop() : undefined;
                 const txt = [registroDe(a), a.categoria, a.lote].filter(Boolean).join(' · ');
                 return p
-                  ? <button key={a.id} onClick={() => { setCajon(null); registrar(a, p.datos.leido, p.datos.por); }}><span className="a">{partesChip(a).join('')}</span><span className="b">{txt} · {p.hora.slice(0, 5)} · {resumenPasada(p.datos)} · Toca para ver o corregir</span></button>
+                  ? <button key={a.id} onClick={() => { setCajon(null); registrar(a, p.datos.leido, p.datos.por); }}><span className="a">{partesChip(a).join('')}</span><span className="b">{txt} · {p.hora.slice(0, 5)} · {resumenDe(p)} · Toca para ver o corregir</span></button>
                   : <div key={a.id} className="item"><span className="a">{partesChip(a).join('')}</span><span className="b">{txt}</span></div>;
               })}
               {!filtCajon.length && <div style={{ padding: '14px 2px', fontSize: 16, color: 'var(--texto-2)' }}>Nadie en esta lista.</div>}
