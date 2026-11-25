@@ -309,3 +309,24 @@ test('25/11/2026: dos crías de la misma receptora a una semana: se avisa; la de
   assert.deepEqual(n.map((x) => [x.animalId, x.problemas.join()]), [['t331', 'su madre también parió al ternero 319 el 06/11/2026: revisa cuál es la madre de cada uno']]);
   assert.match(fuera[0], /^t319: falta la donante: su madre …0955 es receptora/);
 });
+
+test('25/11/2026: en FIV va el registro de la donante aunque la receptora sea L.A.; en IATF el de la madre', async () => {
+  const { nacimientosParaCdn } = await import('../src/asocebu.ts');
+  const donante = A({ id: 'd', eid: '982000456570442', rgd: 'REIG-900', rgn: 'REIG-900', raza: 'Gyr', tipoRegistro: 'Tradicional' });
+  const rec = A({ id: 'r', eid: '982000456571111', la: 'LA-55', raza: 'Gyr' });
+  const vaca = A({ id: 'v', eid: '982000456572222', la: 'LA-77', raza: 'Gyr' });
+  const tf = A({ id: 'tf', ternero: '400', eid: '', categoria: 'Lactante', raza: 'Gyr', madreEid: '982000456571111', padre: 'Koringa', nacimiento: '2026-11-10' });
+  const ti = A({ id: 'ti', ternero: '401', eid: '', categoria: 'Lactante', raza: 'Gyr', madreEid: '982000456572222', padre: 'Koringa', nacimiento: '2026-11-10' });
+  const todos = [donante, rec, vaca, tf, ti];
+  const ev = [
+    E({ id: 's1', animalId: 'r', tipo: 'transferencia', fecha: '2026-02-01', toro: 'Koringa', donante: 'REIG-900', programa: 'FIV N.º 6' }),
+    E({ id: 's2', animalId: 'v', tipo: 'inseminacion', fecha: '2026-01-25', toro: 'Koringa', programa: 'IATF N.º 3' }),
+  ];
+  const n = nacimientosParaCdn(todos, ev, indiceFamilia(todos), () => '', new Set(), new Set());
+  const f = new Map(n.map((x) => [x.animalId, x]));
+  assert.equal(f.get('tf')!.madreId, 'd');
+  assert.equal(f.get('tf')!.metodo, 'FIV');
+  assert.equal(f.get('tf')!.receptoraTxt, '1111');
+  assert.equal(f.get('ti')!.madreId, 'v');
+  assert.equal(f.get('ti')!.receptoraTxt, '');
+});

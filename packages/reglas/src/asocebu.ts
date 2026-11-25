@@ -512,6 +512,8 @@ export function nacimientosParaCdn(
   for (const e of eventos) if ((e.tipo === 'inseminacion' || e.tipo === 'transferencia') && e.fecha) servPor.set(e.animalId, [...(servPor.get(e.animalId) ?? []), e]);
   // para resolver una madre ambigua (dos adultas con los mismos últimos 4 del chip, o el mismo lomo)
   const adultas = animales.filter(ADULTA);
+  const porReg = new Map<string, AnimalAso & { bajaFecha?: Fecha | null }>();
+  for (const x of animales) for (const r of [x.rgn, x.rgd, x.la, x.areteA]) if (r) porReg.set(claveRegistro(r), x);
   const desde = hoy ? sumarDias(hoy, -365) : null;
   const filas: FilaNacimiento[] = [];
   for (const a of animales) {
@@ -532,17 +534,31 @@ export function nacimientosParaCdn(
       else if (conServ.length === 1) madreId = conServ[0].id;
     }
     const madre = madreId ? porId.get(madreId) : undefined;
-    const donante = donanteId ? porId.get(donanteId) : undefined;
-    const esFiv = !!a.donante.trim() && (!donanteId || donanteId !== madreId);
+    // 25/11/2026: si la madre tuvo una transferencia que da este nacimiento, es la RECEPTORA aunque tenga registro (L.A.,
+    // RGD…): la madre genética es la donante (de la ficha del ternero, de la transferencia o enlazada por su registro)
+    const servMadre = madre ? servicioDelTernero(servPor.get(madre.id) ?? [], a.nacimiento) : null;
+    const porTransf = servMadre?.tipo === 'transferencia';
+    let donante = donanteId && donanteId !== madreId ? porId.get(donanteId) : undefined;
+    if (!donante && porTransf) {
+      donante = (servMadre!.donanteId ? porId.get(servMadre!.donanteId) : undefined) ?? (sinDato(servMadre!.donante) ? porReg.get(claveRegistro(servMadre!.donante)) : undefined);
+      if (donante?.id === madre!.id) donante = undefined;
+      // la donante de la transferencia tiene que ser de la raza del ternero (si no, la cría no es de ese embrión)
+      if (donante && razaAsocebu(a.raza) && razaAsocebu(donante.raza) && razaAsocebu(a.raza) !== razaAsocebu(donante.raza)) donante = undefined;
+    }
+    const donanteTxt = sinDato(a.donante) || (porTransf && donante ? sinDato(servMadre!.donante) : '');
+    const esFiv = (!!a.donante.trim() && (!donanteId || donanteId !== madreId)) || porTransf;
     const genetica = esFiv ? donante : madre;
-    // madre encontrada y sin registro: comercial, no va (decisión del 25/10/2026)
-    if (genetica && !tieneRegistro(genetica)) {
-      // 25/11/2026: si la madre es la receptora de una transferencia, lo que falta es la donante (no es un ternero comercial)
-      const te = !esFiv && servicioDelTernero(servPor.get(genetica.id) ?? [], a.nacimiento)?.tipo === 'transferencia';
-      fuera?.(a.id, te ? `falta la donante: su madre …${genetica.eid.slice(-4) || genetica.lomo} es receptora de una transferencia (anota la donante y el padre con el lápiz)` : `madre ${genetica.eid ? '…' + genetica.eid.slice(-4) : genetica.lomo || genetica.id} sin registro (comercial)`);
+    if (esFiv && !genetica && !donanteTxt) {
+      fuera?.(a.id, `falta la donante: su madre …${madre?.eid.slice(-4) || madre?.lomo || ''} es receptora de una transferencia (anota la donante y el padre con el lápiz)`);
       continue;
     }
-    if (!genetica && !(esFiv && sinDato(a.donante))) {
+    // madre encontrada y sin registro: comercial, no va (decisión del 25/10/2026)
+    if (genetica && !tieneRegistro(genetica)) {
+      fuera?.(a.id, `${esFiv ? 'donante' : 'madre'} ${genetica.eid ? '…' + genetica.eid.slice(-4) : genetica.lomo || genetica.id} sin registro (comercial)`);
+      continue;
+    }
+    if (esFiv && !genetica) problemas.push(`no se encontró la donante ${donanteTxt} en la base`);
+    else if (!genetica) {
       const eid = sinDato(a.madreEid), lid = sinDato(a.madreLid);
       const dato = /\d/.test(eid) ? `chip ${eid}` : lid ? `lomo ${lid}` : eid ? `dice «${eid}»` : '';
       // 25/11/2026: sin madre conocida («PENDIENTE», vacío) no va a ASOCEBÚ (hacen falta padre y madre); con la madre escrita
@@ -584,8 +600,8 @@ export function nacimientosParaCdn(
     if (muerto) problemas.push(a.bajaFecha ? `murió el ${fmt(a.bajaFecha)}` : 'murió');
     filas.push({
       clave, animalId: a.id, nacimiento: a.nacimiento, sexo: a.sexo, raza, metodo, padre, padreRgd: padre ? rgdToro(padre) : '',
-      madreId: genetica?.id ?? '', madreTxt: genetica ? regTxt(genetica) || genetica.eid : a.donante.trim() || a.madreEid.trim() || a.madreLid.trim(),
-      madreRgn: genetica?.rgn ?? '', madreRgd: genetica ? genetica.rgd || genetica.la || genetica.areteA : a.donante.trim(),
+      madreId: genetica?.id ?? '', madreTxt: genetica ? regTxt(genetica) || genetica.eid : esFiv ? donanteTxt : a.madreEid.trim() || a.madreLid.trim(),
+      madreRgn: genetica?.rgn ?? '', madreRgd: genetica ? genetica.rgd || genetica.la || genetica.areteA : esFiv ? donanteTxt : '',
       receptoraId: esFiv || metodo === 'TE' ? madre?.id ?? '' : '', receptoraTxt: esFiv || metodo === 'TE' ? (madre ? identReceptora(madre) : '') : '',
       rgn: a.rgn, areteA: a.areteA, trabajo,
       claveServicio: serv && claveCdsFiv(serv.id) ? claveCdsFiv(serv.id) : serv && madre ? `CDS|${serv.tipo === 'inseminacion' ? 'IA' : 'FIV'}|${identEstable(madre)}|${serv.fecha}` : '',

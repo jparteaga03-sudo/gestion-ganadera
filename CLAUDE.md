@@ -1717,3 +1717,14 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
 - NACIMIENTOS › Registrar parto: aviso «Esta vaca ya tiene un hijo anotado de menos de 11 meses» (`hijosRecientes`,
   `DIAS_ENTRE_PARTOS` 335; crías del inventario y partos de la app) en la lista para elegir la madre y en el formulario
   (contra la fecha del parto escrita o hoy).
+
+## FIV: el registro es el de la donante, no el de la receptora (25/11/2026; v0.9.45)
+- Pedido del dueño: algunas receptoras tienen registro L.A.; en un ternero FIV se mostraba el registro de la receptora.
+  En FIV (y TE) la madre genética es la **donante**; en IATF, IA o monta, la madre (no hay donante).
+- `nacimientosParaCdn`: si la madre tuvo una transferencia que da este nacimiento (`servicioDelTernero`), es la receptora
+  aunque tenga registro; la donante sale de la ficha del ternero, del `donanteId` de la transferencia o de su registro
+  escrito en ella (y tiene que ser de la raza del ternero). Sin donante: no va («falta la donante: su madre …XXXX es
+  receptora…»); con la donante escrita pero no encontrada, va marcada «no se encontró la donante …».
+- NACIMIENTOS › Partos y nacimientos: columnas «Madre (en FIV, la receptora)», «Donante (FIV)» y «Registro de la madre»
+  = el de la donante en FIV (`registroMadreGenetica`; «Falta la donante» en rojo), el de la madre en lo demás; igual en
+  el Excel.

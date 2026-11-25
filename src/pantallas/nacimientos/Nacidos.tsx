@@ -21,6 +21,7 @@ import TablaDatos from '../../componentes/TablaDatos.tsx';
 import { ChipAnimal, conBaja, registroDe, textoAnimal } from '../Identidad.tsx';
 import { BotonExcel } from '../sanidad/comun.tsx';
 import { MarcaMetodo } from './Pendientes.tsx';
+import { donanteDe } from '../../datos/proporcionCria.ts';
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 const mesTxt = (k: string) => `${MESES[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`;
@@ -43,6 +44,9 @@ export interface Nacido {
   fin: string;
   muertoAlNacer: boolean;
   madre: Animal | null;
+  /** FIV / TE: la madre genética (la madre de arriba es la receptora) y cómo está escrita. */
+  donante: Animal | null;
+  donanteTxt: string;
   padre: string;
   /** IATF, IA, FIV, TE, MN o vacío. */
   metodo: string;
@@ -54,6 +58,15 @@ export interface Nacido {
 
 type Periodo = 'todas' | 'mes' | 'pasado' | 'tres' | 'anio' | 'rango';
 const PERIODOS: [Periodo, string][] = [['todas', 'Todas las fechas'], ['mes', 'Este mes'], ['pasado', 'El mes pasado'], ['tres', 'Últimos 3 meses'], ['anio', 'Este año'], ['rango', 'Entre dos fechas…']];
+
+/** ¿Nació de una transferencia (FIV o TE)? Su madre es la receptora. */
+export const esDeTransferencia = (x: Nacido) => x.metodo === 'FIV' || x.metodo === 'TE' || !!x.donante || !!x.donanteTxt;
+
+/** El registro de la madre genética: en FIV el de la donante (no el de la receptora); en IATF, IA o monta el de la madre. */
+export function registroMadreGenetica(x: Nacido): string {
+  if (esDeTransferencia(x)) return x.donante ? registroDe(x.donante) || x.donanteTxt : x.donanteTxt || 'Falta la donante';
+  return x.madre ? registroDe(x.madre) : '';
+}
 
 /** Todos los nacimientos que la app conoce, del más nuevo al más viejo. */
 export function nacidosDe(datos: Datos): Nacido[] {
@@ -90,11 +103,16 @@ export function nacidosDe(datos: Datos): Nacido[] {
     if (a.procedencia?.trim() && !madreId) continue;
     const don = fam.donanteId.get(a.id);
     const sv = madreId ? servicioDe(madreId, a.nacimiento) : null;
+    // 25/11/2026: en FIV la madre genética es la donante (aunque la receptora tenga registro); en IATF, la madre
+    const donTxt = (a.donante ?? '').trim() || (sv?.tipo === 'transferencia' ? sv.donante.trim() : '');
+    const donA = (don && don !== madreId ? porId.get(don) : undefined) ?? (sv?.tipo === 'transferencia' && sv.donanteId ? porId.get(sv.donanteId) : undefined) ?? (donTxt ? donanteDe(donTxt, datos.animales) : undefined);
     const fin = FIN[finDeCria({ id: a.id, nacimiento: a.nacimiento, estado: a.estado, categoria: a.categoria, bajaFecha: a.bajaFecha }, datos.hoy)];
     fila.set(a.id, L.length);
     L.push({
       clave: 'a:' + a.id, fecha: a.nacimiento, cria: a, ternero: a.ternero, sexo: a.sexo, raza: a.raza, peso: a.pesoNacimiento ?? null,
       fin, muertoAlNacer: fin === FIN.mortinato, madre: madreId ? porId.get(madreId) ?? null : null, padre: a.padre || sv?.toro || '',
+      // la donante de la transferencia tiene que ser de la raza de la cría (si no, la cría no es de ese embrión)
+      ...(() => { const deTransf = !(a.donante ?? '').trim() && !(don && don !== madreId); const otraRaza = deTransf && !!donA && !!a.raza && a.raza !== 'Pendiente' && !!donA.raza && donA.raza !== 'Pendiente' && donA.raza !== a.raza; return { donante: donA && donA.id !== madreId && !otraRaza ? donA : null, donanteTxt: otraRaza ? '' : donTxt }; })(),
       metodo: metodoDe(sv, !!don && don !== madreId), trabajo: sv?.programa ?? '', tipoParto: '', origen: 'Excel', parto: null,
     });
   }
@@ -105,12 +123,12 @@ export function nacidosDe(datos: Datos): Nacido[] {
       const i = c.animalId ? fila.get(c.animalId) : undefined;
       if (i !== undefined) {
         const x = L[i];
-        L[i] = { ...x, tipoParto: p.tipo, origen: 'App', parto: p, metodo: p.metodo || x.metodo, padre: x.padre || p.padre, fin: c.viva ? x.fin : FIN.mortinato, muertoAlNacer: !c.viva || x.muertoAlNacer, peso: x.peso ?? c.peso };
+        L[i] = { ...x, donante: x.donante ?? (p.donante ? donanteDe(p.donante, datos.animales) ?? null : null), donanteTxt: x.donanteTxt || p.donante, tipoParto: p.tipo, origen: 'App', parto: p, metodo: p.metodo || x.metodo, padre: x.padre || p.padre, fin: c.viva ? x.fin : FIN.mortinato, muertoAlNacer: !c.viva || x.muertoAlNacer, peso: x.peso ?? c.peso };
         return;
       }
       L.push({
         clave: `p:${p.id}:${k}`, fecha: p.fecha, cria: null, ternero: c.ternero, sexo: c.sexo, raza: c.raza, peso: c.peso, fin: c.viva ? 'Vivo' : FIN.mortinato, muertoAlNacer: !c.viva,
-        madre: porId.get(p.madreId) ?? null, padre: p.padre, metodo: p.metodo, trabajo: '', tipoParto: p.tipo, origen: 'App', parto: p,
+        madre: porId.get(p.madreId) ?? null, donante: p.donante ? donanteDe(p.donante, datos.animales) ?? null : null, donanteTxt: p.donante, padre: p.padre, metodo: p.metodo, trabajo: '', tipoParto: p.tipo, origen: 'App', parto: p,
       });
     });
   }
@@ -192,8 +210,8 @@ export default function Nacidos({ datos, recargar, avisar }: { datos: Datos; rec
     nombre: nombreArchivo('Nacimientos', hoy),
     datos: excelLista([{
       nombre: 'Nacimientos',
-      titulos: ['Fecha de nacimiento', 'N.º de ternero', 'Sexo', 'Raza', 'Peso al nacer (kg)', 'Cómo está', 'Madre', 'Padre', 'Trabajo reproductivo', 'Trabajo', 'Tipo de parto', 'De dónde sale'],
-      filas: visibles.map((x) => ({ a: x.cria ?? undefined, resto: [{ fecha: x.fecha }, x.ternero, x.sexo, x.raza, x.peso ?? '', x.fin, x.madre ? textoAnimal(x.madre) : '', x.padre, textoMetodo(x.metodo), x.trabajo, x.tipoParto, x.origen === 'App' ? 'Registrado en la app' : 'Inventario (Excel)'] })),
+      titulos: ['Fecha de nacimiento', 'N.º de ternero', 'Sexo', 'Raza', 'Peso al nacer (kg)', 'Cómo está', 'Madre (en FIV, la receptora)', 'Donante (FIV)', 'Registro de la madre', 'Padre', 'Trabajo reproductivo', 'Trabajo', 'Tipo de parto', 'De dónde sale'],
+      filas: visibles.map((x) => ({ a: x.cria ?? undefined, resto: [{ fecha: x.fecha }, x.ternero, x.sexo, x.raza, x.peso ?? '', x.fin, x.madre ? textoAnimal(x.madre) : '', x.donante ? textoAnimal(x.donante) : esDeTransferencia(x) ? x.donanteTxt || 'Falta la donante' : '', registroMadreGenetica(x), x.padre, textoMetodo(x.metodo), x.trabajo, x.tipoParto, x.origen === 'App' ? 'Registrado en la app' : 'Inventario (Excel)'] })),
     }]),
   });
 
@@ -248,8 +266,9 @@ export default function Nacidos({ datos, recargar, avisar }: { datos: Datos; rec
         { titulo: 'Raza', valor: (x) => x.raza },
         { titulo: 'Peso al nacer', num: true, valor: (x) => x.peso ?? '', celda: (x) => kg(x.peso) },
         { titulo: 'Cómo está', valor: (x) => x.fin, clase: (x) => (x.muertoAlNacer || x.fin === FIN.noDesteto ? 'resultado mal' : '') },
-        { titulo: 'Madre', valor: (x) => (x.madre ? textoAnimal(x.madre) : ''), celda: (x) => (x.madre ? <ChipAnimal a={x.madre} /> : <span className="suave">no está enlazada</span>) },
-        { titulo: 'Registro de la madre', valor: (x) => (x.madre ? registroDe(x.madre) : '') },
+        { titulo: 'Madre (en FIV, la receptora)', valor: (x) => (x.madre ? textoAnimal(x.madre) : ''), celda: (x) => (x.madre ? <ChipAnimal a={x.madre} /> : <span className="suave">no está enlazada</span>) },
+        { titulo: 'Donante (FIV)', valor: (x) => (x.donante ? textoAnimal(x.donante) : esDeTransferencia(x) ? x.donanteTxt || 'Falta la donante' : ''), celda: (x) => (x.donante ? <ChipAnimal a={x.donante} /> : esDeTransferencia(x) ? <span className={x.donanteTxt ? '' : 'rojo-txt'}>{x.donanteTxt || 'Falta la donante'}</span> : '') },
+        { titulo: 'Registro de la madre', valor: (x) => registroMadreGenetica(x), clase: (x) => (registroMadreGenetica(x) === 'Falta la donante' ? 'resultado mal' : '') },
         { titulo: 'Padre', valor: (x) => (x.padre ? toros.texto(x.padre) : '') },
         { titulo: 'Trabajo reproductivo', valor: (x) => x.metodo || 'Sin dato', celda: (x) => (x.metodo ? <MarcaMetodo m={x.metodo} /> : <span className="suave">Sin dato</span>) },
         { titulo: 'Trabajo', valor: (x) => x.trabajo },
