@@ -27,6 +27,8 @@ import { textoEtapa } from '../../../packages/reglas/src/protocolo.ts';
 import { animalesEnFecha, faltasDeJornada, textoHace } from '../../../packages/reglas/src/asistencias.ts';
 import { useCambiosTropa, usePresencias } from '../../datos/asistencias.ts';
 import FaltanJornada from './FaltanJornada.tsx';
+import { activosDe, otrosProtocolos, textoPertenece } from '../../datos/protocolosActivos.ts';
+import { textoProtocoloActivo } from '../../../packages/reglas/src/protocolo.ts';
 
 interface Props {
   datos: Datos;
@@ -77,10 +79,10 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
             datos: excelLista([
               {
                 nombre: 'Pasadas',
-                titulos: ['Hora', 'Calificación', 'Peso (kg)', 'Condición corporal', 'No se trabajó (motivo)', 'Nota', 'Observación', 'Fuera de lista', 'Leído por'],
+                titulos: ['Hora', 'Calificación', 'Peso (kg)', 'Condición corporal', 'No se trabajó (motivo)', 'Nota', 'Observación', 'Fuera de lista', 'Leído por', 'Qué se cargó', 'Protocolo activo'],
                 filas: suyas.map((p) => ({
                   a: porId.get(p.animalId),
-                  resto: [p.hora, p.datos.calif ?? '', p.datos.peso ?? '', p.datos.cc ?? '', p.datos.noTrab && !p.datos.noTrab.refugo ? p.datos.noTrab.motivo : p.datos.noTrab?.refugo ? `${p.datos.calif ?? 'Refugo'}: ${p.datos.noTrab.motivo}` : '', p.datos.nota, p.datos.obs ?? '', p.datos.fueraDeLista ? 'Sí' : '', p.datos.por],
+                  resto: [p.hora, p.datos.calif ?? '', p.datos.peso ?? '', p.datos.cc ?? '', p.datos.noTrab && !p.datos.noTrab.refugo ? p.datos.noTrab.motivo : p.datos.noTrab?.refugo ? `${p.datos.calif ?? 'Refugo'}: ${p.datos.noTrab.motivo}` : '', p.datos.nota, p.datos.obs ?? '', p.datos.fueraDeLista ? 'Sí' : '', p.datos.por, cargadoEn(datos, j, p), protocoloActivoTxt(datos, p.animalId)],
                 })),
               },
               {
@@ -186,7 +188,7 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
         </div>
       )}
 
-      <Asistentes suyas={suyas} porId={porId} j={j} />
+      <Asistentes suyas={suyas} porId={porId} j={j} datos={datos} />
 
       {/* v0.9.22: la lista por tropa sin números negativos y quiénes faltan (de la lista y de las otras tropas que vinieron) */}
       <FaltanJornada datos={datos} j={j} animalesDia={animalesDia} cambios={cambios} />
@@ -203,7 +205,8 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
           { titulo: 'Motivo', valor: (p) => (p.datos.noTrab?.refugo ? p.datos.noTrab.motivo : '') },
           { titulo: 'Peso', num: true, valor: (p) => p.datos.peso, celda: (p) => (p.datos.peso === null ? '' : num(p.datos.peso, 1).replace(',0', '') + ' kg') },
           { titulo: 'CC', num: true, valor: (p) => p.datos.cc, celda: (p) => (p.datos.cc === null ? '' : num(p.datos.cc, 1).replace(',0', '')) },
-          { titulo: 'Qué se cargó', valor: (p) => resumenPasada(p.datos) },
+          { titulo: 'Qué se cargó', valor: (p) => cargadoEn(datos, j, p) },
+          { titulo: 'Protocolo activo', valor: (p) => protocoloActivoTxt(datos, p.animalId) },
           { titulo: 'Nota', valor: (p) => p.datos.nota },
           { titulo: '', sinFiltro: true, valor: () => '', celda: (p) => <button className="boton chico" onClick={() => anular(p.id)}>Anular</button> },
         ]} />
@@ -213,11 +216,29 @@ export default function Avance({ datos, jornada: j, recargar, irManga, volver }:
 }
 
 /**
+ * Lo que se cargó en una pasada. La que no se trabajó porque no era de la lista (o del día) y sigue en otro protocolo
+ * activo dice a cuál pertenece: «No se trabajó: Pertenece al protocolo FIV N°11 (FERTILIZA)» (pedido del 25/11/2026).
+ */
+export function cargadoEn(datos: Datos, j: Jornada, p: Pasada): string {
+  const nt = p.datos.noTrab;
+  if (!pasadaTrabajada(p, j) && (!nt || (!nt.escapo && !nt.refugo && /^No (es|aplica)/i.test(nt.motivo)))) {
+    const otros = otrosProtocolos(datos, p.animalId, j.campanaId);
+    if (otros.length) return 'No se trabajó: ' + textoPertenece(otros, datos.hoy).replace(/^p/, 'P');
+  }
+  return resumenPasada(p.datos);
+}
+
+/** Los protocolos activos del animal, en palabras (columna «Protocolo activo»). */
+export function protocoloActivoTxt(datos: Datos, animalId: string): string {
+  return (activosDe(datos).get(animalId) ?? []).map((x) => textoProtocoloActivo(x, datos.hoy)).join(' | ');
+}
+
+/**
  * Asistentes (v0.9.8): todos los que pasaron, por tropa (su tropa o la tropa a la que van si se dividió), con un horario
  * libre (desde – hasta, escrito a mano) para saber cuántos se trabajaron en la mañana y cuántos en la tarde, y la lista
  * filtrable por tropa, trabajadas o no, y por cada columna (▾).
  */
-function Asistentes({ suyas, porId, j }: { suyas: Pasada[]; porId: Map<string, Animal>; j: Jornada }) {
+function Asistentes({ suyas, porId, j, datos }: { suyas: Pasada[]; porId: Map<string, Animal>; j: Jornada; datos: Datos }) {
   const [desdeTxt, setDesdeTxt] = useState('');
   const [hastaTxt, setHastaTxt] = useState('');
   const [agrupar, setAgrupar] = useState<'tropa' | 'destino'>('tropa');
@@ -303,7 +324,7 @@ function Asistentes({ suyas, porId, j }: { suyas: Pasada[]; porId: Map<string, A
         </div>
         <BotonExcel texto={`Excel de estos ${num(lista.length)}`} armar={() => ({
           nombre: nombreArchivo(`${j.nombre} asistentes`, j.fecha),
-          datos: excelLista([{ nombre: 'Asistentes', titulos: ['Hora', 'Tropa', 'Va a', 'Trabajada', 'Qué se cargó'], filas: lista.map((p) => ({ a: porId.get(p.animalId), resto: [p.hora.slice(0, 5), porId.get(p.animalId)?.lote ?? '', p.datos.tropa ?? '', trab(p) ? 'Sí' : 'No', resumenPasada(p.datos)] })) }]),
+          datos: excelLista([{ nombre: 'Asistentes', titulos: ['Hora', 'Tropa', 'Va a', 'Trabajada', 'Qué se cargó', 'Protocolo activo'], filas: lista.map((p) => ({ a: porId.get(p.animalId), resto: [p.hora.slice(0, 5), porId.get(p.animalId)?.lote ?? '', p.datos.tropa ?? '', trab(p) ? 'Sí' : 'No', cargadoEn(datos, j, p), protocoloActivoTxt(datos, p.animalId)] })) }]),
         })} />
       </div>
       <TablaDatos filas={[...lista].reverse()} clave={(p) => p.id} vacio="Nadie con esos filtros." alto="420px" animal={(p) => porId.get(p.animalId)} columnas={[
@@ -313,7 +334,8 @@ function Asistentes({ suyas, porId, j }: { suyas: Pasada[]; porId: Map<string, A
         { titulo: 'Va a', valor: (p) => p.datos.tropa ?? '' },
         { titulo: 'Trabajada', valor: (p) => (trab(p) ? 'Sí' : 'No'), clase: (p) => (trab(p) ? 'resultado ok' : 'resultado falta') },
         { titulo: 'Diagnóstico', valor: (p) => p.datos.diag?.resultado ?? '' },
-        { titulo: 'Qué se cargó', valor: (p) => resumenPasada(p.datos) },
+        { titulo: 'Qué se cargó', valor: (p) => cargadoEn(datos, j, p) },
+        { titulo: 'Protocolo activo', valor: (p) => protocoloActivoTxt(datos, p.animalId) },
       ]} />
     </div>
   );

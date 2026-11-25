@@ -1699,3 +1699,21 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   cada uno».
 - Comunicaciones de nacimiento: debajo de las camadas, «Terneros <raza> que no van a ASOCEBÚ (N)» con «Ver cuáles y por
   qué» (ternero, nació, padre, madre, por qué no va; sin los ya comunicados ni los del archivo de terneros).
+
+## Protocolo activo de cada animal y madre repetida (25/11/2026; v0.9.44)
+- Pedido del dueño: las FIV N°10 (transferencia hoy, 89 vacas) y N°11 (mañana, 53) se mezclaron en la tropa; antes de
+  trabajar las separan en la manga. `protocolosActivos` (protocolo.ts, con prueba): por animal, las campañas abiertas con
+  protocolo en que sigue = entró (trabajada) en su Día 0, no salió (`fueraDelProtocolo`: faltó o se pasó a otro), no se
+  sirvió ni quedó sin servir el día del servicio y ese día no pasó; o es de la lista de la campaña, no se refugó y hay un
+  Día 0 por delante. Con `proximo` (el próximo día que le toca). `src/datos/protocolosActivos.ts` (`activosDe` con caché,
+  `otrosProtocolos`, `textoPertenece`).
+- AVANCE: la pasada no trabajada (sin «no trabajar» o con uno automático «No es de…»/«No aplica…») de un animal que sigue
+  en otro protocolo dice «No se trabajó: Pertenece al protocolo FIV N°11 (FERTILIZA)» en «Qué se cargó» (`cargadoEn`;
+  filtrable con ▾) y columna nueva «Protocolo activo» (también en el Excel de la jornada y de asistentes).
+- Manga: loseta «Protocolo activo · Transferencia hoy» (en rojo «¡Es de otro protocolo! · Transferencia mañana (…)» si
+  no es el de la jornada); la banda y el motivo de «no es de este día» dicen «pertenece al protocolo …» antes que el
+  porqué de siempre; la línea del protocolo de la vaca muestra el suyo (`LineaProtocolo prefiere`). La que salió del
+  protocolo por faltar no se muestra como parte de él.
+- NACIMIENTOS › Registrar parto: aviso «Esta vaca ya tiene un hijo anotado de menos de 11 meses» (`hijosRecientes`,
+  `DIAS_ENTRE_PARTOS` 335; crías del inventario y partos de la app) en la lista para elegir la madre y en el formulario
+  (contra la fecha del parto escrita o hoy).

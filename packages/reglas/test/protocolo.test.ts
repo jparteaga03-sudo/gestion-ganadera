@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { EvProt } from '../src/protocolo.ts';
 import {
   PLANTILLAS, claveEtapa, compararDias, diaParaHoy, diasDePlantilla, embudoGrupos, eventosProtocoloManga, grupoDeDetalle, listaDelDia,
-  porQueNoEsDelDia, protocoloDesdeExcel, situacionesDia0,
+  porQueNoEsDelDia, protocoloDesdeExcel, protocolosActivos, situacionesDia0, textoProtocoloActivo,
 } from '../src/protocolo.ts';
 import type { Pasada } from '../src/jornada.ts';
 import type { DiaPlan } from '../src/tipoTrabajo.ts';
@@ -307,4 +307,27 @@ test('17/11/2026: la que entra al Día 0 de otro protocolo pocos días después 
   assert.equal(f.get('v')!.motivo, 'otroProtocolo');
   assert.equal(f.get('v')!.destino, 'IATF B');
   assert.equal(evA.filter((e) => e.resultado === 'No asistió').length, 0, 'v no «no asistió» al Día 6 de A: se pasó a B');
+});
+
+// 25/11/2026: en qué protocolo sigue cada animal (dos FIV mezcladas)
+const diaPA = (fecha: string, etapa: string, tipo: any, grupo = '') => ({ fecha, detalle: '', trabajos: [], prot: { etapa, tipo, grupo } });
+const campPA = (id: string, nombre: string, prog: string, d0: string, tr: string) => ({ id, nombre, estado: 'abierta', plan: { protocolo: { tipo: 'FIV' as const, programa: prog, deExcel: false, grupos: [{ nombre: '', dia0: d0 }] }, dias: [diaPA(d0, 'Día 0', 'dia0'), diaPA(tr, 'Transferencia (Día 17)', 'transferencia')] } });
+const evPA = (animal: string, programa: string, titulo: string, resultado: string, fecha: string, tipo = 'protocolo') => ({ id: animal + titulo + fecha, animal, programa, tipo, titulo, resultado, detalle: '', fecha, toro: '', vieneDe: null });
+test('protocolosActivos: sigue en su protocolo hasta el servicio; sin las que salieron ni las servidas', () => {
+  const c = [campPA('a', 'FIV 10', 'FIV 10', '2026-11-08', '2026-11-25'), campPA('b', 'FIV 11', 'FIV 11', '2026-11-09', '2026-11-26')];
+  const m = [{ campanaId: 'a', animalId: 'v1' }, { campanaId: 'a', animalId: 'v2' }, { campanaId: 'a', animalId: 'v3' }, { campanaId: 'b', animalId: 'v4' }];
+  const evs = [
+    evPA('v1', 'FIV 10', 'FIV 10 · Día 0', 'Trabajada', '2026-11-08'),
+    evPA('v2', 'FIV 11', 'FIV 11 · Día 0', 'Trabajada', '2026-11-09'),
+    evPA('v3', 'FIV 10', 'FIV 10 · Día 0', 'Trabajada', '2026-11-08'),
+    evPA('v3', 'FIV 10', 'FIV 10 · Día 6', 'No asistió', '2026-11-14'),
+    evPA('v4', 'FIV 11', 'FIV 11 · Día 0', 'Trabajada', '2026-11-09'),
+    evPA('v4', 'FIV 11', 'x', '', '2026-11-26', 'transferencia'),
+  ];
+  const r = protocolosActivos(c, m, evs, '2026-11-25');
+  assert.equal(textoProtocoloActivo(r.get('v2')![0], '2026-11-25'), 'FIV 11 · Transferencia (Día 17) el 26/11/2026 (mañana)');
+  assert.equal(r.get('v1')?.[0].nombre, 'FIV 10');
+  assert.equal(r.get('v2')?.[0].nombre, 'FIV 11');
+  assert.equal(r.get('v3'), undefined);
+  assert.equal(r.get('v4'), undefined);
 });

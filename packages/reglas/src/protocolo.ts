@@ -789,3 +789,90 @@ export function embudoGrupos(dias: DiaPlan[], evs: EvProt[], programa: string, c
 
 /** ¿Este evento del Excel lo reemplaza uno de la manga? (mismo animal, trabajo, etapa y grupo). */
 export const claveEvento = (e: EvProt): string => `${e.animal}|${e.programa}|${etiquetaDia(e)}|${e.tipo === 'preservicio' ? '' : grupoDeDetalle(e.detalle)}`;
+
+// ---------------------------------------------------------------- protocolo activo de cada animal (25/11/2026)
+
+/** Un protocolo (campaña abierta de IATF o FIV) en el que el animal sigue. */
+export interface ProtocoloActivo {
+  campanaId: string;
+  /** Nombre de la campaña («FIV N°11 (FERTILIZA)»). */
+  nombre: string;
+  tipo: 'IATF' | 'FIV';
+  programa: string;
+  /** Su grupo («Grupo 2 (azul)»); vacío si el protocolo tiene un solo grupo o todavía no pasó por su Día 0. */
+  grupo: string;
+  /** El próximo día que le toca (hoy o después). */
+  proximo: { etapa: string; fecha: Fecha } | null;
+  /** Todavía no pasó por el Día 0: es de la lista de la campaña. */
+  antesDelDia0: boolean;
+}
+
+/**
+ * Los protocolos en los que sigue cada animal (pedido del 25/11/2026: dos FIV mezcladas, separar en la manga las de hoy
+ * de las de mañana). Sigue en uno si la campaña está abierta y:
+ * - entró (trabajada) en su Día 0, no salió (faltó a un día o se pasó a otro protocolo), todavía no se sirvió ni se dejó
+ *   sin servir y el día del servicio de su grupo no pasó; o
+ * - es de la lista de la campaña, no se refugó y todavía hay un Día 0 por delante.
+ */
+export function protocolosActivos(
+  campanas: (CampanaProt & { nombre: string; estado: string })[],
+  miembros: { campanaId: string; animalId: string }[],
+  eventos: EvProt[],
+  hoy: Fecha,
+): Map<string, ProtocoloActivo[]> {
+  const out = new Map<string, ProtocoloActivo[]>();
+  const porProg = new Map<string, EvProt[]>();
+  for (const e of eventos) { const l = porProg.get(e.programa); if (l) l.push(e); else porProg.set(e.programa, [e]); }
+  const porCampana = new Map<string, string[]>();
+  for (const m of miembros) { const l = porCampana.get(m.campanaId); if (l) l.push(m.animalId); else porCampana.set(m.campanaId, [m.animalId]); }
+  for (const c of campanas) {
+    const prot = c.plan?.protocolo;
+    if (c.estado !== 'abierta' || !prot) continue;
+    const dias = ordenarDias((c.plan?.dias ?? []).filter((d) => d.prot));
+    if (!dias.some((d) => d.fecha >= hoy)) continue; // ya terminó
+    const evs = porProg.get(prot.programa) ?? [];
+    const sit = situacionesDia0(evs, prot.programa);
+    const fuera = fueraDelProtocolo(evs, sit);
+    const varios = prot.grupos.length > 1;
+    const servidas = new Set<string>();
+    for (const e of evs) {
+      if (esServicioEv(e)) servidas.add(e.animal);
+      // el día del servicio vino y no se sirvió (no inseminada, refugo en la transferencia): terminó
+      else if (e.tipo === 'protocolo' && (etiquetaDia(e) === 'Inseminación' || etiquetaDia(e) === 'Transferencia') && e.resultado !== NO_ASISTIO) servidas.add(e.animal);
+    }
+    const diasDe = (g: string) => dias.filter((d) => d.prot!.tipo === 'preservicio' || !d.prot!.grupo || !varios || d.prot!.grupo === g);
+    const d0Pendientes = dias.filter((d) => d.prot!.tipo === 'dia0' && d.fecha >= hoy);
+    for (const a of new Set(miembrosDelProtocolo(porCampana.get(c.id) ?? [], sit))) {
+      const s = sit.get(a);
+      let grupo = '';
+      let proximo: DiaPlan | undefined;
+      if (s?.resultado === TRABAJADA) {
+        if (salio(fuera.get(a), hoy) || servidas.has(a)) continue;
+        grupo = varios ? s.grupo : '';
+        const ds = diasDe(s.grupo);
+        const serv = ds.find((d) => d.prot!.tipo === 'inseminacion' || d.prot!.tipo === 'transferencia');
+        if (serv && serv.fecha < hoy) continue;
+        proximo = ds.find((d) => d.fecha >= hoy && d.prot!.tipo !== 'dia0');
+        if (!proximo) continue;
+      } else {
+        if (s?.resultado === REFUGADA || !d0Pendientes.length) continue;
+        proximo = dias.find((d) => d.fecha >= hoy && (d.prot!.tipo === 'dia0' || d.prot!.tipo === 'preservicio'));
+      }
+      const x: ProtocoloActivo = {
+        campanaId: c.id, nombre: c.nombre, tipo: prot.tipo, programa: prot.programa, grupo,
+        proximo: proximo ? { etapa: textoEtapa(proximo.prot!), fecha: proximo.fecha } : null, antesDelDia0: s?.resultado !== TRABAJADA,
+      };
+      const l = out.get(a);
+      if (l) l.push(x); else out.set(a, [x]);
+    }
+  }
+  for (const l of out.values()) l.sort((a, b) => (a.proximo?.fecha ?? '9').localeCompare(b.proximo?.fecha ?? '9'));
+  return out;
+}
+
+/** «FIV N°11 (FERTILIZA) · Grupo 1 · Transferencia el 26/11/2026 (mañana)». */
+export function textoProtocoloActivo(p: ProtocoloActivo, hoy: Fecha): string {
+  const cuando = (f: Fecha) => (f === hoy ? 'hoy' : f === sumarDias(hoy, 1) ? 'mañana' : '');
+  const prox = p.proximo ? `${p.grupo ? p.proximo.etapa.replace(` · ${p.grupo}`, '') : p.proximo.etapa} el ${fmt(p.proximo.fecha)}${cuando(p.proximo.fecha) ? ` (${cuando(p.proximo.fecha)})` : ''}` : '';
+  return [p.nombre, p.grupo, prox].filter(Boolean).join(' · ');
+}

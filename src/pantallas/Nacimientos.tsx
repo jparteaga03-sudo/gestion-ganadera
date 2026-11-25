@@ -9,8 +9,9 @@ import { RAZAS_APP, funcionesSugeridas, identificacionDe, leerFecha, tipoRegistr
 import { claveRegistro, esLoteLecheria, indiceFamilia } from '../../packages/reglas/src/familia.ts';
 import type { CriaForm, CriaParto, Parto } from '../../packages/reglas/src/nacimientos.ts';
 import {
-  PARTO_SIN_VIVAS, TIPOS_PARTO, categoriaTrasParto, leerPeso, numeroPartos, propuestaDelServicio, quedaAlPie, revisarParto,
+  PARTO_SIN_VIVAS, TIPOS_PARTO, categoriaTrasParto, hijosRecientes, leerPeso, numeroPartos, propuestaDelServicio, quedaAlPie, revisarParto,
 } from '../../packages/reglas/src/nacimientos.ts';
+import type { HijoAnotado } from '../../packages/reglas/src/nacimientos.ts';
 import { fmt, mayusculaInicial } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import * as api from '../datos/api.ts';
@@ -118,6 +119,46 @@ export default function Nacimientos({ datos, ir, recargar, vistaInicial }: Props
   );
 }
 
+// ---------------------------------------------------------------- madre repetida (25/11/2026)
+
+let familiaCache: { animales: Animal[]; f: ReturnType<typeof indiceFamilia> } | null = null;
+const familiaDe = (animales: Animal[]) => {
+  if (familiaCache?.animales !== animales) familiaCache = { animales, f: indiceFamilia(animales) };
+  return familiaCache.f;
+};
+
+/** Los hijos que ya tiene la vaca: crías del inventario o de la app (madre o receptora) y partos registrados. */
+function hijosDe(datos: Datos, madreId: string): HijoAnotado[] {
+  const porId = new Map(datos.animales.map((a) => [a.id, a]));
+  const texto = (a: Animal) => (a.ternero ? `ternero ${a.ternero}` : identificacionDe(a));
+  const out: HijoAnotado[] = [];
+  for (const id of familiaDe(datos.animales).hijosParidos.get(madreId) ?? []) {
+    const a = porId.get(id);
+    if (a?.nacimiento) out.push({ id, texto: texto(a), fecha: a.nacimiento });
+  }
+  for (const p of datos.partos) {
+    if (p.madreId !== madreId || p.tipo === 'Aborto') continue;
+    p.crias.forEach((c, i) => {
+      const a = c.animalId ? porId.get(c.animalId) : undefined;
+      out.push({ id: c.animalId || `${p.id}|${i}`, texto: a ? texto(a) : c.ternero ? `ternero ${c.ternero}` : c.viva ? 'cría sin número' : 'cría muerta', fecha: p.fecha });
+    });
+  }
+  return out;
+}
+
+/** Aviso: esta vaca ya tiene un hijo de menos de 11 meses (una de las dos crías tiene mal la madre, o el parto ya está). */
+function AvisoMadreRepetida({ lista, compacto, conFecha }: { lista: ReturnType<typeof hijosRecientes>; compacto?: boolean; /** Se compara con la fecha del parto escrita (si no, con hoy). */ conFecha?: boolean }) {
+  if (!lista.length) return null;
+  const t = lista.map((h) => `${h.texto} (nació el ${fmt(h.fecha)}${!conFecha ? `, hace ${num(h.dias)} ${h.dias === 1 ? 'día' : 'días'}` : h.dias ? `, ${num(h.dias)} ${h.dias === 1 ? 'día' : 'días'} de diferencia con este parto` : ', el mismo día de este parto'})`).join('; ');
+  if (compacto) return <span className="rojo-txt" style={{ fontSize: 12 }}>⚠ Ya tiene hijo de menos de 11 meses: {t}</span>;
+  return (
+    <div className="aviso-madre-repetida" role="alert" style={{ border: '2px solid #C98A12', background: '#FFF8E6', borderRadius: 10, padding: '10px 14px', color: '#7A4B00' }}>
+      <strong>⚠ Esta vaca ya tiene {lista.length === 1 ? 'un hijo anotado' : `${num(lista.length)} hijos anotados`} de menos de 11 meses: {t}.</strong>
+      <div style={{ marginTop: 4 }}>Una vaca no pare dos veces en 11 meses. Revisa que sea la madre correcta (puede que el otro ternero tenga mal la madre) o que este parto no esté ya registrado{lista.some((h) => h.dias <= 2) ? '; si son mellizos, regístralos juntos en un solo parto («Mellizos»)' : ''}.</div>
+    </div>
+  );
+}
+
 function ElegirMadre({ datos, elegir }: { datos: Datos; elegir: (id: string) => void }) {
   const [q, setQ] = useState('');
   const lista = useMemo(() => {
@@ -133,7 +174,7 @@ function ElegirMadre({ datos, elegir }: { datos: Datos; elegir: (id: string) => 
         {lista.map((a) => (
           <button key={a.id} onClick={() => elegir(a.id)}>
             <ChipAnimal a={a} sinLapiz />
-            <span className="suave" style={{ textAlign: 'right' }}>{a.raza} · {a.categoria}<br />{a.estadoRepro || 'sin estado'}{a.partoProbable ? ` · Parto ${fmt(a.partoProbable)}` : ''}</span>
+            <span className="suave" style={{ textAlign: 'right' }}>{a.raza} · {a.categoria}<br />{a.estadoRepro || 'sin estado'}{a.partoProbable ? ` · Parto ${fmt(a.partoProbable)}` : ''}<br /><AvisoMadreRepetida compacto lista={hijosRecientes(hijosDe(datos, a.id), datos.hoy)} /></span>
           </button>
         ))}
       </div>
@@ -150,6 +191,8 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
   // Mientras está en blanco, lo propuesto sale de la preñez de la vaca (su parto probable, si ya pasó)
   const [fechaTxt, setFechaTxt] = useState('');
   const fecha = (() => { const f = leerFecha(fechaTxt); return f && f !== 'error' ? f : null; })();
+  // 25/11/2026: madre repetida: la vaca ya tiene un hijo de menos de 11 meses (contra la fecha del parto, o hoy)
+  const recientes = useMemo(() => hijosRecientes(hijosDe(datos, madre.id), fecha ?? hoy), [datos.animales, datos.partos, madre.id, fecha, hoy]);
   const referencia = fecha ?? (madre.partoProbable && madre.partoProbable <= hoy ? madre.partoProbable : hoy);
   const prop = useMemo(() => propuestaDelServicio(servicios, referencia), [servicios, referencia]);
   const donanteAnimal = useMemo(() => (prop.donante ? datos.animales.find((a) => [a.rgn, a.rgd, a.la, a.areteA].filter(Boolean).some((r) => claveRegistro(r) === claveRegistro(prop.donante))) : undefined), [prop.donante, datos.animales]);
@@ -264,6 +307,7 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
         </div>
         <button className="boton chico" onClick={cambiarMadre}>Cambiar de madre</button>
       </div>
+      <AvisoMadreRepetida lista={recientes} conFecha={!!fecha} />
 
       <div className="rejilla-editar">
         <label className="campo-editar"><span className="k">Fecha del parto</span><input type="text" autoFocus value={fechaTxt} onChange={(e) => setFechaTxt(e.currentTarget.value)} placeholder="dd/mm/aaaa (el día que parió)" aria-label="Fecha del parto" style={!fechaTxt.trim() ? { borderColor: '#C98A12', background: '#FFF8E6' } : undefined} />

@@ -328,3 +328,25 @@ export function opcionesDe<R extends PartoPendiente<unknown>>(l: R[], campo: (x:
 
 /** Lo que va en la columna «Tipo de cría» de la planilla: FIV e IATF llevan identificaciones distintas. */
 export const tipoCria = (metodo: string) => (metodo === 'FIV' ? 'FIV (ternero de receptora)' : metodo === 'TE' ? 'TE' : metodo === 'IATF' ? 'IATF' : metodo === 'IA' ? 'IA' : metodo === 'MN' ? 'Monta natural' : 'Sin servicio anotado');
+
+/** Un hijo que ya tiene la vaca (para avisar de una madre repetida). */
+export interface HijoAnotado { id: string; texto: string; fecha: Fecha }
+
+/** 11 meses: una vaca no pare dos veces en menos (pedido del 25/11/2026). */
+export const DIAS_ENTRE_PARTOS = 335;
+
+/**
+ * Los hijos de la vaca nacidos a menos de 11 meses de `ref` (la fecha del parto que se registra, o hoy): si se elige esa
+ * vaca como madre, uno de los dos terneros tiene mal la madre (o el parto ya está anotado).
+ */
+export function hijosRecientes(hijos: HijoAnotado[], ref: Fecha, dias = DIAS_ENTRE_PARTOS): (HijoAnotado & { dias: number })[] {
+  const vistos = new Set<string>();
+  const out: (HijoAnotado & { dias: number })[] = [];
+  for (const h of [...hijos].sort((a, b) => b.fecha.localeCompare(a.fecha))) {
+    if (vistos.has(h.id)) continue;
+    vistos.add(h.id);
+    const d = Math.abs(diasEntre(h.fecha, ref));
+    if (d < dias) out.push({ ...h, dias: d });
+  }
+  return out;
+}

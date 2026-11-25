@@ -240,7 +240,7 @@ export function estadoAsocebu(a: Animal, registros: RegistroAsocebuBD[], revisad
  * su Día 0) en gris punteado. Al pasar el mouse por un punto se ve lo que pasó ese día. Verde trabajada, gris vino sin
  * aplicar, rojo refugo o vacía, ámbar se pasó, hueco no asistió, azul preñada.
  */
-export function LineaProtocolo({ eventos, hoy, plan }: { eventos: EventoRepro[]; hoy?: string; /** El plan del protocolo que se sigue en la manga (sus días y pre-servicios). */ plan?: { programa: string; dias: DiaPlan[] } | null }) {
+export function LineaProtocolo({ eventos, hoy, plan, prefiere }: { eventos: EventoRepro[]; hoy?: string; /** El plan del protocolo que se sigue en la manga (sus días y pre-servicios). */ plan?: { programa: string; dias: DiaPlan[] } | null; /** 25/11/2026: el protocolo activo de la vaca (si no es el de la jornada), se muestra ese. */ prefiere?: string }) {
   // lo de la manga de hoy (la inseminación de esta jornada) se suma al protocolo en que está la vaca, no lo reemplaza
   const deHoy = eventos.filter((e) => e.id.startsWith('manga-') && !!hoy && e.fecha === hoy);
   const porPrograma = new Map<string, EventoRepro[]>();
@@ -250,7 +250,7 @@ export function LineaProtocolo({ eventos, hoy, plan }: { eventos: EventoRepro[];
   const progs = [...porPrograma.entries()].filter(([, l]) => esProt(l))
     .sort((x, y) => (Math.max(...y[1].map((e) => Date.parse(e.fecha!))) - Math.max(...x[1].map((e) => Date.parse(e.fecha!)))));
   if (!progs.length) return null;
-  const [nombre, evs0] = progs[0];
+  const [nombre, evs0] = progs.find(([n]) => n === prefiere) ?? progs[0];
   const evs1 = [...evs0, ...deHoy];
   // v0.9.15: solo lo del grupo de la vaca (el Día 0 donde entró o se refugó): el «vino sin aplicar» en el Día 0 de otro
   // grupo y los días de otros grupos no se mezclan con los suyos; y un solo punto por etapa (el último)

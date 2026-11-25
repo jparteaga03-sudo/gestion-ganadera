@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { categoriaTrasParto, numeroPartos, leerPeso, nacidosPorMes, partosEsperados, pesoNacerPorRazaSexo, propuestaDelServicio, quedaAlPie, revisarParto } from '../src/nacimientos.ts';
+import { categoriaTrasParto, hijosRecientes, numeroPartos, leerPeso, nacidosPorMes, partosEsperados, pesoNacerPorRazaSexo, propuestaDelServicio, quedaAlPie, revisarParto } from '../src/nacimientos.ts';
 import { pesoNacer } from '../src/importador.ts';
 
 const cria = (x: Partial<{ ternero: string; eid: string; sexo: string; peso: string; viva: boolean; raza: string }> = {}) =>
@@ -76,4 +76,13 @@ test('número de partos sin contar dos veces el mismo', () => {
 test('25/11/2026: una FIV que pare 297 días después de la transferencia sigue siendo de ese embrión', () => {
   const s = [{ tipo: 'transferencia', fecha: '2026-02-01', toro: 'El Criador', donante: 'SAUS-M143', razaEsperada: 'Gyr' }];
   assert.deepEqual(propuestaDelServicio(s, '2026-11-25'), { padre: 'El Criador', metodo: 'FIV', donante: 'SAUS-M143', fecha: '2026-02-01', raza: 'Gyr' });
+});
+
+test('hijosRecientes: avisa del hijo de menos de 11 meses (madre repetida, 25/11/2026)', () => {
+  const l = hijosRecientes([
+    { id: 'a', texto: 'ternero 331', fecha: '2026-11-13' },
+    { id: 'a', texto: 'ternero 331', fecha: '2026-11-13' },
+    { id: 'b', texto: 'ternero 12', fecha: '2025-10-01' },
+  ], '2026-11-06');
+  assert.deepEqual(l.map((h) => [h.texto, h.dias]), [['ternero 331', 7]]);
 });

@@ -22,7 +22,7 @@ import { terneroAlPie } from '../../../packages/reglas/src/familia.ts';
 import type { ClaseTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { nuevoTrabajo } from '../../../packages/reglas/src/tipoTrabajo.ts';
 import { ultimaPrueba } from '../../../packages/reglas/src/sanidad.ts';
-import { fmt, mayusculaInicial } from '../../../packages/reglas/src/texto.ts';
+import { fmt, mayusculaInicial, sumarDias } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import * as api from '../../datos/api.ts';
 import { ahoraLocal, datosCampanaCambio, datosJornadaCambio, datosPasada, nuevoId } from '../../datos/convertir.ts';
@@ -41,7 +41,8 @@ import MangaAsocebu from '../asocebu/MangaAsocebu.tsx';
 import { AvisosAlertaManga, BotonAlertaManga } from './AlertasManga.tsx';
 import type { TabHistorial } from './Historiales.tsx';
 import { PasoProtocolo, SelectorDiaManga, fueraDelPrograma, situacionDelPrograma } from './Protocolo.tsx';
-import { porQueNoEsDelDia, textoEtapa } from '../../../packages/reglas/src/protocolo.ts';
+import { porQueNoEsDelDia, textoEtapa, textoProtocoloActivo } from '../../../packages/reglas/src/protocolo.ts';
+import { activosDe, otrosProtocolos, textoPertenece } from '../../datos/protocolosActivos.ts';
 import { AvisoTerneroAlPie, LineaToroAsignado, BloqueCria, BloqueGestacion, LineaAspiracion, LineaGenealogia, LineaProtocolo, PanelHistorial, TABS_HISTORIAL, estadoAsocebu } from './Historiales.tsx';
 import type { Animal, EventoTrabajo } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
@@ -213,7 +214,9 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   useEffect(() => { if (!avisoDia) return; const t = setTimeout(() => setAvisoDia(''), 6000); return () => clearTimeout(t); }, [avisoDia]);
   // 17/11/2026: las que faltaron a un día anterior o se pasaron a otro protocolo ya no son de este
   const fueraProt = useMemo(() => (protJ && campana && sitProt ? fueraDelPrograma(datos, campana.plan!.protocolo!.programa, sitProt) : undefined), [protJ, campana, sitProt, datos.eventos]);
-  const noEsDelDia = (id: string) => (protJ && sitProt && campana ? porQueNoEsDelDia(id, protJ, deLaCampana, sitProt, campana.plan!.dias, fueraProt, j.fecha) : '');
+  // 25/11/2026: la que no es de este día pero sigue en otro protocolo activo dice a cuál pertenece (dos FIV mezcladas)
+  const perteneceA = (id: string) => textoPertenece(otrosProtocolos(datos, id, j.campanaId), datos.hoy, true);
+  const noEsDelDia = (id: string) => (protJ && sitProt && campana ? perteneceA(id) || porQueNoEsDelDia(id, protJ, deLaCampana, sitProt, campana.plan!.dias, fueraProt, j.fecha) : '');
   const toros = useMemo(() => indiceToros(datos.toros), [datos.toros]);
   /** Tropas para dividir: las del trabajo y las de la campaña. */
   const tropasManga = useMemo(() => [...new Set([...(dividir?.tropas ?? []), ...(campana?.tropas ?? [])])], [dividir, campana]);
@@ -404,7 +407,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
           ? { n: 'verde' as const, t: 'Turno de la tarde: anota la leche de la tarde', d: `Mañana ${fmtN(ya.datos.leche!.am)} L · Pasó a las ${ya.hora.slice(0, 5)}` }
           : deLaJornada
             ? { n: 'verde' as const, t: `Segunda lectura: es de esta jornada${reg ? ` · ${reg}` : ''}`, d: `N.º ${num(ya.orden)} de hoy · pasó a las ${ya.hora.slice(0, 5)} · estás viendo esa pasada` }
-            : { n: 'rojo' as const, t: `Segunda lectura: ${conBaja(a) ? `tiene baja (${a.estado.toLowerCase()})` : protJ ? noEsDelDia(a.id) || 'no está en la lista del día' : j.campanaId ? 'no es de la campaña' : `no es de esta jornada (tropa ${a.lote || 'sin tropa'})`}`, d: `N.º ${num(ya.orden)} de hoy · pasó a las ${ya.hora.slice(0, 5)}` });
+            : { n: 'rojo' as const, t: `Segunda lectura: ${conBaja(a) ? `tiene baja (${a.estado.toLowerCase()})` : protJ ? noEsDelDia(a.id) || 'no está en la lista del día' : j.campanaId ? 'no es de la campaña' : `no es de esta jornada (tropa ${a.lote || 'sin tropa'})`}${!protJ && perteneceA(a.id) ? ` · ${perteneceA(a.id)}` : ''}`, d: `N.º ${num(ya.orden)} de hoy · pasó a las ${ya.hora.slice(0, 5)}` });
         if (turnoTarde) { setTimeout(() => pmRef.current?.select(), 0); return; }
       }
       enfocarSiguiente('scan', cargasDe(trabajosDePasada(j, ya.datos)));
@@ -448,7 +451,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     setOpuTxt({ a: '', v: '' });
     const cuando = `N.º ${num(p.orden)} de hoy · ${p.hora.slice(0, 5)}`;
     if (conBaja(a)) setBanda({ n: 'rojo', t: `No aplica: tiene baja (${a.estado.toLowerCase()})`, d: cuando });
-    else if (!enLista(j, a)) setBanda({ n: 'rojo', t: protJ ? `No aplica hoy: ${noEsDelDia(a.id) || 'no está en la lista del día'}` : j.campanaId ? `No aplica: no es de la campaña (tropa ${a.lote || 'sin tropa'})` : `No aplica: es de otra tropa (${a.lote || 'sin tropa'})`, d: cuando });
+    else if (!enLista(j, a)) setBanda({ n: 'rojo', t: protJ ? `No aplica hoy: ${noEsDelDia(a.id) || 'no está en la lista del día'}` : (j.campanaId ? `No aplica: no es de la campaña (tropa ${a.lote || 'sin tropa'})` : `No aplica: es de otra tropa (${a.lote || 'sin tropa'})`) + (perteneceA(a.id) ? ` · ${perteneceA(a.id)}` : ''), d: cuando });
     else setBanda({ n: 'verde', t: cuando, d: `Nuevo animal: …${partesChip(a)[1]}` });
     sonar(conBaja(a) || !enLista(j, a) ? 'error' : 'nuevo');
     void guardar(p);
@@ -1016,6 +1019,17 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                     </span>
                   )}
                   {animal.estadoRepro && <span className="loseta" style={{ '--c': colorRepro(animal.estadoRepro) } as CSSProperties}><span className="k">Reproductivo{detallePendiente(animal, hoy) ? ` · ${detallePendiente(animal, hoy)}` : ''}</span><span className="v">{animal.estadoRepro === ESTADO_PENDIENTE ? 'PENDIENTE DE CONFIRMACIÓN' : animal.estadoRepro}</span></span>}
+                  {/* 25/11/2026: el protocolo activo en que sigue (en rojo si no es el de esta jornada) */}
+                  {(activosDe(datos).get(animal.id) ?? []).map((x) => {
+                    const otro = x.campanaId !== j.campanaId;
+                    const cuando = x.proximo ? `${x.proximo.etapa.replace(x.grupo ? ` · ${x.grupo}` : '', '').replace(/\s*\(D[ií]a \d+\)$/, '')} ${x.proximo.fecha === hoy ? 'hoy' : x.proximo.fecha === sumarDias(hoy, 1) ? `mañana (${fmt(x.proximo.fecha)})` : `el ${fmt(x.proximo.fecha)}`}` : '';
+                    return (
+                      <span key={x.campanaId} className={'loseta protocolo-activo' + (otro && (protJ || d.fueraDeLista) ? ' alerta' : '')} style={{ '--c': x.tipo === 'FIV' ? '#7C3AED' : '#0E7490' } as CSSProperties} title={textoProtocoloActivo(x, hoy)}>
+                        <span className="k">{otro && (protJ || d.fueraDeLista) ? '¡Es de otro protocolo!' : 'Protocolo activo'}{x.grupo ? ` · ${x.grupo}` : ''}{cuando ? ` · ${cuando}` : ''}</span>
+                        <span className="v">{x.nombre}</span>
+                      </span>
+                    );
+                  })}
                   {campana && destinos.get(animal.id) && <span className="loseta destino" style={{ '--c': colorTropa(destinos.get(animal.id)!, [...lotesTodos, ...campana.tropas]) } as CSSProperties}><span className="k">Va a la tropa</span><span className="v">{destinos.get(animal.id)}</span></span>}
                 </div>
                 {avisosAnimal(animal).length > 0 && (
@@ -1031,7 +1045,13 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                 {(() => { const t = terneroAlPie(animal, familia, porId); return t ? <AvisoTerneroAlPie t={t} pasoHoy={pasaronHoy.get(t.id)} destino={campana ? destinos.get(t.id) : undefined} /> : null; })()}
                 <VerExtras animal={animal} ver={j.actividades.ver} trabajos={elegibles} />
                 <BloqueGestacion a={animal} eventos={repro} trabajos={trabajosPor.get(animal.id) ?? []} hoy={j.fecha} diagHoy={d.diag ?? null} />
-                {esProtocolo && <LineaProtocolo eventos={repro} hoy={j.fecha} plan={campana?.plan?.protocolo ? { programa: campana.plan.protocolo.programa, dias: campana.plan.dias } : null} />}
+                {esProtocolo && (() => {
+                  // 25/11/2026: la vaca de otro protocolo activo ve la línea de ese protocolo (no la de esta jornada)
+                  const otro = otrosProtocolos(datos, animal.id, j.campanaId)[0];
+                  const c2 = otro && !(activosDe(datos).get(animal.id) ?? []).some((x) => x.campanaId === j.campanaId) ? datos.campanas.find((c) => c.id === otro.campanaId) : null;
+                  const pc = c2 ?? campana;
+                  return <LineaProtocolo eventos={repro} hoy={j.fecha} prefiere={c2?.plan?.protocolo?.programa} plan={pc?.plan?.protocolo ? { programa: pc.plan.protocolo.programa, dias: pc.plan.dias } : null} />;
+                })()}
                 <div className="botones-historial">
                   {TABS_HISTORIAL.map((t) => <button key={t.k} onClick={() => setHistorial(t.k)}>{t.t} <span className="ed">ver y editar</span></button>)}
                 </div>
