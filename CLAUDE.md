@@ -1665,3 +1665,14 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   del Excel también salen: se marcan con «Ya enviada» o «Marcar las N de la lista…».
 - **Nombre del toro (o cualquier dato sobre una raya) en el PDF**: si no entra, ocupa las casillas vacías de al lado y, si
   igual no entra, se achica la letra (script de `htmlDocumento`, `div.dato.n:not(.caja)`); nunca pisa el texto de al lado.
+
+## CDN y CDS FIV: receptora por su chip, sin padre no va, N.º de CDS solo (25/11/2026; v0.9.40)
+- La receptora va en la CDN (FIV / TE) y en la CDS FIV con los **últimos 4 números de su chip** (`identReceptora` en
+  asocebu.ts; sin chip, arete del chip perdido, lomo o registro).
+- **Un ternero sin padre conocido no va a ASOCEBÚ** (hacen falta padre y madre): `nacimientosParaCdn` toma el padre del
+  inventario o, si falta, el toro del servicio de su madre que lo dio; si igual no hay padre, queda fuera (`fuera`: «toro
+  desconocido»). Antes salía en ámbar con «falta el padre».
+- **El N.º de CDS de cada ternero se llena solo** cuando la CDS de su servicio está en la app (creada o marcada como ya
+  enviada con su N.º): la clave del servicio de la madre (`CDS|IA|…|fecha`, `CDS|FIV|<receptora>|<fecha>`) está en las
+  claves del documento (`cdsDeNacimiento`). Escrito a mano, se copia a las del mismo toro y día; en FIV, a todas las del
+  mismo trabajo. Probado con la base del dueño: FIV N.º 6 marcada como enviada con N.º 5 → los 5 terneros con «FIV-5».

@@ -87,6 +87,10 @@ export function razaAsocebu(raza: string): string {
 }
 
 /** Identificación que no cambia entre importaciones (para saber qué ya se comunicó). */
+/** 25/11/2026: la receptora va en los documentos con los últimos 4 números de su chip (si no tiene chip, su lomo o registro). */
+export const identReceptora = (a: Pick<AnimalAso, 'eid' | 'eid4' | 'lomo' | 'rgd' | 'la' | 'rgn' | 'ternero'>): string =>
+  (a.eid.replace(/\D/g, '').length >= 4 ? a.eid.replace(/\D/g, '').slice(-4) : '') || a.eid4 || a.lomo || a.rgd || a.la || a.rgn || a.ternero || '';
+
 export const identEstable = (a: Pick<AnimalAso, 'eid' | 'eid4' | 'ternero' | 'lomo' | 'rgd' | 'la' | 'rgn' | 'id'>): string =>
   a.eid || (a.eid4 ? '…' + a.eid4 : '') || (a.ternero ? 'T' + a.ternero : '') || (a.lomo ? 'L' + a.lomo : '') || a.rgd || a.la || a.rgn || a.id;
 
@@ -544,12 +548,14 @@ export function nacimientosParaCdn(
       raza = genetica ? razaAsocebu(genetica.raza) : '';
       problemas.push('Raza pendiente');
     }
-    if (!a.padre.trim()) problemas.push('falta el padre');
     const servs = madreId ? servPor.get(madreId) ?? [] : [];
-    // en la CDN el padre va tal como está en el inventario («EL CRIADOR», «DELTA EAO»): la regla de Carcaza es solo de la CDS
-    const padre = a.padre.trim();
-    const m = metodoConcepcion(a, donanteId, madreId, servs);
     const serv = servicioDelTernero(servs, a.nacimiento);
+    // en la CDN el padre va tal como está en el inventario («EL CRIADOR», «DELTA EAO»): la regla de Carcaza es solo de la CDS.
+    // Si el inventario no lo trae, el toro del servicio que lo dio. 25/11/2026: sin padre conocido NO va a ASOCEBÚ
+    // (para presentarlo hacen falta padre y madre)
+    const padre = a.padre.trim() || limpiarToro(serv?.toro ?? '').split(' / ').pop()!.trim();
+    if (!padre) { fuera?.(a.id, 'toro desconocido (sin padre no se presenta a ASOCEBÚ)'); continue; }
+    const m = metodoConcepcion(a, donanteId, madreId, servs);
     let metodo: MetodoCdn | '' = esFiv ? 'FIV' : m === 'IA' ? 'IA' : m === 'TE' ? 'TE' : serv ? (serv.tipo === 'transferencia' ? 'TE' : 'IA') : '';
     // camada: el servicio que corresponde al nacimiento; si no, el último trabajo de la madre antes del parto
     const ultimo = [...servs].filter((e) => e.fecha! < a.nacimiento!).sort((x, y) => x.fecha!.localeCompare(y.fecha!)).pop();
@@ -563,7 +569,7 @@ export function nacimientosParaCdn(
       clave, animalId: a.id, nacimiento: a.nacimiento, sexo: a.sexo, raza, metodo, padre, padreRgd: padre ? rgdToro(padre) : '',
       madreId: genetica?.id ?? '', madreTxt: genetica ? regTxt(genetica) || genetica.eid : a.donante.trim() || a.madreEid.trim() || a.madreLid.trim(),
       madreRgn: genetica?.rgn ?? '', madreRgd: genetica ? genetica.rgd || genetica.la || genetica.areteA : a.donante.trim(),
-      receptoraId: esFiv || metodo === 'TE' ? madre?.id ?? '' : '', receptoraTxt: esFiv || metodo === 'TE' ? (madre ? madre.lomo || regTxt(madre) || (madre.eid ? '…' + madre.eid.slice(-4) : '') : '') : '',
+      receptoraId: esFiv || metodo === 'TE' ? madre?.id ?? '' : '', receptoraTxt: esFiv || metodo === 'TE' ? (madre ? identReceptora(madre) : '') : '',
       rgn: a.rgn, areteA: a.areteA, trabajo,
       claveServicio: serv && claveCdsFiv(serv.id) ? claveCdsFiv(serv.id) : serv && madre ? `CDS|${serv.tipo === 'inseminacion' ? 'IA' : 'FIV'}|${identEstable(madre)}|${serv.fecha}` : '',
       problemas, muerto,

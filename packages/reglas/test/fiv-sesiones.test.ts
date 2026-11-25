@@ -39,7 +39,7 @@ test('la cría FIV de una sesión va a la CDN con su CDS FIV («FIV-5»), la don
   assert.equal(f.metodo, 'FIV');
   assert.equal(f.madreRgd, 'GYR-9001');
   assert.equal(f.madreRgn, 'REIG-901');
-  assert.equal(f.receptoraTxt, '8-810');
+  assert.equal(f.receptoraTxt, '2100', 'la receptora con los últimos 4 de su chip');
   assert.equal(f.trabajo, 'FIV de prueba');
   assert.equal(f.claveServicio, 'FIV|S1');
   assert.equal(cdsDeNacimiento(f.claveServicio, [{ tipo: 'CDS', metodo: 'FIV', raza: 'Gyr', numero: 5, claves: ['FIV|S1'] }]), 'FIV-5');

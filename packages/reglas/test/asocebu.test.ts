@@ -73,11 +73,11 @@ test('CDN: padre y madre con registro (en FIV, la donante); camada y plazo desde
   const todos = [madre, donante, receptora, t1, t2, t3, t4];
   const ev = [E({ id: 's1', animalId: 'm', fecha: '2026-03-19', toro: 'Carcaza', programa: 'IATF N.º 4' })];
   const n = nacimientosParaCdn(todos, ev, indiceFamilia(todos), () => '', new Set(), new Set());
-  // t3: madre comercial (sin registro) → no va; t4: falta el padre → va, marcado
-  assert.deepEqual(n.map((x) => [x.animalId, x.metodo, x.madreRgd, x.receptoraTxt, x.trabajo, x.problemas.join()]).sort(), [['t1', 'IA', 'REI-77', '', 'IATF N.º 4', ''], ['t2', 'FIV', 'AFSA-121', '300', '', ''], ['t4', 'IA', 'REI-77', '', 'IATF N.º 4', 'falta el padre']]);
+  // t3: madre comercial (sin registro) → no va; t4: sin padre conocido → no va (25/11/2026); la receptora, últimos 4 del chip
+  assert.deepEqual(n.map((x) => [x.animalId, x.metodo, x.madreRgd, x.receptoraTxt, x.trabajo, x.problemas.join()]).sort(), [['t1', 'IA', 'REI-77', '', 'IATF N.º 4', ''], ['t2', 'FIV', 'AFSA-121', '0443', '', '']]);
   assert.equal(n.find((x) => x.animalId === 't1')!.claveServicio, 'CDS|IA|982000456570441|2026-03-19');
   const g = agruparNacimientos(n, '2027-01-02');
-  assert.deepEqual(g.map((x) => [x.raza, x.metodo, x.filas.length, x.plazo.vence]).sort(), [['Gyr', 'FIV', 1, '2026-11-15'], ['Nelore', 'IA', 2, '2026-11-15']], 't4 (sin servicio en la ventana) va con el último trabajo de su madre');
+  assert.deepEqual(g.map((x) => [x.raza, x.metodo, x.filas.length, x.plazo.vence]).sort(), [['Gyr', 'FIV', 1, '2026-11-15'], ['Nelore', 'IA', 1, '2027-02-11']]);
   assert.equal(nacimientosParaCdn(todos, ev, indiceFamilia(todos), () => '', new Set(), new Set(['t1', 't2', 't4'])).length, 0, 'los que ya están en el archivo de ASOCEBÚ no salen');
 });
 
@@ -204,7 +204,8 @@ test('CDN: los 14 terneros de una IATF quedan todos (ninguno se pierde sin aviso
   assert.equal(n.length, 14, 'los 14 terneros están');
   const p = new Map(n.map((x) => [x.animalId, x.problemas.join(' · ')]));
   assert.equal(p.get('t0'), '', 'madre ambigua por los últimos 4: se resuelve con el servicio');
-  assert.equal(p.get('t3'), 'falta el padre');
+  assert.equal(p.get('t3'), '', 'sin padre en el inventario: el toro del servicio de su madre');
+  assert.equal(n.find((x) => x.animalId === 't3')!.padre, 'Delta EAO');
   assert.equal(p.get('t5'), 'Raza pendiente');
   assert.match(p.get('t9')!, /murió/);
   assert.match(p.get('t12')!, /no se encontró la madre \(chip 982000000000000\)/);

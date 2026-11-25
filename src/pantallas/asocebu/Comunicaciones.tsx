@@ -7,7 +7,7 @@ import { useContext, useMemo, useState } from 'react';
 import type { FilaNacimiento, GrupoNacimiento, GrupoServicio, GrupoTransferencias, MetodoCdn } from '../../../packages/reglas/src/asocebu.ts';
 import {
   METODOS_CDN, METODOS_CDS, NOMBRE_METODO, RAZAS_ASOCEBU, agruparNacimientos, agruparServicios, claveRgn, nacimientosParaCdn, nombreRepetido,
-  cdsDeNacimiento, esMarcada, estadosActuales, nombreCdn, ordenarCdn, prefijoRgn, proponerRgns, razaAsocebu, rgnRepetidos, serviciosParaCds, serviciosSinToro, siguienteNumero, transferenciasParaCds, siguienteRgn, tituloMarcada,
+  cdsDeNacimiento, esMarcada, estadosActuales, nombreCdn, ordenarCdn, prefijoRgn, proponerRgns, razaAsocebu, rgnRepetidos, serviciosParaCds, serviciosSinToro, siguienteNumero, transferenciasParaCds, identReceptora, siguienteRgn, tituloMarcada,
 } from '../../../packages/reglas/src/asocebu.ts';
 import { leerFecha } from '../../../packages/reglas/src/campos.ts';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
@@ -268,7 +268,7 @@ function CrearFiv({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoFiv; cerrar: () => voi
       const doc: DocFiv = {
         raza: g.raza, numero, fechaEnvio: f, fechaOpu: '', fechaFiv: '',
         pares: g.pares.map((p) => { const d = p.donanteId ? ctx.porId.get(p.donanteId) : undefined; return { toro: p.toro, toroRgd: ctx.toros.rgd(p.toro), dosis: null, donadora: d ? (d.nombre || (d.rgn && d.rgn !== (d.rgd || d.la) ? d.rgn : '') || identCorta(d)) : p.donante, donadoraRgd: d ? d.rgd || d.la || d.rgn : p.donante, congelados: null, viables: null, stock: null }; }),
-        receptoras: g.pares.flatMap((p, k) => p.receptoras.map((r) => ({ ac: k + 1, receptora: identCorta(ctx.porId.get(r.animalId)), fecha: r.fecha }))),
+        receptoras: g.pares.flatMap((p, k) => p.receptoras.map((r) => { const a = ctx.porId.get(r.animalId); return { ac: k + 1, receptora: a ? identReceptora(a) : '', fecha: r.fecha }; })),
       };
       const titulo = `CDS FIV N.º ${numero} · ${g.raza} · ${g.programa}`;
       const { html, hojas } = htmlDocumentoAsocebu('CDS-FIV', doc, titulo);
@@ -403,7 +403,12 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
   const ponerCds = (f: FilaNacimiento, v: string) => {
     const x = { ...cds, [f.clave]: v };
     const dia = fechaServicio(f.claveServicio);
-    for (const o of g.filas) if (o.clave !== f.clave && !(cds[o.clave] ?? '').trim() && o.padre === f.padre && dia && fechaServicio(o.claveServicio) === dia) x[o.clave] = v;
+    // 25/11/2026: en FIV una sola CDS comunica todas las transferencias del trabajo (con cualquier toro y donante)
+    const fiv = (c: string) => c.startsWith('CDS|FIV|') || c.startsWith('FIV|');
+    for (const o of g.filas) {
+      if (o.clave === f.clave || (cds[o.clave] ?? '').trim()) continue;
+      if (fiv(f.claveServicio) ? fiv(o.claveServicio) && o.trabajo === f.trabajo : o.padre === f.padre && dia && fechaServicio(o.claveServicio) === dia) x[o.clave] = v;
+    }
     setCds(x);
   };
   const clave: ClavePlantilla = raza === 'Girolando' ? 'CDN-Girolando' : 'CDN';
@@ -493,7 +498,7 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
             {series.map((p) => { const s0 = siguienteRgn(p, existentes); return s0 ? ` ${p}: el siguiente en tu hato es ${s0}.` : ` ${p}: no hay ninguno todavía, escribe el primero.`; }).join('')}
           </span>
         </div>
-        <span className="suave">El nombre lo escribes tú (va en mayúsculas; la app avisa si se repite). La columna CDS es la comunicación del servicio de la madre («IA-17»): sale sola si esa CDS está en la app (armada o marcada como enviada con su N.º); si no, escríbela y se copia a las vacas del mismo toro y día. Color y «Control Asocebu» quedan vacíos.</span>
+        <span className="suave">El nombre lo escribes tú (va en mayúsculas; la app avisa si se repite). La columna CDS es la comunicación del servicio de la madre («IA-17», «FIV-5»): sale sola si esa CDS está en la app (armada o marcada como enviada con su N.º); si no, escríbela y se copia a las vacas del mismo toro y día (en FIV, a todas las del trabajo). Color y «Control Asocebu» quedan vacíos.</span>
         <table className="tabla-mini">
           <thead><tr><th>Ternero</th><th>Arete</th><th>Sexo</th><th>Nació</th><th>Peso</th><th>Padre</th><th>Madre</th><th>CDS</th><th>RGN</th><th>Nombre del animal</th></tr></thead>
           <tbody>
