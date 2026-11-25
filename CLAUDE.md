@@ -1688,3 +1688,14 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   asocebu.ts). Un ternero sin padre conocido (ni del inventario ni del servicio de su madre) o sin madre conocida no va a
   la CDN (`fuera`); con la madre escrita pero no encontrada en la base, sigue marcado para corregir. Con la base del dueño:
   terneros 260 (padre PENDIENTE) y 265 (padre y madre PENDIENTE) de la IATF N.º 1 Girolando quedan fuera.
+
+## CDN: terneros que no van y madre repetida (25/11/2026; v0.9.43)
+- Pregunta del dueño: la CDN Gyr de la FIV N.º 6 tenía 9 terneros y NACIMIENTOS mostraba 10. El 10.º era el ternero 319
+  (Gyr, sin padre ni donante anotados): su madre …0955 es receptora (comercial) y también figura como madre del ternero 331
+  (Nelore, una semana después). La CDN lo dejaba fuera en silencio.
+- `nacimientosParaCdn`: la madre comercial que es receptora de una transferencia da el motivo «falta la donante: su madre
+  …XXXX es receptora de una transferencia (anota la donante y el padre con el lápiz)»; si la madre parió otra cría a más de
+  2 y menos de 200 días, el ternero lleva el problema «su madre también parió al ternero X el …: revisa cuál es la madre de
+  cada uno».
+- Comunicaciones de nacimiento: debajo de las camadas, «Terneros <raza> que no van a ASOCEBÚ (N)» con «Ver cuáles y por
+  qué» (ternero, nació, padre, madre, por qué no va; sin los ya comunicados ni los del archivo de terneros).

@@ -69,7 +69,7 @@ test('CDN: padre y madre con registro (en FIV, la donante); camada y plazo desde
   const t1 = A({ id: 't1', eid: '982000456570501', categoria: 'Lactante', sexo: 'Macho', madreEid: '982000456570441', padre: 'Carcaza', nacimiento: '2026-12-28' });
   const t2 = A({ id: 't2', eid: '982000456570502', categoria: 'Lactante', raza: 'Gyr', madreEid: '982000456570443', donante: 'AFSA-121', padre: 'Bartolomeu', nacimiento: '2026-10-01' });
   const t3 = A({ id: 't3', eid: '982000456570503', categoria: 'Lactante', madreEid: '982000456570443', padre: 'Carcaza', nacimiento: '2026-10-01' });
-  const t4 = A({ id: 't4', eid: '982000456570504', categoria: 'Lactante', madreEid: '982000456570441', padre: '', nacimiento: '2026-10-01' });
+  const t4 = A({ id: 't4', eid: '982000456570504', categoria: 'Lactante', madreEid: '982000456570441', padre: '', nacimiento: '2026-03-01' });
   const todos = [madre, donante, receptora, t1, t2, t3, t4];
   const ev = [E({ id: 's1', animalId: 'm', fecha: '2026-03-19', toro: 'Carcaza', programa: 'IATF N.º 4' })];
   const n = nacimientosParaCdn(todos, ev, indiceFamilia(todos), () => '', new Set(), new Set());
@@ -294,4 +294,18 @@ test('25/11/2026: padre o madre «PENDIENTE» / «DESCONOCIDO» = no se sabe: no
   const n = nacimientosParaCdn(todos, [], indiceFamilia(todos), () => '', new Set(), new Set(), undefined, (id, m) => fuera.push(`${id}: ${m}`));
   assert.deepEqual(n.map((x) => x.animalId), []);
   assert.deepEqual(fuera.sort(), ['t1: toro desconocido (sin padre no se presenta a ASOCEBÚ)', 't2: madre desconocida (sin madre no se presenta a ASOCEBÚ)', 't3: madre desconocida (sin madre no se presenta a ASOCEBÚ)']);
+});
+
+test('25/11/2026: dos crías de la misma receptora a una semana: se avisa; la de receptora sin donante no va y dice qué falta', async () => {
+  const { nacimientosParaCdn } = await import('../src/asocebu.ts');
+  const donante = A({ id: 'd', eid: '982000456570442', rgd: 'SAUS-K007', raza: 'Nelore', tipoRegistro: 'Tradicional' });
+  const rec = A({ id: 'r', eid: '982000456570955', lomo: '564', raza: 'Criolla' });
+  const t319 = A({ id: 't319', ternero: '319', eid: '', categoria: 'Lactante', raza: 'Gyr', madreEid: '982000456570955', padre: '', nacimiento: '2026-11-06' });
+  const t331 = A({ id: 't331', ternero: '331', eid: '', categoria: 'Lactante', raza: 'Nelore', madreEid: '982000456570955', donante: 'SAUS-K007', padre: 'El Criador', nacimiento: '2026-11-13' });
+  const todos = [donante, rec, t319, t331];
+  const ev = [E({ id: 's', animalId: 'r', tipo: 'transferencia', fecha: '2026-02-01', toro: 'El Criador', donante: 'SAUS-K007', programa: 'FIV N.º 6 (2026)' })];
+  const fuera: string[] = [];
+  const n = nacimientosParaCdn(todos, ev, indiceFamilia(todos), () => '', new Set(), new Set(), undefined, (id, m) => fuera.push(`${id}: ${m}`));
+  assert.deepEqual(n.map((x) => [x.animalId, x.problemas.join()]), [['t331', 'su madre también parió al ternero 319 el 06/11/2026: revisa cuál es la madre de cada uno']]);
+  assert.match(fuera[0], /^t319: falta la donante: su madre …0955 es receptora/);
 });

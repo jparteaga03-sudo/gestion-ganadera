@@ -1,6 +1,6 @@
 [package]
 name = "gestion-ganadera"
-version = "0.9.42"
+version = "0.9.43"
 description = "Gestión de la cabaña ganadera El Reino"
 authors = ["Cabaña El Reino"]
 edition = "2021"

@@ -536,7 +536,12 @@ export function nacimientosParaCdn(
     const esFiv = !!a.donante.trim() && (!donanteId || donanteId !== madreId);
     const genetica = esFiv ? donante : madre;
     // madre encontrada y sin registro: comercial, no va (decisión del 25/10/2026)
-    if (genetica && !tieneRegistro(genetica)) { fuera?.(a.id, `madre ${genetica.eid ? '…' + genetica.eid.slice(-4) : genetica.lomo || genetica.id} sin registro (comercial)`); continue; }
+    if (genetica && !tieneRegistro(genetica)) {
+      // 25/11/2026: si la madre es la receptora de una transferencia, lo que falta es la donante (no es un ternero comercial)
+      const te = !esFiv && servicioDelTernero(servPor.get(genetica.id) ?? [], a.nacimiento)?.tipo === 'transferencia';
+      fuera?.(a.id, te ? `falta la donante: su madre …${genetica.eid.slice(-4) || genetica.lomo} es receptora de una transferencia (anota la donante y el padre con el lápiz)` : `madre ${genetica.eid ? '…' + genetica.eid.slice(-4) : genetica.lomo || genetica.id} sin registro (comercial)`);
+      continue;
+    }
     if (!genetica && !(esFiv && sinDato(a.donante))) {
       const eid = sinDato(a.madreEid), lid = sinDato(a.madreLid);
       const dato = /\d/.test(eid) ? `chip ${eid}` : lid ? `lomo ${lid}` : eid ? `dice «${eid}»` : '';
@@ -568,6 +573,13 @@ export function nacimientosParaCdn(
     if (/MONTA|\bMN\b/i.test((serv ?? ultimo)?.programa ?? '') && !esFiv) metodo = 'MN';
     if (!metodo) problemas.push('Método por definir');
     const trabajo = serv?.programa || ultimo?.programa || '';
+    // 25/11/2026: dos crías de la misma madre (o receptora) con menos de 200 días entre sí y no mellizos: una está mal anotada
+    for (const h of madreId ? familia.hijosParidos.get(madreId) ?? [] : []) {
+      const o = h !== a.id ? porId.get(h) : undefined;
+      if (!o?.nacimiento) continue;
+      const d = Math.abs(diasEntre(o.nacimiento, a.nacimiento));
+      if (d > 2 && d < 200) problemas.push(`su madre también parió al ternero ${o.ternero || '…' + o.eid.slice(-4)} el ${fmt(o.nacimiento)}: revisa cuál es la madre de cada uno`);
+    }
     const muerto = a.estado === 'Muerto';
     if (muerto) problemas.push(a.bajaFecha ? `murió el ${fmt(a.bajaFecha)}` : 'murió');
     filas.push({

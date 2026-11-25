@@ -316,7 +316,17 @@ export function PestanaNacimientos({ ctx }: { ctx: Ctx }) {
   const [visibles, setVisibles] = useVisibles<GrupoNacimiento>();
   const hechas = useMemo(() => comunicadas(aso.documentos), [aso.documentos]);
   const yaEnAsocebu = useMemo(() => new Set(datos.asocebu.map((r) => r.animalId).filter((x): x is string => !!x)), [datos.asocebu]);
-  const grupos = useMemo(() => agruparNacimientos(nacimientosParaCdn(datos.animales, datos.eventos, ctx.familia, ctx.toros.rgd, hechas, yaEnAsocebu, datos.hoy), datos.hoy).map((g) => (g.raza ? g : { ...g, raza: POR_DEFINIR })), [datos.animales, datos.eventos, ctx.familia, ctx.toros, hechas, yaEnAsocebu, datos.hoy]);
+  // 25/11/2026: los terneros que no van (y por qué), para que cuadren los números con NACIMIENTOS
+  const { grupos, fuera } = useMemo(() => {
+    const fuera: { a: Animal; motivo: string }[] = [];
+    const g = agruparNacimientos(nacimientosParaCdn(datos.animales, datos.eventos, ctx.familia, ctx.toros.rgd, hechas, yaEnAsocebu, datos.hoy, (id, motivo) => {
+      const a = ctx.porId.get(id);
+      if (a && motivo !== 'ya comunicado' && !/archivo de terneros/.test(motivo)) fuera.push({ a, motivo });
+    }), datos.hoy).map((x) => (x.raza ? x : { ...x, raza: POR_DEFINIR }));
+    return { grupos: g, fuera };
+  }, [datos.animales, datos.eventos, ctx.familia, ctx.toros, ctx.porId, hechas, yaEnAsocebu, datos.hoy]);
+  const [verFuera, setVerFuera] = useState(false);
+  const fueraRaza = fuera.filter((x) => (razaAsocebu(x.a.raza) || POR_DEFINIR) === raza || (!razaAsocebu(x.a.raza) && raza === POR_DEFINIR));
   const razas = grupos.some((g) => g.raza === POR_DEFINIR) ? [...RAZAS_ASOCEBU, POR_DEFINIR] : RAZAS_ASOCEBU;
   const met = (g: GrupoNacimiento) => g.metodo || POR_DEFINIR;
   const metodos = [...METODOS_CDN, POR_DEFINIR];
@@ -346,8 +356,27 @@ export function PestanaNacimientos({ ctx }: { ctx: Ctx }) {
             </span>
           ) },
         ]} />
-        <span className="suave">Terneros de los últimos 12 meses de padre y madre con registro (en FIV, la donante: RGN, RGD, L.A., arete -A o ASOCRALE), que todavía no están en tu archivo de terneros de ASOCEBÚ; los de madre comercial no van. Ninguno se pierde: si falta el padre, la raza o no se encuentra la madre, el ternero igual sale en su camada, marcado para corregirlo con el lápiz. La camada sale del servicio de la madre (entre 240 y 320 días antes) o de su último trabajo; si no, de los nacidos a ±20 días. Plazo: 45 días desde el primer ternero de la camada.</span>
+        <span className="suave">Terneros de los últimos 12 meses de padre y madre con registro (en FIV, la donante: RGN, RGD, L.A., arete -A o ASOCRALE), que todavía no están en tu archivo de terneros de ASOCEBÚ; sin padre o sin madre conocidos («PENDIENTE») o de madre comercial no van: se ven abajo, en «Terneros que no van a ASOCEBÚ», con el porqué. Si la raza está pendiente o la madre escrita no se encuentra, el ternero sale en su camada, marcado para corregirlo con el lápiz. La camada sale del servicio de la madre (entre 240 y 320 días antes) o de su último trabajo; si no, de los nacidos a ±20 días. Plazo: 45 días desde el primer ternero de la camada.</span>
       </div>
+      {fueraRaza.length > 0 && (
+        <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className="fila" style={{ gap: 10, alignItems: 'center' }}>
+            <h3 style={{ margin: 0 }}>Terneros {raza} que no van a ASOCEBÚ ({num(fueraRaza.length)})</h3>
+            <span className="muted">Nacidos en los últimos 12 meses que no se presentan, con el porqué. Corrígelos con el lápiz ✎ si corresponde.</span>
+            <span style={{ flex: 1 }} />
+            <button className="boton chico" onClick={() => setVerFuera(!verFuera)}>{verFuera ? 'Ocultar' : 'Ver cuáles y por qué'}</button>
+          </div>
+          {verFuera && (
+            <TablaDatos sinCuenta alto="360px" filas={fueraRaza} clave={(x) => x.a.id} columnas={[
+              { titulo: 'Ternero', valor: (x) => textoAnimal(x.a), celda: (x) => <ChipAnimal a={x.a} /> },
+              { titulo: 'Nació', valor: (x) => x.a.nacimiento ?? '', celda: (x) => fmt(x.a.nacimiento) },
+              { titulo: 'Padre', valor: (x) => x.a.padre },
+              { titulo: 'Madre', valor: (x) => x.a.donante || x.a.madreEid || x.a.madreLid },
+              { titulo: 'Por qué no va', valor: (x) => x.motivo },
+            ]} />
+          )}
+        </div>
+      )}
       <Emitidos ctx={ctx} docs={emitidos} />
       {crear && <CrearCdn ctx={ctx} g={crear} cerrar={() => setCrear(null)} />}
       {marcar && <MarcarEnviadas ctx={ctx} tipo="CDN" metodo={metodo} raza={raza} grupos={marcar} cerrar={() => setMarcar(null)} />}
