@@ -1,7 +1,7 @@
 // Revisión de la hoja de vida reproductiva contra los partos (v0.9.22, pedidos del dueño del 01/11/2026):
 // - Error de diagnóstico: una vaca diagnosticada VACÍA que pare antes de lo que tarda una gestación (240 días o menos
 //   después del diagnóstico) estaba preñada. Ese «vacía» no es un aborto ni un servicio perdido: el ternero se atribuye
-//   al servicio que cuadra con el parto (IA o monta 265–300 días antes; transferencia 250–295) o, si no hay ninguno, a
+//   al servicio que cuadra con el parto (IA o monta 265–310 días antes; transferencia 250–305) o, si no hay ninguno, a
 //   un servicio no registrado (monta natural; se estima el parto − 290 días).
 // - Registro imposible: un servicio anotado entre el servicio que la preñó y el parto (la vaca estaba preñada; con la
 //   prostaglandina del protocolo habría abortado). No cuenta en estadísticas, candidatas ni análisis; se puede anular.
@@ -22,7 +22,8 @@ const esServicio = (t: string) => t === 'inseminacion' || t === 'transferencia' 
 const esVaciaDiag = (e: EvRev) => (e.tipo === 'diagnostico' || e.tipo === 'control') && /^vac[ií]a/i.test(e.resultado.trim());
 
 /** Días de gestación con que un servicio explica un parto. */
-export const GESTACION = { ia: [265, 300] as const, te: [250, 295] as const };
+// 25/11/2026: hasta 310 días (IA y monta) y 305 desde la transferencia: una Gyr de FIV parió 297 días después de la transferencia
+export const GESTACION = { ia: [265, 310] as const, te: [250, 305] as const };
 /** Un parto hasta 240 días después de un diagnóstico vacío = estaba preñada (la gestación más corta es más larga). */
 export const DIAS_PRENADA_SEGURO = 240;
 /** Días que se restan al parto para estimar un servicio no registrado. */

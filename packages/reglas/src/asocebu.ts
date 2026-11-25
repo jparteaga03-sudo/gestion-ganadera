@@ -67,6 +67,9 @@ export interface EventoAso {
   donante: string;
   programa: string;
   vieneDe: string | null;
+  /** Raza esperada de la cría (acasalamiento) y la donante enlazada (FIV). */
+  razaEsperada?: string;
+  donanteId?: string | null;
 }
 
 /** ¿Tiene registro? RGD, L.A., RGN, arete ASOCEBÚ (Girolando) o Holstein ASOCRALE. */
@@ -289,6 +292,75 @@ export function sesionesDeTransferencias(eventos: EventoAso[], animales: AnimalA
     x.transferidos = x.receptoras.length;
   }
   return [...m.values()];
+}
+
+// ---------------------------------------------------------------- CDS FIV desde las transferencias (25/11/2026)
+
+/** Una receptora transferida que va en la CDS FIV. */
+export interface TransferenciaCds {
+  /** `CDS|FIV|<receptora>|<fecha>` (la misma clave que busca la CDN del ternero). */
+  clave: string;
+  /** Clave de la sesión de embriones de la que salió (`FIV|<sesión>`), si salió de una. */
+  claveSesion: string;
+  animalId: string;
+  fecha: Fecha;
+  donanteId: string;
+  donante: string;
+  toro: string;
+}
+
+/** Un acasalamiento (donante × toro) con sus receptoras. */
+export interface ParTransferido { donanteId: string; donante: string; toro: string; receptoras: TransferenciaCds[] }
+
+/** Una CDS FIV por trabajo (FIV N°9…) y raza del embrión. */
+export interface GrupoTransferencias {
+  clave: string;
+  raza: string;
+  programa: string;
+  desde: Fecha;
+  hasta: Fecha;
+  pares: ParTransferido[];
+  plazo: Plazo;
+  /** Transferencias sin toro anotado (van igual, con el toro vacío). */
+  sinToro: number;
+}
+
+/**
+ * 25/11/2026 (pedido del dueño): la comunicación de servicio FIV sale solo de las TRANSFERENCIAS de embriones (del Excel,
+ * de la manga o de una sesión anotada en la app); no hace falta anotar la aspiración ni la producción de embriones. Entra
+ * cada transferencia con donante (la madre del embrión), una sola vez por receptora y día, que no esté comunicada.
+ */
+export function transferenciasParaCds(animales: AnimalAso[], eventos: EventoAso[], comunicadas: Set<string>, hoy: Fecha): GrupoTransferencias[] {
+  const porId = new Map(animales.map((a) => [a.id, a]));
+  const porReg = new Map<string, AnimalAso>();
+  for (const a of animales) for (const r of [a.rgn, a.rgd, a.la, a.areteA]) if (r) porReg.set(claveRegistro(r), a);
+  const vistas = new Set<string>();
+  const m = new Map<string, GrupoTransferencias>();
+  for (const e of [...eventos].sort((x, y) => (x.fecha ?? '').localeCompare(y.fecha ?? ''))) {
+    if (e.tipo !== 'transferencia' || !e.fecha) continue;
+    const rec = porId.get(e.animalId);
+    if (!rec) continue;
+    const donanteTxt = e.donante.trim();
+    const don = (e.donanteId ? porId.get(e.donanteId) : undefined) ?? (donanteTxt ? porReg.get(claveRegistro(donanteTxt)) : undefined);
+    if (!donanteTxt && !don) continue;
+    const clave = `CDS|FIV|${identEstable(rec)}|${e.fecha}`;
+    const claveSesion = claveCdsFiv(e.id);
+    if (vistas.has(clave) || comunicadas.has(clave) || (claveSesion && comunicadas.has(claveSesion))) continue;
+    vistas.add(clave);
+    const raza = razaAsocebu(don?.raza ?? '') || razaAsocebu(e.razaEsperada ?? '') || 'Gyr';
+    const programa = e.programa.trim() || `Transferencia · ${e.fecha.slice(0, 7)}`;
+    const k = `${raza}|${programa}`;
+    let g = m.get(k);
+    if (!g) { g = { clave: k, raza, programa, desde: e.fecha, hasta: e.fecha, pares: [], plazo: plazoComunicacion('CDS', e.fecha, hoy), sinToro: 0 }; m.set(k, g); }
+    const toro = limpiarToro(e.toro);
+    if (!toro) g.sinToro++;
+    const dk = don?.id ?? claveRegistro(donanteTxt);
+    let par = g.pares.find((x) => (x.donanteId || claveRegistro(x.donante)) === dk && toroKey(x.toro) === toroKey(toro));
+    if (!par) { par = { donanteId: don?.id ?? '', donante: donanteTxt || (don ? don.rgd || don.la || don.rgn : ''), toro, receptoras: [] }; g.pares.push(par); }
+    par.receptoras.push({ clave, claveSesion, animalId: rec.id, fecha: e.fecha, donanteId: don?.id ?? '', donante: par.donante, toro });
+    if (e.fecha > g.hasta) g.hasta = e.fecha;
+  }
+  return [...m.values()].sort((a, b) => a.plazo.vence.localeCompare(b.plazo.vence));
 }
 
 /** Prefijo del id de una transferencia que sale de una sesión FIV: «fiv|<sesión>|<receptora>». */

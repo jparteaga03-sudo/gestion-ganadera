@@ -35,8 +35,8 @@ test('propuesta del último servicio y partos esperados', () => {
     { tipo: 'transferencia', fecha: '2026-01-10', toro: 'Imperador', donante: 'AFSA-121' },
     { tipo: 'inseminacion', fecha: '2026-12-01', toro: 'Futuro', donante: '' },
   ];
-  assert.deepEqual(propuestaDelServicio(s, '2026-10-20'), { padre: 'Imperador', metodo: 'FIV', donante: 'AFSA-121', fecha: '2026-01-10' });
-  assert.deepEqual(propuestaDelServicio(s.slice(0, 1), '2026-08-15'), { padre: 'Amoled', metodo: 'IA', donante: '', fecha: '2025-11-03' });
+  assert.deepEqual(propuestaDelServicio(s, '2026-10-20'), { padre: 'Imperador', metodo: 'FIV', donante: 'AFSA-121', fecha: '2026-01-10', raza: '' });
+  assert.deepEqual(propuestaDelServicio(s.slice(0, 1), '2026-08-15'), { padre: 'Amoled', metodo: 'IA', donante: '', fecha: '2025-11-03', raza: '' });
   const a = (id: string, partoProbable: string | null, x = {}) => ({ id, partoProbable, fechaServicio: null, estado: 'Activo', sexo: 'Hembra', estadoRepro: 'Preñada', ...x });
   const r = partosEsperados([a('1', '2026-11-10'), a('2', '2027-03-01'), a('3', '2026-10-01'), a('4', '2026-11-01', { estado: 'Muerto' })], '2026-10-25', 30);
   assert.deepEqual(r.map((x) => [x.a.id, x.faltan]), [['3', -24], ['1', 16]]);
@@ -71,4 +71,9 @@ test('número de partos sin contar dos veces el mismo', () => {
   assert.equal(numeroPartos(['2024-08-01'], [{ fecha: '2024-08-02', tipo: 'Normal' }]), 1, 'la cría del parto registrado es el mismo parto');
   assert.equal(numeroPartos(['2024-08-01'], [{ fecha: '2025-09-01', tipo: 'Mortinato' }, { fecha: '2026-03-01', tipo: 'Aborto' }]), 2);
   assert.equal(numeroPartos([null, '2024-08-01']), 2, 'un hijo sin fecha cuenta aparte');
+});
+
+test('25/11/2026: una FIV que pare 297 días después de la transferencia sigue siendo de ese embrión', () => {
+  const s = [{ tipo: 'transferencia', fecha: '2026-02-01', toro: 'El Criador', donante: 'SAUS-M143', razaEsperada: 'Gyr' }];
+  assert.deepEqual(propuestaDelServicio(s, '2026-11-25'), { padre: 'El Criador', metodo: 'FIV', donante: 'SAUS-M143', fecha: '2026-02-01', raza: 'Gyr' });
 });

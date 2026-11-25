@@ -4,10 +4,10 @@
 // app (la mayoría de lo viejo) se marca como «ya enviada», de a una o todas las de la lista filtrada, sin armar documento;
 // se puede desmarcar.
 import { useContext, useMemo, useState } from 'react';
-import type { FilaNacimiento, GrupoNacimiento, GrupoServicio, MetodoCdn, SesionEmbriones } from '../../../packages/reglas/src/asocebu.ts';
+import type { FilaNacimiento, GrupoNacimiento, GrupoServicio, GrupoTransferencias, MetodoCdn } from '../../../packages/reglas/src/asocebu.ts';
 import {
-  METODOS_CDN, METODOS_CDS, NOMBRE_METODO, RAZAS_ASOCEBU, agruparNacimientos, agruparServicios, claveRgn, nacimientosParaCdn, nombreRepetido, plazoComunicacion,
-  cdsDeNacimiento, esMarcada, estadosActuales, nombreCdn, ordenarCdn, prefijoRgn, proponerRgns, razaAsocebu, rgnRepetidos, serviciosParaCds, serviciosSinToro, siguienteNumero, siguienteRgn, tituloMarcada,
+  METODOS_CDN, METODOS_CDS, NOMBRE_METODO, RAZAS_ASOCEBU, agruparNacimientos, agruparServicios, claveRgn, nacimientosParaCdn, nombreRepetido,
+  cdsDeNacimiento, esMarcada, estadosActuales, nombreCdn, ordenarCdn, prefijoRgn, proponerRgns, razaAsocebu, rgnRepetidos, serviciosParaCds, serviciosSinToro, siguienteNumero, transferenciasParaCds, siguienteRgn, tituloMarcada,
 } from '../../../packages/reglas/src/asocebu.ts';
 import { leerFecha } from '../../../packages/reglas/src/campos.ts';
 import { fmt } from '../../../packages/reglas/src/texto.ts';
@@ -74,13 +74,10 @@ function BotonMarcarLista({ n, marcar }: { n: number; marcar: () => void }) {
 
 // ---------------------------------------------------------------- servicio
 
-interface GrupoFiv { clave: string; raza: string; fechaOpu: string; sesiones: SesionEmbriones[] }
-
-/** Desde cuándo corre el plazo de una CDS FIV: la primera transferencia; si no hay, la aspiración. */
-const desdeFiv = (g: GrupoFiv): string | null => {
-  const fs = g.sesiones.flatMap((s) => s.receptoras.map((r) => r.fecha)).filter((f): f is string => !!f).sort();
-  return fs[0] ?? (g.fechaOpu || null);
-};
+// 25/11/2026: la CDS FIV sale solo de las transferencias de embriones (sin aspiración ni producción de embriones)
+type GrupoFiv = GrupoTransferencias;
+const receptorasDe = (g: GrupoFiv) => g.pares.flatMap((p) => p.receptoras);
+const clavesFiv = (g: GrupoFiv) => [...new Set(receptorasDe(g).flatMap((r) => [r.clave, r.claveSesion]).filter(Boolean))];
 
 export function PestanaServicios({ ctx }: { ctx: Ctx }) {
   const { datos, aso } = ctx;
@@ -94,19 +91,7 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
   const [elecciones, setElecciones] = useState<Record<string, string>>(leerElecciones);
   const elegir = (toroExcel: string, toro: string) => { const e = { ...elecciones, [toroExcel.toUpperCase()]: toro }; setElecciones(e); guardarElecciones(e); };
   const grupos = useMemo(() => agruparServicios(serviciosParaCds(datos.animales, datos.eventos, ctx.toros.rgd, hechas, elecciones, ctx.toros.nombre), datos.hoy), [datos.animales, datos.eventos, ctx.toros, hechas, datos.hoy, elecciones]);
-  const fiv = useMemo((): GrupoFiv[] => {
-    const m = new Map<string, GrupoFiv>();
-    for (const s of aso.sesiones) {
-      if (hechas.has(`FIV|${s.id}`)) continue;
-      const d = ctx.porId.get(s.donanteId);
-      const r = razaAsocebu(d?.raza ?? '') || 'Gyr';
-      const k = `${r}|${s.fechaOpu ?? 'sin fecha'}`;
-      const g = m.get(k) ?? { clave: k, raza: r, fechaOpu: s.fechaOpu ?? '', sesiones: [] };
-      g.sesiones.push(s);
-      m.set(k, g);
-    }
-    return [...m.values()];
-  }, [aso.sesiones, hechas, ctx.porId]);
+  const fiv = useMemo((): GrupoFiv[] => transferenciasParaCds(datos.animales, datos.eventos, hechas, datos.hoy), [datos.animales, datos.eventos, hechas, datos.hoy]);
   const cuenta = (met: string, rz?: string) => (met === 'FIV' ? fiv.filter((g) => !rz || g.raza === rz).length : grupos.filter((g) => g.metodo === met && (!rz || g.raza === rz)).length);
   const lista = grupos.filter((g) => g.metodo === metodo && g.raza === raza);
   // v0.9.22: inseminaciones sin toro anotado no pueden ir a la comunicación: se avisan (antes quedaban fuera en silencio)
@@ -115,7 +100,7 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
   const listaFiv = fiv.filter((g) => g.raza === raza);
   const emitidos = aso.documentos.filter((d) => d.tipo === 'CDS' && d.metodo === metodo && d.raza === raza).sort((a, b) => (b.numero ?? 0) - (a.numero ?? 0));
   const deServicio = (g: GrupoServicio): ParaMarcar => ({ claves: g.filas.map((f) => f.clave), animales: g.filas.map((f) => f.animalId), detalle: `${g.toro} · ${cuandoTxt(g)}` });
-  const deFiv = (g: GrupoFiv): ParaMarcar => ({ claves: g.sesiones.map((x) => `FIV|${x.id}`), animales: g.sesiones.map((x) => x.donanteId).filter(Boolean), detalle: `OPU ${g.fechaOpu ? fmt(g.fechaOpu) : 'sin fecha'}` });
+  const deFiv = (g: GrupoFiv): ParaMarcar => ({ claves: clavesFiv(g), animales: receptorasDe(g).map((r) => r.animalId), detalle: `${g.programa} · transferencia ${fmt(g.desde)}` });
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <Chips opciones={METODOS_CDS} valor={metodo} poner={setMetodo} cuenta={(m) => cuenta(m)} nombre={(m) => NOMBRE_METODO[m]} />
@@ -162,11 +147,13 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
           ]} />
         )}
         {metodo === 'FIV' && (
-          <TablaDatos alFiltrar={setVisiblesFiv} filas={listaFiv} clave={(g) => g.clave} vacio="No hay sesiones de embriones por comunicar. Anótalas en la pestaña «Embriones (FIV)»." columnas={[
-            { titulo: 'Aspiración (OPU)', valor: (g) => g.fechaOpu, celda: (g) => (g.fechaOpu ? fmt(g.fechaOpu) : <span className="pill ambar">Sin fecha</span>) },
-            { titulo: 'Donantes', num: true, valor: (g) => g.sesiones.length },
-            { titulo: 'Receptoras', num: true, valor: (g) => g.sesiones.reduce((a, s) => a + s.receptoras.length, 0) },
-            { titulo: 'Plazo', valor: (g) => desdeFiv(g) ?? '', celda: (g) => (desdeFiv(g) ? <BadgePlazo p={plazoComunicacion('CDS', desdeFiv(g)!, datos.hoy)} /> : '') },
+          <TablaDatos alFiltrar={setVisiblesFiv} filas={listaFiv} clave={(g) => g.clave} vacio="No hay transferencias de embriones por comunicar." columnas={[
+            { titulo: 'Trabajo', valor: (g) => g.programa, celda: (g) => <strong>{g.programa}</strong> },
+            { titulo: 'Transferencia', valor: (g) => g.desde, celda: (g) => (g.desde === g.hasta ? fmt(g.desde) : `${fmt(g.desde)} al ${fmt(g.hasta)}`) },
+            { titulo: 'Receptoras', num: true, valor: (g) => receptorasDe(g).length },
+            { titulo: 'Acasalamientos', num: true, valor: (g) => g.pares.length, celda: (g) => <span title={g.pares.map((p) => `${p.donante || 'sin donante'} × ${p.toro || 'sin toro'}: ${p.receptoras.length}`).join('\n')}>{num(g.pares.length)}</span> },
+            { titulo: 'Sin toro', num: true, valor: (g) => g.sinToro, celda: (g) => (g.sinToro ? <span className="pill ambar">{num(g.sinToro)} sin toro</span> : '') },
+            { titulo: 'Plazo', valor: (g) => g.plazo.estado, celda: (g) => <BadgePlazo p={g.plazo} /> },
             { titulo: '', sinFiltro: true, valor: () => '', celda: (g) => (
               <span className="fila" style={{ gap: 6, flexWrap: 'nowrap' }}>
                 <button className="boton chico primario" onClick={() => setCrear(g)}>Crear CDS FIV…</button>
@@ -175,11 +162,11 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
             ) },
           ]} />
         )}
-        <span className="suave">Entran las vacas con registro (RGD, L.A., RGN, arete ASOCEBÚ o ASOCRALE) servidas con toro conocido, aunque el diagnóstico haya salido vacía. Plazo: 15 días desde el servicio (en FIV, desde la primera transferencia). Si el Excel dice dos toros juntos y uno es Carcaza, va Carcaza; en otros casos eliges tú.</span>
+        <span className="suave">Entran las vacas con registro (RGD, L.A., RGN, arete ASOCEBÚ o ASOCRALE) servidas con toro conocido, aunque el diagnóstico haya salido vacía. Plazo: 15 días desde el servicio (en FIV, desde la primera transferencia). La FIV sale de las transferencias de embriones de cada trabajo (no hace falta anotar la aspiración ni los embriones). Si el Excel dice dos toros juntos y uno es Carcaza, va Carcaza; en otros casos eliges tú.</span>
       </div>
       <Emitidos ctx={ctx} docs={emitidos} />
       {crear && 'filas' in crear && <CrearCds ctx={ctx} g={crear} cerrar={() => setCrear(null)} />}
-      {crear && 'sesiones' in crear && <CrearFiv ctx={ctx} g={crear} cerrar={() => setCrear(null)} />}
+      {crear && 'pares' in crear && <CrearFiv ctx={ctx} g={crear} cerrar={() => setCrear(null)} />}
       {marcar && <MarcarEnviadas ctx={ctx} tipo="CDS" metodo={metodo} raza={raza} grupos={marcar} cerrar={() => setMarcar(null)} />}
     </div>
   );
@@ -279,13 +266,13 @@ function CrearFiv({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoFiv; cerrar: () => voi
     if (!f || f === 'error') { setMsg({ ok: false, t: 'Escribe la fecha como dd/mm/aaaa.' }); return; }
     void correr(async () => {
       const doc: DocFiv = {
-        raza: g.raza, numero, fechaEnvio: f, fechaOpu: g.fechaOpu, fechaFiv: g.sesiones.find((s) => s.fechaFiv)?.fechaFiv ?? '',
-        pares: g.sesiones.map((s) => { const d = ctx.porId.get(s.donanteId); return { toro: s.toro, toroRgd: s.toroRgd || ctx.toros.rgd(s.toro), dosis: s.dosis, donadora: d ? (d.nombre || (d.rgn && d.rgn !== (d.rgd || d.la) ? d.rgn : '') || identCorta(d)) : s.donanteTxt, donadoraRgd: d ? d.rgd || d.la || d.rgn : s.donanteTxt, congelados: s.congelados, viables: s.viables, stock: s.stock }; }),
-        receptoras: g.sesiones.flatMap((s, k) => s.receptoras.map((r) => ({ ac: k + 1, receptora: identCorta(ctx.porId.get(r.animalId)), fecha: r.fecha ?? '' }))),
+        raza: g.raza, numero, fechaEnvio: f, fechaOpu: '', fechaFiv: '',
+        pares: g.pares.map((p) => { const d = p.donanteId ? ctx.porId.get(p.donanteId) : undefined; return { toro: p.toro, toroRgd: ctx.toros.rgd(p.toro), dosis: null, donadora: d ? (d.nombre || (d.rgn && d.rgn !== (d.rgd || d.la) ? d.rgn : '') || identCorta(d)) : p.donante, donadoraRgd: d ? d.rgd || d.la || d.rgn : p.donante, congelados: null, viables: null, stock: null }; }),
+        receptoras: g.pares.flatMap((p, k) => p.receptoras.map((r) => ({ ac: k + 1, receptora: identCorta(ctx.porId.get(r.animalId)), fecha: r.fecha }))),
       };
-      const titulo = `CDS FIV N.º ${numero} · ${g.raza} · OPU ${g.fechaOpu ? fmt(g.fechaOpu) : 'sin fecha'}`;
+      const titulo = `CDS FIV N.º ${numero} · ${g.raza} · ${g.programa}`;
       const { html, hojas } = htmlDocumentoAsocebu('CDS-FIV', doc, titulo);
-      await guardar('cds_fiv_crear', { insertar: { asocebu_documentos: [filaDocumento({ tipo: 'CDS', metodo: 'FIV', raza: g.raza, numero, fecha: f, titulo, datos: doc as unknown as Record<string, unknown>, claves: g.sesiones.map((s) => `FIV|${s.id}`) }, ctx.equipo)] } });
+      await guardar('cds_fiv_crear', { insertar: { asocebu_documentos: [filaDocumento({ tipo: 'CDS', metodo: 'FIV', raza: g.raza, numero, fecha: f, titulo, datos: doc as unknown as Record<string, unknown>, claves: clavesFiv(g) }, ctx.equipo)] } });
       const como = await entregarDocumento(html, titulo, modo);
       return `Listo: la CDS FIV N.º ${numero} quedó guardada${hojas > 1 ? ` (${hojas} hojas con el mismo N.º)` : ''}. ${como}.`;
     });
@@ -294,7 +281,13 @@ function CrearFiv({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoFiv; cerrar: () => voi
     <div className="dialogo-fondo" onMouseDown={cerrar}>
       <div className="dialogo" style={{ width: 'min(760px, 100%)' }} onMouseDown={(e) => e.stopPropagation()}>
         <h2 style={{ margin: 0 }}>Comunicación de servicio FIV · {g.raza}</h2>
-        <span className="muted">Aspiración del {g.fechaOpu ? fmt(g.fechaOpu) : '(sin fecha)'} · {num(g.sesiones.length)} donantes · {num(g.sesiones.reduce((a, s) => a + s.receptoras.length, 0))} receptoras (10 acasalamientos y 75 receptoras por hoja)</span>
+        <span className="muted">{g.programa} · transferencia {g.desde === g.hasta ? fmt(g.desde) : `del ${fmt(g.desde)} al ${fmt(g.hasta)}`} · {num(g.pares.length)} acasalamientos · {num(receptorasDe(g).length)} receptoras (10 acasalamientos y 75 receptoras por hoja)</span>
+        {g.sinToro > 0 && <span className="pill ambar" style={{ alignSelf: 'flex-start' }}>{num(g.sinToro)} {g.sinToro === 1 ? 'transferencia no tiene' : 'transferencias no tienen'} el toro anotado: esa fila va sin toro.</span>}
+        <TablaDatos sinCuenta alto="260px" filas={g.pares} clave={(p) => `${p.donanteId || p.donante}|${p.toro}`} columnas={[
+          { titulo: 'Donante', valor: (p) => p.donante, celda: (p) => { const d = p.donanteId ? ctx.porId.get(p.donanteId) : undefined; return d ? <ChipAnimal a={d} sinLapiz /> : p.donante; } },
+          { titulo: 'Toro', valor: (p) => (p.toro ? ctx.toros.texto(p.toro) : 'Sin toro') },
+          { titulo: 'Receptoras', num: true, valor: (p) => p.receptoras.length },
+        ]} />
         <div className="rejilla-editar">
           <CampoNumero n={n} setN={setN} sugerido={sugerido} />
           <label className="campo-editar"><span className="k">Fecha</span><input type="text" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} /></label>

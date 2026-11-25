@@ -261,3 +261,19 @@ test('CDS de IA: una por fecha de servicio y un solo grupo por toro aunque venga
   const g = agruparServicios(s, '2026-11-01');
   assert.deepEqual(g.map((x) => [x.fecha, x.filas.length, x.toroRgd]), [['2026-10-29', 2, 'AGJZ-878'], ['2026-10-30', 1, 'AGJZ-878']]);
 });
+
+test('25/11/2026: la CDS FIV sale de las transferencias (por trabajo y raza del embrión) y la CDN encuentra su N.º', async () => {
+  const { transferenciasParaCds, cdsDeNacimiento } = await import('../src/asocebu.ts');
+  const an = (id: string, eid: string, raza: string, rgd = '') => ({ id, eid, eid4: '', ternero: '', lomo: '', rgd, la: '', rgn: rgd, areteA: '', tipoRegistro: '', raza, sexo: 'Hembra', categoria: 'Multípara', estado: 'Activo', padre: '', donante: '', madreEid: '', madreLid: '', nacimiento: null, nombre: '' });
+  const animales = [an('d', '982000000000001', 'Nelore', 'SAUS-M143'), an('r1', '982000000000011', 'Gyr'), an('r2', '982000000000012', 'Gyr'), an('r3', '982000000000013', 'Gyr')];
+  const te = (id: string, animalId: string, fecha: string, toro: string, donante = 'SAUS-M143') => ({ id, animalId, tipo: 'transferencia', fecha, titulo: '', resultado: 'Transferida', toro, donante, programa: 'FIV N°9 (GENEVITRO)', vieneDe: null });
+  const ev = [te('1', 'r1', '2026-11-21', 'El Criador'), te('2', 'r2', '2026-11-21', 'EL CRIADOR (RGD X-1)'), te('3', 'r3', '2026-11-21', ''), te('1b', 'r1', '2026-11-21', 'El Criador')];
+  const g = transferenciasParaCds(animales as never, ev, new Set(), '2026-11-25');
+  assert.equal(g.length, 1);
+  assert.equal(g[0].raza, 'Nelore', 'la raza del embrión es la de la donante, no la de la receptora');
+  assert.deepEqual(g[0].pares.map((p) => [p.donante, p.toro, p.receptoras.length]), [['SAUS-M143', 'El Criador', 2], ['SAUS-M143', '', 1]]);
+  assert.equal(g[0].sinToro, 1);
+  const claves = g[0].pares.flatMap((p) => p.receptoras.map((r) => r.clave));
+  assert.equal(transferenciasParaCds(animales as never, ev, new Set(claves), '2026-11-25').length, 0, 'ya comunicada');
+  assert.equal(cdsDeNacimiento('CDS|FIV|982000000000011|2026-11-21', [{ tipo: 'CDS', metodo: 'FIV', raza: 'Nelore', numero: 4, claves } as never]), 'FIV-4');
+});

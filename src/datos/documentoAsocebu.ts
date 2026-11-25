@@ -211,5 +211,16 @@ document.querySelectorAll('td > div.dato.caja').forEach(function (d) {
   var s = d.firstElementChild; var px = parseFloat(getComputedStyle(d).fontSize);
   for (var k = 0; k < 30 && s && s.scrollWidth > d.clientWidth + 1 && px > 6; k++) { px -= 0.5; d.style.fontSize = px + 'px'; }
 });
+// 25/11/2026: un dato sobre una raya (el nombre del toro) puede seguir sobre las casillas vacías de al lado, como en Excel,
+// pero nunca encima de un texto: si no entra, se achica la letra
+document.querySelectorAll('td > div.dato.n:not(.caja)').forEach(function (d) {
+  var s = d.firstElementChild; if (!s) return;
+  var td = d.parentElement, libre = function (x, paso) { var w = 0; for (x = x[paso]; x && !x.querySelector('div'); x = x[paso]) w += x.offsetWidth; return w; };
+  var der = libre(td, 'nextElementSibling'), izq = libre(td, 'previousElementSibling');
+  var h = getComputedStyle(d).justifyContent;
+  var cabe = d.clientWidth + (h === 'center' ? 2 * Math.min(izq, der) : h === 'flex-end' ? izq : der);
+  var px = parseFloat(getComputedStyle(d).fontSize);
+  for (var k = 0; k < 40 && s.offsetWidth > cabe + 1 && px > 5; k++) { px -= 0.5; d.style.fontSize = px + 'px'; }
+});
 </script></body></html>`;
 }

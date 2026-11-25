@@ -1649,3 +1649,19 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   Reemplaza a «Historial de partos» y «Nacidos y peso al nacer».
 - Sin migración. Rust: `listar` acepta `auditoria_repro`. Recorridos con la base real del dueño (fuera del repo, en una vista
   sembrada con `sembrar()` de simulado.ts).
+
+## Parto FIV propuesto, CDS FIV desde las transferencias y nombre del toro en el PDF (25/11/2026; v0.9.39)
+- **Registrar un parto**: una Gyr receptora de FIV parió 297 días después de la transferencia y la app ya no proponía la
+  donante, el toro ni el método (la ventana era TE 250–295). `GESTACION` (revisionRepro.ts) pasa a **IA y monta 265–310,
+  transferencia 250–305** (lo usan la propuesta, los errores de diagnóstico y los registros imposibles).
+  `propuestaDelServicio` devuelve también la raza esperada del servicio (`raza`). En el formulario, lo propuesto (padre,
+  método, donante y raza de la cría) sigue a la fecha del parto que se escribe mientras no se haya cambiado a mano, y se
+  explica que la cría sale de la raza de la donante (la madre es la receptora).
+- **CDS FIV solo desde las transferencias** (pedido del dueño): `transferenciasParaCds` (asocebu.ts, con prueba): cada
+  transferencia con donante (Excel, manga o sesión de embriones), una vez por receptora y día, agrupada por trabajo y raza
+  del embrión (la de la donante; si no, la raza esperada). Pares = donante × toro con sus receptoras; sin aspiración ni
+  producción de embriones (la fecha de OPU/FIV, dosis, viables, congelados y stock quedan vacíos). Claves del documento:
+  `CDS|FIV|<receptora>|<fecha>` (la que busca la CDN del ternero) y `FIV|<sesión>` si salió de una sesión. Las FIV viejas
+  del Excel también salen: se marcan con «Ya enviada» o «Marcar las N de la lista…».
+- **Nombre del toro (o cualquier dato sobre una raya) en el PDF**: si no entra, ocupa las casillas vacías de al lado y, si
+  igual no entra, se achica la letra (script de `htmlDocumento`, `div.dato.n:not(.caja)`); nunca pisa el texto de al lado.

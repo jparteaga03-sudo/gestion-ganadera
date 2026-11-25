@@ -3,7 +3,7 @@
 // separada para llevar la madre a lechería), historial de partos y resúmenes (nacidos por mes, peso al nacer por raza y
 // sexo). Al guardar, cada cría con número o chip nace en la app con su madre, padre y tropa; la madre pasa a vacía con
 // un parto más (Nulípara → Primípara → Multípara).
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { RAZAS_APP, funcionesSugeridas, identificacionDe, leerFecha, tipoRegistroDe } from '../../packages/reglas/src/campos.ts';
 import { claveRegistro, esLoteLecheria, indiceFamilia } from '../../packages/reglas/src/familia.ts';
@@ -145,17 +145,32 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
   datos: Datos; madre: Animal; cambiarMadre: () => void; guardado: (t: string) => Promise<void>; fallo: (t: string) => void;
 }) {
   const hoy = datos.hoy;
-  const servicios = useMemo(() => datos.eventos.filter((e) => e.animalId === madre.id).map((e) => ({ tipo: e.tipo, fecha: e.fecha, toro: e.toro, donante: e.donante })), [datos.eventos, madre.id]);
+  const servicios = useMemo(() => datos.eventos.filter((e) => e.animalId === madre.id).map((e) => ({ tipo: e.tipo, fecha: e.fecha, toro: e.toro, donante: e.donante, razaEsperada: e.razaEsperada })), [datos.eventos, madre.id]);
   const [fechaTxt, setFechaTxt] = useState(fmt(hoy));
   const fecha = (() => { const f = leerFecha(fechaTxt); return f && f !== 'error' ? f : null; })();
   const prop = useMemo(() => propuestaDelServicio(servicios, fecha ?? hoy), [servicios, fecha, hoy]);
   const donanteAnimal = useMemo(() => (prop.donante ? datos.animales.find((a) => [a.rgn, a.rgd, a.la, a.areteA].filter(Boolean).some((r) => claveRegistro(r) === claveRegistro(prop.donante))) : undefined), [prop.donante, datos.animales]);
-  const razaProp = (donanteAnimal?.raza || madre.raza || 'Pendiente');
+  const razaProp = (prop.raza || donanteAnimal?.raza || madre.raza || 'Pendiente');
   const [tipo, setTipo] = useState('Normal');
   const [crias, setCrias] = useState<CriaForm[]>([criaVacia(razaProp)]);
   const [padre, setPadre] = useState(prop.padre);
   const [metodo, setMetodo] = useState(prop.metodo);
   const [donante, setDonante] = useState(prop.donante);
+  // 25/11/2026: lo propuesto (padre, método, donante y raza de la cría) sigue al servicio que cuadra con la fecha del parto
+  // que se escribe, mientras no se haya cambiado a mano
+  const antes = useRef(prop);
+  const razaAntes = useRef(razaProp);
+  useEffect(() => {
+    const a = antes.current;
+    if (a.padre === prop.padre && a.metodo === prop.metodo && a.donante === prop.donante && razaAntes.current === razaProp) return;
+    setPadre((x) => (x === a.padre ? prop.padre : x));
+    setMetodo((x) => (x === a.metodo ? prop.metodo : x));
+    setDonante((x) => (x === a.donante ? prop.donante : x));
+    const r0 = razaAntes.current;
+    setCrias((l) => l.map((c) => (c.raza === r0 ? { ...c, raza: razaProp } : c)));
+    antes.current = prop;
+    razaAntes.current = razaProp;
+  }, [prop, razaProp]);
   const lecheria = esLoteLecheria(madre.lote);
   const [alPie, setAlPie] = useState(!lecheria);
   const lotes = useMemo(() => [...new Set(datos.animales.filter((a) => !conBaja(a)).map((a) => a.lote).filter(Boolean))].sort(), [datos.animales]);
@@ -266,8 +281,8 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
       {proporcion.aplica && (proporcion.valor !== null
         ? <span className="aviso ok" style={{ display: 'block' }}>Proporción racial esperada de la cría: <strong>{proporcion.texto}</strong> (queda como su grado de sangre).</span>
         : <span className="suave">Proporción racial de la cría sin calcular · {proporcion.texto}. {/toro/.test(proporcion.texto) ? 'Anótala en REPRODUCCIÓN › Catálogo de toros.' : 'Anota el grado de sangre de la madre con el lápiz ✎.'}</span>)}
-      {prop.noRegistrado && <span className="suave">Ningún servicio de su hoja de vida cuadra con esta fecha de parto (gestación de 265 a 300 días): se propone monta natural con padre desconocido (un servicio que no se anotó). Cámbialo si sabes cuál fue.</span>}
-      {prop.fecha && <span className="suave">Propuesto del servicio que cuadra con el parto: {prop.metodo === 'FIV' ? 'transferencia FIV' : prop.metodo === 'TE' ? 'transferencia' : 'inseminación'} del {fmt(prop.fecha)}{prop.padre ? ` con ${prop.padre}` : ''}{prop.donante ? ` (donante ${prop.donante})` : ''}. Cámbialo si no corresponde.</span>}
+      {prop.noRegistrado && <span className="suave">Ningún servicio de su hoja de vida cuadra con esta fecha de parto (gestación de 265 a 310 días; 250 a 305 desde la transferencia): se propone monta natural con padre desconocido (un servicio que no se anotó). Cámbialo si sabes cuál fue.</span>}
+      {prop.fecha && <span className="suave">Propuesto del servicio que cuadra con el parto: {prop.metodo === 'FIV' ? 'transferencia FIV' : prop.metodo === 'TE' ? 'transferencia' : 'inseminación'} del {fmt(prop.fecha)}{prop.padre ? ` con ${prop.padre}` : ''}{prop.donante ? ` (donante ${prop.donante})` : ''}. Cámbialo si no corresponde.{prop.donante && razaProp !== madre.raza ? ` La cría sale ${razaProp}${prop.raza ? ' (raza esperada del embrión)' : ` como la donante ${prop.donante}`}: esta vaca (${madre.raza}) es la receptora.` : ''}</span>}
 
       <div>
         <span className="etiqueta-seccion">Tipo de parto</span>
