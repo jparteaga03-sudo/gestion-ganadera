@@ -40,6 +40,9 @@ export interface EventoReproManga {
   ovocitos?: { aspirados: number | null; viables: number | null };
   /** Transferencia: la donante del embrión (23/11/2026). */
   donante?: string;
+  /** Transferencia (25/11/2026): nombre de la donante de otra cabaña y raza del embrión. */
+  donanteNombre?: string;
+  razaEsperada?: string;
 }
 
 /** «Inseminó», «Transfirió» o «Aspiró» según el servicio. */
@@ -81,14 +84,14 @@ export function reproDeManga(
       continue;
     }
     if (t.tipo === 'servicio') {
-      const dx = (t.datos ?? {}) as { tipo?: string; donante?: string; toro?: string };
+      const dx = (t.datos ?? {}) as { tipo?: string; donante?: string; toro?: string; semen?: string; donanteNombre?: string; raza?: string };
       const te = dx.tipo === 'transferencia';
       // 23/11/2026: la donante y el toro del embrión (casillas separadas; lo escrito antes «REIG-120 × Tsunami» se separa)
       const pe = te ? partesEmbrion(t.texto) : null;
       const e: EventoReproManga = {
         id: 'manga-' + t.id, animalId: t.animalId, fecha: t.fecha, tipo: te ? 'transferencia' : 'inseminacion',
         titulo: te ? `Transferencia de embrión${t.texto ? ' · ' + t.texto : ''}` : `IATF · ${t.texto ? 'toro ' + t.texto : 'toro sin anotar'}`,
-        resultado: te ? 'Transferida' : 'Inseminada', toro: te ? (dx.toro || pe?.toro || '') : t.texto, ...(te ? { donante: dx.donante || pe?.donante || '' } : {}), programa, origen: t.origen, vieneDe: null, tecnico,
+        resultado: te ? 'Transferida' : 'Inseminada', toro: te ? (dx.toro || pe?.toro || '') : t.texto, ...(te ? { donante: dx.donante || pe?.donante || '', ...(dx.donanteNombre ? { donanteNombre: dx.donanteNombre } : {}), ...(dx.raza ? { razaEsperada: dx.raza } : {}), ...(dx.semen ? { semen: dx.semen } : {}) } : {}), programa, origen: t.origen, vieneDe: null, tecnico,
         ...(!te && typeof t.datos?.semen === 'string' && t.datos.semen ? { semen: t.datos.semen } : {}),
       };
       out.push(e);

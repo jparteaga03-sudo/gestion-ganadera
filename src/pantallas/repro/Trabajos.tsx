@@ -3,6 +3,7 @@
 // preñadas, paridas, mal paridas, destetaron y no destetaron); abajo, el detalle de un trabajo (asistencia por día, por
 // toro, por donante y sus animales).
 import { useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { Familia } from '../../../packages/reglas/src/familia.ts';
 import type { ResumenPrograma } from '../../../packages/reglas/src/historial.ts';
 import { resumirProgramas } from '../../../packages/reglas/src/historial.ts';
@@ -25,7 +26,7 @@ export function hijosDeFamilia(familia: Familia, porId: Map<string, Animal>): (v
     .map((h) => ({ id: h.id, nacimiento: h.nacimiento, estado: h.estado, categoria: h.categoria, bajaFecha: h.bajaFecha }));
 }
 
-export function SubTrabajos({ eventos, porId, hoy, toros, tipos, clase, familia, vacio }: {
+export function SubTrabajos({ eventos, porId, hoy, toros, tipos, clase, familia, vacio, accion }: {
   eventos: EventoRepro[]; porId: Map<string, Animal>; hoy: string; toros: IndiceToros;
   /** Tipos de programa de este submódulo (IATF, FIV, Aspiración, Control…). */
   tipos: string[];
@@ -33,6 +34,8 @@ export function SubTrabajos({ eventos, porId, hoy, toros, tipos, clase, familia,
   familia: Familia;
   /** Texto cuando no hay trabajos de este tipo. */
   vacio: string;
+  /** Algo más para el trabajo elegido (FIV: corregir donantes y toros de sus transferencias). */
+  accion?: (programa: string) => ReactNode;
 }) {
   const [desdeTxt, setDesdeTxt] = useState('');
   const [hastaTxt, setHastaTxt] = useState('');
@@ -95,6 +98,7 @@ export function SubTrabajos({ eventos, porId, hoy, toros, tipos, clase, familia,
           </label>
         </div>
       )}
+      {p && accion && <div className="fila" style={{ justifyContent: 'flex-end' }}>{accion(p.nombre)}</div>}
       {p && <Trabajo key={p.nombre} p={p} eventos={suyos} porId={porId} hoy={hoy} toros={toros} />}
     </div>
   );

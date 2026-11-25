@@ -92,7 +92,9 @@ export interface DatosPasada {
    * Transferencia: el embrión (donante × toro). Desde el 23/11/2026 la donante y el toro van en casillas separadas (para la
    * comunicación de servicio); `embrion` sigue siendo «donante × toro».
    */
-  transferencia?: { embrion: string; donante?: string; toro?: string } | null;
+  /** Transferencia: el embrión «DONANTE x TORO»; desde el 23/11/2026 donante y toro aparte. 25/11/2026 (corregir
+   *  acasalamientos): tipo de semen, y de una donante de otra cabaña (que no está en el hato) su nombre y la raza. */
+  transferencia?: { embrion: string; donante?: string; toro?: string; semen?: string; donanteNombre?: string; raza?: string } | null;
   /** Quién inseminó, transfirió o aspiró (v0.9.17; se repite solo de la pasada anterior de la jornada). */
   tecnico?: string;
   /** Diagnóstico de preñez; si se palpó preñada sin fecha de servicio, la gestación que estimó el veterinario (días). */
@@ -313,7 +315,7 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
   }
   if (trabajada && d.transferencia?.embrion.trim()) {
     const x = d.transferencia;
-    evs.push({ ...base, fecha: diaDePasada(p, j), tipo: 'servicio', valor: null, texto: x.embrion.trim(), resultado: 'Transferida', nota: tec ? `Transfirió: ${tec}` : '', datos: { tipo: 'transferencia', ...(x.donante?.trim() ? { donante: x.donante.trim() } : {}), ...(x.toro?.trim() ? { toro: x.toro.trim() } : {}), ...(tec ? { tecnico: tec } : {}) } });
+    evs.push({ ...base, fecha: diaDePasada(p, j), tipo: 'servicio', valor: null, texto: x.embrion.trim(), resultado: 'Transferida', nota: tec ? `Transfirió: ${tec}` : '', datos: { tipo: 'transferencia', ...(x.donante?.trim() ? { donante: x.donante.trim() } : {}), ...(x.toro?.trim() ? { toro: x.toro.trim() } : {}), ...(x.semen ? { semen: x.semen } : {}), ...(x.donanteNombre?.trim() ? { donanteNombre: x.donanteNombre.trim() } : {}), ...(x.raza ? { raza: x.raza } : {}), ...(tec ? { tecnico: tec } : {}) } });
   }
   // v0.9.21: secado, celo, revisión ginecológica, casos, curaciones y tratamientos hormonales
   if (ok('secado') && d.secado?.fecha) evs.push({ ...base, fecha: d.secado.fecha, tipo: 'secado', valor: null, texto: 'Seca', nota: d.secado.nota, resultado: 'Seca' });

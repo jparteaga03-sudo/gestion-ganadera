@@ -350,13 +350,14 @@ export default function App() {
         const jn = tm?.trabajo ?? '';
         const g = x.tipo !== 'diagnostico' ? grupoDe.get(jn) ?? '' : '';
         const obs = tm?.pasadaId ? obsDe.get(tm.pasadaId) ?? '' : '';
-        const { tecnico = '', ovocitos, semen = '', donante: donanteTe = '', ...resto } = x;
+        const { tecnico = '', ovocitos, semen = '', donante: donanteTe = '', donanteNombre = '', razaEsperada: razaTe = '', ...resto } = x;
         const datosEv: Record<string, number | string> = {};
         if (tecnico) datosEv.tecnico = tecnico;
         if (semen) datosEv.semen = semen;
+        if (donanteNombre) datosEv.donanteNombre = donanteNombre;
         if (ovocitos?.aspirados != null) datosEv.aspirados = ovocitos.aspirados;
         if (ovocitos?.viables != null) datosEv.viables = ovocitos.viables;
-        return { ...resto, importacionId: '', fechaAprox: false, donante: donanteTe, donanteId: null, sexoFeto: '', razaEsperada: '', empresa: x.tipo === 'aspiracion' ? empresaDe.get(jn) ?? '' : '', detalle: [g, semen ? `Semen ${semen.toLowerCase()}` : '', tecnico ? `${rotuloTecnico(x.tipo)}: ${tecnico}` : '', (x.tipo === 'celo' || x.tipo === 'revision' || x.tipo === 'tratamiento') && tm?.nota ? tm.nota : '', obs ? `Observación: ${obs}` : '', 'Registrado en la manga'].filter(Boolean).join(' · '), datos: datosEv };
+        return { ...resto, importacionId: '', fechaAprox: false, donante: donanteTe, donanteId: null, sexoFeto: '', razaEsperada: razaTe, empresa: x.tipo === 'aspiracion' ? empresaDe.get(jn) ?? '' : '', detalle: [g, semen ? `Semen ${semen.toLowerCase()}` : '', tecnico ? `${rotuloTecnico(x.tipo)}: ${tecnico}` : '', (x.tipo === 'celo' || x.tipo === 'revision' || x.tipo === 'tratamiento') && tm?.nota ? tm.nota : '', obs ? `Observación: ${obs}` : '', 'Registrado en la manga'].filter(Boolean).join(' · '), datos: datosEv };
       }),
       ...deDias.map((x) => ({
         id: x.id, animalId: x.animal, importacionId: '', fecha: x.fecha, fechaAprox: false, tipo: x.tipo, titulo: x.titulo, resultado: x.resultado, toro: x.toro,

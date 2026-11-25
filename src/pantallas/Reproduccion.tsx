@@ -14,6 +14,7 @@ import { PestanaEmbriones } from './asocebu/Embriones.tsx';
 import { HistorialPartos, partosDeDatos } from './repro/Partos.tsx';
 import Aspiraciones from './repro/Aspiraciones.tsx';
 import { SubTrabajos } from './repro/Trabajos.tsx';
+import { BotonCorregirAcasalamientos } from './repro/CorregirAcasalamientos.tsx';
 import { CampanasProtocolo } from './jornada/Protocolo.tsx';
 import { EventosReproTodos, TrabajosRepro } from './repro/AnalisisProtocolo.tsx';
 import type { ResultadoHistorial } from '../../packages/reglas/src/historial.ts';
@@ -220,7 +221,7 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
       {avisoCaja}
       {sub === 'hoja' && imp && <PestanaHoja datos={datos} imp={imp} porAnimal={porAnimal} toros={toros} recargar={recargar} avisar={setAviso} />}
       {sub === 'iatf' && <SubTrabajos {...comun} tipos={['IATF', 'Pre-servicio']} clase="servicio" vacio="Todavía no hay protocolos IATF: salen de las columnas de IATF de tu Excel (pasa el historial) y de las campañas." />}
-      {sub === 'fiv' && <SubTrabajos {...comun} tipos={['FIV']} clase="servicio" vacio="Todavía no hay trabajos de FIV: salen de las columnas de FIV de tu Excel." />}
+      {sub === 'fiv' && <SubTrabajos {...comun} tipos={['FIV']} clase="servicio" vacio="Todavía no hay trabajos de FIV: salen de las columnas de FIV de tu Excel." accion={(prog) => <BotonCorregirAcasalamientos datos={datos} programa={prog} recargar={recargar} />} />}
       {sub === 'monta' && <SubTrabajos {...comun} tipos={['Monta']} clase="servicio" vacio="Todavía no hay servicios por monta natural: tu Excel no tiene columnas de monta. Cuando se registren (toro, vacas y período), aquí verás cada monta con su producción real de terneros, igual que en IATF y FIV." />}
       {sub === 'aspiraciones' && <Aspiraciones datos={datos} porId={porId} recargar={recargar} />}
       {sub === 'controles' && <SubTrabajos {...comun} tipos={['Control', 'Diagnóstico', 'Ecografía']} clase="control" vacio="Todavía no hay controles ni diagnósticos reproductivos." />}

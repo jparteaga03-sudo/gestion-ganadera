@@ -1622,3 +1622,5 @@ button.linea-preg:hover { background: #fff; }
 .pestanas-nac .pestanas { margin: 0; }
 .boton.registrar-parto { font-size: 16px; padding: 10px 22px; font-weight: 700; box-shadow: 0 2px 6px rgba(28, 93, 122, 0.35); }
 .boton.registrar-parto.activo { outline: 3px solid rgba(28, 93, 122, 0.3); }
+.ambar-txt { color: #9a6700; font-weight: 700; }
+.corregir-acasalamientos input, .corregir-acasalamientos select { min-width: 120px; }

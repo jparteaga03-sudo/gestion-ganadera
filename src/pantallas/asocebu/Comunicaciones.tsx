@@ -20,6 +20,7 @@ import { num } from '../../util.ts';
 import type { Animal } from '../../datos/tipos.ts';
 import { ahoraLocal, cambiosParaGuardar, nuevoId } from '../../datos/convertir.ts';
 import { rgdParaGuardar } from '../../datos/toros.ts';
+import { CorregirAcasalamientos, transferenciasDelTrabajo } from '../repro/CorregirAcasalamientos.tsx';
 import { POR_HOJA, clavePlantilla, excelDeFormato, htmlDocumentoAsocebu, trozos } from '../../datos/imprimirAsocebu.ts';
 import { EditorAnimal } from '../editorContexto.ts';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
@@ -84,6 +85,7 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
   const [metodo, setMetodo] = useState<'IA' | 'MN' | 'FIV'>('IA');
   const [raza, setRaza] = useState('Nelore');
   const [crear, setCrear] = useState<GrupoServicio | GrupoFiv | null>(null);
+  const [corregir, setCorregir] = useState('');
   const [marcar, setMarcar] = useState<ParaMarcar[] | null>(null);
   const [visibles, setVisibles] = useVisibles<GrupoServicio>();
   const [visiblesFiv, setVisiblesFiv] = useVisibles<GrupoFiv>();
@@ -158,6 +160,7 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
               <span className="fila" style={{ gap: 6, flexWrap: 'nowrap' }}>
                 <button className="boton chico primario" onClick={() => setCrear(g)}>Crear CDS FIV…</button>
                 <button className="boton chico" onClick={() => setMarcar([deFiv(g)])}>Ya enviada</button>
+                {transferenciasDelTrabajo(ctx.datos, g.programa).length > 0 && <button className="boton chico" title="Corregir donantes y toros de las transferencias de este trabajo" onClick={() => setCorregir(g.programa)}>Corregir donantes y toros…</button>}
               </span>
             ) },
           ]} />
@@ -167,6 +170,7 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
       <Emitidos ctx={ctx} docs={emitidos} />
       {crear && 'filas' in crear && <CrearCds ctx={ctx} g={crear} cerrar={() => setCrear(null)} />}
       {crear && 'pares' in crear && <CrearFiv ctx={ctx} g={crear} cerrar={() => setCrear(null)} />}
+      {corregir && <CorregirAcasalamientos datos={ctx.datos} programa={corregir} recargar={async () => { await ctx.recargarDatos?.(); }} cerrar={() => setCorregir('')} />}
       {marcar && <MarcarEnviadas ctx={ctx} tipo="CDS" metodo={metodo} raza={raza} grupos={marcar} cerrar={() => setMarcar(null)} />}
     </div>
   );
@@ -267,7 +271,7 @@ function CrearFiv({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoFiv; cerrar: () => voi
     void correr(async () => {
       const doc: DocFiv = {
         raza: g.raza, numero, fechaEnvio: f, fechaOpu: '', fechaFiv: '',
-        pares: g.pares.map((p) => { const d = p.donanteId ? ctx.porId.get(p.donanteId) : undefined; return { toro: p.toro, toroRgd: ctx.toros.rgd(p.toro), dosis: null, donadora: d ? (d.nombre || (d.rgn && d.rgn !== (d.rgd || d.la) ? d.rgn : '') || identCorta(d)) : p.donante, donadoraRgd: d ? d.rgd || d.la || d.rgn : p.donante, congelados: null, viables: null, stock: null }; }),
+        pares: g.pares.map((p) => { const d = p.donanteId ? ctx.porId.get(p.donanteId) : undefined; return { toro: p.toro, toroRgd: ctx.toros.rgd(p.toro), dosis: null, donadora: d ? (d.nombre || (d.rgn && d.rgn !== (d.rgd || d.la) ? d.rgn : '') || identCorta(d)) : p.nombre || p.donante, donadoraRgd: d ? d.rgd || d.la || d.rgn : p.donante, congelados: null, viables: null, stock: null }; }),
         receptoras: g.pares.flatMap((p, k) => p.receptoras.map((r) => { const a = ctx.porId.get(r.animalId); return { ac: k + 1, receptora: a ? identReceptora(a) : '', fecha: r.fecha }; })),
       };
       const titulo = `CDS FIV N.º ${numero} · ${g.raza} · ${g.programa}`;

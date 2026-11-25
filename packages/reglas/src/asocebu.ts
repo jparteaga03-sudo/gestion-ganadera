@@ -71,6 +71,9 @@ export interface EventoAso {
   /** Raza esperada de la cría (acasalamiento) y la donante enlazada (FIV). */
   razaEsperada?: string;
   donanteId?: string | null;
+  /** Nombre de una donante de otra cabaña (no está en el hato), anotado al corregir los acasalamientos (o en `datos`). */
+  donanteNombre?: string;
+  datos?: Record<string, unknown> | null;
 }
 
 /** ¿Tiene registro? RGD, L.A., RGN, arete ASOCEBÚ (Girolando) o Holstein ASOCRALE. */
@@ -318,7 +321,7 @@ export interface TransferenciaCds {
 }
 
 /** Un acasalamiento (donante × toro) con sus receptoras. */
-export interface ParTransferido { donanteId: string; donante: string; toro: string; receptoras: TransferenciaCds[] }
+export interface ParTransferido { donanteId: string; donante: string; toro: string; receptoras: TransferenciaCds[]; /** Donante de otra cabaña: su nombre. */ nombre?: string }
 
 /** Una CDS FIV por trabajo (FIV N°9…) y raza del embrión. */
 export interface GrupoTransferencias {
@@ -364,7 +367,7 @@ export function transferenciasParaCds(animales: AnimalAso[], eventos: EventoAso[
     if (!toro) g.sinToro++;
     const dk = don?.id ?? claveRegistro(donanteTxt);
     let par = g.pares.find((x) => (x.donanteId || claveRegistro(x.donante)) === dk && toroKey(x.toro) === toroKey(toro));
-    if (!par) { par = { donanteId: don?.id ?? '', donante: donanteTxt || (don ? don.rgd || don.la || don.rgn : ''), toro, receptoras: [] }; g.pares.push(par); }
+    if (!par) { par = { donanteId: don?.id ?? '', donante: donanteTxt || (don ? don.rgd || don.la || don.rgn : ''), toro, receptoras: [], ...(!don && (e.donanteNombre || e.datos?.donanteNombre) ? { nombre: String(e.donanteNombre || e.datos?.donanteNombre) } : {}) }; g.pares.push(par); }
     par.receptoras.push({ clave, claveSesion, animalId: rec.id, fecha: e.fecha, donanteId: don?.id ?? '', donante: par.donante, toro });
     if (e.fecha > g.hasta) g.hasta = e.fecha;
   }

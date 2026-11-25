@@ -1743,3 +1743,23 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   vitro», y para él son lo mismo; además prefiere «FIV» a «Fecundación in vitro». `METODOS_CDN` = IA, MN, FIV;
   `NOMBRE_METODO` FIV (y TE, por lo guardado antes) = «FIV». `nacimientosParaCdn` nunca da TE (pasa a FIV; la receptora va
   en toda CDN FIV). «Ya emitidas» de FIV también muestra las CDN guardadas antes como TE.
+
+## Corregir donantes y toros de las transferencias (25/11/2026; v0.9.48)
+- Pedido del dueño: en las transferencias de la manga (FIV N°9) el acasalamiento se escribió «DONANTE x TORO» a mano: toros
+  que no estaban en el catálogo, donantes de otras cabañas y el mismo toro de dos maneras («DORITOS» y «DORITOS SEX»). El
+  lápiz de cada fila edita el animal, no el trabajo, y corregir vaca por vaca era muy largo.
+- `packages/reglas/src/acasalamientos.ts` (con prueba): `escritosEnTransferencias` (cada toro y cada donante escritos, con
+  cuántas transferencias; `claveToro` deja «DORITOS» y «DORITOS SEX» aparte, mayúsculas y acentos no importan),
+  `corregirTransferencia` (aplica lo corregido por cada forma escrita; separar las casillas solo no cuenta como cambio),
+  `esSexado` / `sinSexado` («DORITOS SEX» → DORITOS + semen sexado).
+- `src/pantallas/repro/CorregirAcasalamientos.tsx`: «Corregir donantes y toros de las N transferencias…» en REPRODUCCIÓN ›
+  FIV (trabajo elegido; `SubTrabajos accion`) y en ASOCEBÚ › Comunicaciones de servicio › FIV (cada trabajo). Toros: toro
+  correcto (propone el nombre del catálogo, sin «SEX»), semen, RGD, y si se agrega al catálogo. Donantes: registro correcto,
+  si está en el hato y, si es de otra cabaña, su nombre y la raza del embrión. Guarda el catálogo (toros nuevos y RGD con
+  `rgdParaGuardar` / `torosAlCatalogo`, origen «Corrección de acasalamientos · …») y cada pasada que cambia
+  (`guardarPasada`).
+- `DatosPasada.transferencia` suma `semen`, `donanteNombre` y `raza` (raza del embrión) → `eventos_trabajo.datos` →
+  `reproDeManga` (`razaEsperada`, `datos.donanteNombre`, semen) → la CDS FIV usa el nombre de la donante de otra cabaña
+  (`ParTransferido.nombre`) y agrupa por la raza del embrión. Sin migración ni Rust. Probado con la base del 23/11: FIV N°9
+  con 116 transferencias, 57 cambian (DORITOS SEX → DORITOS sexado, KORINGA → «Koringa FIV Tol» del catálogo…), 5 toros
+  nuevos al catálogo.
