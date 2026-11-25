@@ -331,7 +331,7 @@ export function PestanaNacimientos({ ctx }: { ctx: Ctx }) {
   const met = (g: GrupoNacimiento) => g.metodo || POR_DEFINIR;
   const metodos = [...METODOS_CDN, POR_DEFINIR];
   const lista = grupos.filter((g) => met(g) === metodo && g.raza === raza);
-  const emitidos = aso.documentos.filter((d) => d.tipo === 'CDN' && (d.metodo === metodo) && d.raza === raza).sort((a, b) => (b.numero ?? 0) - (a.numero ?? 0));
+  const emitidos = aso.documentos.filter((d) => d.tipo === 'CDN' && (d.metodo === metodo || (metodo === 'FIV' && d.metodo === 'TE')) && d.raza === raza).sort((a, b) => (b.numero ?? 0) - (a.numero ?? 0));
   const deCamada = (g: GrupoNacimiento): ParaMarcar => ({ claves: g.filas.map((f) => f.clave), animales: g.filas.map((f) => f.animalId), detalle: g.trabajo });
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

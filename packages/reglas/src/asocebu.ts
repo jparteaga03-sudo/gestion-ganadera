@@ -31,8 +31,9 @@ export type TipoComunicacion = keyof typeof PLAZO_DIAS;
 export type MetodoCds = 'IA' | 'MN' | 'FIV';
 export type MetodoCdn = 'IA' | 'MN' | 'TE' | 'FIV';
 export const METODOS_CDS: MetodoCds[] = ['IA', 'MN', 'FIV'];
-export const METODOS_CDN: MetodoCdn[] = ['IA', 'MN', 'TE', 'FIV'];
-export const NOMBRE_METODO: Record<string, string> = { IA: 'Inseminación artificial', MN: 'Monta natural', TE: 'Transferencia de embriones', FIV: 'Fecundación in vitro' };
+/** 25/11/2026: transferencia de embriones y FIV son lo mismo para el dueño: un solo apartado «FIV» (TE queda por lo guardado antes). */
+export const METODOS_CDN: MetodoCdn[] = ['IA', 'MN', 'FIV'];
+export const NOMBRE_METODO: Record<string, string> = { IA: 'Inseminación artificial', MN: 'Monta natural', TE: 'FIV', FIV: 'FIV' };
 /** Filas de cada formulario oficial (las que entran en una hoja). */
 export const FILAS_FORMULARIO = { 'CDS-IA': 20, 'CDS-MN': 20, 'CDS-FIV': 10, CDN: 15, 'CDN-Girolando': 15 } as const;
 
@@ -587,6 +588,7 @@ export function nacimientosParaCdn(
     const ultimo = [...servs].filter((e) => e.fecha! < a.nacimiento!).sort((x, y) => x.fecha!.localeCompare(y.fecha!)).pop();
     if (!metodo && ultimo) metodo = ultimo.tipo === 'transferencia' ? 'TE' : 'IA';
     if (/MONTA|\bMN\b/i.test((serv ?? ultimo)?.programa ?? '') && !esFiv) metodo = 'MN';
+    if (metodo === 'TE') metodo = 'FIV'; // TE y FIV son lo mismo (25/11/2026)
     if (!metodo) problemas.push('Método por definir');
     const trabajo = serv?.programa || ultimo?.programa || '';
     // 25/11/2026: dos crías de la misma madre (o receptora) con menos de 200 días entre sí y no mellizos: una está mal anotada
@@ -602,7 +604,7 @@ export function nacimientosParaCdn(
       clave, animalId: a.id, nacimiento: a.nacimiento, sexo: a.sexo, raza, metodo, padre, padreRgd: padre ? rgdToro(padre) : '',
       madreId: genetica?.id ?? '', madreTxt: genetica ? regTxt(genetica) || genetica.eid : esFiv ? donanteTxt : a.madreEid.trim() || a.madreLid.trim(),
       madreRgn: genetica?.rgn ?? '', madreRgd: genetica ? genetica.rgd || genetica.la || genetica.areteA : esFiv ? donanteTxt : '',
-      receptoraId: esFiv || metodo === 'TE' ? madre?.id ?? '' : '', receptoraTxt: esFiv || metodo === 'TE' ? (madre ? identReceptora(madre) : '') : '',
+      receptoraId: metodo === 'FIV' ? madre?.id ?? '' : '', receptoraTxt: metodo === 'FIV' ? (madre ? identReceptora(madre) : '') : '',
       rgn: a.rgn, areteA: a.areteA, trabajo,
       claveServicio: serv && claveCdsFiv(serv.id) ? claveCdsFiv(serv.id) : serv && madre ? `CDS|${serv.tipo === 'inseminacion' ? 'IA' : 'FIV'}|${identEstable(madre)}|${serv.fecha}` : '',
       problemas, muerto,

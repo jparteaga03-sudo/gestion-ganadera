@@ -1737,3 +1737,9 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   todavía no se les haya cargado nada · M vinieron sin ser de la lista»).
 - Últimos leídos y el cajón de pasadas dicen «No se trabajó: Pertenece al protocolo …» (`resumenDe` en Manga.tsx) para
   las pasadas guardadas con un «no es de este día» automático de un animal que sigue en otro protocolo.
+
+## ASOCEBÚ: transferencia de embriones = FIV (25/11/2026; v0.9.47)
+- Pedido del dueño: en Comunicaciones de nacimiento había un apartado «Transferencia de embriones» y otro «Fecundación in
+  vitro», y para él son lo mismo; además prefiere «FIV» a «Fecundación in vitro». `METODOS_CDN` = IA, MN, FIV;
+  `NOMBRE_METODO` FIV (y TE, por lo guardado antes) = «FIV». `nacimientosParaCdn` nunca da TE (pasa a FIV; la receptora va
+  en toda CDN FIV). «Ya emitidas» de FIV también muestra las CDN guardadas antes como TE.
