@@ -278,3 +278,20 @@ test('25/11/2026: la CDS FIV sale de las transferencias (por trabajo y raza del 
   assert.equal(transferenciasParaCds(animales as never, ev, new Set(claves), '2026-11-25').length, 0, 'ya comunicada');
   assert.equal(cdsDeNacimiento('CDS|FIV|982000000000011|2026-11-21', [{ tipo: 'CDS', metodo: 'FIV', raza: 'Nelore', numero: 4, claves } as never]), 'FIV-4');
 });
+
+test('25/11/2026: padre o madre «PENDIENTE» / «DESCONOCIDO» = no se sabe: no va a la CDN', async () => {
+  const { nacimientosParaCdn, sinDato } = await import('../src/asocebu.ts');
+  assert.equal(sinDato(' Pendiente '), '');
+  assert.equal(sinDato('DESCONOCIDO'), '');
+  assert.equal(sinDato('S/D'), '');
+  assert.equal(sinDato('Mayo'), 'Mayo');
+  const madre = A({ id: 'm', eid: '982000456570441', rgd: 'GRAH-801', raza: 'Girolando', tipoRegistro: 'Tradicional' });
+  const t1 = A({ id: 't1', eid: '982000456570601', categoria: 'Lactante', raza: 'Girolando', madreEid: '982000456570441', padre: 'PENDIENTE', nacimiento: '2026-08-18' });
+  const t2 = A({ id: 't2', eid: '982000456570602', categoria: 'Lactante', raza: 'Girolando', madreEid: 'PENDIENTE', padre: 'PENDIENTE', nacimiento: '2026-08-18' });
+  const t3 = A({ id: 't3', eid: '982000456570603', categoria: 'Lactante', raza: 'Girolando', madreEid: 'PENDIENTE', padre: 'Mayo', nacimiento: '2026-08-18' });
+  const todos = [madre, t1, t2, t3];
+  const fuera: string[] = [];
+  const n = nacimientosParaCdn(todos, [], indiceFamilia(todos), () => '', new Set(), new Set(), undefined, (id, m) => fuera.push(`${id}: ${m}`));
+  assert.deepEqual(n.map((x) => x.animalId), []);
+  assert.deepEqual(fuera.sort(), ['t1: toro desconocido (sin padre no se presenta a ASOCEBÚ)', 't2: madre desconocida (sin madre no se presenta a ASOCEBÚ)', 't3: madre desconocida (sin madre no se presenta a ASOCEBÚ)']);
+});

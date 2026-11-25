@@ -1682,3 +1682,9 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   Registrar parto, **la fecha del parto empieza en blanco** (con el cursor ahí, en ámbar y «El día en que parió…»); no se
   guarda sin fecha. Mientras está en blanco, lo propuesto (padre, método, donante, raza) sale del servicio que cuadra con el
   parto probable de la vaca (si ya pasó) o con hoy. Los errores del formulario van con mayúscula en cada oración.
+
+## CDN: «PENDIENTE» no es un padre ni una madre (25/11/2026; v0.9.42)
+- En el inventario el padre o la madre escritos «PENDIENTE», «DESCONOCIDO», «S/D», «?» o «-» = no se sabe (`sinDato` en
+  asocebu.ts). Un ternero sin padre conocido (ni del inventario ni del servicio de su madre) o sin madre conocida no va a
+  la CDN (`fuera`); con la madre escrita pero no encontrada en la base, sigue marcado para corregir. Con la base del dueño:
+  terneros 260 (padre PENDIENTE) y 265 (padre y madre PENDIENTE) de la IATF N.º 1 Girolando quedan fuera.

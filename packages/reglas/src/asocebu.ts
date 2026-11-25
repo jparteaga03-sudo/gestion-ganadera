@@ -87,6 +87,9 @@ export function razaAsocebu(raza: string): string {
 }
 
 /** Identificación que no cambia entre importaciones (para saber qué ya se comunicó). */
+/** 25/11/2026: «PENDIENTE», «DESCONOCIDO», «S/D», «?», «-» escritos en el padre o la madre = no se sabe. */
+export const sinDato = (t: string): string => (/^(pendientes?|desconocid[oa]s?|no se sabe|sin dato|s\s*\/?\s*d|n\s*\/?\s*a|\?+|-+|0+)$/i.test(t.trim()) ? '' : t.trim());
+
 /** 25/11/2026: la receptora va en los documentos con los últimos 4 números de su chip (si no tiene chip, su lomo o registro). */
 export const identReceptora = (a: Pick<AnimalAso, 'eid' | 'eid4' | 'lomo' | 'rgd' | 'la' | 'rgn' | 'ternero'>): string =>
   (a.eid.replace(/\D/g, '').length >= 4 ? a.eid.replace(/\D/g, '').slice(-4) : '') || a.eid4 || a.lomo || a.rgd || a.la || a.rgn || a.ternero || '';
@@ -534,11 +537,13 @@ export function nacimientosParaCdn(
     const genetica = esFiv ? donante : madre;
     // madre encontrada y sin registro: comercial, no va (decisión del 25/10/2026)
     if (genetica && !tieneRegistro(genetica)) { fuera?.(a.id, `madre ${genetica.eid ? '…' + genetica.eid.slice(-4) : genetica.lomo || genetica.id} sin registro (comercial)`); continue; }
-    if (!genetica && !(esFiv && a.donante.trim())) {
-      const dato = /\d/.test(a.madreEid) ? `chip ${a.madreEid.trim()}` : a.madreLid.trim() ? `lomo ${a.madreLid.trim()}` : a.madreEid.trim() ? `dice «${a.madreEid.trim()}»` : '';
-      // sin madre ni padre anotados no hay cómo saber si es de registro ni cómo comunicarlo
-      if (!dato && !a.padre.trim()) { fuera?.(a.id, 'sin madre ni padre anotados'); continue; }
-      problemas.push(dato ? `no se encontró la madre (${dato})` : 'falta la madre');
+    if (!genetica && !(esFiv && sinDato(a.donante))) {
+      const eid = sinDato(a.madreEid), lid = sinDato(a.madreLid);
+      const dato = /\d/.test(eid) ? `chip ${eid}` : lid ? `lomo ${lid}` : eid ? `dice «${eid}»` : '';
+      // 25/11/2026: sin madre conocida («PENDIENTE», vacío) no va a ASOCEBÚ (hacen falta padre y madre); con la madre escrita
+      // pero no encontrada en la base, va marcado para corregirlo
+      if (!dato) { fuera?.(a.id, 'madre desconocida (sin madre no se presenta a ASOCEBÚ)'); continue; }
+      problemas.push(`no se encontró la madre (${dato})`);
     }
     // raza: la del ternero; si está pendiente, la de la madre genética
     let raza = razaAsocebu(a.raza);
@@ -553,7 +558,7 @@ export function nacimientosParaCdn(
     // en la CDN el padre va tal como está en el inventario («EL CRIADOR», «DELTA EAO»): la regla de Carcaza es solo de la CDS.
     // Si el inventario no lo trae, el toro del servicio que lo dio. 25/11/2026: sin padre conocido NO va a ASOCEBÚ
     // (para presentarlo hacen falta padre y madre)
-    const padre = a.padre.trim() || limpiarToro(serv?.toro ?? '').split(' / ').pop()!.trim();
+    const padre = sinDato(a.padre) || sinDato(limpiarToro(serv?.toro ?? '').split(' / ').pop()!);
     if (!padre) { fuera?.(a.id, 'toro desconocido (sin padre no se presenta a ASOCEBÚ)'); continue; }
     const m = metodoConcepcion(a, donanteId, madreId, servs);
     let metodo: MetodoCdn | '' = esFiv ? 'FIV' : m === 'IA' ? 'IA' : m === 'TE' ? 'TE' : serv ? (serv.tipo === 'transferencia' ? 'TE' : 'IA') : '';
