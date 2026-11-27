@@ -1624,3 +1624,20 @@ button.linea-preg:hover { background: #fff; }
 .boton.registrar-parto.activo { outline: 3px solid rgba(28, 93, 122, 0.3); }
 .ambar-txt { color: #9a6700; font-weight: 700; }
 .corregir-acasalamientos input, .corregir-acasalamientos select { min-width: 120px; }
+
+/* 27/11/2026: corregir una transferencia desde la lista del trabajo */
+.celda-con-lapiz { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.corregir-acasalamientos input[type='checkbox'] { min-width: 0; width: auto; }
+.lapiz-celda { border: 1px solid var(--borde, #D3DAD6); background: #fff; border-radius: 6px; padding: 0 6px; font-size: 13px; line-height: 20px; cursor: pointer; color: var(--primario, #1C5D7A); }
+.lapiz-celda:hover { background: #EEF4F7; }
+.corregir-acasalamientos .form-corregir { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.corregir-acasalamientos .form-corregir label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: #4A5A66; }
+.corregir-acasalamientos label.casilla { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+
+/* 27/11/2026: las tablas de «Preñez según cada condición» no se salen de su tarjeta */
+.tablas-prenez { grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); }
+.tablas-prenez .panel { min-width: 0; overflow-x: auto; }
+.tablas-prenez .tabla.comparar { width: 100%; table-layout: auto; font-size: 13px; }
+.tablas-prenez .tabla.comparar th { white-space: normal; padding: 6px 6px; vertical-align: bottom; line-height: 1.2; }
+.tablas-prenez .tabla.comparar td { padding: 6px 6px; }
+.tablas-prenez .tabla.comparar td:first-child { white-space: normal; min-width: 8em; }

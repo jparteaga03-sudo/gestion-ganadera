@@ -38,3 +38,18 @@ test('un chip no entra al catálogo como toro y un toro renombrado sigue encontr
   assert.equal(buscarToro([t], 'Magnus Maxima')?.id, 't1');
   assert.equal(indiceToros([t]).rgd('Magnus Maxima'), 'REI-1');
 });
+
+test('al corregir transferencias se propone el toro del catálogo que empieza con lo escrito (27/11/2026)', async () => {
+  const { toroParecido } = await import('./toros.ts');
+  const cat = [
+    { id: 't1', clave: 'JAMBUFIVDAGAROUPA', nombre: 'Jambu FIV da Garoupa', veces: 0, rgd: '' },
+    { id: 't2', clave: 'DORITOS', nombre: 'Doritos', veces: 0, rgd: 'X-1' },
+    { id: 't3', clave: 'KORINGAA', nombre: 'Koringa FIV Tol', veces: 0, rgd: '' },
+    { id: 't4', clave: 'KORINGAB', nombre: 'Koringa da Sertã', veces: 0, rgd: '' },
+  ];
+  assert.equal(toroParecido(cat, 'JAMBU')?.id, 't1');
+  assert.equal(toroParecido(cat, 'doritos')?.id, 't2');
+  assert.equal(toroParecido(cat, 'KORINGA'), undefined); // dos posibles: no se adivina
+  assert.equal(toroParecido(cat, 'JA'), undefined);
+  assert.equal(toroParecido(cat, 'LANDROVER'), undefined);
+});

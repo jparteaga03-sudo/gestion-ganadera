@@ -1,7 +1,7 @@
 {
   "name": "gestion-ganadera",
   "private": true,
-  "version": "0.9.48",
+  "version": "0.9.49",
   "description": "Gestión de la cabaña ganadera El Reino: app de escritorio local (Tauri + React + SQLite).",
   "type": "module",
   "scripts": {

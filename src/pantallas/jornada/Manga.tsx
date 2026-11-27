@@ -36,7 +36,7 @@ import { leerAsocebu } from '../../datos/asocebu.ts';
 import { AnteriorLeche, AvisoSecar, DiasEnLeche, textoAnterior, useLecheAnterior } from '../leche/MangaLeche.tsx'; // v0.9 días en leche; v0.9.4 control anterior y secar
 import { preguntarSecar } from '../../../packages/reglas/src/leche.ts';
 import { carimboDe } from '../../../packages/reglas/src/campos.ts';
-import { ESTADO_PENDIENTE, detallePendiente } from '../../../packages/reglas/src/reproManga.ts';
+import { ESTADO_PENDIENTE, detallePendiente, partesEmbrion } from '../../../packages/reglas/src/reproManga.ts';
 import MangaAsocebu from '../asocebu/MangaAsocebu.tsx';
 import { AvisosAlertaManga, BotonAlertaManga } from './AlertasManga.tsx';
 import type { TabHistorial } from './Historiales.tsx';
@@ -472,9 +472,11 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     setActual(q);
     void guardar(q);
     // 01/11/2026: el toro escrito que no está en el catálogo se agrega solo a REPRODUCCIÓN › Toros
-    const torosTxt = [cambios.toro ?? '', cambios.servicio?.toro ?? ''].filter((x) => x.trim());
+    // 27/11/2026: también el toro (padre del embrión) de una transferencia
+    const toroTe = cambios.transferencia ? (cambios.transferencia.toro?.trim() || partesEmbrion(cambios.transferencia.embrion ?? '').toro) : '';
+    const torosTxt = [cambios.toro ?? '', cambios.servicio?.toro ?? '', toroTe].filter((x) => x.trim());
     const an = datos.animales.find((x) => x.id === p.animalId);
-    const deDonde = `Manga · ${j.nombre} · ${fmt(j.fecha)} · ${cambios.servicio?.toro ? 'inseminación de' : 'toro asignado a'} ${an ? '…' + partesChip(an)[1] : 'un animal'}`;
+    const deDonde = `Manga · ${j.nombre} · ${fmt(j.fecha)} · ${cambios.servicio?.toro ? 'inseminación de' : toroTe ? 'transferencia a' : 'toro asignado a'} ${an ? '…' + partesChip(an)[1] : 'un animal'}`;
     if (torosTxt.length) void torosAlCatalogo(datos.toros, torosTxt, equipo, deDonde).then((n) => { if (n) void recargar(); }).catch((err) => setErrorGuardar('No se agregó el toro al catálogo: ' + api.textoError(err)));
   };
 

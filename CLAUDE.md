@@ -1763,3 +1763,23 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   (`ParTransferido.nombre`) y agrupa por la raza del embrión. Sin migración ni Rust. Probado con la base del 23/11: FIV N°9
   con 116 transferencias, 57 cambian (DORITOS SEX → DORITOS sexado, KORINGA → «Koringa FIV Tol» del catálogo…), 5 toros
   nuevos al catálogo.
+
+## Corregir la transferencia desde la lista del trabajo y tablas que no se salen (27/11/2026; v0.9.49)
+- Pedido del dueño (REPRODUCCIÓN › FIV, «Vacas trabajadas: todo lo registrado»): modificar desde esa lista los toros y las
+  donantes de las transferencias, que los toros nuevos vayan solos al catálogo con su registro, para armar bien la CDS FIV.
+  `AnalisisProtocolo`: columna «Donante» (cuando hay transferencias; `FilaAnalisis.servicio.donante`, `EvProt.donante`) y
+  ✎ en Donante y Toro del servicio de cada transferencia de la manga (`transferenciaDe`: la pasada del día del servicio) →
+  `CorregirUnaTransferencia` (CorregirAcasalamientos.tsx): toro (lista del catálogo), semen, RGD; registro de la donante
+  (si no está en el hato: nombre y raza del embrión); «Cambiar también en las otras N transferencias con …» (marcado de
+  entrada). El botón «Corregir donantes y toros de las N transferencias…» también está arriba de la lista. Contexto
+  `CorregirTransferencias` (datos y recargar) lo da Reproduccion.tsx. `guardarCatalogo` (compartido): toro que no está
+  se agrega con su RGD (`rgdParaGuardar` nuevos), RGD que faltaba se completa.
+- `toroParecido` (src/datos/toros.ts, con prueba): si lo escrito no es un toro del catálogo, se propone el único cuyo
+  nombre empieza con eso («JAMBU» → «Jambu FIV da Garoupa»); con dos posibles no se adivina. Lo usan los dos diálogos.
+- Manga: el toro (padre del embrión) escrito en una transferencia también se agrega solo al catálogo (`cambiar`).
+- «Preñez según cada condición»: las tarjetas eran más angostas que su tabla y el texto se salía. Ahora 2 columnas
+  (`minmax(min(100%, 440px), 1fr)`), títulos que bajan de renglón y la tarjeta se desliza si igual no entra. Revisión de
+  toda la app (fuera del repo, `prueba/real/desborde.py` y `desb2.py`): busca cajas con borde, fondo o sombra cuyo
+  contenido es más ancho que ellas, y la página más ancha que la ventana, en 1920×1080 y 1366×768: 90 pantallas
+  (módulos, submódulos, pestañas, primer trabajo), los dos diálogos de corrección, la manga, el Avance, campañas, nueva
+  jornada, registrar parto y ANIMALES: 0 desbordes después del arreglo.

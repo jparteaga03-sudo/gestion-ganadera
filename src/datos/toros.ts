@@ -49,6 +49,20 @@ export function buscarToro(toros: Toro[], nombre: string): Toro | undefined {
 }
 
 /**
+ * El toro del catálogo que se quiso escribir (27/11/2026): el mismo, o si no hay, el único cuyo nombre empieza con lo
+ * escrito («JAMBU» → «Jambu FIV da Garoupa»). Para proponerlo al corregir; nunca se usa solo.
+ */
+export function toroParecido(toros: Toro[], nombre: string): Toro | undefined {
+  const exacto = buscarToro(toros, nombre);
+  if (exacto) return exacto;
+  const kw = (x: string) => limpiarToro(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9Ñ]+/g, ' ').trim();
+  const n = kw(nombre);
+  if (n.length < 3) return undefined;
+  const c = toros.filter((t) => [t.nombre, ...(t.escritoComo ?? [])].some((o) => kw(o).startsWith(n + ' ')));
+  return c.length === 1 ? c[0] : undefined;
+}
+
+/**
  * ¿Es un chip (o un número de identificación) y no el nombre de un toro? Pasa cuando el bastón lee un chip con el cursor
  * en la casilla del toro (08/11/2026: apareció en el catálogo un «toro» que era el chip de una vaca).
  */

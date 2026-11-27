@@ -1,7 +1,7 @@
 // REPRODUCCIÓN › un protocolo IATF o FIV (v0.9.15, pedido del 27/10/2026): solo las vacas que se trabajaron, con todo lo
 // registrado en la manga y en el Excel (calificación y su nota, peso y condición del Día 0, toro asignado, cada día
 // trabajado, observaciones, servicio y diagnóstico) y la preñez según cada condición, para ver qué pudo influir.
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import type { FilaAnalisis, FilaPrenez } from '../../../packages/reglas/src/analisisProtocolo.ts';
 import { RANGOS_CC, RANGOS_PESO, RANGOS_POSPARTO, diasPosparto, partosEstimados, filasAnalisis, hallazgos, prenezPor, rangoCC, rangoPeso, rangoPosparto } from '../../../packages/reglas/src/analisisProtocolo.ts';
 import { nacimientosPorMadre } from '../../datos/candidatas.ts';
@@ -17,6 +17,7 @@ import TablaDatos from '../../componentes/TablaDatos.tsx';
 import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
 import { BotonExcel } from '../sanidad/comun.tsx';
 import { aProt } from '../jornada/Protocolo.tsx';
+import { BotonCorregirAcasalamientos, CorregirTransferencias, CorregirUnaTransferencia, transferenciaDe } from './CorregirAcasalamientos.tsx';
 
 /** Lo de PESAJES y la manga (pesos, CC, calificaciones con su nota), para REPRODUCCIÓN. */
 export const TrabajosRepro = createContext<EventoTrabajo[]>([]);
@@ -44,6 +45,13 @@ export function AnalisisProtocolo({ programa, dias, eventos, porId, hoy }: { pro
     });
   }, [programa, dias, eventos, trabajos, porId, familia, nacidos, todos]);
   const rotTec = filas.some((f) => f.servicio?.tipo === 'transferencia') ? 'Quién transfirió' : 'Inseminador';
+  const hayTe = filas.some((f) => f.servicio?.tipo === 'transferencia');
+  // 27/11/2026: corregir la donante y el toro de una transferencia de la manga desde la lista (✎)
+  const corr = useContext(CorregirTransferencias);
+  const [editando, setEditando] = useState<Fila | null>(null);
+  const editable = (f: Fila) => !!corr && f.servicio?.tipo === 'transferencia' && !!transferenciaDe(corr.datos, programa, f.animal, f.servicio.fecha);
+  const lapiz = (f: Fila) => (editable(f) ? <button type="button" className="lapiz-celda" title="Corregir la donante y el toro de esta transferencia" aria-label="Corregir la transferencia" onClick={() => setEditando(f)}>✎</button> : null);
+  const editX = editando && corr ? transferenciaDe(corr.datos, programa, editando.animal, editando.servicio?.fecha ?? null) : undefined;
   // las que tienen baja quedan en la lista (en rojo) pero no cuentan en la preñez
   const vivas = useMemo(() => filas.filter((f) => !conBaja(f.a)), [filas]);
   const etapas = useMemo(() => [...new Set(ordenarDias(dias.filter((d) => d.prot)).map((d) => etiquetaEtapa(d.prot!)))], [dias]);
@@ -74,21 +82,25 @@ export function AnalisisProtocolo({ programa, dias, eventos, porId, hoy }: { pro
     <div className="analisis-protocolo">
       <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
         <h3 className="titulo-seccion" style={{ margin: 0 }}>Vacas trabajadas: todo lo registrado ({num(vivas.length)}{filas.length > vivas.length ? `, sin contar ${num(filas.length - vivas.length)} con baja` : ''})</h3>
+        <div className="fila" style={{ gap: 8, flexWrap: 'wrap' }}>
+        {corr && hayTe && <BotonCorregirAcasalamientos datos={corr.datos} programa={programa} recargar={corr.recargar} />}
         <BotonExcel texto="Descargar Excel del análisis" armar={() => ({
           nombre: nombreArchivo(`Análisis ${programa}`, hoy),
           datos: excelLista([
             {
               nombre: 'Vacas trabajadas',
-              titulos: ['Grupo', 'Día 0', 'Calificación', 'Nota de la calificación', 'Peso Día 0 (kg)', 'CC Día 0', 'Días posparto al Día 0', 'Toro asignado', ...etapas.map((e) => `Trabajada: ${e}`), 'No se trabajó', 'Observaciones', 'Servicio', 'Fecha del servicio', 'Toro del servicio', 'Tipo de semen', rotTec, 'Diagnóstico', 'Ternero al pie'],
+              titulos: ['Grupo', 'Día 0', 'Calificación', 'Nota de la calificación', 'Peso Día 0 (kg)', 'CC Día 0', 'Días posparto al Día 0', 'Toro asignado', ...etapas.map((e) => `Trabajada: ${e}`), 'No se trabajó', 'Observaciones', 'Servicio', 'Fecha del servicio', ...(hayTe ? ['Donante'] : []), 'Toro del servicio', 'Tipo de semen', rotTec, 'Diagnóstico', 'Ternero al pie'],
               filas: filas.map((f) => ({
                 a: f.a,
-                resto: [f.grupo, { fecha: f.dia0 }, f.calif, f.notaCalif, f.peso ?? '', f.cc ?? '', f.posparto === null ? f.rangoPos : `${f.posparto}${f.pospartoAprox ? ' (aprox.)' : ''}`, f.toroAsignado, ...etapas.map((e) => (Object.entries(f.dias).some(([k, v]) => k.startsWith(e + '|') && v) ? 'Sí' : '')), f.faltoA.join(', '), f.observaciones.join(' · '), f.servicio ? (f.servicio.tipo === 'transferencia' ? 'Transferencia' : 'Inseminación') : '', { fecha: f.servicio?.fecha ?? null }, f.servicio?.toro ?? '', f.servicio?.semen ?? '', f.servicio?.tecnico ?? '', f.diagnostico || (f.servicio ? 'Sin diagnóstico' : ''), f.alPie],
+                resto: [f.grupo, { fecha: f.dia0 }, f.calif, f.notaCalif, f.peso ?? '', f.cc ?? '', f.posparto === null ? f.rangoPos : `${f.posparto}${f.pospartoAprox ? ' (aprox.)' : ''}`, f.toroAsignado, ...etapas.map((e) => (Object.entries(f.dias).some(([k, v]) => k.startsWith(e + '|') && v) ? 'Sí' : '')), f.faltoA.join(', '), f.observaciones.join(' · '), f.servicio ? (f.servicio.tipo === 'transferencia' ? 'Transferencia' : 'Inseminación') : '', { fecha: f.servicio?.fecha ?? null }, ...(hayTe ? [f.servicio?.donante ?? ''] : []), f.servicio?.toro ?? '', f.servicio?.semen ?? '', f.servicio?.tecnico ?? '', f.diagnostico || (f.servicio ? 'Sin diagnóstico' : ''), f.alPie],
               })),
             },
             ...tablas.map((t) => ({ nombre: `Preñez por ${t.titulo}`.slice(0, 31), titulos: [t.titulo, 'Vacas', 'Servidas', 'Preñadas', 'Vacías', 'Sin diagnóstico', '% preñez'], filas: t.filas.map((x) => ({ a: undefined, resto: [x.valor, x.vacas, x.servidas, x.prenadas, x.vacias, x.sinDiagnostico, x.pct ?? ''] })) })),
           ]),
         })} />
+        </div>
       </div>
+      {editX && corr && <CorregirUnaTransferencia datos={corr.datos} programa={programa} x={editX} recargar={corr.recargar} cerrar={() => setEditando(null)} />}
       <span className="muted" style={{ fontSize: 14 }}>
         Solo las que entraron al protocolo (trabajadas en su Día 0): las que solo vinieron, las refugadas y las descartadas no están.
         {' '}Servidas {num(servidas)} · Diagnosticadas {num(diag.length)} · Preñadas {num(pren)}{diag.length ? ` (${num((pren * 100) / diag.length, 1)} %)` : ''}.
@@ -111,7 +123,8 @@ export function AnalisisProtocolo({ programa, dias, eventos, porId, hoy }: { pro
           })),
           { titulo: 'Observaciones', valor: (f) => f.observaciones.join(' · ') },
           { titulo: 'Servicio', valor: (f) => f.servicio?.fecha ?? '', celda: (f) => (f.servicio ? `${fmt(f.servicio.fecha)}` : '—') },
-          { titulo: 'Toro del servicio', valor: (f) => f.servicio?.toro ?? '' },
+          ...(hayTe ? [{ titulo: 'Donante', valor: (f: Fila) => f.servicio?.donante ?? '', celda: (f: Fila) => (f.servicio?.tipo === 'transferencia' ? <span className="celda-con-lapiz">{f.servicio.donante || <span className="ambar-txt">Sin donante</span>}{lapiz(f)}</span> : '—') }] : []),
+          { titulo: 'Toro del servicio', valor: (f) => f.servicio?.toro ?? '', celda: (f) => (f.servicio ? <span className="celda-con-lapiz">{f.servicio.toro || <span className="ambar-txt">Sin toro</span>}{lapiz(f)}</span> : '—') },
           { titulo: 'Tipo de semen', valor: (f) => f.servicio?.semen ?? '' },
           { titulo: rotTec, valor: (f) => f.servicio?.tecnico ?? '' },
           { titulo: 'Diagnóstico', valor: (f) => f.diagnostico || (f.servicio ? 'Sin diagnóstico' : ''), clase: (f) => 'resultado ' + (f.diagnostico === 'Preñada' ? 'ok' : f.diagnostico === 'Vacía' ? 'mal' : '') },

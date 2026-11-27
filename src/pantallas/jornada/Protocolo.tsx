@@ -26,7 +26,7 @@ import { ChipAnimal } from '../Identidad.tsx';
 const equipoDe = (datos: Datos) => ({ cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' });
 
 export const aProt = (e: EventoRepro): EvProt => ({
-  id: e.id, animal: e.animalId, programa: e.programa, tipo: e.tipo, titulo: e.titulo, resultado: e.resultado, detalle: e.detalle, fecha: e.fecha, toro: e.toro, vieneDe: e.vieneDe,
+  id: e.id, animal: e.animalId, programa: e.programa, tipo: e.tipo, titulo: e.titulo, resultado: e.resultado, detalle: e.detalle, fecha: e.fecha, toro: e.toro, vieneDe: e.vieneDe, ...(e.donante ? { donante: e.donante } : {}),
 });
 
 /** Las campañas (para que REPRODUCCIÓN sepa el plan de un protocolo que se sigue en la app). */

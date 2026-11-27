@@ -235,6 +235,8 @@ export interface EvProt {
   fecha: Fecha | null;
   toro: string;
   vieneDe: string | null;
+  /** Transferencia: la donante del embrión (para el análisis del protocolo). */
+  donante?: string;
 }
 
 /** ¿Es un evento de esa etapa y grupo? */

@@ -3,17 +3,18 @@
 // tienen: el mismo toro escrito de dos maneras («DORITOS» y «DORITOS SEX»), toros que no estaban en el catálogo (se
 // agregan con su RGD) y donantes de otras cabañas (nombre y raza del embrión). El lápiz de cada fila sigue siendo para
 // el animal; esto es para el trabajo.
-import { useMemo, useState } from 'react';
+import { createContext, useMemo, useState } from 'react';
 import type { CorreccionDonante, CorreccionToro, TransferenciaPasada } from '../../../packages/reglas/src/acasalamientos.ts';
 import { claveDonante, claveToro, corregirTransferencia, escritosEnTransferencias, esSexado, partesDe, sinSexado } from '../../../packages/reglas/src/acasalamientos.ts';
 import { RAZAS_APP } from '../../../packages/reglas/src/campos.ts';
 import type { Jornada, Pasada } from '../../../packages/reglas/src/jornada.ts';
+import { diaDePasada } from '../../../packages/reglas/src/jornada.ts';
 import type { Datos } from '../../App.tsx';
 import * as api from '../../datos/api.ts';
 import { ahoraLocal, datosPasada, nuevoId } from '../../datos/convertir.ts';
 import { registroDe } from '../../datos/identidad.ts';
 import { donanteDe } from '../../datos/proporcionCria.ts';
-import { buscarToro, rgdParaGuardar } from '../../datos/toros.ts';
+import { buscarToro, rgdParaGuardar, toroParecido } from '../../datos/toros.ts';
 import { torosAlCatalogo } from '../../datos/torosCatalogo.ts';
 import { num } from '../../util.ts';
 
@@ -30,6 +31,34 @@ export function transferenciasDelTrabajo(datos: Pick<Datos, 'campanas' | 'jornad
 }
 
 const equipoDe = (datos: Datos) => ({ cabanaId: datos.info?.cabanaId ?? 'el-reino', dispositivoId: datos.info?.dispositivoId ?? '' });
+
+/** Para corregir las transferencias desde las listas de REPRODUCCIÓN (análisis del protocolo, 27/11/2026). */
+export const CorregirTransferencias = createContext<{ datos: Datos; recargar: () => Promise<void> } | null>(null);
+
+/** La transferencia de la manga de una vaca en un trabajo (la del día del servicio, si no la última). */
+export function transferenciaDe(datos: Datos, programa: string, animalId: string, fecha: string | null): { p: Pasada; j: Jornada } | undefined {
+  const suyas = transferenciasDelTrabajo(datos, programa).filter((x) => x.p.animalId === animalId);
+  return suyas.find((x) => diaDePasada(x.p, x.j) === fecha) ?? suyas[suyas.length - 1];
+}
+
+/**
+ * Guarda en el catálogo los toros que no estaban (con su RGD si se escribió) y los RGD que faltaban. Devuelve cuántos
+ * toros se agregaron.
+ */
+async function guardarCatalogo(datos: Datos, formas: { nombre: string; rgd: string }[], programa: string): Promise<number> {
+  const toros = datos.toros.filter((t) => !t.quitado);
+  const eq = equipoDe(datos);
+  const rgdNuevos = formas.filter((f) => f.nombre.trim() && f.rgd.trim() && (buscarToro(toros, f.nombre)?.rgd ?? '') !== f.rgd.trim().toUpperCase());
+  const torosFuera = [...new Set(formas.map((f) => f.nombre.trim()).filter((n) => n && !buscarToro(toros, n)))];
+  if (!rgdNuevos.length && !torosFuera.length) return 0;
+  const cuando = ahoraLocal();
+  const origen = `Corrección de acasalamientos · ${programa}`;
+  const r = rgdParaGuardar(toros, rgdNuevos.map((f) => ({ nombre: f.nombre.trim(), rgd: f.rgd })), eq, cuando, nuevoId);
+  if (r.cambios.length || r.nuevos.length) await api.guardarToros({ cuando, usuario: '', cambios: r.cambios, nuevos: r.nuevos.map((x) => ({ ...x, origen })) });
+  const yaConRgd = new Set(rgdNuevos.map((f) => f.nombre.trim().toUpperCase()));
+  await torosAlCatalogo(toros, torosFuera.filter((n) => !yaConRgd.has(n.toUpperCase())), eq, origen);
+  return torosFuera.length;
+}
 
 export function BotonCorregirAcasalamientos({ datos, programa, recargar }: { datos: Datos; programa: string; recargar: () => Promise<void> }) {
   const [abierto, setAbierto] = useState(false);
@@ -58,7 +87,7 @@ export function CorregirAcasalamientos({ datos, programa, recargar, cerrar }: { 
   // lo que se propone para cada forma escrita (sin «SEX»: va como semen sexado; con el nombre y el RGD del catálogo)
   const defToro = (t: { clave: string; texto: string }): FormToro => {
     const sugerido = esSexado(t.texto) ? sinSexado(t.texto) : t.texto;
-    const cat = buscarToro(toros, sugerido);
+    const cat = toroParecido(toros, sugerido);
     const semen = (previo(t.clave, (x) => x.semen, claveT) as FormToro['semen']) || (esSexado(t.texto) ? 'Sexado' : '');
     return { nombre: cat?.nombre || sugerido, semen, rgd: cat?.rgd ?? '' };
   };
@@ -84,11 +113,7 @@ export function CorregirAcasalamientos({ datos, programa, recargar, cerrar }: { 
       // 1. el catálogo: toros que no estaban (con su RGD si se escribió) y RGD que faltaban
       if (rgdNuevos.length || torosFuera.length) {
         setGuardando('Guardando los toros en el catálogo…');
-        const cuando = ahoraLocal();
-        const r = rgdParaGuardar(toros, rgdNuevos.map((f) => ({ nombre: f.nombre.trim(), rgd: f.rgd })), eq, cuando, nuevoId);
-        if (r.cambios.length || r.nuevos.length) await api.guardarToros({ cuando, usuario: '', cambios: r.cambios, nuevos: r.nuevos.map((x) => ({ ...x, origen: `Corrección de acasalamientos · ${programa}` })) });
-        const yaConRgd = new Set(rgdNuevos.map((f) => f.nombre.trim().toUpperCase()));
-        await torosAlCatalogo(toros, torosFuera.filter((n) => !yaConRgd.has(n.toUpperCase())), eq, `Corrección de acasalamientos · ${programa}`);
+        await guardarCatalogo(datos, Object.values(fToros), programa);
       }
       // 2. cada transferencia que cambia
       let k = 0;
@@ -187,6 +212,113 @@ export function CorregirAcasalamientos({ datos, programa, recargar, cerrar }: { 
           {guardando && <span className="suave">{guardando}</span>}
           <span className="suave">{nuevas.length ? `Cambian ${num(nuevas.length)} de ${num(lista.length)} transferencias` : 'Nada para cambiar todavía'}{torosFuera.length ? ` · ${num(torosFuera.length)} ${torosFuera.length === 1 ? 'toro nuevo' : 'toros nuevos'} para el catálogo` : ''}{rgdNuevos.length ? ` · ${num(rgdNuevos.length)} RGD para el catálogo` : ''}.</span>
           <button type="button" className="boton primario" disabled={!!guardando || (!nuevas.length && !rgdNuevos.length && !torosFuera.length)} onClick={() => void guardar()}>Guardar las correcciones</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Corregir la donante y el toro de UNA transferencia desde la lista del trabajo (✎ de la fila, 27/11/2026). Por defecto
+ * el cambio se aplica también a las otras transferencias del trabajo escritas igual (se puede desmarcar). El toro que no
+ * está en el catálogo se agrega con su RGD.
+ */
+export function CorregirUnaTransferencia({ datos, programa, x, recargar, cerrar }: { datos: Datos; programa: string; x: { p: Pasada; j: Jornada }; recargar: () => Promise<void>; cerrar: () => void }) {
+  const lista = useMemo(() => transferenciasDelTrabajo(datos, programa), [datos.jornadas, datos.pasadas, datos.campanas, programa]);
+  const toros = datos.toros.filter((t) => !t.quitado);
+  const t0 = x.p.datos.transferencia as TransferenciaPasada;
+  const { donante, toro } = partesDe(t0);
+  const kT = toro ? claveToro(toro) : '';
+  const kD = donante ? claveDonante(donante) : '';
+  const igualToro = lista.filter((y) => y.p.id !== x.p.id && kT && claveToro(partesDe(y.p.datos.transferencia as TransferenciaPasada).toro) === kT).length;
+  const igualDon = lista.filter((y) => y.p.id !== x.p.id && kD && claveDonante(partesDe(y.p.datos.transferencia as TransferenciaPasada).donante) === kD).length;
+  const sugerido = esSexado(toro) ? sinSexado(toro) : toro;
+  const cat0 = toroParecido(toros, sugerido);
+  const [fT, setFT] = useState<FormToro>({ nombre: cat0?.nombre || sugerido, semen: ((t0.semen as FormToro['semen']) || (esSexado(toro) ? 'Sexado' : '')), rgd: cat0?.rgd ?? '' });
+  const [fD, setFD] = useState<FormDonante>({ registro: donante, nombre: t0.donanteNombre ?? '', raza: t0.raza ?? '' });
+  const [todasToro, setTodasToro] = useState(true);
+  const [todasDon, setTodasDon] = useState(true);
+  const [guardando, setGuardando] = useState('');
+  const [aviso, setAviso] = useState('');
+  const an = datos.animales.find((a) => a.id === x.p.animalId);
+  const dona = fD.registro.trim() ? donanteDe(fD.registro, datos.animales) : undefined;
+  const cat = fT.nombre.trim() ? buscarToro(toros, fT.nombre) : undefined;
+
+  const guardar = async () => {
+    setAviso('');
+    if (!fT.nombre.trim()) { setAviso('Escribe el toro (padre del embrión).'); return; }
+    if (!fD.registro.trim()) { setAviso('Escribe la donante (madre del embrión).'); return; }
+    try {
+      setGuardando('Guardando…');
+      const nuevos = await guardarCatalogo(datos, [{ nombre: fT.nombre, rgd: fT.rgd }], programa);
+      const ct: CorreccionToro = { nombre: fT.nombre.trim(), semen: fT.semen };
+      const cd: CorreccionDonante = { registro: fD.registro.trim(), nombre: dona ? '' : fD.nombre.trim(), raza: dona ? '' : fD.raza };
+      const eq = equipoDe(datos);
+      let n = 0;
+      for (const y of lista) {
+        const esta = y.p.id === x.p.id;
+        const mt = new Map<string, CorreccionToro>(esta || todasToro ? [[kT, ct]] : []);
+        const md = new Map<string, CorreccionDonante>(esta || todasDon ? [[kD, cd]] : []);
+        const t = corregirTransferencia(y.p.datos.transferencia as TransferenciaPasada, mt, md);
+        if (!t) continue;
+        n++;
+        setGuardando(`Guardando ${num(n)} transferencias…`);
+        await api.guardarPasada(datosPasada(y.j, { ...y.p, datos: { ...y.p.datos, transferencia: t } }, eq));
+      }
+      await recargar();
+      setGuardando('');
+      setAviso(`Listo: ${num(n)} ${n === 1 ? 'transferencia corregida' : 'transferencias corregidas'}${nuevos ? ` y ${fT.nombre.trim()} agregado al catálogo de toros` : ''}.`);
+    } catch (err) {
+      setGuardando('');
+      setAviso('No se pudo guardar: ' + api.textoError(err));
+    }
+  };
+
+  return (
+    <div className="dialogo-fondo" onMouseDown={cerrar}>
+      <div className="dialogo corregir-acasalamientos" style={{ width: 'min(640px, 100%)', maxHeight: '92vh', overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }} onMouseDown={(e) => e.stopPropagation()}>
+        <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <div>
+            <h2 style={{ margin: 0 }}>Corregir la transferencia</h2>
+            <span className="muted">{an ? `…${an.eid.slice(-4) || an.lomo}` : 'Vaca'} · {programa} · escrito en la manga: <strong>{t0.embrion}</strong></span>
+          </div>
+          <button type="button" className="boton chico" onClick={cerrar}>Cerrar</button>
+        </div>
+
+        <span className="etiqueta-seccion">Toro (padre del embrión)</span>
+        <div className="form-corregir">
+          <label>Toro<input list="toros-corregir-uno" value={fT.nombre} autoFocus onChange={(e) => { const v = e.currentTarget.value; const c = buscarToro(toros, v); setFT((f) => ({ ...f, nombre: v, ...(c?.rgd ? { rgd: c.rgd } : {}) })); }} /></label>
+          <label>Semen
+            <select value={fT.semen} onChange={(e) => { const v = e.currentTarget.value as FormToro['semen']; setFT((f) => ({ ...f, semen: v })); }}>
+              <option value="">Sin dato</option><option value="Convencional">Convencional</option><option value="Sexado">Sexado</option>
+            </select>
+          </label>
+          <label>RGD del toro<input value={fT.rgd} placeholder="Ej.: EAO-1234" onChange={(e) => { const v = e.currentTarget.value; setFT((f) => ({ ...f, rgd: v })); }} /></label>
+        </div>
+        <span>{!fT.nombre.trim() ? '' : cat ? <span className="ok-txt">En el catálogo{cat.rgd ? ` (RGD ${cat.rgd})` : ' (sin RGD)'}</span> : <span className="ambar-txt">No está en el catálogo: se agrega al guardar{fT.rgd.trim() ? ' con su RGD' : ''}.</span>}</span>
+        <datalist id="toros-corregir-uno">{toros.map((t) => <option key={t.id} value={t.nombre} label={t.rgd ? `${t.nombre} (RGD ${t.rgd})` : t.nombre} />)}</datalist>
+        {igualToro > 0 && <label className="casilla"><input type="checkbox" checked={todasToro} onChange={(e) => setTodasToro(e.currentTarget.checked)} /> Cambiar también en las otras {num(igualToro)} transferencias con el toro «{toro}»</label>}
+
+        <span className="etiqueta-seccion">Donante (madre del embrión)</span>
+        <div className="form-corregir">
+          <label>Registro de la donante<input value={fD.registro} onChange={(e) => { const v = e.currentTarget.value; setFD((f) => ({ ...f, registro: v })); }} /></label>
+          {!dona && <label>Nombre (otra cabaña)<input value={fD.nombre} placeholder="Nombre de la donante" onChange={(e) => { const v = e.currentTarget.value; setFD((f) => ({ ...f, nombre: v })); }} /></label>}
+          {!dona && (
+            <label>Raza del embrión
+              <select value={fD.raza} onChange={(e) => { const v = e.currentTarget.value; setFD((f) => ({ ...f, raza: v })); }}>
+                <option value="">Sin dato</option>
+                {RAZAS_APP.filter((r) => r !== 'Pendiente').map((r) => <option key={r} value={r}>{r}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+        <span>{!fD.registro.trim() ? '' : dona ? <span className="ok-txt">En tu hato: …{dona.eid.slice(-4) || dona.lomo} · {dona.raza}{registroDe(dona) ? ` · ${registroDe(dona)}` : ''}</span> : <span className="ambar-txt">No está en tu hato: es de otra cabaña (anota su nombre y la raza del embrión para la comunicación de servicio FIV).</span>}</span>
+        {igualDon > 0 && <label className="casilla"><input type="checkbox" checked={todasDon} onChange={(e) => setTodasDon(e.currentTarget.checked)} /> Cambiar también en las otras {num(igualDon)} transferencias con la donante «{donante}»</label>}
+
+        <div className="fila" style={{ gap: 10, alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          {aviso && <span className={aviso.startsWith('Listo') ? 'ok-txt' : 'rojo-txt'}>{aviso}</span>}
+          {guardando && <span className="suave">{guardando}</span>}
+          <button type="button" className="boton primario" disabled={!!guardando} onClick={() => void guardar()}>Guardar</button>
         </div>
       </div>
     </div>
