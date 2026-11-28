@@ -30,7 +30,16 @@ export interface ActividadesJornada {
   ver?: VerManga;
   /** Día del protocolo de esta jornada (campaña que es un protocolo): etapa y grupo. */
   protocolo?: ProtocoloJornada | null;
+  /**
+   * 27/11/2026: jornada oculta que junta los trabajos aislados anotados fuera de la manga (desde ANIMALES o un módulo), una
+   * por fecha. No se ve entre las jornadas, no cuenta asistencias ni faltas; lo que deja va a la hoja de vida como siempre.
+   */
+  fueraDeManga?: boolean;
 }
+
+/** ¿Es la jornada oculta de los trabajos anotados fuera de la manga? */
+export const esFueraDeManga = (j: { actividades: { fueraDeManga?: boolean } }): boolean => !!j.actividades.fueraDeManga;
+export const NOMBRE_FUERA_DE_MANGA = 'Trabajos aislados';
 
 /** Quiénes están en la lista. Sin lotes ni animales = todos los activos. */
 export interface AlcanceJornada {
@@ -110,6 +119,8 @@ export interface DatosPasada {
   curaciones?: { id: string; trabajo: string; parte: string; producto: string; caso: string | null }[];
   /** Marcada en la manga como candidata a descarte (con su motivo), sea cual sea el trabajo de la jornada. */
   descarte?: { motivo: string } | null;
+  /** Potencial maternal por la observación de la ubre (27/11/2026). */
+  ubre?: { calif: 'Buena' | 'Regular' | 'Mala'; nota?: string } | null;
   /** Trabajos aislados de esta pasada (fuera de lo planeado para la jornada): cualquier trabajo del catálogo. */
   extras?: TrabajoJornada[];
   /** Dividir tropas: tropa a la que va, y cómo se eligió (recomendada por el peso, a mano o antes de empezar con filtros). */
@@ -289,7 +300,8 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
   const ok = (k: string) => trabajada || ais.has(k);
   const esAislado = (t: TrabajoJornada) => (d.extras ?? []).some((x) => x.id === t.id);
   const tec = d.tecnico?.trim() ?? '';
-  evs.push({
+  // 27/11/2026: lo anotado fuera de la manga no es una asistencia al corral
+  if (!j.actividades.fueraDeManga) evs.push({
     ...base, tipo: 'asistencia', valor: null, texto: '',
     nota: [d.noTrab && !d.noTrab.refugo ? d.noTrab.motivo : d.nota, d.obs?.trim() ? `Observación: ${d.obs.trim()}` : ''].filter(Boolean).join(' · '),
     resultado: !d.noTrab ? 'Vino' : d.noTrab.escapo ? 'Se pasó' : d.noTrab.refugo ? 'Vino' : 'Vino sin aplicar',
@@ -342,6 +354,7 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
   if (ok('aborto') && d.aborto?.fecha) {
     evs.push({ ...base, fecha: d.aborto.fecha, tipo: 'aborto', valor: null, texto: 'Aborto', nota: d.aborto.nota, resultado: 'Aborto' });
   }
+  if (ok('ubre') && d.ubre?.calif) evs.push({ ...base, tipo: 'potencialMaternal', valor: null, texto: d.ubre.calif, nota: d.ubre.nota?.trim() ?? '', resultado: d.ubre.calif });
   if (trabajada && d.tropa) evs.push({ ...base, tipo: 'tropa', valor: null, texto: d.tropa, nota: '', resultado: 'Asignada' });
   // los trabajos de solo el check (pre-servicio, día del protocolo, solo asistencia con detalle…)
   {
@@ -358,6 +371,31 @@ export function eventosDePasada(j: Jornada, p: Pasada): EventoTrabajo[] {
   }
   return evs;
 }
+
+/**
+ * Quitar un trabajo aislado de una pasada (v0.9.21; desde el 27/11/2026 también fuera de la manga): se va con lo que dejó
+ * (secado, celo, revisión, aborto, diagnóstico, potencial maternal, caso, curación). Devuelve los cambios de la pasada.
+ */
+export function quitarAislado(d: DatosPasada, id: string): Partial<DatosPasada> {
+  const t = (d.extras ?? []).find((x) => x.id === id);
+  const limpiar: Partial<DatosPasada> = {};
+  if (t?.sub === 'secado') limpiar.secado = null;
+  if (t?.sub === 'celo') limpiar.celo = null;
+  if (t?.sub === 'gineco') limpiar.gineco = null;
+  if (t?.sub === 'aborto') limpiar.aborto = null;
+  if (t?.sub === 'ubre') limpiar.ubre = null;
+  if (t?.sub === 'diagnostico' && d.extras?.filter((x) => x.sub === 'diagnostico').length === 1 && d.diag?.fecha) limpiar.diag = null;
+  if (t?.sub === 'pesaje' && (d.extras ?? []).filter((x) => x.sub === 'pesaje').length === 1 && d.por === POR_FUERA_DE_MANGA) { limpiar.peso = null; limpiar.cc = null; }
+  if (t?.sub === 'enfermedad') limpiar.casos = (d.casos ?? []).filter((c) => c.trabajo !== id);
+  if (t?.sub === 'curacion') limpiar.curaciones = (d.curaciones ?? []).filter((c) => c.trabajo !== id);
+  return { extras: (d.extras ?? []).filter((x) => x.id !== id), hechos: (d.hechos ?? []).filter((x) => x !== id), ...limpiar };
+}
+
+/** `por` de una pasada anotada fuera de la manga. */
+export const POR_FUERA_DE_MANGA = 'Fuera de la manga';
+
+/** ¿Le queda algo a una pasada anotada fuera de la manga? (si no, se anula). */
+export const pasadaFueraConAlgo = (d: DatosPasada): boolean => !!(d.extras?.length || d.descarte?.motivo || d.ubre?.calif);
 
 
 export interface ResumenJornada {
@@ -613,6 +651,7 @@ export function detalleAislado(t: TrabajoJornada, d: DatosPasada): string {
   if (t.sub === 'celo' && d.celo) return ['Celo observado', d.celo.nota].filter(Boolean).join(' · ');
   if (t.sub === 'gineco' && d.gineco) return [d.gineco.hallazgo, d.gineco.nota].filter(Boolean).join(' · ');
   if (t.sub === 'secado' && d.secado) return ['Seca', d.secado.nota].filter(Boolean).join(' · ');
+  if (t.sub === 'ubre' && d.ubre) return [t.nombre.includes(d.ubre.calif) ? '' : d.ubre.calif, d.ubre.nota ?? ''].filter(Boolean).join(' · ');
   if (t.sub === 'enfermedad') return (d.casos ?? []).filter((c) => c.trabajo === t.id).map((c) => [c.enfermedad, c.parte, c.nota].filter(Boolean).join(' · ')).join('; ');
   if (t.sub === 'curacion') return (d.curaciones ?? []).filter((c) => c.trabajo === t.id).map((c) => [c.parte, c.producto].filter(Boolean).join(' · ')).join('; ');
   if (t.clase === 'pesaje') return [d.peso !== null ? `${n1(d.peso)} kg` : '', d.cc !== null ? `CC ${n1(d.cc)}` : ''].filter(Boolean).join(' · ');

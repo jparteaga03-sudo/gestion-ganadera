@@ -206,3 +206,27 @@ test('23/11/2026: transferencia con donante y toro, el mismo acasalamiento sigue
   const cr = cambiosReproDeJornada('2026-11-20', ps, () => ({ estadoRepro: 'Vacía', fechaServicio: null }));
   assert.deepEqual(cr.map((c) => [c.animalId, c.fechaServicio]), [['0419', '2026-11-21']]);
 });
+
+test('potencial maternal y trabajos aislados fuera de la manga (27/11/2026)', async () => {
+  const { quitarAislado, pasadaFueraConAlgo, POR_FUERA_DE_MANGA } = await import('../src/jornada.ts');
+  const { nuevoTrabajo } = await import('../src/tipoTrabajo.ts');
+  const ubre = { ...nuevoTrabajo('reproductivo', 'ubre', 't-ubre'), nombre: 'Potencial maternal: Mala' };
+  const pal = nuevoTrabajo('reproductivo', 'diagnostico', 't-diag');
+  const fuera: Jornada = { ...j, id: 'jf', nombre: 'Trabajos aislados · 27/11/2026', tipo: 'Trabajos aislados', fecha: '2026-11-27', actividades: { calif: false, peso: false, cc: false, trabajos: [], fueraDeManga: true }, alcance: { lotes: [], animales: [] }, estado: 'cerrada' };
+  const p = { ...pasada('pf', '0419', 1, { por: POR_FUERA_DE_MANGA, extras: [ubre, pal], ubre: { calif: 'Mala', nota: 'pezones ciegos' }, diag: { resultado: 'Vacía', metodo: 'Palpación rectal', fecha: '2026-11-26' } }), jornadaId: 'jf' };
+  const evs = eventosDePasada(fuera, p);
+  // fuera de la manga no hay asistencia; lo anotado sí va a la hoja de vida
+  assert.equal(evs.some((e) => e.tipo === 'asistencia'), false);
+  assert.deepEqual(evs.filter((e) => e.tipo === 'potencialMaternal').map((e) => [e.texto, e.nota, e.fecha]), [['Mala', 'pezones ciegos', '2026-11-27']]);
+  assert.deepEqual(evs.filter((e) => e.tipo === 'diagnostico').map((e) => [e.texto, e.fecha]), [['Vacía', '2026-11-26']]);
+  // en una jornada de la manga, la pasada sigue dejando su asistencia
+  assert.equal(eventosDePasada(j, pasada('pm', '0419', 1, { ubre: { calif: 'Buena' }, extras: [ubre] })).some((e) => e.tipo === 'asistencia'), true);
+  // quitar el aislado quita lo que dejó; sin nada, la pasada fuera de la manga se anula
+  const sinUbre = { ...p.datos, ...quitarAislado(p.datos, 't-ubre') };
+  assert.equal(sinUbre.ubre, null);
+  assert.equal(sinUbre.diag?.resultado, 'Vacía');
+  const vacia = { ...sinUbre, ...quitarAislado(sinUbre, 't-diag') };
+  assert.equal(vacia.diag, null);
+  assert.equal(pasadaFueraConAlgo(vacia), false);
+  assert.equal(pasadaFueraConAlgo({ ...vacia, descarte: { motivo: 'Ubre dañada o mastitis' } }), true);
+});

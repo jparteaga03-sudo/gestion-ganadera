@@ -26,6 +26,8 @@ import type { TipoAlerta } from './leche/Vacas.tsx';
 import { AlertasLeche, VacasProduccion, VacasSecas } from './leche/Vacas.tsx';
 import type { FilaVaca } from './leche/estado.ts';
 import { contextos, vacasLeche } from './leche/estado.ts';
+import { BotonTrabajoAislado } from './aislados/AccionesAnimal.tsx';
+import { competenciaDe } from '../datos/aislados.ts';
 
 interface Props {
   datos: Datos;
@@ -178,6 +180,7 @@ export default function Leche({ datos, ir, recargar, vistaInicial }: Props) {
           <span className="muted">{num(controles.length)} controles de {num(new Set(leche.map((e) => e.animalId)).size)} vacas{u ? ` · El último el ${fmt(u.fecha)}` : ''}. Del Excel (hoja LECHERÍA) y de la manga (jornada «Control lechero»).{hayFiltro(f) ? ` Filtro: ${textoFiltro(f)}.` : ''}</span>
         </div>
         <div className="fila" style={{ gap: 6 }}>
+          <BotonTrabajoAislado datos={datos} recargar={recargar} competencia={competenciaDe('leche')!} />
           {u && <button className="boton chico primario" onClick={() => abrirInformeLeche(datos, u.fecha)}>Informe del último control (PDF)</button>}
           <button className="boton chico" onClick={() => ir('jornada', 'nueva')}>Nuevo control con el bastón</button>
         </div>

@@ -33,6 +33,8 @@ import { AYUDA_BUSCAR, Buscador, descripcionAnimal, rango } from './repro/comun.
 import { PestanaDonantes } from './repro/Donantes.tsx';
 import { InseminacionAislada } from './repro/InseminacionAislada.tsx';
 import { PestanaToros } from './repro/Toros.tsx';
+import { BotonTrabajoAislado } from './aislados/AccionesAnimal.tsx';
+import { competenciaDe } from '../datos/aislados.ts';
 
 interface Props {
   datos: Datos;
@@ -201,7 +203,10 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
               {num(datos.eventos.length)} eventos de {num(porAnimal.size)} animales{imp ? `, de tu Excel importado el ${fmt(imp.fecha)}` : ''} y de la manga. Elige un submódulo.
             </span>
           </div>
-          <button className="boton chico" onClick={() => { setAviso(null); setPasar(true); }}>Volver a pasar el historial del Excel…</button>
+          <div className="fila" style={{ gap: 8 }}>
+            <BotonTrabajoAislado datos={datos} recargar={recargar} competencia={competenciaDe('reproduccion')!} />
+            <button className="boton chico" onClick={() => { setAviso(null); setPasar(true); }}>Volver a pasar el historial del Excel…</button>
+          </div>
         </div>
         {avisoCaja}
         {avisoViejo}
@@ -325,7 +330,7 @@ function PestanaHoja({ datos, imp, porAnimal, toros, recargar, avisar }: {
                 listo={async (texto) => { await recargar(); setAnotar(false); avisar({ ok: true, texto }); }}
               />
             )}
-            <HojaDeVida eventos={porAnimal.get(elegido.id) ?? []} toros={toros} accion={(e) => (e.datos?.imposible ? <BotonAnularRegistro e={e} datos={datos} recargar={recargar} alListo={(t) => avisar({ ok: true, texto: t })} /> : null)} />
+            <HojaDeVida eventos={porAnimal.get(elegido.id) ?? []} animalId={elegido.id} toros={toros} accion={(e) => (e.datos?.imposible ? <BotonAnularRegistro e={e} datos={datos} recargar={recargar} alListo={(t) => avisar({ ok: true, texto: t })} /> : null)} />
           </div>
         )}
       </div>

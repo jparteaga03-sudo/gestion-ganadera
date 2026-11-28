@@ -6,6 +6,7 @@
 // reproductivos, partos registrados, controles lecheros y comunicaciones de ASOCEBÚ), con ✓ y otro aspecto, y los
 // planes de pesaje (las sesiones hechas y las próximas fechas).
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { clavesHechas } from '../datos/asocebuQuitados.ts';
 import type { CSSProperties } from 'react';
 import type { CapaCal, ItemCal } from '../../packages/reglas/src/calendario.ts';
 import {
@@ -129,7 +130,7 @@ export default function Calendario({ datos, ir }: Props) {
     if (cl) L.push(cl);
     // plazos de ASOCEBÚ (lo que ya se comunicó no aparece)
     if (aso) {
-      const hechas = new Set(aso.documentos.flatMap((d) => d.claves));
+      const hechas = clavesHechas(new Set(aso.documentos.flatMap((d) => d.claves)), datos.trabajos);
       const ya = new Set(datos.asocebu.map((r) => r.animalId).filter((x): x is string => !!x));
       const toros = indiceToros(datos.toros);
       const familia = indiceFamilia(datos.animales);

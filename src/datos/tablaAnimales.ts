@@ -37,6 +37,9 @@ export interface DatoTabla {
   ultMangaFecha: string | null;
   ultMangaJornada: string;
   diasSinManga: number | null;
+  /** Potencial maternal (ubre) más nuevo: Buena, Regular o Mala (27/11/2026). */
+  ubre: string;
+  ubreFecha: string | null;
 }
 
 type D = Pick<Datos, 'animales' | 'eventos' | 'trabajos' | 'partos' | 'jornadas' | 'pasadas' | 'hoy'>;
@@ -97,6 +100,7 @@ export function datosTabla(d: D): Map<string, DatoTabla> {
     const diags = evs.filter((e) => (e.tipo === 'diagnostico' || e.tipo === 'control') && e.fecha && e.resultado && !/^aborto \(detectado\)$/i.test(e.resultado)).sort(porFecha);
     const ud = diags[diags.length - 1];
     const calif = ts.filter((e) => e.tipo === 'calificacion' && e.fecha).sort(porFecha).pop();
+    const ubre = ts.filter((e) => e.tipo === 'potencialMaternal' && e.texto).sort(porFecha).pop();
     const hembra = a.sexo === 'Hembra' && aplicaRepro(a);
     const adulta = a.sexo === 'Hembra' && a.categoria !== 'Lactante' && a.categoria !== 'Destete';
     const alPie = adulta ? terneroAlPie(a, familia, porId) : null;
@@ -106,7 +110,7 @@ export function datosTabla(d: D): Map<string, DatoTabla> {
     const mg = manga.get(a.id);
     // como «Días sin venir al corral» de los filtros: la manga, lo cargado de cada trabajo y la hoja de vida (sin las faltas)
     const ultima = [mg?.fecha, a.ultimoTrabajo ?? undefined,
-      ...ts.filter((e) => !/se pas/i.test(e.texto)).map((e) => e.fecha ?? undefined),
+      ...ts.filter((e) => !/se pas/i.test(e.texto) && e.tipo !== 'notaPermanente').map((e) => e.fecha ?? undefined),
       // el «punto de partida» lleva la fecha de la importación: no es una venida al corral
       ...evs.filter((e) => e.tipo !== 'punto_partida' && e.tipo !== 'recomendacion' && !/falt|no asist|pendiente|se pas/i.test(e.resultado)).map((e) => e.fecha ?? undefined),
     ].filter((f): f is string => !!f && f <= d.hoy).sort().pop() ?? null;
@@ -134,6 +138,8 @@ export function datosTabla(d: D): Map<string, DatoTabla> {
       ultMangaFecha: mg?.fecha ?? null,
       ultMangaJornada: mg?.nombre ?? '',
       diasSinManga: ultima ? diasEntre(ultima, d.hoy) : null,
+      ubre: ubre?.texto ?? '',
+      ubreFecha: ubre?.fecha ?? null,
     };
   }
 }

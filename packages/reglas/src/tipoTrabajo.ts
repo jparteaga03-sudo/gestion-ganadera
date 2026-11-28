@@ -12,7 +12,7 @@ export type ClaseTrabajo = 'reproductivo' | 'sanitario' | 'pesaje' | 'leche' | '
 /** Datos que un trabajo puede registrar en la manga. */
 export type DatoTrabajo =
   | 'calif' | 'toro' | 'peso' | 'cc' | 'leche' | 'opu' | 'servicio' | 'transferencia' | 'diagnostico' | 'aplicacion' | 'asocebu'
-  | 'baja' | 'alta' | 'tropa' | 'aborto' | 'secado' | 'celo' | 'gineco' | 'enfermedad' | 'curacion';
+  | 'baja' | 'alta' | 'tropa' | 'aborto' | 'secado' | 'celo' | 'gineco' | 'enfermedad' | 'curacion' | 'ubre';
 
 export const NOMBRE_DATO: Record<DatoTrabajo, string> = {
   calif: 'Calificación (Buena, Regular, Refugo, Descarte)', toro: 'Toro o semen asignado', peso: 'Peso', cc: 'Condición corporal',
@@ -20,7 +20,12 @@ export const NOMBRE_DATO: Record<DatoTrabajo, string> = {
   diagnostico: 'Resultado (preñada o vacía)', aplicacion: 'Aplicado (producto y dosis)', asocebu: 'Revisión ASOCEBÚ', baja: 'Baja (venta o descarte)',
   alta: 'Alta del animal nuevo', tropa: 'Tropa nueva', aborto: 'Fecha y nota del aborto',
   secado: 'Secado', celo: 'Celo observado', gineco: 'Revisión ginecológica', enfermedad: 'Diagnóstico de enfermedad o problema', curacion: 'Curación',
+  ubre: 'Potencial maternal (Buena, Regular o Mala)',
 };
+
+/** Potencial maternal (27/11/2026): por la observación de la ubre, su capacidad para producir leche. */
+export const CALIF_UBRE = ['Buena', 'Regular', 'Mala'] as const;
+export type CalifUbre = typeof CALIF_UBRE[number];
 
 export interface RangoPeso {
   /** kg desde (incluido); null = sin mínimo. */
@@ -99,6 +104,8 @@ export const CATALOGO_TRABAJOS: ClaseCatalogo[] = [
       { sub: 'transferencia', nombre: 'Transferencia de embrión', ayuda: 'El embrión transferido (donante × toro).', datos: ['transferencia'], opcionales: ['transferencia', 'cc'] },
       { sub: 'diagnostico', nombre: 'Diagnóstico de preñez', ayuda: 'Preñada o vacía.', datos: ['diagnostico'], opcionales: ['diagnostico', 'cc'] },
       { sub: 'aspiracion', nombre: 'Aspiración (OPU)', ayuda: 'Ovocitos totales y viables de cada donante.', datos: ['opu'], opcionales: ['opu'] },
+      // 27/11/2026: potencial maternal por la observación de la ubre (en una jornada o como trabajo aislado)
+      { sub: 'ubre', nombre: 'Potencial maternal (ubre)', ayuda: 'Por la observación de la ubre, su capacidad para producir leche: Buena, Regular o Mala.', datos: ['ubre'], opcionales: ['ubre', 'cc'] },
       // solo como trabajo aislado (v0.9.16): no aparece al armar una jornada
       { sub: 'aborto', nombre: 'Aborto', ayuda: 'Fecha y nota del aborto. Dos abortos la dejan como candidata a descarte.', datos: ['aborto'], opcionales: ['aborto'], soloAislado: true },
       // v0.9.21: más trabajos aislados reproductivos
@@ -401,6 +408,7 @@ export interface DatosHechos {
   gineco?: { hallazgo: string } | null;
   casos?: unknown[];
   curaciones?: unknown[];
+  ubre?: { calif: string } | null;
 }
 
 /**
@@ -454,6 +462,7 @@ export function trabajadaEn(t: TrabajoJornada, d: DatosHechos): boolean {
       case 'gineco': return !!d.gineco?.hallazgo;
       case 'enfermedad': return !!d.casos?.length;
       case 'curacion': return !!d.curaciones?.length;
+      case 'ubre': return !!d.ubre?.calif;
       default: return false;
     }
   });

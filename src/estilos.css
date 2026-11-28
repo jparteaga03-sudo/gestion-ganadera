@@ -1641,3 +1641,36 @@ button.linea-preg:hover { background: #fff; }
 .tablas-prenez .tabla.comparar th { white-space: normal; padding: 6px 6px; vertical-align: bottom; line-height: 1.2; }
 .tablas-prenez .tabla.comparar td { padding: 6px 6px; }
 .tablas-prenez .tabla.comparar td:first-child { white-space: normal; min-width: 8em; }
+
+/* 27/11/2026: potencial maternal (Buena verde, Regular azul, Mala rojo) */
+.ubre-manga button.v.on, .ubre-aislado button.on.v { background: #B3261E; border-color: #B3261E; color: #fff; }
+.ubre-manga button.r.on, .ubre-aislado button.on.r { background: #1C5D7A; border-color: #1C5D7A; color: #fff; }
+
+/* 27/11/2026: notas permanentes y trabajos aislados fuera de la manga */
+.notas-permanentes { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.notas-permanentes .nota-permanente { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 8px 12px; border-radius: 10px; background: #FFF4D6; border: 2px solid #E0A82E; color: #5B3B00; }
+.notas-permanentes.grande .nota-permanente { padding: 10px 14px; }
+.notas-permanentes.grande .nota-permanente .texto b { font-size: 17px; }
+.nota-permanente .icono { font-size: 18px; }
+.nota-permanente .texto { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.nota-permanente .texto b { font-size: 15px; overflow-wrap: anywhere; }
+.nota-permanente .texto i { font-style: normal; font-size: 12px; color: #7A5A1E; }
+.nota-nueva { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.nota-nueva textarea, .nota-nueva input { font-family: inherit; font-size: 15px; padding: 8px 10px; border-radius: 8px; border: 1.5px solid #b8c3cf; resize: vertical; }
+.guardado-inline { padding: 8px 12px; border-radius: 10px; background: #E7F6EC; border: 1px solid #9AD3AE; color: #166534; }
+.guardado-inline i { font-style: normal; color: #1F5133; }
+.trabajo-aislado-fuera { display: flex; flex-direction: column; gap: 8px; }
+.trabajo-aislado-fuera .aislado-manga { position: static; box-shadow: none; }
+.aislados-anotados { display: flex; flex-direction: column; gap: 4px; }
+.trabajo-aislado-dialogo { width: min(860px, 100%); max-height: 92vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.lista-elegir-animal { display: flex; flex-direction: column; gap: 4px; }
+.lista-elegir-animal .fila-animal { display: flex; align-items: center; gap: 12px; padding: 6px 10px; border: 1px solid var(--borde, #D3DAD6); border-radius: 8px; background: #fff; cursor: pointer; text-align: left; font: inherit; }
+.lista-elegir-animal .fila-animal:hover { background: #EEF4F7; }
+.acciones-animal { display: flex; flex-direction: column; gap: 10px; }
+.acciones-animal .pestanas-acciones { display: flex; gap: 6px; flex-wrap: wrap; }
+.tropas-separadas { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--borde, #D3DAD6); }
+/* 27/11/2026: partos en la hoja de vida reproductiva */
+.ev-parto .lt-punto { background: #1E7A4C; }
+.ev-parto strong { color: #1E7A4C; }
+.receptoras-quitar summary { cursor: pointer; text-align: right; }
+.receptoras-quitar[open] { display: flex; flex-direction: column; gap: 4px; }

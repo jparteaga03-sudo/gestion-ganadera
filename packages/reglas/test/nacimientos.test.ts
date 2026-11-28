@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { categoriaTrasParto, hijosRecientes, numeroPartos, leerPeso, nacidosPorMes, partosEsperados, pesoNacerPorRazaSexo, propuestaDelServicio, quedaAlPie, revisarParto } from '../src/nacimientos.ts';
+import { categoriaTrasParto, hijosRecientes, numeroPartos, leerPeso, nacidosPorMes, partosEsperados, pesoNacerPorRazaSexo, propuestaDelServicio, quedaAlPie, revisarParto, revisarTropasSeparadas } from '../src/nacimientos.ts';
 import { pesoNacer } from '../src/importador.ts';
 
 const cria = (x: Partial<{ ternero: string; eid: string; sexo: string; peso: string; viva: boolean; raza: string }> = {}) =>
@@ -85,4 +85,13 @@ test('hijosRecientes: avisa del hijo de menos de 11 meses (madre repetida, 25/11
     { id: 'b', texto: 'ternero 12', fecha: '2025-10-01' },
   ], '2026-11-06');
   assert.deepEqual(l.map((h) => [h.texto, h.dias]), [['ternero 331', 7]]);
+});
+
+test('separar la cría de la madre pide la tropa de cada una (27/11/2026)', () => {
+  // al pie: no se pregunta
+  assert.deepEqual(revisarTropasSeparadas(false, '', [cria()]), []);
+  assert.deepEqual(revisarTropasSeparadas(true, '', [cria()]), ['Elige la tropa a la que va la madre.', 'Elige la tropa a la que va la cría.']);
+  assert.deepEqual(revisarTropasSeparadas(true, 'LECHERIA', [{ ...cria(), lote: 'LACTANTES LECHERIA' }]), []);
+  // mellizos: la muerta y la que no tiene número no van a ninguna tropa
+  assert.deepEqual(revisarTropasSeparadas(true, 'LECHERIA', [cria(), { ...cria(), viva: false }, { ...cria(), ternero: '' }]), ['Elige la tropa a la que va la cría 1.']);
 });

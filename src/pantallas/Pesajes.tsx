@@ -16,6 +16,8 @@ import { ORIGEN_DESTETES, PasarPesos, esDesteteViejo } from './pesajes/Pasar.tsx
 import { PestanaTrabajos } from './pesajes/Trabajos.tsx';
 import { PestanaPlanes } from './pesajes/Planes.tsx';
 import { estadosPlanes, tomarPlanPedido } from './pesajes/planesComun.ts';
+import { BotonTrabajoAislado } from './aislados/AccionesAnimal.tsx';
+import { competenciaDe } from '../datos/aislados.ts';
 
 interface Props {
   datos: Datos;
@@ -143,6 +145,7 @@ export default function Pesajes({ datos, ir, recargar }: Props) {
           </span>
         </div>
         <div className="fila" style={{ gap: 8 }}>
+          <BotonTrabajoAislado datos={datos} recargar={recargar} competencia={competenciaDe('pesajes')!} />
           <button className="boton chico" onClick={() => { setAviso(null); setPasar(true); }}>Volver a pasar los pesos del Excel…</button>
           <button className="boton chico" onClick={() => { setAviso(null); setPasarDest(true); }}>Pasar el Excel de destetes…</button>
         </div>

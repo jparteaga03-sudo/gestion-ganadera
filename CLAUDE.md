@@ -1783,3 +1783,42 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   contenido es más ancho que ellas, y la página más ancha que la ventana, en 1920×1080 y 1366×768: 90 pantallas
   (módulos, submódulos, pestañas, primer trabajo), los dos diálogos de corrección, la manga, el Avance, campañas, nueva
   jornada, registrar parto y ANIMALES: 0 desbordes después del arreglo.
+
+## Trabajos aislados fuera de la manga, notas permanentes, potencial maternal, partos y comunicaciones (27/11/2026; v0.9.50)
+- **Trabajos aislados fuera de la manga** (pedido del dueño: «desde ANIMALES todo lo que se hace en la manga» y en cada
+  módulo solo lo suyo). `src/datos/aislados.ts`: cada uno queda en una pasada de una **jornada oculta por fecha**
+  («Trabajos aislados · dd/mm/aaaa», `actividades.fueraDeManga`, estado cerrada; `esFueraDeManga`, `POR_FUERA_DE_MANGA`),
+  así va a la hoja de vida, SANIDAD, PESAJES y LECHE con las mismas reglas (`eventosDePasada`, `sanidadDePasada`). App las
+  saca de `datos.jornadas` / `datos.pasadas` (no son jornadas, asistencias ni faltas) y las da en `datos.aisladas`;
+  `eventosDePasada` no deja asistencia en ellas; en REPRODUCCIÓN el detalle dice «Anotado fuera de la manga». Un diagnóstico
+  o un aborto actualiza el estado reproductivo al momento (`cambiosReproDeJornada` + `guardarCambios`). Quitar =
+  `quitarAislado` (reglas, compartido con la manga); una pasada sin nada se anula. Sin migración ni Rust.
+- `competenciaDe(pantalla)`: ANIMALES = reproductivo, sanitario, pesaje, leche y descarte; SANIDAD sanitario; REPRODUCCIÓN
+  reproductivo; PESAJES pesaje; LECHE leche; NACIMIENTOS solo el potencial maternal; PARA VENTA el descarte.
+  `AgregarAislado` acepta `soloClases` / `soloSubs`. UI (`src/pantallas/aislados/AccionesAnimal.tsx`): el lápiz ✎
+  (EditarAnimal recibe `pantalla` de App) muestra notas, «+ Trabajo aislado» (fecha editable, por defecto hoy), lo anotado
+  fuera de la manga con «Quitar» y «Marcar candidata a descarte…» (`DescarteAnimal`); cada módulo y ANIMALES tienen
+  «+ Trabajo aislado» con buscador de animal (`BotonTrabajoAislado`). `productoAlCatalogo` (el producto escrito que no
+  estaba va a SANIDAD › Productos) es compartido con la manga.
+- **Notas permanentes** (`src/datos/notas.ts`): eventos_trabajo tipo `notaPermanente` (origen «Manga · Nota permanente»,
+  `nota` = desde dónde se escribió); se quita anulándola con motivo. En la manga, en ámbar debajo de las alertas cada vez que
+  se lee (`NotasAnimal soloLista`) y «+ Nota permanente» en los botones de la ficha; en ANIMALES columna «Nota permanente»
+  y filtro; en el lápiz de cualquier pantalla.
+- **Potencial maternal (ubre)**: Buena, Regular o Mala (`CALIF_UBRE`). Trabajo `reproductivo › ubre` (en jornadas y como
+  aislado), `DatosPasada.ubre`, evento `potencialMaternal` (texto = calificación). Manga: botones en «Trabajo de hoy» y
+  loseta con el más nuevo; ANIMALES: columnas «Potencial maternal (ubre)» y su fecha, filtro; NACIMIENTOS › Registrar
+  parto: opcional para la madre (se guarda como aislado en la fecha del parto).
+- **Parto con crías separadas**: «Se separan de la madre» pregunta la tropa de la madre y de cada cría viva con N.º o chip
+  (`revisarTropasSeparadas`, con prueba; «+ Otra tropa»); al guardar, la madre cambia de tropa (con auditoría) y cada cría
+  nace en la suya.
+- **Partos en la hoja de vida reproductiva** (`src/pantallas/partosHoja.ts`, `eventosDeParto`, contexto `DatosPartosCtx`
+  que da App): cada parto con su fecha (crías del inventario de las que es madre —mellizos a ≤ 3 días = un parto— y partos
+  de NACIMIENTOS, sin repetir), con cada cría (sexo, raza, viva o muerta, peso al nacer), padre y donante si fue
+  receptora. Solo para mostrar (HojaDeVida); no cambia ningún cálculo.
+- **Quitar un animal de una comunicación de ASOCEBÚ** (`src/datos/asocebuQuitados.ts`): «Quitar» en cada fila de la CDS,
+  de las receptoras de la CDS FIV y de la CDN (un ternero muerto propone «Murió»), con motivo → eventos_trabajo tipo
+  `asocebuQuitado` con `datos.clave` (la clave estable de la fila); `clavesHechas` lo suma a lo comunicado (también en el
+  hub de ASOCEBÚ y el CALENDARIO). «Quitados de las comunicaciones (N)» con «Volver a poner» (anula). El documento abierto
+  sigue a la lista y se cierra si queda vacío.
+- Revisión: tsc, 290 pruebas, recorridos con la base del dueño fuera del repo (`prueba/real/ais*.py`, `quitar*.py`) y el
+  buscador de desbordes en 1366×768 (0).

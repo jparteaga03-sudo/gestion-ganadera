@@ -8,6 +8,9 @@ import type { CSSProperties } from 'react';
 import { RAZAS_APP, funcionesSugeridas, identificacionDe, leerFecha, tipoRegistroDe } from '../../packages/reglas/src/campos.ts';
 import { claveRegistro, esLoteLecheria, indiceFamilia } from '../../packages/reglas/src/familia.ts';
 import type { CriaForm, CriaParto, Parto } from '../../packages/reglas/src/nacimientos.ts';
+import { revisarTropasSeparadas } from '../../packages/reglas/src/nacimientos.ts';
+import { nuevoTrabajo } from '../../packages/reglas/src/tipoTrabajo.ts';
+import { guardarFueraDeManga } from '../datos/aislados.ts';
 import {
   PARTO_SIN_VIVAS, TIPOS_PARTO, categoriaTrasParto, hijosRecientes, leerPeso, numeroPartos, propuestaDelServicio, quedaAlPie, revisarParto,
 } from '../../packages/reglas/src/nacimientos.ts';
@@ -25,6 +28,8 @@ import { donanteDe, proporcionDeCria, razasPorToro } from '../datos/proporcionCr
 import PartosPendientes, { pendientesDe } from './nacimientos/Pendientes.tsx';
 import Cumplimiento from './nacimientos/Cumplimiento.tsx';
 import Nacidos from './nacimientos/Nacidos.tsx';
+import { BotonTrabajoAislado } from './aislados/AccionesAnimal.tsx';
+import { competenciaDe } from '../datos/aislados.ts';
 
 interface Props {
   datos: Datos;
@@ -78,6 +83,7 @@ export default function Nacimientos({ datos, ir, recargar, vistaInicial }: Props
           <h1>NACIMIENTOS</h1>
           <span className="muted">Partos pendientes; partos y nacimientos (cumplimiento de partos y todos los nacimientos, del más nuevo al más viejo); registrar un parto. Parto probable = servicio + 290 días (283 desde la transferencia).</span>
         </div>
+        <div className="acciones-sub"><BotonTrabajoAislado datos={datos} recargar={recargar} competencia={competenciaDe('nacimientos')!} /></div>
       </div>
       {aviso && <div className={'aviso ' + (aviso.ok ? 'ok' : 'error')} onClick={() => setAviso(null)}><span>{aviso.t}</span></div>}
 
@@ -221,6 +227,16 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
   const [alPie, setAlPie] = useState(!lecheria);
   const lotes = useMemo(() => [...new Set(datos.animales.filter((a) => !conBaja(a)).map((a) => a.lote).filter(Boolean))].sort(), [datos.animales]);
   const [lote, setLote] = useState(madre.lote);
+  // 27/11/2026: si se separan, la tropa de la madre y de cada cría (se pregunta; al guardar se cambian solas)
+  const [loteMadre, setLoteMadre] = useState(lecheria ? madre.lote : '');
+  const [ubre, setUbre] = useState<'' | 'Buena' | 'Regular' | 'Mala'>('');
+  const [tropasNuevas, setTropasNuevas] = useState<string[]>([]);
+  const lotesTodos = useMemo(() => [...new Set([...lotes, ...tropasNuevas])].sort(), [lotes, tropasNuevas]);
+  const elegirTropa = (v: string, poner: (x: string) => void) => {
+    if (v !== '__otra') { poner(v); return; }
+    const n = window.prompt('Nombre de la tropa nueva:', '')?.trim().toUpperCase();
+    if (n) { setTropasNuevas((l) => [...l, n]); poner(n); }
+  };
   const [nota, setNota] = useState('');
   const [errores, setErrores] = useState<string[]>([]);
   const [guardando, setGuardando] = useState(false);
@@ -241,7 +257,7 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
       terneros: new Set(datos.animales.map((a) => a.ternero.trim().toUpperCase()).filter(Boolean)),
       chips: new Set(datos.animales.map((a) => a.eid).filter(Boolean)),
     };
-    const errs = revisarParto(tipo, crias, existentes);
+    const errs = [...revisarParto(tipo, crias, existentes), ...revisarTropasSeparadas(!quedaAlPie(madre.lote, alPie), loteMadre, crias)];
     if (!fecha) errs.unshift('Escribe la fecha del parto como dd/mm/aaaa.');
     else if (fecha > hoy) errs.unshift('La fecha del parto no puede ser futura.');
     setErrores(errs);
@@ -259,7 +275,7 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
       fila += 1;
       const base = {
         id: nuevoId(), importacionId: '', fila, identificacion: '', eid, eid4: '', lomo: '', ternero, raza: c.raza || madre.raza, mocho: false,
-        grado: proporcion.grado, sexo: c.sexo, categoria: 'Lactante', funciones: [] as string[], lote: lote || madre.lote, estado: c.viva ? 'Activo' : 'Muerto',
+        grado: proporcion.grado, sexo: c.sexo, categoria: 'Lactante', funciones: [] as string[], lote: (!queda && c.viva && c.lote) || lote || madre.lote, estado: c.viva ? 'Activo' : 'Muerto',
         rgn: '', rgd: '', la: '', tipoRegistro: '', numRegistro: '', resultadoAsocebu: '', areteA: '',
         madreEid: madre.eid, madreLid: madre.lomo, madre: `${identificacionDe(madre)}${registroDe(madre) ? ' · ' + registroDe(madre) : ''}`,
         donante: metodo === 'FIV' ? donante : '', padre, estadoRepro: '', fechaServicio: null, partoProbable: null, ultimoTrabajo: null,
@@ -279,7 +295,7 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
     const hijos = (familia.hijosParidos.get(madre.id) ?? []).map((id) => porIdF.get(id)?.nacimiento ?? null);
     const partosAhora = numeroPartos(hijos, [...datos.partos.filter((p) => p.madreId === madre.id), { fecha: fechaP, tipo }]);
     const categoriaNueva = categoriaTrasParto(madre.categoria, tipo, partosAhora);
-    const cambioMadre: Partial<Animal> = { estadoRepro: 'Vacía', fechaServicio: null, partoProbable: null, categoria: categoriaNueva };
+    const cambioMadre: Partial<Animal> = { estadoRepro: 'Vacía', fechaServicio: null, partoProbable: null, categoria: categoriaNueva, ...(!queda && loteMadre && loteMadre !== madre.lote ? { lote: loteMadre } : {}) };
     const parto: Parto = {
       id: nuevoId(), madreId: madre.id, fecha: fechaP, tipo, crias: criasP, alPie: queda, separado: !queda, padre, metodo, donante: metodo === 'FIV' ? donante : '', nota: nota.trim(),
       categoriaAntes: madre.categoria, categoriaDespues: categoriaNueva,
@@ -288,8 +304,11 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
     try {
       await api.guardarCambios(cambiosParaGuardar(new Map([[madre.id, madre]]), new Map([[madre.id, cambioMadre]]), nuevos, new Set(), hoy, equipoDe(datos)));
       await api.guardarParto(datosPartoNuevo(parto, equipoDe(datos)));
+      // 27/11/2026: el potencial maternal (ubre) de la madre, si se calificó al parir
+      if (ubre) await guardarFueraDeManga(datos, madre.id, fechaP, { ...nuevoTrabajo('reproductivo', 'ubre'), nombre: `Potencial maternal: ${ubre}` }, { ubre: { calif: ubre, nota: 'Al registrar el parto' } });
       const vivas = criasP.filter((c) => c.viva).length;
-      await guardado(`Parto registrado (${tipo.toLowerCase()}): ${num(vivas)} ${vivas === 1 ? 'cría viva' : 'crías vivas'}${criasP.length > vivas ? `, ${num(criasP.length - vivas)} muerta(s)` : ''}. ${nuevos.length ? `Ya ${nuevos.length === 1 ? 'está' : 'están'} en ANIMALES, en la tropa ${lote || madre.lote}. ` : ''}La madre pasa a vacía (${categoriaNueva}${categoriaNueva !== madre.categoria ? `, antes ${madre.categoria || 'sin categoría'}` : ''}, ${num(partosAhora)} ${partosAhora === 1 ? 'parto' : 'partos'}).${queda ? '' : ' Las crías quedan separadas de la madre.'}`);
+      const tropasTxt = queda ? '' : ` Tropas: la madre ${loteMadre === madre.lote ? `sigue en ${madre.lote}` : `pasa a ${loteMadre}`}${nuevos.filter((a) => a.estado === 'Activo').map((a) => `; ${a.ternero ? 'el ternero ' + a.ternero : 'la cría …' + a.eid.slice(-4)} a ${a.lote}`).join('')}.`;
+      await guardado(`Parto registrado (${tipo.toLowerCase()}): ${num(vivas)} ${vivas === 1 ? 'cría viva' : 'crías vivas'}${criasP.length > vivas ? `, ${num(criasP.length - vivas)} muerta(s)` : ''}. ${nuevos.length ? `Ya ${nuevos.length === 1 ? 'está' : 'están'} en ANIMALES${queda ? `, en la tropa ${lote || madre.lote}` : ''}. ` : ''}La madre pasa a vacía (${categoriaNueva}${categoriaNueva !== madre.categoria ? `, antes ${madre.categoria || 'sin categoría'}` : ''}, ${num(partosAhora)} ${partosAhora === 1 ? 'parto' : 'partos'}).${queda ? '' : ' Las crías quedan separadas de la madre.'}${tropasTxt}${ubre ? ` Potencial maternal: ${ubre}.` : ''}`);
     } catch (err) {
       fallo('No se guardó el parto: ' + api.textoError(err));
     } finally {
@@ -312,9 +331,11 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
       <div className="rejilla-editar">
         <label className="campo-editar"><span className="k">Fecha del parto</span><input type="text" autoFocus value={fechaTxt} onChange={(e) => setFechaTxt(e.currentTarget.value)} placeholder="dd/mm/aaaa (el día que parió)" aria-label="Fecha del parto" style={!fechaTxt.trim() ? { borderColor: '#C98A12', background: '#FFF8E6' } : undefined} />
           {!fechaTxt.trim() && <span className="suave" style={{ fontSize: 12 }}>El día en que parió (no el de hoy si lo anotas después).</span>}</label>
-        <label className="campo-editar"><span className="k">Tropa de las crías</span>
-          <select value={lote} onChange={(e) => setLote(e.currentTarget.value)} aria-label="Tropa de las crías">{lotes.map((l) => <option key={l} value={l}>{l}</option>)}</select>
-        </label>
+        {quedaAlPie(madre.lote, alPie) && (
+          <label className="campo-editar"><span className="k">Tropa de las crías</span>
+            <select value={lote} onChange={(e) => setLote(e.currentTarget.value)} aria-label="Tropa de las crías">{lotes.map((l) => <option key={l} value={l}>{l}</option>)}</select>
+          </label>
+        )}
         <label className="campo-editar"><span className="k">Padre (toro o semen)</span>
           <input list="toros-parto" value={padre} onChange={(e) => setPadre(e.currentTarget.value)} aria-label="Padre" placeholder="del catálogo o escrito" />
           <datalist id="toros-parto">{opcionesToro.map((t) => <option key={t} value={t} />)}</datalist>
@@ -371,10 +392,43 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
         <span className="etiqueta-seccion">¿Las crías quedan al pie de la madre?</span>
         <div className="lotes-elegir">
           <button type="button" className={alPie && !lecheria ? 'on' : ''} disabled={lecheria} onClick={() => setAlPie(true)}>Quedan al pie</button>
-          <button type="button" className={!alPie || lecheria ? 'on' : ''} onClick={() => setAlPie(false)}>Se separan (la madre va a lechería)</button>
+          <button type="button" className={!alPie || lecheria ? 'on' : ''} onClick={() => setAlPie(false)}>Se separan de la madre</button>
         </div>
         {lecheria && <span className="suave">La madre está en la tropa de lechería: ninguna vaca de lechería tiene ternero al pie.</span>}
         <span className="suave">La madre deja de mostrarse «con ternero al pie» cuando su ternero pasa de LACTANTE a DESTETE.</span>
+        {!quedaAlPie(madre.lote, alPie) && (
+          <div className="tropas-separadas">
+            <span className="etiqueta-seccion">¿A qué tropa va cada uno?</span>
+            <div className="rejilla-editar">
+              <label className="campo-editar"><span className="k">Madre (ahora en {madre.lote || 'sin tropa'})</span>
+                <select value={loteMadre} onChange={(e) => elegirTropa(e.currentTarget.value, setLoteMadre)} aria-label="Tropa de la madre" style={!loteMadre ? { borderColor: '#C98A12', background: '#FFF8E6' } : undefined}>
+                  <option value="">Elige la tropa…</option>
+                  {lotesTodos.map((l) => <option key={l} value={l}>{l}{l === madre.lote ? ' (se queda)' : ''}</option>)}
+                  <option value="__otra">+ Otra tropa (escribirla)…</option>
+                </select>
+              </label>
+              {crias.map((c, i) => (c.viva && (c.ternero.trim() || c.eid.trim()) ? (
+                <label key={i} className="campo-editar"><span className="k">{c.ternero.trim() ? `Ternero ${c.ternero.trim()}` : crias.length > 1 ? `Cría ${i + 1}` : 'Cría'}</span>
+                  <select value={c.lote ?? ''} onChange={(e) => elegirTropa(e.currentTarget.value, (x) => cambiarCria(i, { lote: x }))} aria-label={`Tropa de la cría ${i + 1}`} style={!c.lote ? { borderColor: '#C98A12', background: '#FFF8E6' } : undefined}>
+                    <option value="">Elige la tropa…</option>
+                    {lotesTodos.map((l) => <option key={l} value={l}>{l}</option>)}
+                    <option value="__otra">+ Otra tropa (escribirla)…</option>
+                  </select>
+                </label>
+              ) : null))}
+            </div>
+            {!crias.some((c) => c.viva && (c.ternero.trim() || c.eid.trim())) && <span className="suave">Escribe el N.º de ternero o el chip de la cría para elegir su tropa.</span>}
+            <span className="suave">Al guardar, la madre y cada cría quedan en la tropa elegida (con su cambio de tropa en el historial).</span>
+          </div>
+        )}
+      </div>
+
+      <div className="caja-al-pie">
+        <span className="etiqueta-seccion">Potencial maternal de la madre (ubre)</span>
+        <div className="lotes-elegir ubre-parto">
+          {(['Buena', 'Regular', 'Mala'] as const).map((r) => <button key={r} type="button" className={ubre === r ? 'on' : ''} onClick={() => setUbre(ubre === r ? '' : r)}>{r.toUpperCase()}</button>)}
+        </div>
+        <span className="suave">Opcional: por la observación de la ubre, su capacidad para producir leche. Queda en su ficha (ANIMALES) y en la manga.</span>
       </div>
 
       <label className="campo-editar ancho"><span className="k">Nota</span><input value={nota} onChange={(e) => setNota(e.currentTarget.value)} aria-label="Nota del parto" placeholder="Opcional" /></label>

@@ -26,6 +26,8 @@ import { PestanaRetiro } from './sanidad/Retiro.tsx';
 import { PestanaTrabajos } from './sanidad/Trabajos.tsx';
 import { ResultadosPruebas } from './sanidad/Resultados.tsx';
 import { CajaAlertasVacunas, VacunasObligatorias, lineaVacunas, tomarVacunasObligatorias, useReglasVacunas, useResultadosVacunas } from './sanidad/Obligatorias.tsx';
+import { BotonTrabajoAislado } from './aislados/AccionesAnimal.tsx';
+import { competenciaDe } from '../datos/aislados.ts';
 
 interface Props {
   datos: Datos;
@@ -191,6 +193,7 @@ export default function Sanidad({ datos, ir, recargar }: Props) {
             {num(datos.sanidad.length)} aplicaciones, tratamientos y pruebas de {num(animales)} animales{imp ? `, de tu Excel importado el ${fmt(imp.fecha)}` : ''}.
           </span>
         </div>
+        <BotonTrabajoAislado datos={datos} recargar={recargar} competencia={competenciaDe('sanidad')!} />
       </div>
       {avisoCaja}
       <Submodulos tarjetas={tarjetas} />

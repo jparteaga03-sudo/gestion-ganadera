@@ -48,6 +48,23 @@ export interface CriaForm {
   peso: string;
   viva: boolean;
   raza: string;
+  /** 27/11/2026: si se separa de la madre, la tropa a la que va esta cría. */
+  lote?: string;
+}
+
+/**
+ * 27/11/2026: si la cría se separa de la madre hay que decir a qué tropa va cada una (la madre y cada cría viva que nace
+ * en ANIMALES, con N.º de ternero o chip). Devuelve lo que falta.
+ */
+export function revisarTropasSeparadas(separado: boolean, loteMadre: string, crias: CriaForm[]): string[] {
+  if (!separado) return [];
+  const errs: string[] = [];
+  if (!loteMadre.trim()) errs.push('Elige la tropa a la que va la madre.');
+  crias.forEach((c, i) => {
+    if (!c.viva || (!c.ternero.trim() && !c.eid.trim())) return;
+    if (!(c.lote ?? '').trim()) errs.push(`Elige la tropa a la que va ${crias.length > 1 ? `la cría ${i + 1}` : 'la cría'}.`);
+  });
+  return errs;
 }
 
 /** Peso escrito «32,5» → 32,5; vacío → null; mal escrito → NaN. */

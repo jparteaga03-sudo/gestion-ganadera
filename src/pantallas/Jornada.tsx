@@ -8,6 +8,7 @@ import { nombreTrabajo, trabajosDe } from '../../packages/reglas/src/tipoTrabajo
 import { diasEntre, fmt, sumarDias, toDate } from '../../packages/reglas/src/texto.ts';
 import type { Datos, Pantalla } from '../App.tsx';
 import * as api from '../datos/api.ts';
+import { ultimoServicioHasta } from '../datos/aislados.ts';
 import { cambiosParaGuardar, datosCampanaAnimales, datosJornadaCambio, datosJornadaNueva, datosPasada, nuevoId } from '../datos/convertir.ts';
 import { ajenasDelProtocolo } from '../../packages/reglas/src/protocolo.ts';
 import { conBaja } from '../datos/identidad.ts';
@@ -209,13 +210,7 @@ export default function JornadaPantalla({ datos, ir, recargar, recargarManga, vi
     const mover = !x.campanaId && trabajosDe(x).some((t) => t.clase === 'dividir')
       ? [...ultima.entries()].map(([id, tropa]) => ({ a: porId.get(id)!, tropa })).filter((m) => m.a && !conBaja(m.a) && m.a.lote !== m.tropa) : [];
     // Servicios y diagnósticos hechos en la manga: el estado reproductivo de cada animal se actualiza al terminar
-    const ultimoServicio = (id: string) => {
-      const l = [
-        ...datos.trabajos.filter((e) => e.animalId === id && e.tipo === 'servicio' && e.fecha && e.fecha < x.fecha).map((e) => ({ tipo: ((e.datos as { tipo?: string } | undefined)?.tipo === 'transferencia' ? 'transferencia' : 'inseminacion') as 'inseminacion' | 'transferencia', fecha: e.fecha! })),
-        ...datos.eventos.filter((e) => e.animalId === id && (e.tipo === 'inseminacion' || e.tipo === 'transferencia') && e.fecha && e.fecha <= x.fecha).map((e) => ({ tipo: e.tipo as 'inseminacion' | 'transferencia', fecha: e.fecha! })),
-      ].sort((p, q) => p.fecha.localeCompare(q.fecha));
-      return l.pop() ?? null;
-    };
+    const ultimoServicio = ultimoServicioHasta(datos, x.fecha);
     const repro = cambiosReproDeJornada(x.fecha, datos.pasadas.filter((p) => p.jornadaId === x.id), (id) => { const a = porId.get(id); return a && !conBaja(a) ? a : undefined; }, ultimoServicio);
     if (mover.length || repro.length) {
       const resumen = ordenarConteo(mover.reduce((m, x) => { m[x.tropa] = (m[x.tropa] ?? 0) + 1; return m; }, {} as Record<string, number>)).map(([k, n]) => `${k}: ${num(n)}`).join(', ');

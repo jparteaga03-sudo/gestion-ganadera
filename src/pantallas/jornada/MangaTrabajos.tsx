@@ -212,6 +212,19 @@ export function TrabajosManga({ ts, d, animal, cambiar, tropas, lotesTodos, reco
           )}
         </div>
       )}
+      {tiene('ubre') && (
+        <div className="diag-manga ubre-manga">
+          <span className="etiqueta-seccion">Potencial maternal (ubre)</span>
+          <div className="botones">
+            {(['Buena', 'Regular', 'Mala'] as const).map((r) => (
+              <button key={r} type="button" className={(d.ubre?.calif === r ? 'on ' : '') + (r === 'Buena' ? 'p' : r === 'Mala' ? 'v' : 'r')} onClick={() => {
+                cambiar({ ubre: d.ubre?.calif === r ? null : { calif: r, nota: d.ubre?.nota ?? '' } });
+                enfocarScan();
+              }}>{r.toUpperCase()}</button>
+            ))}
+          </div>
+        </div>
+      )}
       {tropas.length > 0 && (
         <div className="destino-manga">
           <span className="etiqueta-seccion">Dividir tropas: va a</span>
@@ -315,7 +328,7 @@ export const MOTIVOS_SECADO = ['60 días antes del parto', 'Baja producción', '
  * enfermedad o problema (abre un caso) y la curación; el control lechero suma el secado. El botón es «Guardar» y avisa
  * a qué módulo va.
  */
-export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = 'Trabajo aislado para este animal', boton = 'Guardar', porAnimal = false, fecha = hoyLocal(), casosAbiertos = [], nuevoProducto }: {
+export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = 'Trabajo aislado para este animal', boton = 'Guardar', porAnimal = false, fecha = hoyLocal(), casosAbiertos = [], nuevoProducto, soloClases, soloSubs }: {
   productos: ProductoSanitario[]; agregar: (t: TrabajoJornada, valores?: Partial<DatosPasada>, aviso?: AvisoGuardado) => void; cerrar: () => void; inicial?: { clase: ClaseTrabajo; sub?: string } | null;
   /** Para un trabajo extra de todo un día del protocolo (v0.9.15). */
   titulo?: string; boton?: string;
@@ -328,9 +341,15 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = '
    * de retiro si se anotaron); a uno del catálogo sin retiro se le anota. Devuelve el id del producto (o null).
    */
   nuevoProducto?: (p: { id: string | null; nombre: string; tipo: string; retiroLeche: number | null; retiroCarne: number | null }) => Promise<string | null>;
+  /** 27/11/2026: fuera de la manga, cada módulo solo deja lo suyo (SANIDAD lo sanitario, REPRODUCCIÓN lo reproductivo…). */
+  soloClases?: ClaseTrabajo[];
+  /** Y dentro de una clase, solo estos trabajos (NACIMIENTOS: el potencial maternal). */
+  soloSubs?: string[];
 }) {
-  const [clase, setClase] = useState<ClaseTrabajo | null>(inicial?.clase ?? null);
-  const [sub, setSub] = useState<string>(inicial?.sub ?? '');
+  const unaClase = soloClases?.length === 1 ? soloClases[0] : null;
+  const [clase, setClase] = useState<ClaseTrabajo | null>(inicial?.clase ?? unaClase);
+  const [sub, setSub] = useState<string>(inicial?.sub ?? (unaClase === 'reproductivo' && porAnimal && !soloSubs ? 'diagnostico' : unaClase === 'leche' && porAnimal ? 'secado' : soloSubs?.[0] ?? ''));
+  const [ubre, setUbre] = useState<'' | 'Buena' | 'Regular' | 'Mala'>('');
   const [prodTxt, setProdTxt] = useState('');
   const [dosis, setDosis] = useState('');
   const [unidad, setUnidad] = useState('ml');
@@ -353,21 +372,21 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = '
   const [otraEnf, setOtraEnf] = useState('');
   const [parte, setParte] = useState('');
   const [caso, setCaso] = useState(casosAbiertos.length === 1 ? casosAbiertos[0].id : '');
-  const clases = CATALOGO_TRABAJOS.filter((c) => c.clase !== 'alta' && c.clase !== 'dividir' && c.clase !== 'asistencia');
+  const clases = CATALOGO_TRABAJOS.filter((c) => c.clase !== 'alta' && c.clase !== 'dividir' && c.clase !== 'asistencia' && (!soloClases || soloClases.includes(c.clase)));
   const cl0 = clase ? claseDe(clase) : null;
   // un animal suelto: lo reproductivo de la manga no tiene protocolos (Día 0, inseminación, transferencia, aspiración)
-  const REPRO_ANIMAL = ['diagnostico', 'aborto', 'celo', 'gineco', 'hormonal'];
+  const REPRO_ANIMAL = ['diagnostico', 'ubre', 'aborto', 'celo', 'gineco', 'hormonal'].filter((x) => !soloSubs || soloSubs.includes(x));
   const cl = !cl0 ? null : porAnimal
     ? { ...cl0, subs: (cl0.clase === 'reproductivo' ? cl0.subs.filter((x) => REPRO_ANIMAL.includes(x.sub)).sort((a, b) => REPRO_ANIMAL.indexOf(a.sub) - REPRO_ANIMAL.indexOf(b.sub))
       // pedido del 01/11/2026: en un animal suelto, de la leche solo hace falta secarla (con su motivo; la fecha es la de hoy)
       : cl0.clase === 'leche' ? cl0.subs.filter((x) => x.sub === 'secado').map((x) => ({ ...x, nombre: 'Secar a esta vaca', ayuda: 'Queda Seca desde hoy. La función Ordeño no cambia.' }))
         : cl0.subs).map((x) => (x.sub === 'diagnostico' ? { ...x, nombre: 'Palpación rectal o ecografía', ayuda: 'Fecha, cómo se diagnosticó y el resultado.' } : x)) }
-    : { ...cl0, subs: cl0.subs.filter((x) => !x.soloAislado) };
+    : { ...cl0, subs: cl0.subs.filter((x) => !x.soloAislado && (!soloSubs || soloSubs.includes(x.sub))) };
   const s = cl ? cl.subs.find((x) => x.sub === sub) ?? cl.subs[0] : null;
   const repro = clase === 'reproductivo';
   const conProducto = clase === 'sanitario' && !!s && s.sub !== 'enfermedad' && s.sub !== 'curacion' || (repro && s?.sub === 'hormonal');
   const conValores = porAnimal && !!s && (clase === 'pesaje' || (repro && s.sub !== 'hormonal') || (clase === 'leche' && s.sub === 'secado') || (clase === 'sanitario' && (s.sub === 'enfermedad' || s.sub === 'curacion')));
-  const conFecha = conValores && repro;
+  const conFecha = conValores && repro && s?.sub !== 'ubre';
   // un solo campo de producto: se escribe y sugiere del catálogo; si coincide con uno del catálogo, es ese
   const prodCat = useMemo(() => { const k = normProducto(prodTxt); return k ? productos.find((p) => normProducto(p.nombre) === k) ?? null : null; }, [productos, prodTxt]);
   const ordenados = useMemo(() => {
@@ -376,7 +395,7 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = '
   }, [productos, s?.sub]);
   const elegirClase = (c: ClaseTrabajo) => {
     setClase(c);
-    setSub(c === 'reproductivo' && porAnimal ? 'diagnostico' : c === 'leche' && porAnimal ? 'secado' : claseDe(c).subs.filter((x) => porAnimal || !x.soloAislado)[0].sub);
+    setSub(soloSubs?.[0] ?? (c === 'reproductivo' && porAnimal ? 'diagnostico' : c === 'leche' && porAnimal ? 'secado' : claseDe(c).subs.filter((x) => porAnimal || !x.soloAislado)[0].sub));
     setError('');
   };
   const listo = async () => {
@@ -433,6 +452,13 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = '
       if (!nombre) { setError('Elige o escribe el producto que se usó.'); return; }
       t.nombre = `Curación · ${parte}`;
       agregar(t, { curaciones: [{ id: nuevoId(), trabajo: t.id, parte, producto: nombre, caso: caso || null }] }, { modulo: 'SANIDAD', texto: `Curación: ${parte} con ${nombre}${caso ? ' · Unida al caso abierto' : ''}` });
+      return;
+    }
+    // 27/11/2026: potencial maternal por la observación de la ubre
+    if (s.sub === 'ubre') {
+      if (!ubre) { setError('Elige el potencial maternal: BUENA, REGULAR o MALA.'); return; }
+      t.nombre = `Potencial maternal: ${ubre}`;
+      agregar(t, { ubre: { calif: ubre, nota: detalle.trim() } }, { modulo: 'ANIMALES y REPRODUCCIÓN', texto: `Potencial maternal (ubre): ${ubre}` });
       return;
     }
     if (s.sub === 'secado') {
@@ -569,7 +595,15 @@ export function AgregarAislado({ productos, agregar, cerrar, inicial, titulo = '
           </label>
           {listaProductos}
           {elegirCaso}
-          <span className="suave ancho">La fecha se pone sola (la de hoy).</span>
+          <span className="suave ancho">Fecha: {fmt(fecha)}.</span>
+        </div>
+      )}
+      {conValores && s?.sub === 'ubre' && (
+        <div className="campos-aislado">
+          <div className="ancho resultado-aislado ubre-aislado">
+            {(['Buena', 'Regular', 'Mala'] as const).map((r) => <button key={r} type="button" className={ubre === r ? 'on ' + (r === 'Buena' ? 'p' : r === 'Mala' ? 'v' : 'r') : ''} onClick={() => setUbre(r)}>{r.toUpperCase()}</button>)}
+          </div>
+          <span className="fecha-auto ancho">Fecha: <b>{fmt(fecha)}</b> · Queda en la ficha del animal (ANIMALES) y en su hoja de vida.</span>
         </div>
       )}
       {conFecha && (

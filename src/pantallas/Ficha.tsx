@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { useContext, useMemo } from 'react';
+import { DatosPartosCtx, eventosDeParto } from './partosHoja.ts';
 import type { Celda } from '../../packages/reglas/src/texto.ts';
 import { ESTADO_PENDIENTE, detallePendiente } from '../../packages/reglas/src/reproManga.ts';
 import { diasEntre, hoyLocal } from '../../packages/reglas/src/texto.ts';
@@ -49,6 +51,7 @@ interface Props {
 const NOMBRE_TIPO: Record<string, string> = {
   preservicio: 'Pre-servicio', protocolo: 'Protocolo', inseminacion: 'Servicio', transferencia: 'Transferencia',
   diagnostico: 'Diagnóstico', control: 'Control', punto_partida: 'Inventario', aspiracion: 'Aspiración', recomendacion: 'Donante', monta: 'Monta',
+  parto: 'Parto',
 };
 
 export function claseEvento(e: Pick<EventoRepro, 'tipo' | 'resultado'>): string {
@@ -70,7 +73,11 @@ function toroConRgd(e: EventoRepro, toros?: IndiceToros): string {
 }
 
 /** `accion`: algo para mostrar debajo de un evento (v0.9.22: «Anular este registro…» en los registros imposibles). */
-export function HojaDeVida({ eventos, toros, accion }: { eventos: EventoRepro[]; toros?: IndiceToros; accion?: (e: EventoRepro) => ReactNode }) {
+export function HojaDeVida({ eventos: eventos0, toros, accion, animalId }: { eventos: EventoRepro[]; toros?: IndiceToros; accion?: (e: EventoRepro) => ReactNode; animalId?: string }) {
+  // 27/11/2026: también cada parto con su fecha (crías del inventario y partos registrados en NACIMIENTOS)
+  const dp = useContext(DatosPartosCtx);
+  const id = animalId ?? eventos0[0]?.animalId;
+  const eventos = useMemo(() => (dp && id ? [...eventos0, ...eventosDeParto(id, dp)] : eventos0), [eventos0, dp, id]);
   const porId = new Map(eventos.map((e) => [e.id, e]));
   const lista = ordenarEventos(eventos);
   if (!lista.length) return <p className="muted" style={{ margin: 0 }}>Sin eventos reproductivos.</p>;
@@ -192,7 +199,7 @@ export default function Ficha({ animal: a, alertas, asocebu, importaciones, madr
         )}
         <section>
           <h3>Hoja de vida reproductiva</h3>
-          <HojaDeVida eventos={eventos} toros={toros} />
+          <HojaDeVida eventos={eventos} toros={toros} animalId={a.id} />
         </section>
         <section>
           <h3>Hoja de vida sanitaria</h3>

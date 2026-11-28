@@ -43,6 +43,9 @@ import { casoAbierto, textoCaso } from '../../packages/reglas/src/casos.ts';
 import { useAlertasManga } from './jornada/AlertasManga.tsx';
 import type { AlertaManga } from '../datos/api.ts';
 import PegarConIdentificacion from './PegarConIdentificacion.tsx';
+import { notasPorAnimal } from '../datos/notas.ts';
+import { BotonTrabajoAislado } from './aislados/AccionesAnimal.tsx';
+import { competenciaDe } from '../datos/aislados.ts';
 
 type Edicion = ReturnType<typeof useEdicion<Animal>>;
 
@@ -57,13 +60,14 @@ interface Props {
 /** Activos de entrada; los dados de baja (muertes, descartes y ventas) se ven al elegirlo. */
 type Vista = 'activos' | 'bajas' | 'todos';
 type Solo = '' | 'revisar' | 'cambios';
-type Grupo = 'lotes' | 'categorias' | 'sexos' | 'razas' | 'repro' | 'carimbos' | 'registros' | 'funciones' | 'productivo' | 'notas' | 'casos' | 'alertas' | 'estados';
+type Grupo = 'lotes' | 'categorias' | 'sexos' | 'razas' | 'repro' | 'carimbos' | 'registros' | 'funciones' | 'productivo' | 'notas' | 'permanentes' | 'ubre' | 'casos' | 'alertas' | 'estados';
 /** Lista vacía = sin filtro (todo marcado, como en Excel); NINGUNO = todo desmarcado. */
 type Sel = Record<Grupo, string[]>;
 const NINGUNO = '\u0000ninguno';
 const SIN_ALERTAS = 'Sin alertas';
-const selVacia = (): Sel => ({ lotes: [], categorias: [], sexos: [], razas: [], repro: [], carimbos: [], registros: [], funciones: [], productivo: [], notas: [], casos: [], alertas: [], estados: [] });
+const selVacia = (): Sel => ({ lotes: [], categorias: [], sexos: [], razas: [], repro: [], carimbos: [], registros: [], funciones: [], productivo: [], notas: [], permanentes: [], ubre: [], casos: [], alertas: [], estados: [] });
 const CON_NOTA = 'Con nota pendiente', SIN_NOTA = 'Sin nota';
+const CON_NOTA_P = 'Con nota permanente', SIN_NOTA_P = 'Sin nota permanente', SIN_UBRE = 'Sin calificar';
 const CON_CASO = 'Con caso abierto', SIN_CASO = 'Sin caso abierto';
 const NO_ORDENO = 'No es de ordeño';
 /** Ordena números en la planilla (el texto de la celda se compara como texto). */
@@ -160,6 +164,8 @@ function columnasCalculadas(extra: Map<string, DatoTabla>, info: Map<string, Inf
     numCol('sinTernero', 'Servicios seguidos sin ternero', 130, 'Los últimos servicios que no dieron ternero (3 = candidata a descarte).', (d) => d.sinTernero),
     txtCol('candidata', 'Candidata a descarte', 220, 'Marcada a mano (manga o tu Excel) o por la regla de 2 abortos o 3 servicios sin ternero.', (d) => d.candidata),
     txtCol('toroAsignado', 'Toro asignado', 150, 'Toro o semen elegido para su próximo servicio.', (d) => d.toroAsignado),
+    txtCol('ubre', 'Potencial maternal (ubre)', 150, 'Por la observación de la ubre: Buena, Regular o Mala (el más nuevo).', (d) => d.ubre),
+    fechaCol('ubreFecha', 'Fecha del potencial maternal', 120, 'Cuándo se calificó la ubre.', (a) => x(a)?.ubreFecha),
     txtCol('ultCalif', 'Última calificación (Día 0)', 170, 'Buena, Regular, Refugo o Descarte del último Día 0.', (d) => d.ultCalif),
     fechaCol('ultManga', 'Última vez en la manga', 110, 'La fecha de la última jornada en la que pasó por la manga.', (a) => x(a)?.ultMangaFecha),
     txtCol('ultMangaJornada', 'Último trabajo en la manga', 220, 'La jornada o campaña de su última pasada.', (d) => d.ultMangaJornada),
@@ -220,6 +226,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
   const info = useMemo(() => infoAnimales(datos), [datos.animales, datos.eventos, datos.trabajos, datos.sanidad, datos.partos, datos.hoy]);
   const extra = useMemo(() => datosTabla(datos), [datos.animales, datos.eventos, datos.trabajos, datos.partos, datos.jornadas, datos.pasadas, datos.hoy]);
   const notasManga = useAlertasManga();
+  const permanentes = notasPorAnimal(datos.trabajos);
   const notasPor = useMemo(() => { const m = new Map<string, AlertaManga[]>(); for (const n of notasManga) if (!n.vista) m.set(n.animalId, [...(m.get(n.animalId) ?? []), n]); return m; }, [notasManga]);
   const columnas: ColumnaPlanilla<Animal>[] = useMemo(() => [
     ...CAMPOS_ANIMAL.map((def): ColumnaPlanilla<Animal> => ({
@@ -245,11 +252,12 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
     { clave: 'diasAbierta', titulo: 'Días abierta', ancho: 110, ayuda: 'Del último parto al servicio que la preñó; si no está preñada, del parto a hoy.', texto: (a) => { const x = info.get(a.id)?.diasAbierta; return x === null || x === undefined ? '' : String(x); }, orden: (a) => ordenNum(info.get(a.id)?.diasAbierta ?? null) },
     { clave: 'gestacion', titulo: 'Gestación hoy', ancho: 170, ayuda: 'Meses y días de gestación a hoy (del servicio que la preñó o la estimación del veterinario).', texto: (a) => { const p = info.get(a.id)?.prenez; return p ? textoGestacionHoy(p.dias) : ''; }, orden: (a) => ordenNum(info.get(a.id)?.prenez?.dias ?? null) },
     { clave: 'diasAlParto', titulo: 'Días al parto', ancho: 110, ayuda: 'Días que faltan para el parto esperado (negativo = ya pasó la fecha).', texto: (a) => { const p = info.get(a.id)?.prenez; return p ? String(p.faltan) : ''; }, orden: (a) => ordenNum(info.get(a.id)?.prenez?.faltan ?? null) },
+    { clave: 'notaPermanente', titulo: 'Nota permanente', ancho: 260, ayuda: 'Notas que se ven siempre (en la manga y aquí) hasta que se quitan. Se escriben y se quitan con el lápiz ✎ o en la manga.', texto: (a) => (permanentes.get(a.id) ?? []).map((n) => n.texto).join(' · ') },
     { clave: 'notaManga', titulo: 'Nota para la próxima pasada', ancho: 240, ayuda: 'Notas dejadas en la manga que todavía no se vieron.', texto: (a) => (notasPor.get(a.id) ?? []).map((n) => n.texto).join(' · ') },
     { clave: 'caso', titulo: 'Caso sanitario abierto', ancho: 240, ayuda: 'Enfermedades o problemas abiertos hasta que se marquen «Resuelto».', texto: (a) => (info.get(a.id)?.casos ?? []).filter(casoAbierto).map((c) => textoCaso(c, fmt)).join(' · ') },
     // v0.9.22 (pedido del 01/11/2026): la mayor cantidad de datos relevantes; todo lo calcula la app (solo lectura)
     ...columnasCalculadas(extra, info),
-  ], [lotes, datos.hoy, madreDe, alertas, info, notasPor, extra]);
+  ], [lotes, datos.hoy, madreDe, alertas, info, notasPor, extra, permanentes]);
 
   const marca = useCallback((a: Animal): MarcaFila => ({
     nuevo: !base.has(a.id),
@@ -278,10 +286,12 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
     { k: 'funciones', t: 'Funciones', v: (a) => (a.funciones.length ? a.funciones : [VACIAS]) },
     { k: 'productivo', t: 'Estado productivo (ordeño)', v: (a) => [info.get(a.id)?.productivo?.estado ?? NO_ORDENO] },
     { k: 'notas', t: 'Nota para la próxima pasada', v: (a) => [notasPor.has(a.id) ? CON_NOTA : SIN_NOTA] },
+    { k: 'permanentes', t: 'Nota permanente', v: (a) => [permanentes.has(a.id) ? CON_NOTA_P : SIN_NOTA_P] },
+    { k: 'ubre', t: 'Potencial maternal (ubre)', v: (a) => [extra.get(a.id)?.ubre || SIN_UBRE] },
     { k: 'casos', t: 'Caso sanitario', v: (a) => [(info.get(a.id)?.casos ?? []).some(casoAbierto) ? CON_CASO : SIN_CASO] },
     { k: 'alertas', t: 'Alertas', v: (a) => { const l = extras.get(a.id)?.alertas ?? []; return l.length ? [...new Set(l.map(tipoAlerta))] : [SIN_ALERTAS]; } },
     { k: 'estados', t: 'Estado', v: (a) => [a.estado || VACIAS] },
-  ], [extras, info, notasPor]);
+  ], [extras, info, notasPor, permanentes, extra]);
 
   const enVista = useCallback((a: Animal) => {
     const nuevo = !base.has(a.id);
@@ -592,6 +602,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
             Mover {selMover.length > 1 ? `${num(selMover.length)} seleccionados` : 'a otra tropa'}…
           </button>
           <button className="boton chico" onClick={() => edicion.empujar((x) => ({ ...x, nuevos: [...x.nuevos, crearFila()] }))}>+ Nuevo animal</button>
+          <BotonTrabajoAislado datos={datos} recargar={recargar} competencia={competenciaDe('animales')!} />
           <BotonResumenHato datos={datos} texto="Resumen en imagen" />
         </div>
       </div>

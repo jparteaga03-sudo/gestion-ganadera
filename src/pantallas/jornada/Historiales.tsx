@@ -129,7 +129,7 @@ export function PanelHistorial({ animal, tab, setTab, cerrar, datos, eventos, tr
                   </ul>
                 </div>
               )}
-              <div><span className="etiqueta-seccion">Hoja de vida reproductiva</span><HojaDeVida eventos={eventos} toros={toros} accion={(e) => (e.datos?.imposible && recargar ? <BotonAnularRegistro e={e} datos={datos} recargar={recargar} alListo={(t) => setAviso({ ok: true, t })} /> : null)} /></div>
+              <div><span className="etiqueta-seccion">Hoja de vida reproductiva</span><HojaDeVida eventos={eventos} animalId={animal.id} toros={toros} accion={(e) => (e.datos?.imposible && recargar ? <BotonAnularRegistro e={e} datos={datos} recargar={recargar} alListo={(t) => setAviso({ ok: true, t })} /> : null)} /></div>
               <ListaQuitar tipos={['diagnostico', 'servicio', 'calificacion', 'toro']} />
             </div>
           )}

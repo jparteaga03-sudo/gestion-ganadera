@@ -3,7 +3,7 @@
 // llena el formulario oficial y lo guarda en Descargas; lo comunicado ya no vuelve a salir. Lo que ya se mandó por fuera de la
 // app (la mayoría de lo viejo) se marca como «ya enviada», de a una o todas las de la lista filtrada, sin armar documento;
 // se puede desmarcar.
-import { useContext, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import type { FilaNacimiento, GrupoNacimiento, GrupoServicio, GrupoTransferencias, MetodoCdn } from '../../../packages/reglas/src/asocebu.ts';
 import {
   METODOS_CDN, METODOS_CDS, NOMBRE_METODO, RAZAS_ASOCEBU, agruparNacimientos, agruparServicios, claveRgn, nacimientosParaCdn, nombreRepetido,
@@ -24,6 +24,7 @@ import { CorregirAcasalamientos, transferenciasDelTrabajo } from '../repro/Corre
 import { POR_HOJA, clavePlantilla, excelDeFormato, htmlDocumentoAsocebu, trozos } from '../../datos/imprimirAsocebu.ts';
 import { EditorAnimal } from '../editorContexto.ts';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
+import { clavesHechas, quitadosAso, quitarDeComunicacion, volverAPonerAso } from '../../datos/asocebuQuitados.ts';
 import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
 import type { Ctx } from './comun.tsx';
 import { BadgePlazo, armarArchivo, bajar, entregarDocumento, identCorta } from './comun.tsx';
@@ -89,11 +90,13 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
   const [marcar, setMarcar] = useState<ParaMarcar[] | null>(null);
   const [visibles, setVisibles] = useVisibles<GrupoServicio>();
   const [visiblesFiv, setVisiblesFiv] = useVisibles<GrupoFiv>();
-  const hechas = useMemo(() => comunicadas(aso.documentos), [aso.documentos]);
+  const hechas = useMemo(() => clavesHechas(comunicadas(aso.documentos), datos.trabajos), [aso.documentos, datos.trabajos]);
   const [elecciones, setElecciones] = useState<Record<string, string>>(leerElecciones);
   const elegir = (toroExcel: string, toro: string) => { const e = { ...elecciones, [toroExcel.toUpperCase()]: toro }; setElecciones(e); guardarElecciones(e); };
   const grupos = useMemo(() => agruparServicios(serviciosParaCds(datos.animales, datos.eventos, ctx.toros.rgd, hechas, elecciones, ctx.toros.nombre), datos.hoy), [datos.animales, datos.eventos, ctx.toros, hechas, datos.hoy, elecciones]);
   const fiv = useMemo((): GrupoFiv[] => transferenciasParaCds(datos.animales, datos.eventos, hechas, datos.hoy), [datos.animales, datos.eventos, hechas, datos.hoy]);
+  // 27/11/2026: si se quitaron todos los animales del documento abierto, la ventana se cierra
+  useEffect(() => { if (crear && !('filas' in crear ? grupos : fiv).some((x) => x.clave === crear.clave)) setCrear(null); }, [crear, grupos, fiv]);
   const cuenta = (met: string, rz?: string) => (met === 'FIV' ? fiv.filter((g) => !rz || g.raza === rz).length : grupos.filter((g) => g.metodo === met && (!rz || g.raza === rz)).length);
   const lista = grupos.filter((g) => g.metodo === metodo && g.raza === raza);
   // v0.9.22: inseminaciones sin toro anotado no pueden ir a la comunicación: se avisan (antes quedaban fuera en silencio)
@@ -168,8 +171,10 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
         <span className="suave">Entran las vacas con registro (RGD, L.A., RGN, arete ASOCEBÚ o ASOCRALE) servidas con toro conocido, aunque el diagnóstico haya salido vacía. Plazo: 15 días desde el servicio (en FIV, desde la primera transferencia). La FIV sale de las transferencias de embriones de cada trabajo (no hace falta anotar la aspiración ni los embriones). Si el Excel dice dos toros juntos y uno es Carcaza, va Carcaza; en otros casos eliges tú.</span>
       </div>
       <Emitidos ctx={ctx} docs={emitidos} />
-      {crear && 'filas' in crear && <CrearCds ctx={ctx} g={crear} cerrar={() => setCrear(null)} />}
-      {crear && 'pares' in crear && <CrearFiv ctx={ctx} g={crear} cerrar={() => setCrear(null)} />}
+      {/* 27/11/2026: el documento sigue a la lista (si se quita un animal, se va de la ventana) */}
+      {crear && 'filas' in crear && (() => { const g = grupos.find((x) => x.clave === crear.clave); return g ? <CrearCds ctx={ctx} g={g} cerrar={() => setCrear(null)} /> : null; })()}
+      {crear && 'pares' in crear && (() => { const g = fiv.find((x) => x.clave === crear.clave); return g ? <CrearFiv ctx={ctx} g={g} cerrar={() => setCrear(null)} /> : null; })()}
+      <Quitados ctx={ctx} tipo="CDS" />
       {corregir && <CorregirAcasalamientos datos={ctx.datos} programa={corregir} recargar={async () => { await ctx.recargarDatos?.(); }} cerrar={() => setCorregir('')} />}
       {marcar && <MarcarEnviadas ctx={ctx} tipo="CDS" metodo={metodo} raza={raza} grupos={marcar} cerrar={() => setMarcar(null)} />}
     </div>
@@ -246,6 +251,7 @@ function CrearCds({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoServicio; cerrar: () =
           { titulo: 'RGD / L.A.', valor: (x) => x.rgd },
           { titulo: 'Fecha', valor: (x) => x.fecha, celda: (x) => fmt(x.fecha) },
           { titulo: 'Diagnóstico', valor: (x) => x.diagnostico || 'sin diagnóstico' },
+          { titulo: '', sinFiltro: true, valor: () => '', celda: (x) => <BotonQuitarFila ctx={ctx} filas={[{ animalId: x.animalId, clave: x.clave }]} tipo="CDS" texto={identCorta(ctx.porId.get(x.animalId))} /> },
         ]} />
         {msg && <div className={'aviso ' + (msg.ok ? 'ok' : 'error')}><span>{msg.t}</span></div>}
         <div className="fila" style={{ justifyContent: 'flex-end', gap: 8 }}>
@@ -290,7 +296,17 @@ function CrearFiv({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoFiv; cerrar: () => voi
         <TablaDatos sinCuenta alto="260px" filas={g.pares} clave={(p) => `${p.donanteId || p.donante}|${p.toro}`} columnas={[
           { titulo: 'Donante', valor: (p) => p.donante, celda: (p) => { const d = p.donanteId ? ctx.porId.get(p.donanteId) : undefined; return d ? <ChipAnimal a={d} sinLapiz /> : p.donante; } },
           { titulo: 'Toro', valor: (p) => (p.toro ? ctx.toros.texto(p.toro) : 'Sin toro') },
-          { titulo: 'Receptoras', num: true, valor: (p) => p.receptoras.length },
+          { titulo: 'Receptoras', num: true, valor: (p) => p.receptoras.length, celda: (p) => (
+            <details className="receptoras-quitar">
+              <summary>{num(p.receptoras.length)}</summary>
+              {p.receptoras.map((r) => (
+                <span key={r.clave} className="fila" style={{ gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
+                  {identCorta(ctx.porId.get(r.animalId))} · {fmt(r.fecha)}
+                  <BotonQuitarFila ctx={ctx} filas={[{ animalId: r.animalId, clave: r.clave }]} tipo="CDS" texto={`la receptora ${identCorta(ctx.porId.get(r.animalId))}`} chico />
+                </span>
+              ))}
+            </details>
+          ) },
         ]} />
         <div className="rejilla-editar">
           <CampoNumero n={n} setN={setN} sugerido={sugerido} />
@@ -318,7 +334,7 @@ export function PestanaNacimientos({ ctx }: { ctx: Ctx }) {
   const [crear, setCrear] = useState<GrupoNacimiento | null>(null);
   const [marcar, setMarcar] = useState<ParaMarcar[] | null>(null);
   const [visibles, setVisibles] = useVisibles<GrupoNacimiento>();
-  const hechas = useMemo(() => comunicadas(aso.documentos), [aso.documentos]);
+  const hechas = useMemo(() => clavesHechas(comunicadas(aso.documentos), datos.trabajos), [aso.documentos, datos.trabajos]);
   const yaEnAsocebu = useMemo(() => new Set(datos.asocebu.map((r) => r.animalId).filter((x): x is string => !!x)), [datos.asocebu]);
   // 25/11/2026: los terneros que no van (y por qué), para que cuadren los números con NACIMIENTOS
   const { grupos, fuera } = useMemo(() => {
@@ -330,6 +346,7 @@ export function PestanaNacimientos({ ctx }: { ctx: Ctx }) {
     return { grupos: g, fuera };
   }, [datos.animales, datos.eventos, ctx.familia, ctx.toros, ctx.porId, hechas, yaEnAsocebu, datos.hoy]);
   const [verFuera, setVerFuera] = useState(false);
+  useEffect(() => { if (crear && !grupos.some((x) => x.clave === crear.clave)) setCrear(null); }, [crear, grupos]);
   const fueraRaza = fuera.filter((x) => (razaAsocebu(x.a.raza) || POR_DEFINIR) === raza || (!razaAsocebu(x.a.raza) && raza === POR_DEFINIR));
   const razas = grupos.some((g) => g.raza === POR_DEFINIR) ? [...RAZAS_ASOCEBU, POR_DEFINIR] : RAZAS_ASOCEBU;
   const met = (g: GrupoNacimiento) => g.metodo || POR_DEFINIR;
@@ -382,7 +399,8 @@ export function PestanaNacimientos({ ctx }: { ctx: Ctx }) {
         </div>
       )}
       <Emitidos ctx={ctx} docs={emitidos} />
-      {crear && <CrearCdn ctx={ctx} g={crear} cerrar={() => setCrear(null)} />}
+      {crear && (() => { const g = grupos.find((x) => x.clave === crear.clave); return g ? <CrearCdn ctx={ctx} g={g} cerrar={() => setCrear(null)} /> : null; })()}
+      <Quitados ctx={ctx} tipo="CDN" />
       {marcar && <MarcarEnviadas ctx={ctx} tipo="CDN" metodo={metodo} raza={raza} grupos={marcar} cerrar={() => setMarcar(null)} />}
     </div>
   );
@@ -533,7 +551,7 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
         </div>
         <span className="suave">El nombre lo escribes tú (va en mayúsculas; la app avisa si se repite). La columna CDS es la comunicación del servicio de la madre («IA-17», «FIV-5»): sale sola si esa CDS está en la app (armada o marcada como enviada con su N.º); si no, escríbela y se copia a las vacas del mismo toro y día (en FIV, a todas las del trabajo). Color y «Control Asocebu» quedan vacíos.</span>
         <table className="tabla-mini">
-          <thead><tr><th>Ternero</th><th>Arete</th><th>Sexo</th><th>Nació</th><th>Peso</th><th>Padre</th><th>Madre</th><th>CDS</th><th>RGN</th><th>Nombre del animal</th></tr></thead>
+          <thead><tr><th>Ternero</th><th>Arete</th><th>Sexo</th><th>Nació</th><th>Peso</th><th>Padre</th><th>Madre</th><th>CDS</th><th>RGN</th><th>Nombre del animal</th><th></th></tr></thead>
           <tbody>
             {ordenadas.map((f) => {
               const a = ctx.porId.get(f.animalId);
@@ -571,6 +589,7 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
                     {final(f) && <div className="suave" style={{ fontSize: 11, fontWeight: 700 }}>{final(f)}</div>}
                     {rep && <div style={{ color: 'var(--rojo)', fontSize: 12 }}>{rep}</div>}
                   </td>
+                  <td><BotonQuitarFila ctx={ctx} filas={[{ animalId: f.animalId, clave: f.clave }]} tipo="CDN" texto={`el ternero ${a?.ternero || identCorta(a)}`} motivo={f.muerto ? 'Murió' : ''} /></td>
                 </tr>
               );
             })}
@@ -583,6 +602,54 @@ function CrearCdn({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoNacimiento; cerrar: ()
           <button className="boton primario" disabled={guardando} onClick={() => crear('pdf')}>{guardando ? 'Armando…' : 'Crear y descargar el PDF'}</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- quitar un animal de la comunicación (27/11/2026)
+
+/** «Quitar»: el animal deja de salir en esta comunicación (con el motivo; se vuelve a poner desde «Quitados»). */
+function BotonQuitarFila({ ctx, filas, tipo, texto, motivo = '', chico = false }: { ctx: Ctx; filas: { animalId: string; clave: string }[]; tipo: 'CDS' | 'CDN'; texto: string; motivo?: string; chico?: boolean }) {
+  const [guardando, setGuardando] = useState(false);
+  const quitar = async () => {
+    const m = window.prompt(`¿Quitar ${texto} de la comunicación? Deja de salir por comunicar (lo vuelves a poner en «Quitados de las comunicaciones»). Motivo:`, motivo);
+    if (m === null) return;
+    setGuardando(true);
+    try { await quitarDeComunicacion(ctx.datos, filas, tipo, m || 'Sin motivo'); await ctx.recargarDatos?.(); }
+    catch (err) { window.alert('No se pudo quitar: ' + api.textoError(err)); }
+    finally { setGuardando(false); }
+  };
+  return <button type="button" className={'boton ' + (chico ? 'mini' : 'chico')} disabled={guardando} title="Quitar de esta comunicación" onClick={() => void quitar()}>{guardando ? '…' : 'Quitar'}</button>;
+}
+
+/** Los animales quitados a mano de las comunicaciones de este tipo, con «Volver a poner». */
+function Quitados({ ctx, tipo }: { ctx: Ctx; tipo: 'CDS' | 'CDN' }) {
+  const lista = quitadosAso(ctx.datos.trabajos).filter((x) => x.tipo === tipo);
+  const [ver, setVer] = useState(false);
+  const [error, setError] = useState('');
+  if (!lista.length) return null;
+  const poner = async (ids: string[]) => {
+    try { await volverAPonerAso(ids); await ctx.recargarDatos?.(); setError(''); }
+    catch (err) { setError('No se pudo: ' + api.textoError(err)); }
+  };
+  return (
+    <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="fila" style={{ gap: 10, alignItems: 'center' }}>
+        <h3 style={{ margin: 0 }}>Quitados de las comunicaciones de {tipo === 'CDS' ? 'servicio' : 'nacimiento'} ({num(lista.length)})</h3>
+        <span className="muted">No salen por comunicar. «Volver a poner» los devuelve a su comunicación.</span>
+        <span style={{ flex: 1 }} />
+        <button className="boton chico" onClick={() => setVer(!ver)}>{ver ? 'Ocultar' : 'Ver cuáles'}</button>
+      </div>
+      {ver && (
+        <TablaDatos sinCuenta alto="300px" filas={lista} clave={(x) => x.id} animal={(x) => ctx.porId.get(x.animalId)} columnas={[
+          { titulo: 'Animal', valor: (x) => { const a = ctx.porId.get(x.animalId); return a ? textoAnimal(a) : ''; }, celda: (x) => { const a = ctx.porId.get(x.animalId); return a ? <ChipAnimal a={a} /> : '—'; } },
+          { titulo: tipo === 'CDS' ? 'Servicio' : 'Nació', valor: (x) => (tipo === 'CDS' ? x.clave.split('|')[3] ?? '' : ctx.porId.get(x.animalId)?.nacimiento ?? ''), celda: (x) => fmt(tipo === 'CDS' ? x.clave.split('|')[3] ?? null : ctx.porId.get(x.animalId)?.nacimiento ?? null) },
+          { titulo: 'Motivo', valor: (x) => x.motivo },
+          { titulo: 'Quitado el', valor: (x) => x.fecha ?? '', celda: (x) => fmt(x.fecha) },
+          { titulo: '', sinFiltro: true, valor: () => '', celda: (x) => <button className="boton chico" onClick={() => void poner([x.id])}>Volver a poner</button> },
+        ]} />
+      )}
+      {error && <span className="rojo-txt">{error}</span>}
     </div>
   );
 }

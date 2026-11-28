@@ -14,6 +14,8 @@ import { aplicaRepro } from '../packages/reglas/src/campos.ts';
 import { indiceFamilia, ultimoParto } from '../packages/reglas/src/familia.ts';
 import { ESTADO_PENDIENTE, pendienteConfirmacion, reproDeManga, rotuloTecnico } from '../packages/reglas/src/reproManga.ts';
 import { claveEvento, eventosProtocoloManga, fueraDelProtocolo, listaDelDia, situacionesDia0 } from '../packages/reglas/src/protocolo.ts';
+import { esFueraDeManga } from '../packages/reglas/src/jornada.ts';
+import { DatosPartosCtx } from './pantallas/partosHoja.ts';
 import { aspiracionesDeSesiones, transferenciasDeSesiones } from '../packages/reglas/src/asocebu.ts';
 import type { SesionAso } from './datos/asocebu.ts';
 import { leerSesionesFiv } from './datos/asocebu.ts';
@@ -78,6 +80,11 @@ export interface Datos {
   /** JORNADA DE TRABAJO: las jornadas y cada pasada por la manga (vigentes). */
   jornadas: Jornada[];
   pasadas: Pasada[];
+  /**
+   * 27/11/2026: los trabajos aislados anotados fuera de la manga (ANIMALES y los módulos) van en jornadas ocultas, una por
+   * fecha: no están en `jornadas` ni en `pasadas` (no son asistencias ni faltas); lo que dejan sí va a la hoja de vida.
+   */
+  aisladas: { jornadas: Jornada[]; pasadas: Pasada[] };
   /** Alertas que el dueño desactivó (no corresponden); ya no salen en `alertas`. */
   silenciadas: AlertaSilenciada[];
   /** CAMPAÑAS (trabajos de varios días) y sus animales con tropa de destino y toro. */
@@ -337,6 +344,7 @@ export default function App() {
       return [j.nombre, c?.plan?.protocolo?.programa ?? c?.nombre ?? j.nombre];
     }));
     const grupoDe = new Map(jornadas.filter((j) => j.actividades.protocolo).map((j) => [j.nombre, j.actividades.protocolo!.grupo]));
+    const fueraNombres = new Set(jornadas.filter(esFueraDeManga).map((j) => j.nombre));
     const obsDe = new Map(pasadas.filter((p) => p.datos.obs?.trim()).map((p) => [p.id, p.datos.obs!.trim()]));
     // 19/11/2026: la empresa que aspiró (se anota en la jornada de aspiración)
     const empresaDe = new Map(jornadas.map((j) => [j.nombre, trabajosDe(j).find(esAspiracion)?.empresa?.trim() ?? '']));
@@ -357,7 +365,7 @@ export default function App() {
         if (donanteNombre) datosEv.donanteNombre = donanteNombre;
         if (ovocitos?.aspirados != null) datosEv.aspirados = ovocitos.aspirados;
         if (ovocitos?.viables != null) datosEv.viables = ovocitos.viables;
-        return { ...resto, importacionId: '', fechaAprox: false, donante: donanteTe, donanteId: null, sexoFeto: '', razaEsperada: razaTe, empresa: x.tipo === 'aspiracion' ? empresaDe.get(jn) ?? '' : '', detalle: [g, semen ? `Semen ${semen.toLowerCase()}` : '', tecnico ? `${rotuloTecnico(x.tipo)}: ${tecnico}` : '', (x.tipo === 'celo' || x.tipo === 'revision' || x.tipo === 'tratamiento') && tm?.nota ? tm.nota : '', obs ? `Observación: ${obs}` : '', 'Registrado en la manga'].filter(Boolean).join(' · '), datos: datosEv };
+        return { ...resto, importacionId: '', fechaAprox: false, donante: donanteTe, donanteId: null, sexoFeto: '', razaEsperada: razaTe, empresa: x.tipo === 'aspiracion' ? empresaDe.get(jn) ?? '' : '', detalle: [g, semen ? `Semen ${semen.toLowerCase()}` : '', tecnico ? `${rotuloTecnico(x.tipo)}: ${tecnico}` : '', (x.tipo === 'celo' || x.tipo === 'revision' || x.tipo === 'tratamiento') && tm?.nota ? tm.nota : '', obs ? `Observación: ${obs}` : '', fueraNombres.has(jn) ? 'Anotado fuera de la manga' : 'Registrado en la manga'].filter(Boolean).join(' · '), datos: datosEv };
       }),
       ...deDias.map((x) => ({
         id: x.id, animalId: x.animal, importacionId: '', fecha: x.fecha, fechaAprox: false, tipo: x.tipo, titulo: x.titulo, resultado: x.resultado, toro: x.toro,
@@ -504,15 +512,19 @@ export default function App() {
   }, [alertasTodas, silenciadas]);
 
   // una jornada de campaña tiene como lista a los animales de su campaña (se calcula: sigue al animal tras importar)
+  const fueraIds = useMemo(() => new Set(jornadas.filter(esFueraDeManga).map((j) => j.id)), [jornadas]);
+  const aisladas = useMemo(() => ({ jornadas: jornadas.filter((j) => fueraIds.has(j.id)), pasadas: pasadas.filter((p) => fueraIds.has(p.jornadaId)) }), [jornadas, pasadas, fueraIds]);
+  const pasadasVis = useMemo(() => (fueraIds.size ? pasadas.filter((p) => !fueraIds.has(p.jornadaId)) : pasadas), [pasadas, fueraIds]);
   const jornadasEf = useMemo(() => {
-    if (!jornadas.some((j) => j.campanaId)) return jornadas;
+    const jornadasVis = fueraIds.size ? jornadas.filter((j) => !fueraIds.has(j.id)) : jornadas;
+    if (!jornadasVis.some((j) => j.campanaId)) return jornadasVis;
     const por = new Map<string, string[]>();
     for (const m of miembros) por.set(m.campanaId, [...(por.get(m.campanaId) ?? []), m.animalId]);
     // un día de un protocolo: las de ese grupo que entraron en su Día 0 (o todas, en un pre-servicio)
     const sitDe = new Map<string, ReturnType<typeof situacionesDia0>>();
     const fueraDe = new Map<string, ReturnType<typeof fueraDelProtocolo>>();
     const aProt = (e: EventoRepro) => ({ id: e.id, animal: e.animalId, programa: e.programa, tipo: e.tipo, titulo: e.titulo, resultado: e.resultado, detalle: e.detalle, fecha: e.fecha, toro: e.toro, vieneDe: e.vieneDe });
-    return jornadas.map((j) => {
+    return jornadasVis.map((j) => {
       if (!j.campanaId) return j;
       const todos = por.get(j.campanaId) ?? [];
       const x = j.actividades.protocolo;
@@ -527,10 +539,11 @@ export default function App() {
       // 17/11/2026: las que faltaron a un día anterior (o se pasaron a otro protocolo) ya no están en la lista
       return { ...j, alcance: { lotes: [], animales: listaDelDia(x, todos, sitDe.get(prog)!, fueraDe.get(prog), j.fecha) } };
     });
-  }, [jornadas, miembros, campanas, eventosEf]);
+  }, [jornadas, miembros, campanas, eventosEf, fueraIds]);
   // cada tropa con el mismo color en toda la app (píldoras de las tablas)
   useMemo(() => fijarTropas(animales.map((a) => a.lote)), [animales]);
-  const datos: Datos = { info, animales: animalesEf, alertas, asocebu, importaciones, eventos: eventosFin, fichas, toros, sanidad, productos, trabajos, jornadas: jornadasEf, pasadas, silenciadas, campanas, miembros, partos, planes, hoy };
+  const datosPartos = useMemo(() => ({ animales: animalesEf, partos }), [animalesEf, partos]);
+  const datos: Datos = { info, animales: animalesEf, alertas, asocebu, importaciones, eventos: eventosFin, fichas, toros, sanidad, productos, trabajos, jornadas: jornadasEf, pasadas: pasadasVis, aisladas, silenciadas, campanas, miembros, partos, planes, hoy };
   const ir = (p: Pantalla, alerta = '') => {
     setFiltroAlerta(alerta);
     if (p !== pantalla) setHistorial((h) => [...h.slice(-20), pantalla]);
@@ -567,6 +580,7 @@ export default function App() {
 
   return (
     <EditorAnimal.Provider value={setEditando}>
+    <DatosPartosCtx.Provider value={datosPartos}>
     <VolverLocal.Provider value={registrarVolver}>
     <div className="app">
       {guardadoN > 0 && <div key={guardadoN} className="aviso-guardado" role="status"><span className="check">✓</span> Guardado</div>}
@@ -617,9 +631,10 @@ export default function App() {
           <Animales datos={datos} ir={ir} recargar={recargar} edicion={edicion} filtroAlertaInicial={filtroAlerta} />
         )}
       </main>
-      {editando && <EditarAnimal key={editando.id + (editando.modo ?? '')} datos={datos} animalId={editando.id} modo={editando.modo} alertasTodas={alertasTodas.get(editando.id) ?? []} cerrar={() => setEditando(null)} recargar={recargar} />}
+      {editando && <EditarAnimal key={editando.id + (editando.modo ?? '')} datos={datos} animalId={editando.id} modo={editando.modo} alertasTodas={alertasTodas.get(editando.id) ?? []} cerrar={() => setEditando(null)} recargar={recargar} pantalla={pantalla} donde={pantalla === 'jornada' ? 'Manga' : TITULOS[pantalla]} />}
     </div>
     </VolverLocal.Provider>
+    </DatosPartosCtx.Provider>
     </EditorAnimal.Provider>
   );
 }

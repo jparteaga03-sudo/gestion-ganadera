@@ -4,6 +4,7 @@
 // RGD y L.A., con revisión en bloque); donantes con su puntaje; las plantillas oficiales; y cómo se ve el trabajo en la manga.
 // Se entra por submódulos con su dibujo, como REPRODUCCIÓN y SANIDAD.
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { clavesHechas } from '../datos/asocebuQuitados.ts';
 import type { Plazo } from '../../packages/reglas/src/asocebu.ts';
 import { agruparNacimientos, agruparServicios, estadosActuales, nacimientosParaCdn, serviciosParaCds } from '../../packages/reglas/src/asocebu.ts';
 import { indiceFamilia } from '../../packages/reglas/src/familia.ts';
@@ -56,7 +57,7 @@ export default function Asocebu({ datos, ir, recargar }: Props) {
   const toros = useMemo(() => indiceToros(datos.toros), [datos.toros]);
   const conteo = useMemo(() => {
     if (!aso) return null;
-    const hechas = new Set(aso.documentos.flatMap((d) => d.claves));
+    const hechas = clavesHechas(new Set(aso.documentos.flatMap((d) => d.claves)), datos.trabajos);
     const ya = new Set(datos.asocebu.map((r) => r.animalId).filter((x): x is string => !!x));
     const serv = agruparServicios(serviciosParaCds(datos.animales, datos.eventos, toros.rgd, hechas, {}, toros.nombre), datos.hoy);
     const nac = agruparNacimientos(nacimientosParaCdn(datos.animales, datos.eventos, familia, toros.rgd, hechas, ya, datos.hoy), datos.hoy);
@@ -67,7 +68,7 @@ export default function Asocebu({ datos, ir, recargar }: Props) {
       serv: resumenPlazos(serv.map((g) => g.plazo)), nac: resumenPlazos(nac.map((g) => g.plazo)), terneros: nac.reduce((a, g) => a + g.filas.length, 0),
       pendRgn, pendRgd, marcadas: aso.documentos.filter((d) => d.datos.marcada === true).length,
     };
-  }, [aso, datos.animales, datos.eventos, datos.asocebu, datos.hoy, familia, toros]);
+  }, [aso, datos.animales, datos.eventos, datos.asocebu, datos.hoy, familia, toros, datos.trabajos]);
 
   if (!datos.animales.length) {
     return (

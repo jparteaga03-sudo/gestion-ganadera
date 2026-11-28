@@ -9,7 +9,7 @@ import { nombreToroLimpio, pareceChip } from '../../datos/toros.ts';
 import type { CSSProperties } from 'react';
 import type { DatosPasada, Jornada, NoTrabajar, Pasada } from '../../../packages/reglas/src/jornada.ts';
 import {
-  CALIF_OPCIONES, MOTIVOS_DESCARTE, MOTIVOS_NO_TRABAJAR, MOTIVOS_REFUGO, MOTIVO_ESCAPO, RANGO_CC, RANGO_PESO, califConMotivo, enLista, leerLectura, leerNumero, pesoRaro, resumirJornada,
+  CALIF_OPCIONES, MOTIVOS_DESCARTE, quitarAislado as quitarAisladoDe, MOTIVOS_NO_TRABAJAR, MOTIVOS_REFUGO, MOTIVO_ESCAPO, RANGO_CC, RANGO_PESO, califConMotivo, enLista, leerLectura, leerNumero, pesoRaro, resumirJornada,
   detalleAislado, tecnicoAnterior, trabajosDePasada, transferenciaAnterior, ultimoPesoAntes,
 } from '../../../packages/reglas/src/jornada.ts';
 import { prenezDe } from '../../datos/gestacionAnimal.ts';
@@ -25,11 +25,12 @@ import { ultimaPrueba } from '../../../packages/reglas/src/sanidad.ts';
 import { fmt, mayusculaInicial, sumarDias } from '../../../packages/reglas/src/texto.ts';
 import type { Datos } from '../../App.tsx';
 import * as api from '../../datos/api.ts';
-import { ahoraLocal, datosCampanaCambio, datosJornadaCambio, datosPasada, nuevoId } from '../../datos/convertir.ts';
-import { normTitulo } from '../../../packages/reglas/src/columnas.ts';
+import { datosCampanaCambio, datosJornadaCambio, datosPasada, nuevoId } from '../../datos/convertir.ts';
 import { partesChip, registroDe } from '../../datos/identidad.ts';
 import { indiceToros } from '../../datos/toros.ts';
 import { torosAlCatalogo } from '../../datos/torosCatalogo.ts';
+import { productoAlCatalogo } from '../../datos/aislados.ts';
+import { BotonNotaPermanente, NotasAnimal } from '../aislados/AccionesAnimal.tsx';
 import { indiceFamilia } from '../../../packages/reglas/src/familia.ts';
 import { estadosActuales } from '../../../packages/reglas/src/asocebu.ts';
 import { leerAsocebu } from '../../datos/asocebu.ts';
@@ -507,38 +508,14 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   };
   /** Pedido del 01/11/2026: el producto escrito que no estaba va al catálogo de SANIDAD (y el retiro que le faltaba). */
   const nuevoProductoManga = async (p: { id: string | null; nombre: string; tipo: string; retiroLeche: number | null; retiroCarne: number | null }): Promise<string | null> => {
-    const cuando = ahoraLocal();
-    if (p.id) {
-      const ya = datos.productos.find((x) => x.id === p.id);
-      const despues: Record<string, unknown> = {};
-      if (ya && ya.retiroLeche === null && p.retiroLeche !== null) despues.retiro_leche = p.retiroLeche;
-      if (ya && ya.retiroCarne === null && p.retiroCarne !== null) despues.retiro_carne = p.retiroCarne;
-      if (Object.keys(despues).length) { await api.guardarProductos({ cuando, usuario: '', nuevos: [], cambios: [{ id: p.id, despues }] }); await recargar(); }
-      return p.id;
-    }
-    const clave = 'MANUAL-' + normTitulo(p.nombre).replace(/ /g, '-');
-    const ya = datos.productos.find((x) => x.clave === clave);
-    if (ya) return ya.id;
-    const id = nuevoId();
-    await api.guardarProductos({
-      cuando, usuario: '', cambios: [],
-      nuevos: [{ id, cabana_id: equipo.cabanaId, clave, nombre: p.nombre, tipo: p.tipo, laboratorio: '', dosis: '', retiro_leche: p.retiroLeche, retiro_carne: p.retiroCarne, nota: 'Agregado desde la manga', creado_en: cuando, creado_por: '', dispositivo_id: equipo.dispositivoId, anulado: 0 }],
-    });
-    await recargar();
-    return id;
+    const r = await productoAlCatalogo(datos, p);
+    if (r.cambio) await recargar();
+    return r.id;
   };
   const quitarAislado = (id: string) => {
     if (!actual) return;
     // v0.9.21: quitar el trabajo aislado quita también lo que dejó (secado, celo, revisión, caso, curación)
-    const t = (actual.datos.extras ?? []).find((x) => x.id === id);
-    const limpiar: Partial<DatosPasada> = {};
-    if (t?.sub === 'secado') limpiar.secado = null;
-    if (t?.sub === 'celo') limpiar.celo = null;
-    if (t?.sub === 'gineco') limpiar.gineco = null;
-    if (t?.sub === 'aborto') limpiar.aborto = null;
-    if (t?.sub === 'enfermedad') limpiar.casos = (actual.datos.casos ?? []).filter((c) => c.trabajo !== id);
-    if (t?.sub === 'curacion') limpiar.curaciones = (actual.datos.curaciones ?? []).filter((c) => c.trabajo !== id);
-    cambiar(actual, { extras: (actual.datos.extras ?? []).filter((x) => x.id !== id), hechos: (actual.datos.hechos ?? []).filter((x) => x !== id), ...limpiar });
+    cambiar(actual, quitarAisladoDe(actual.datos, id));
     enfocarScan();
   };
   /** Desde un historial: anotar algo en la pasada de hoy (lo sanitario pide el producto). */
@@ -1016,9 +993,12 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                     <button className="boton chico verde" onClick={() => setFichaAbierta(true)}>Ver ficha completa</button>
                     <button type="button" className={'boton chico descarte-btn' + (d.descarte ? ' on' : '')} title="Marcar como candidata a descarte (con el motivo)" onClick={() => setDescForm(d.descarte?.motivo ?? '')}>{d.descarte ? '✓ Candidata a descarte' : 'Marcar candidata a descarte'}</button>
                     <BotonAlertaManga animalId={animal.id} pasadaId={actual.id} jornada={j.nombre} fecha={j.fecha} equipo={equipo} />
+                    <BotonNotaPermanente datos={datos} animalId={animal.id} recargar={() => (recargarRapido ? recargarRapido() : recargar())} donde={`Manga · ${j.nombre}`} />
                   </div>
                 </div>
                 <AvisosAlertaManga animalId={animal.id} pasadaId={actual.id} jornada={j.nombre} />
+                {/* 27/11/2026: notas permanentes del animal (se ven cada vez que se lee, hasta que se quitan) */}
+                <NotasAnimal datos={datos} animalId={animal.id} recargar={() => (recargarRapido ? recargarRapido() : recargar())} donde={`Manga · ${j.nombre}`} grande soloLista />
                 <div className="losetas">
                   <span className={'loseta' + (d.fueraDeLista ? ' alerta' : '')} style={{ '--c': colorTropa(animal.lote, lotesTodos) } as CSSProperties}>
                     <span className="k">Tropa{d.fueraDeLista ? ' · ¡no es de esta jornada!' : ''}</span><span className="v">{animal.lote || 'sin tropa'}</span>
@@ -1028,6 +1008,11 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                     <span className="k">Funciones</span>
                     <span className="v">{animal.funciones.length ? animal.funciones.map((f) => <span key={f} className="fun" style={{ '--c': COLOR_FUNCION[f] ?? '#64748B' } as CSSProperties}>{f}</span>) : 'sin función'}</span>
                   </span>
+                  {/* 27/11/2026: potencial maternal (ubre), el más nuevo (el de hoy si se calificó en esta pasada) */}
+                  {(() => {
+                    const u = d.ubre?.calif ? { texto: d.ubre.calif, fecha: j.fecha } : (trabajosPor.get(animal.id) ?? []).filter((e) => e.tipo === 'potencialMaternal' && e.texto).sort((x, y) => (x.fecha ?? '').localeCompare(y.fecha ?? '')).pop();
+                    return u ? <span className="loseta" style={{ '--c': u.texto === 'Buena' ? '#1E7A4C' : u.texto === 'Mala' ? '#B3261E' : '#1C5D7A' } as CSSProperties}><span className="k">Potencial maternal{u.fecha ? ` · ${fmt(u.fecha)}` : ''}</span><span className="v">{u.texto}</span></span> : null;
+                  })()}
                   {/* v0.9.21: estado productivo de las vacas de ordeño (la función no cambia aunque esté seca) */}
                   {infoA?.productivo && (
                     <span className={'loseta productivo ' + (infoA.productivo.estado === 'Seca' ? 'seca' : infoA.productivo.estado === 'En producción' ? 'prod' : 'sin')}>

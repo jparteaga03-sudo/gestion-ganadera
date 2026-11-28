@@ -19,6 +19,9 @@ import { DIAS_GESTACION, leerGestacion, servicioEstimado, textoGestacion } from 
 import { sumarDias } from '../../packages/reglas/src/texto.ts';
 import type { Animal } from '../datos/tipos.ts';
 import { ChipAnimal } from './Identidad.tsx';
+import { competenciaDe } from '../datos/aislados.ts';
+import { conBaja } from '../datos/identidad.ts';
+import { AisladosAnotados, DescarteAnimal, NotasAnimal, TrabajoAisladoAnimal } from './aislados/AccionesAnimal.tsx';
 
 interface Props {
   datos: Datos;
@@ -29,6 +32,9 @@ interface Props {
   recargar: () => Promise<void>;
   /** «baja»: abre con el formulario para dar de baja. */
   modo?: ModoEditor;
+  /** 27/11/2026: la pantalla desde la que se abrió (decide qué trabajos aislados deja anotar) y su nombre. */
+  pantalla?: string;
+  donde?: string;
 }
 
 interface FormBaja { tipo: string; fecha: string; causa: string; destino: string; comprador: string; peso: string; precio: string }
@@ -40,7 +46,9 @@ const GRUPOS: { t: string; claves: string[] }[] = [
   { t: 'Nota', claves: ['nota'] },
 ];
 
-export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, recargar, modo }: Props) {
+export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, recargar, modo, pantalla = '', donde = '' }: Props) {
+  const comp = competenciaDe(pantalla);
+  const [aislado, setAislado] = useState(false);
   const a = datos.animales.find((x) => x.id === animalId);
   const defs = useMemo(() => new Map(CAMPOS_ANIMAL.map((d) => [d.clave as string, d])), []);
   const inicial = useMemo(() => (a ? Object.fromEntries(CAMPOS_ANIMAL.map((d) => [d.clave, d.clave === 'funciones' ? '' : d.texto(a as unknown as AnimalCampos)])) : {}), [a]);
@@ -286,6 +294,21 @@ export default function EditarAnimal({ datos, animalId, alertasTodas, cerrar, re
           <button className="boton chico" onClick={cerrar} aria-label="Cerrar">✕</button>
         </div>
         {msg && <div className={'aviso ' + (msg.ok ? 'ok' : 'error')}><span>{msg.t}</span></div>}
+
+        {/* 27/11/2026: nota permanente (siempre), trabajo aislado (lo que le compete al módulo; en ANIMALES, todo) y descarte */}
+        <section className="panel acciones-animal">
+          <NotasAnimal datos={datos} animalId={a.id} recargar={recargar} donde={donde || 'Lápiz ✎'} />
+          {comp && comp.clases.length > 0 && !conBaja(a) && (
+            aislado
+              ? <TrabajoAisladoAnimal datos={datos} animal={a} recargar={recargar} competencia={comp} cerrar={() => setAislado(false)} />
+              : <div className="fila" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <button type="button" className="boton chico primario" onClick={() => setAislado(true)}>+ Trabajo aislado</button>
+                  <span className="suave">{pantalla === 'animales' ? 'Todo lo que se hace en la manga: reproductivo, sanitario, pesaje y leche.' : `Lo de ${comp.titulo}. En ANIMALES está todo.`}</span>
+                </div>
+          )}
+          {comp && comp.clases.length > 0 && <AisladosAnotados datos={datos} animalId={a.id} recargar={recargar} />}
+          {comp?.descarte && <DescarteAnimal datos={datos} animal={a} recargar={recargar} />}
+        </section>
 
         <section className="panel" style={{ gap: 8 }}>
           <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
