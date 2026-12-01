@@ -2,6 +2,7 @@
 // animal (la principal), IATF, FIV, monta natural, aspiraciones, producción de embriones, controles, historial de
 // partos, catálogo de toros y preñadas sin servicio; al final, donantes y acasalamiento y pasar el historial del Excel.
 // Cada submódulo de trabajos filtra por fechas y por trabajo y compara cada trabajo con su producción real de terneros.
+import { AvisoRazas } from './repro/CompletarRazas.tsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { indiceFamilia } from '../../packages/reglas/src/familia.ts';
 import { BotonAnularRegistro, RevisarRegistros, filasRevision } from './repro/Revision.tsx';
@@ -211,6 +212,7 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
         {avisoCaja}
         {avisoViejo}
         {avisoGrupos}
+        <AvisoRazas datos={datos} recargar={recargar} />
         <Submodulos tarjetas={tarjetas} />
       </div>
     );

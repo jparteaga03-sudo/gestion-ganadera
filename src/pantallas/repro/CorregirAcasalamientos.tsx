@@ -16,6 +16,8 @@ import { registroDe } from '../../datos/identidad.ts';
 import { donanteDe } from '../../datos/proporcionCria.ts';
 import { buscarToro, rgdParaGuardar, toroParecido } from '../../datos/toros.ts';
 import { torosAlCatalogo } from '../../datos/torosCatalogo.ts';
+import { RAZAS_ELEGIR, guardarRazaToro } from '../../datos/razaTernero.ts';
+import { normRaza } from '../../../packages/reglas/src/razaCria.ts';
 import { num } from '../../util.ts';
 
 /** El trabajo de REPRODUCCIÓN de una jornada (el del protocolo, si no el de la campaña o la jornada), como en App. */
@@ -45,18 +47,28 @@ export function transferenciaDe(datos: Datos, programa: string, animalId: string
  * Guarda en el catálogo los toros que no estaban (con su RGD si se escribió) y los RGD que faltaban. Devuelve cuántos
  * toros se agregaron.
  */
-async function guardarCatalogo(datos: Datos, formas: { nombre: string; rgd: string }[], programa: string): Promise<number> {
+async function guardarCatalogo(datos: Datos, formas: { nombre: string; rgd: string; raza?: string }[], programa: string): Promise<number> {
   const toros = datos.toros.filter((t) => !t.quitado);
   const eq = equipoDe(datos);
+  const razaDe = (n: string) => formas.find((f) => f.nombre.trim().toUpperCase() === n.trim().toUpperCase())?.raza?.trim() ?? '';
   const rgdNuevos = formas.filter((f) => f.nombre.trim() && f.rgd.trim() && (buscarToro(toros, f.nombre)?.rgd ?? '') !== f.rgd.trim().toUpperCase());
   const torosFuera = [...new Set(formas.map((f) => f.nombre.trim()).filter((n) => n && !buscarToro(toros, n)))];
-  if (!rgdNuevos.length && !torosFuera.length) return 0;
   const cuando = ahoraLocal();
   const origen = `Corrección de acasalamientos · ${programa}`;
-  const r = rgdParaGuardar(toros, rgdNuevos.map((f) => ({ nombre: f.nombre.trim(), rgd: f.rgd })), eq, cuando, nuevoId);
-  if (r.cambios.length || r.nuevos.length) await api.guardarToros({ cuando, usuario: '', cambios: r.cambios, nuevos: r.nuevos.map((x) => ({ ...x, origen })) });
-  const yaConRgd = new Set(rgdNuevos.map((f) => f.nombre.trim().toUpperCase()));
-  await torosAlCatalogo(toros, torosFuera.filter((n) => !yaConRgd.has(n.toUpperCase())), eq, origen);
+  if (rgdNuevos.length || torosFuera.length) {
+    const r = rgdParaGuardar(toros, rgdNuevos.map((f) => ({ nombre: f.nombre.trim(), rgd: f.rgd })), eq, cuando, nuevoId);
+    if (r.cambios.length || r.nuevos.length) await api.guardarToros({ cuando, usuario: '', cambios: r.cambios, nuevos: r.nuevos.map((x) => ({ ...x, origen, ...(razaDe(String(x.nombre)) ? { raza: razaDe(String(x.nombre)) } : {}) })) });
+    const yaConRgd = new Set(rgdNuevos.map((f) => f.nombre.trim().toUpperCase()));
+    const sinRgd = torosFuera.filter((n) => !yaConRgd.has(n.toUpperCase()));
+    // 01/12/2026: el toro nuevo entra con su raza (la del ternero sale de ella)
+    for (const n of sinRgd.filter((x) => razaDe(x))) await guardarRazaToro(datos, n, razaDe(n), origen);
+    await torosAlCatalogo(toros, sinRgd.filter((x) => !razaDe(x)), eq, origen);
+  }
+  // la raza de un toro que ya estaba en el catálogo
+  for (const f of formas) {
+    const t = f.raza?.trim() ? buscarToro(toros, f.nombre) : undefined;
+    if (t && normRaza(t.raza) !== normRaza(f.raza)) await guardarRazaToro(datos, t.nombre, f.raza!.trim());
+  }
   return torosFuera.length;
 }
 
@@ -72,7 +84,7 @@ export function BotonCorregirAcasalamientos({ datos, programa, recargar }: { dat
   );
 }
 
-interface FormToro { nombre: string; semen: CorreccionToro['semen']; rgd: string }
+interface FormToro { nombre: string; semen: CorreccionToro['semen']; rgd: string; raza: string }
 interface FormDonante { registro: string; nombre: string; raza: string }
 
 export function CorregirAcasalamientos({ datos, programa, recargar, cerrar }: { datos: Datos; programa: string; recargar: () => Promise<void>; cerrar: () => void }) {
@@ -89,9 +101,9 @@ export function CorregirAcasalamientos({ datos, programa, recargar, cerrar }: { 
     const sugerido = esSexado(t.texto) ? sinSexado(t.texto) : t.texto;
     const cat = toroParecido(toros, sugerido);
     const semen = (previo(t.clave, (x) => x.semen, claveT) as FormToro['semen']) || (esSexado(t.texto) ? 'Sexado' : '');
-    return { nombre: cat?.nombre || sugerido, semen, rgd: cat?.rgd ?? '' };
+    return { nombre: cat?.nombre || sugerido, semen, rgd: cat?.rgd ?? '', raza: normRaza(cat?.raza) };
   };
-  const defDon = (d: { clave: string; texto: string }): FormDonante => ({ registro: d.texto, nombre: previo(d.clave, (x) => x.donanteNombre, claveD), raza: previo(d.clave, (x) => x.raza, claveD) });
+  const defDon = (d: { clave: string; texto: string }): FormDonante => ({ registro: d.texto, nombre: previo(d.clave, (x) => x.donanteNombre, claveD), raza: previo(d.clave, (x) => x.razaDonante, claveD) });
   const [fToros0, setFToros] = useState<Record<string, FormToro>>({});
   const [fDon0, setFDon] = useState<Record<string, FormDonante>>({});
   // lo tocado a mano + lo propuesto para el resto (después de guardar, lo escrito cambia y se propone de nuevo)
@@ -104,6 +116,7 @@ export function CorregirAcasalamientos({ datos, programa, recargar, cerrar }: { 
   const cambiosDon = new Map<string, CorreccionDonante>(Object.entries(fDon).map(([k, f]) => [k, { registro: f.registro.trim(), nombre: f.nombre.trim(), raza: f.raza }]));
   const nuevas = lista.map((x) => ({ ...x, t: corregirTransferencia(x.p.datos.transferencia as TransferenciaPasada, cambiosToro, cambiosDon) })).filter((x) => x.t);
   const rgdNuevos = Object.values(fToros).filter((f) => f.nombre.trim() && f.rgd.trim() && (buscarToro(toros, f.nombre)?.rgd ?? '') !== f.rgd.trim().toUpperCase());
+  const razasNuevas = Object.values(fToros).filter((f) => f.nombre.trim() && f.raza && buscarToro(toros, f.nombre) && normRaza(buscarToro(toros, f.nombre)?.raza) !== normRaza(f.raza));
   const torosFuera = [...new Set(Object.values(fToros).map((f) => f.nombre.trim()).filter((n) => n && !buscarToro(toros, n)))];
 
   const guardar = async () => {
@@ -111,7 +124,7 @@ export function CorregirAcasalamientos({ datos, programa, recargar, cerrar }: { 
     try {
       const eq = equipoDe(datos);
       // 1. el catálogo: toros que no estaban (con su RGD si se escribió) y RGD que faltaban
-      if (rgdNuevos.length || torosFuera.length) {
+      if (rgdNuevos.length || torosFuera.length || razasNuevas.length) {
         setGuardando('Guardando los toros en el catálogo…');
         await guardarCatalogo(datos, Object.values(fToros), programa);
       }
@@ -136,7 +149,7 @@ export function CorregirAcasalamientos({ datos, programa, recargar, cerrar }: { 
   const ponerToro = (k: string, c: Partial<FormToro>) => setFToros((f) => {
     const nuevo = { ...(f[k] ?? fToros[k]), ...c };
     // al elegir un toro del catálogo se trae su RGD
-    if (c.nombre !== undefined) { const t = buscarToro(toros, c.nombre); if (t?.rgd) nuevo.rgd = t.rgd; }
+    if (c.nombre !== undefined) { const t = buscarToro(toros, c.nombre); if (t?.rgd) nuevo.rgd = t.rgd; if (normRaza(t?.raza)) nuevo.raza = normRaza(t?.raza); }
     return { ...f, [k]: nuevo };
   });
 
@@ -153,7 +166,7 @@ export function CorregirAcasalamientos({ datos, programa, recargar, cerrar }: { 
 
         <span className="etiqueta-seccion">Toros (padre del embrión)</span>
         <table className="tabla-mini">
-          <thead><tr><th>Escrito así</th><th className="num">Transferencias</th><th>Toro correcto</th><th>Semen</th><th>RGD</th><th>Catálogo</th></tr></thead>
+          <thead><tr><th>Escrito así</th><th className="num">Transferencias</th><th>Toro correcto</th><th>Raza del toro</th><th>Semen</th><th>RGD</th><th>Catálogo</th></tr></thead>
           <tbody>
             {escritos.toros.map((t) => {
               const f = fToros[t.clave];
@@ -164,6 +177,11 @@ export function CorregirAcasalamientos({ datos, programa, recargar, cerrar }: { 
                   <td><strong>{t.formas.join(' · ')}</strong></td>
                   <td className="num">{num(t.n)}</td>
                   <td><input list="toros-corregir" value={f.nombre} onChange={(e) => ponerToro(t.clave, { nombre: e.currentTarget.value })} aria-label={`Toro correcto para ${t.texto}`} /></td>
+                  <td>
+                    <select value={f.raza} onChange={(e) => ponerToro(t.clave, { raza: e.currentTarget.value })} aria-label={`Raza de ${f.nombre}`} style={!f.raza ? { borderColor: '#B3261E', background: '#FDECEA' } : undefined}>
+                      <option value="">Falta: elige</option>{RAZAS_ELEGIR.map((r) => <option key={r} value={r}>{r}</option>)}
+                    </select>
+                  </td>
                   <td>
                     <select value={f.semen} onChange={(e) => ponerToro(t.clave, { semen: e.currentTarget.value as FormToro['semen'] })} aria-label={`Semen de ${t.texto}`}>
                       <option value="">Sin dato</option><option value="Convencional">Convencional</option><option value="Sexado">Sexado</option>
@@ -180,7 +198,7 @@ export function CorregirAcasalamientos({ datos, programa, recargar, cerrar }: { 
 
         <span className="etiqueta-seccion">Donantes (madre del embrión)</span>
         <table className="tabla-mini">
-          <thead><tr><th>Escrita así</th><th className="num">Transferencias</th><th>Registro correcto</th><th>En tu hato</th><th>Nombre (si es de otra cabaña)</th><th>Raza del embrión</th></tr></thead>
+          <thead><tr><th>Escrita así</th><th className="num">Transferencias</th><th>Registro correcto</th><th>En tu hato</th><th>Nombre (si es de otra cabaña)</th><th>Raza de la donante</th></tr></thead>
           <tbody>
             {escritos.donantes.map((d) => {
               const f = fDon[d.clave];
@@ -195,7 +213,7 @@ export function CorregirAcasalamientos({ datos, programa, recargar, cerrar }: { 
                   <td>{a ? <span className="suave">—</span> : <input value={f.nombre} placeholder="Nombre de la donante" onChange={(e) => { const v = e.currentTarget.value; setFDon((x) => ({ ...x, [d.clave]: { ...(x[d.clave] ?? fDon[d.clave]), nombre: v } })); }} aria-label={`Nombre de ${d.texto}`} />}</td>
                   <td>
                     {a ? <span className="suave">{a.raza}</span> : (
-                      <select value={f.raza} onChange={(e) => { const v = e.currentTarget.value; setFDon((x) => ({ ...x, [d.clave]: { ...(x[d.clave] ?? fDon[d.clave]), raza: v } })); }} aria-label={`Raza del embrión de ${d.texto}`}>
+                      <select value={f.raza} onChange={(e) => { const v = e.currentTarget.value; setFDon((x) => ({ ...x, [d.clave]: { ...(x[d.clave] ?? fDon[d.clave]), raza: v } })); }} aria-label={`Raza de la donante ${d.texto}`} style={!f.raza ? { borderColor: '#B3261E', background: '#FDECEA' } : undefined}>
                         <option value="">Sin dato</option>
                         {RAZAS_APP.filter((r) => r !== 'Pendiente').map((r) => <option key={r} value={r}>{r}</option>)}
                       </select>
@@ -210,8 +228,8 @@ export function CorregirAcasalamientos({ datos, programa, recargar, cerrar }: { 
         <div className="fila" style={{ gap: 10, alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
           {aviso && <span className={aviso.startsWith('Listo') ? 'ok-txt' : 'rojo-txt'}>{aviso}</span>}
           {guardando && <span className="suave">{guardando}</span>}
-          <span className="suave">{nuevas.length ? `Cambian ${num(nuevas.length)} de ${num(lista.length)} transferencias` : 'Nada para cambiar todavía'}{torosFuera.length ? ` · ${num(torosFuera.length)} ${torosFuera.length === 1 ? 'toro nuevo' : 'toros nuevos'} para el catálogo` : ''}{rgdNuevos.length ? ` · ${num(rgdNuevos.length)} RGD para el catálogo` : ''}.</span>
-          <button type="button" className="boton primario" disabled={!!guardando || (!nuevas.length && !rgdNuevos.length && !torosFuera.length)} onClick={() => void guardar()}>Guardar las correcciones</button>
+          <span className="suave">{nuevas.length ? `Cambian ${num(nuevas.length)} de ${num(lista.length)} transferencias` : 'Nada para cambiar todavía'}{torosFuera.length ? ` · ${num(torosFuera.length)} ${torosFuera.length === 1 ? 'toro nuevo' : 'toros nuevos'} para el catálogo` : ''}{rgdNuevos.length ? ` · ${num(rgdNuevos.length)} RGD para el catálogo` : ''}{razasNuevas.length ? ` · ${num(razasNuevas.length)} ${razasNuevas.length === 1 ? 'raza' : 'razas'} de toro` : ''}.</span>
+          <button type="button" className="boton primario" disabled={!!guardando || (!nuevas.length && !rgdNuevos.length && !torosFuera.length && !razasNuevas.length)} onClick={() => void guardar()}>Guardar las correcciones</button>
         </div>
       </div>
     </div>
@@ -234,8 +252,8 @@ export function CorregirUnaTransferencia({ datos, programa, x, recargar, cerrar 
   const igualDon = lista.filter((y) => y.p.id !== x.p.id && kD && claveDonante(partesDe(y.p.datos.transferencia as TransferenciaPasada).donante) === kD).length;
   const sugerido = esSexado(toro) ? sinSexado(toro) : toro;
   const cat0 = toroParecido(toros, sugerido);
-  const [fT, setFT] = useState<FormToro>({ nombre: cat0?.nombre || sugerido, semen: ((t0.semen as FormToro['semen']) || (esSexado(toro) ? 'Sexado' : '')), rgd: cat0?.rgd ?? '' });
-  const [fD, setFD] = useState<FormDonante>({ registro: donante, nombre: t0.donanteNombre ?? '', raza: t0.raza ?? '' });
+  const [fT, setFT] = useState<FormToro>({ nombre: cat0?.nombre || sugerido, semen: ((t0.semen as FormToro['semen']) || (esSexado(toro) ? 'Sexado' : '')), rgd: cat0?.rgd ?? '', raza: normRaza(cat0?.raza) });
+  const [fD, setFD] = useState<FormDonante>({ registro: donante, nombre: t0.donanteNombre ?? '', raza: t0.razaDonante ?? '' });
   const [todasToro, setTodasToro] = useState(true);
   const [todasDon, setTodasDon] = useState(true);
   const [guardando, setGuardando] = useState('');
@@ -250,7 +268,7 @@ export function CorregirUnaTransferencia({ datos, programa, x, recargar, cerrar 
     if (!fD.registro.trim()) { setAviso('Escribe la donante (madre del embrión).'); return; }
     try {
       setGuardando('Guardando…');
-      const nuevos = await guardarCatalogo(datos, [{ nombre: fT.nombre, rgd: fT.rgd }], programa);
+      const nuevos = await guardarCatalogo(datos, [{ nombre: fT.nombre, rgd: fT.rgd, raza: fT.raza }], programa);
       const ct: CorreccionToro = { nombre: fT.nombre.trim(), semen: fT.semen };
       const cd: CorreccionDonante = { registro: fD.registro.trim(), nombre: dona ? '' : fD.nombre.trim(), raza: dona ? '' : fD.raza };
       const eq = equipoDe(datos);
@@ -287,10 +305,15 @@ export function CorregirUnaTransferencia({ datos, programa, x, recargar, cerrar 
 
         <span className="etiqueta-seccion">Toro (padre del embrión)</span>
         <div className="form-corregir">
-          <label>Toro<input list="toros-corregir-uno" value={fT.nombre} autoFocus onChange={(e) => { const v = e.currentTarget.value; const c = buscarToro(toros, v); setFT((f) => ({ ...f, nombre: v, ...(c?.rgd ? { rgd: c.rgd } : {}) })); }} /></label>
+          <label>Toro<input list="toros-corregir-uno" value={fT.nombre} autoFocus onChange={(e) => { const v = e.currentTarget.value; const c = buscarToro(toros, v); setFT((f) => ({ ...f, nombre: v, ...(c?.rgd ? { rgd: c.rgd } : {}), ...(normRaza(c?.raza) ? { raza: normRaza(c?.raza) } : {}) })); }} /></label>
           <label>Semen
             <select value={fT.semen} onChange={(e) => { const v = e.currentTarget.value as FormToro['semen']; setFT((f) => ({ ...f, semen: v })); }}>
               <option value="">Sin dato</option><option value="Convencional">Convencional</option><option value="Sexado">Sexado</option>
+            </select>
+          </label>
+          <label>Raza del toro
+            <select value={fT.raza} onChange={(e) => { const v = e.currentTarget.value; setFT((f) => ({ ...f, raza: v })); }} style={!fT.raza ? { borderColor: '#B3261E', background: '#FDECEA' } : undefined}>
+              <option value="">Falta: elige</option>{RAZAS_ELEGIR.map((r) => <option key={r} value={r}>{r}</option>)}
             </select>
           </label>
           <label>RGD del toro<input value={fT.rgd} placeholder="Ej.: EAO-1234" onChange={(e) => { const v = e.currentTarget.value; setFT((f) => ({ ...f, rgd: v })); }} /></label>
@@ -304,7 +327,7 @@ export function CorregirUnaTransferencia({ datos, programa, x, recargar, cerrar 
           <label>Registro de la donante<input value={fD.registro} onChange={(e) => { const v = e.currentTarget.value; setFD((f) => ({ ...f, registro: v })); }} /></label>
           {!dona && <label>Nombre (otra cabaña)<input value={fD.nombre} placeholder="Nombre de la donante" onChange={(e) => { const v = e.currentTarget.value; setFD((f) => ({ ...f, nombre: v })); }} /></label>}
           {!dona && (
-            <label>Raza del embrión
+            <label>Raza de la donante
               <select value={fD.raza} onChange={(e) => { const v = e.currentTarget.value; setFD((f) => ({ ...f, raza: v })); }}>
                 <option value="">Sin dato</option>
                 {RAZAS_APP.filter((r) => r !== 'Pendiente').map((r) => <option key={r} value={r}>{r}</option>)}
@@ -312,7 +335,7 @@ export function CorregirUnaTransferencia({ datos, programa, x, recargar, cerrar 
             </label>
           )}
         </div>
-        <span>{!fD.registro.trim() ? '' : dona ? <span className="ok-txt">En tu hato: …{dona.eid.slice(-4) || dona.lomo} · {dona.raza}{registroDe(dona) ? ` · ${registroDe(dona)}` : ''}</span> : <span className="ambar-txt">No está en tu hato: es de otra cabaña (anota su nombre y la raza del embrión para la comunicación de servicio FIV).</span>}</span>
+        <span>{!fD.registro.trim() ? '' : dona ? <span className="ok-txt">En tu hato: …{dona.eid.slice(-4) || dona.lomo} · {dona.raza}{registroDe(dona) ? ` · ${registroDe(dona)}` : ''}</span> : <span className="ambar-txt">No está en tu hato: es de otra cabaña (anota su nombre y su raza: la raza del ternero sale de la donante y del toro).</span>}</span>
         {igualDon > 0 && <label className="casilla"><input type="checkbox" checked={todasDon} onChange={(e) => setTodasDon(e.currentTarget.checked)} /> Cambiar también en las otras {num(igualDon)} transferencias con la donante «{donante}»</label>}
 
         <div className="fila" style={{ gap: 10, alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}>

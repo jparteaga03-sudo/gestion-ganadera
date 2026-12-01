@@ -10,6 +10,8 @@ const ex = { terneros: new Set(['T-5']), chips: new Set(['982000456570419']) };
 test('revisión del parto como en el prototipo', () => {
   assert.deepEqual(revisarParto('Normal', [cria()], ex), []);
   assert.deepEqual(revisarParto('Normal', [cria({ ternero: '' })], ex), ['escribe el número de ternero.']);
+  assert.match(revisarParto('Normal', [cria({ raza: 'Pendiente' })], ex)[0], /elige la raza de la cría/);
+  assert.deepEqual(revisarParto('Normal', [cria({ viva: false, raza: 'Pendiente', ternero: '' })], ex), []);
   assert.match(revisarParto('Normal', [cria({ peso: '9' })], ex)[0], /entre 10 y 70/);
   assert.match(revisarParto('Normal', [cria({ ternero: 't-5' })], ex)[0], /T-5 ya existe/);
   assert.match(revisarParto('Mellizos', [cria(), cria()], ex)[0], /Cría 2: el número de ternero T-100 ya existe/);

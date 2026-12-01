@@ -24,6 +24,8 @@ import { CorregirAcasalamientos, transferenciasDelTrabajo } from '../repro/Corre
 import { POR_HOJA, clavePlantilla, excelDeFormato, htmlDocumentoAsocebu, trozos } from '../../datos/imprimirAsocebu.ts';
 import { EditorAnimal } from '../editorContexto.ts';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
+import { cruzasDe, razaDelToro } from '../../datos/razaTernero.ts';
+import { AvisoRazas } from '../repro/CompletarRazas.tsx';
 import { clavesHechas, quitadosAso, quitarDeComunicacion, volverAPonerAso } from '../../datos/asocebuQuitados.ts';
 import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
 import type { Ctx } from './comun.tsx';
@@ -94,7 +96,7 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
   const [elecciones, setElecciones] = useState<Record<string, string>>(leerElecciones);
   const elegir = (toroExcel: string, toro: string) => { const e = { ...elecciones, [toroExcel.toUpperCase()]: toro }; setElecciones(e); guardarElecciones(e); };
   const grupos = useMemo(() => agruparServicios(serviciosParaCds(datos.animales, datos.eventos, ctx.toros.rgd, hechas, elecciones, ctx.toros.nombre), datos.hoy), [datos.animales, datos.eventos, ctx.toros, hechas, datos.hoy, elecciones]);
-  const fiv = useMemo((): GrupoFiv[] => transferenciasParaCds(datos.animales, datos.eventos, hechas, datos.hoy), [datos.animales, datos.eventos, hechas, datos.hoy]);
+  const fiv = useMemo((): GrupoFiv[] => transferenciasParaCds(datos.animales, datos.eventos, hechas, datos.hoy, (t) => razaDelToro(datos.toros, t), cruzasDe(datos.info)), [datos.animales, datos.eventos, hechas, datos.hoy, datos.toros, datos.info]);
   // 27/11/2026: si se quitaron todos los animales del documento abierto, la ventana se cierra
   useEffect(() => { if (crear && !('filas' in crear ? grupos : fiv).some((x) => x.clave === crear.clave)) setCrear(null); }, [crear, grupos, fiv]);
   const cuenta = (met: string, rz?: string) => (met === 'FIV' ? fiv.filter((g) => !rz || g.raza === rz).length : grupos.filter((g) => g.metodo === met && (!rz || g.raza === rz)).length);
@@ -109,7 +111,9 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <Chips opciones={METODOS_CDS} valor={metodo} poner={setMetodo} cuenta={(m) => cuenta(m)} nombre={(m) => NOMBRE_METODO[m]} />
-      <Chips opciones={RAZAS_ASOCEBU} valor={raza} poner={setRaza} cuenta={(r) => cuenta(metodo, r)} />
+      <Chips opciones={metodo === 'FIV' && fiv.some((g) => g.raza === POR_DEFINIR) ? [...RAZAS_ASOCEBU, POR_DEFINIR] : RAZAS_ASOCEBU} valor={raza} poner={setRaza} cuenta={(r) => cuenta(metodo, r)} />
+      {/* 01/12/2026: la raza del embrión sale de la raza del toro y de la donante; si falta alguna, no se asume nada */}
+      <AvisoRazas datos={ctx.datos} recargar={async () => { await ctx.recargarDatos?.(); }} />
       <div className="tarjeta" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div className="fila" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
           <h2>Por comunicar · {NOMBRE_METODO[metodo]} · {raza}</h2>
@@ -158,10 +162,13 @@ export function PestanaServicios({ ctx }: { ctx: Ctx }) {
             { titulo: 'Receptoras', num: true, valor: (g) => receptorasDe(g).length },
             { titulo: 'Acasalamientos', num: true, valor: (g) => g.pares.length, celda: (g) => <span title={g.pares.map((p) => `${p.donante || 'sin donante'} × ${p.toro || 'sin toro'}: ${p.receptoras.length}`).join('\n')}>{num(g.pares.length)}</span> },
             { titulo: 'Sin toro', num: true, valor: (g) => g.sinToro, celda: (g) => (g.sinToro ? <span className="pill ambar">{num(g.sinToro)} sin toro</span> : '') },
+            ...(raza === POR_DEFINIR ? [{ titulo: 'Por qué no se sabe la raza', valor: (g: GrupoFiv) => (g.faltan ?? []).join(' · '), celda: (g: GrupoFiv) => <span style={{ color: 'var(--rojo, #b3261e)', fontWeight: 600 }}>{(g.faltan ?? []).join(' · ') || 'Falta la raza de un padre'}</span> }] : []),
             { titulo: 'Plazo', valor: (g) => g.plazo.estado, celda: (g) => <BadgePlazo p={g.plazo} /> },
             { titulo: '', sinFiltro: true, valor: () => '', celda: (g) => (
               <span className="fila" style={{ gap: 6, flexWrap: 'nowrap' }}>
-                <button className="boton chico primario" onClick={() => setCrear(g)}>Crear CDS FIV…</button>
+                {g.raza === POR_DEFINIR
+                  ? <span className="pill rojo" title="Completa la raza del toro o de la donante (arriba, «Completar las razas…»)">Raza por definir</span>
+                  : <button className="boton chico primario" onClick={() => setCrear(g)}>Crear CDS FIV…</button>}
                 <button className="boton chico" onClick={() => setMarcar([deFiv(g)])}>Ya enviada</button>
                 {transferenciasDelTrabajo(ctx.datos, g.programa).length > 0 && <button className="boton chico" title="Corregir donantes y toros de las transferencias de este trabajo" onClick={() => setCorregir(g.programa)}>Corregir donantes y toros…</button>}
               </span>

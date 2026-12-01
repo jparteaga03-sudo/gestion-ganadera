@@ -89,6 +89,8 @@ export function revisarParto(tipo: string, crias: CriaForm[], existentes: { tern
       if (!tn) errs.push(et + 'escribe el número de ternero.');
       if (peso === null || Number.isNaN(peso) || peso < 10 || peso > 70) errs.push(et + 'escribe el peso al nacer en kilos (entre 10 y 70).');
       if (!c.sexo) errs.push(et + 'elige el sexo de la cría.');
+      // 01/12/2026: la raza no se asume: si no salió del padre y la madre genética, se elige
+      if (!c.raza || c.raza === 'Pendiente' || c.raza === 'Por definir') errs.push(et + 'elige la raza de la cría (sale de la raza del padre y de la madre genética).');
     } else if (peso !== null && (Number.isNaN(peso) || peso < 3 || peso > 70)) {
       errs.push(et + 'el peso debe estar entre 3 y 70 kilos, o déjalo vacío.');
     }

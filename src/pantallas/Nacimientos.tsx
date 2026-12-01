@@ -3,10 +3,11 @@
 // separada para llevar la madre a lechería), historial de partos y resúmenes (nacidos por mes, peso al nacer por raza y
 // sexo). Al guardar, cada cría con número o chip nace en la app con su madre, padre y tropa; la madre pasa a vacía con
 // un parto más (Nulípara → Primípara → Multípara).
+import { AvisoRazas } from './repro/CompletarRazas.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { RAZAS_APP, funcionesSugeridas, identificacionDe, leerFecha, tipoRegistroDe } from '../../packages/reglas/src/campos.ts';
-import { claveRegistro, esLoteLecheria, indiceFamilia } from '../../packages/reglas/src/familia.ts';
+import { esLoteLecheria, indiceFamilia } from '../../packages/reglas/src/familia.ts';
 import type { CriaForm, CriaParto, Parto } from '../../packages/reglas/src/nacimientos.ts';
 import { revisarTropasSeparadas } from '../../packages/reglas/src/nacimientos.ts';
 import { nuevoTrabajo } from '../../packages/reglas/src/tipoTrabajo.ts';
@@ -105,6 +106,7 @@ export default function Nacimientos({ datos, ir, recargar, vistaInicial }: Props
         <button className={'boton primario registrar-parto' + (pestana === 'registrar' ? ' activo' : '')} onClick={() => { setMadreId(null); setAviso(null); setPestana('registrar'); }}>+ Registrar parto</button>
       </div>
 
+      {pestana === 'esperados' && <AvisoRazas datos={datos} recargar={recargar} />}
       {pestana === 'esperados' && <PartosPendientes datos={datos} dias={plazo} setDias={setPlazo} registrar={registrar} />}
 
       {pestana === 'nacimientos' && (<>
@@ -201,8 +203,9 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
   const recientes = useMemo(() => hijosRecientes(hijosDe(datos, madre.id), fecha ?? hoy), [datos.animales, datos.partos, madre.id, fecha, hoy]);
   const referencia = fecha ?? (madre.partoProbable && madre.partoProbable <= hoy ? madre.partoProbable : hoy);
   const prop = useMemo(() => propuestaDelServicio(servicios, referencia), [servicios, referencia]);
-  const donanteAnimal = useMemo(() => (prop.donante ? datos.animales.find((a) => [a.rgn, a.rgd, a.la, a.areteA].filter(Boolean).some((r) => claveRegistro(r) === claveRegistro(prop.donante))) : undefined), [prop.donante, datos.animales]);
-  const razaProp = (prop.raza || donanteAnimal?.raza || madre.raza || 'Pendiente');
+  // 01/12/2026: la raza de la cría sale de la raza del padre y de la madre genética (la del servicio); si no se sabe,
+  // queda Pendiente para que se elija (no se asume la de la madre ni la de la donante)
+  const razaProp = prop.raza && prop.raza !== 'Por definir' ? prop.raza : 'Pendiente';
   const [tipo, setTipo] = useState('Normal');
   const [crias, setCrias] = useState<CriaForm[]>([criaVacia(razaProp)]);
   const [padre, setPadre] = useState(prop.padre);
@@ -375,7 +378,7 @@ function FormParto({ datos, madre, cambiarMadre, guardado, fallo }: {
             <label className="campo-editar"><span className="k">Chip (si ya tiene)</span><input value={c.eid} onChange={(e) => cambiarCria(i, { eid: e.currentTarget.value })} aria-label={`Chip de la cría ${i + 1}`} placeholder="15 números" /></label>
             <label className="campo-editar"><span className="k">Peso al nacer (kg)</span><input value={c.peso} inputMode="decimal" onChange={(e) => cambiarCria(i, { peso: e.currentTarget.value })} aria-label={`Peso al nacer ${i + 1}`} placeholder="Ej.: 32" /></label>
             <label className="campo-editar"><span className="k">Raza</span>
-              <select value={c.raza} onChange={(e) => cambiarCria(i, { raza: e.currentTarget.value })} aria-label={`Raza de la cría ${i + 1}`}>{RAZAS_APP.map((r) => <option key={r} value={r}>{r}</option>)}</select>
+              <select value={c.raza} onChange={(e) => cambiarCria(i, { raza: e.currentTarget.value })} aria-label={`Raza de la cría ${i + 1}`}>{(RAZAS_APP.includes(c.raza) ? RAZAS_APP : [c.raza, ...RAZAS_APP]).map((r) => <option key={r} value={r}>{r}</option>)}</select>
             </label>
           </div>
           <div className="lotes-elegir">

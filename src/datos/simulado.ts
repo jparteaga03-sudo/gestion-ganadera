@@ -46,7 +46,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
     case 'info': {
       const imps = vivos('importaciones');
       return {
-        version: '0.9.50 (simulada)',
+        version: '0.9.51 (simulada)',
         rutaBd: 'C:\\Usuarios\\(simulado)\\ganadera.db',
         rutaRespaldos: 'C:\\Usuarios\\(simulado)\\respaldos',
         activos: vivos('animales').filter((a) => a.estado === 'Activo').length,
@@ -59,6 +59,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
         preferenciasSanidad: config.sanidad_pasar ?? null,
         preferenciasPesos: config.pesos_pasar ?? null,
         lecheQuitados: config.leche_quitados ?? null,
+        cruzasRaza: config.cruzas_raza ?? null,
       };
     }
     case 'listar': {
@@ -232,6 +233,7 @@ export async function simulado(cmd: string, args: Record<string, unknown> = {}):
       }
       tablas.eventos_trabajo.push(...d.eventos.map((f) => ({ ...f })));
       if (typeof d.leche_quitados === 'string') config.leche_quitados = d.leche_quitados;
+      if (typeof (d as { cruzas_raza?: string }).cruzas_raza === 'string') config.cruzas_raza = (d as { cruzas_raza?: string }).cruzas_raza!;
       if (typeof d.preferencias === 'string') config.pesos_pasar = d.preferencias;
       return { insertados: d.eventos.length, anulados, respaldo };
     }

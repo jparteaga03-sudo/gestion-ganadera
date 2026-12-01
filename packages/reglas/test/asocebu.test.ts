@@ -269,13 +269,21 @@ test('25/11/2026: la CDS FIV sale de las transferencias (por trabajo y raza del 
   const animales = [an('d', '982000000000001', 'Nelore', 'SAUS-M143'), an('r1', '982000000000011', 'Gyr'), an('r2', '982000000000012', 'Gyr'), an('r3', '982000000000013', 'Gyr')];
   const te = (id: string, animalId: string, fecha: string, toro: string, donante = 'SAUS-M143') => ({ id, animalId, tipo: 'transferencia', fecha, titulo: '', resultado: 'Transferida', toro, donante, programa: 'FIV N°9 (GENEVITRO)', vieneDe: null });
   const ev = [te('1', 'r1', '2026-11-21', 'El Criador'), te('2', 'r2', '2026-11-21', 'EL CRIADOR (RGD X-1)'), te('3', 'r3', '2026-11-21', ''), te('1b', 'r1', '2026-11-21', 'El Criador')];
-  const g = transferenciasParaCds(animales as never, ev, new Set(), '2026-11-25');
+  const g = transferenciasParaCds(animales as never, ev, new Set(), '2026-11-25', () => 'Nelore');
   assert.equal(g.length, 1);
   assert.equal(g[0].raza, 'Nelore', 'la raza del embrión es la de la donante, no la de la receptora');
   assert.deepEqual(g[0].pares.map((p) => [p.donante, p.toro, p.receptoras.length]), [['SAUS-M143', 'El Criador', 2], ['SAUS-M143', '', 1]]);
   assert.equal(g[0].sinToro, 1);
   const claves = g[0].pares.flatMap((p) => p.receptoras.map((r) => r.clave));
-  assert.equal(transferenciasParaCds(animales as never, ev, new Set(claves), '2026-11-25').length, 0, 'ya comunicada');
+  assert.equal(transferenciasParaCds(animales as never, ev, new Set(claves), '2026-11-25', () => 'Nelore').length, 0, 'ya comunicada');
+  // 01/12/2026: la raza del embrión es la del toro × la donante; sin la raza del toro no se asume nada
+  const sinRaza = transferenciasParaCds(animales as never, ev, new Set(), '2026-11-25');
+  assert.deepEqual(sinRaza.map((x) => x.raza), ['Por definir']);
+  assert.match(sinRaza[0].faltan!.join(' · '), /Falta la raza del toro El Criador/);
+  const gyr = [an('dg', '982000000000002', 'Gyr', 'REIG-1'), ...animales];
+  const ev2 = [te('5', 'r1', '2026-11-21', 'HOLSTEIN X', 'REIG-1'), te('6', 'r2', '2026-11-21', 'GYR Y', 'REIG-1')];
+  const g2 = transferenciasParaCds(gyr as never, ev2, new Set(), '2026-11-25', (t) => (t.startsWith('HOLSTEIN') ? 'Holstein' : 'Gyr'));
+  assert.deepEqual(g2.map((x) => [x.raza, x.pares.map((p) => p.toro).join()]).sort(), [['Girolando', 'HOLSTEIN X'], ['Gyr', 'GYR Y']]);
   assert.equal(cdsDeNacimiento('CDS|FIV|982000000000011|2026-11-21', [{ tipo: 'CDS', metodo: 'FIV', raza: 'Nelore', numero: 4, claves } as never]), 'FIV-4');
 });
 

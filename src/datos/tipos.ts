@@ -196,6 +196,8 @@ export interface Info {
   preferenciasPesos: string | null;
   /** PRODUCCIÓN LECHERA: vacas quitadas de controles («animalId|fecha», JSON). */
   lecheQuitados?: string | null;
+  /** 01/12/2026: nombre de cada cruza de razas («padre|madre» → raza del ternero, JSON). */
+  cruzasRaza?: string | null;
 }
 
 export interface ResultadoGuardar {

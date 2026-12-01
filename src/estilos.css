@@ -1674,3 +1674,11 @@ button.linea-preg:hover { background: #fff; }
 .ev-parto strong { color: #1E7A4C; }
 .receptoras-quitar summary { cursor: pointer; text-align: right; }
 .receptoras-quitar[open] { display: flex; flex-direction: column; gap: 4px; }
+
+/* 01/12/2026: raza esperada del ternero en la manga */
+.raza-esperada { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 6px 10px; border-radius: 8px; font-size: 13px; margin-top: 6px; }
+.raza-esperada .k { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; font-weight: 700; }
+.raza-esperada.ok { background: #e8f4ec; border: 1px solid #b9dcc4; }
+.raza-esperada.falta { background: var(--rojo-suave, #fde8e6); border: 2px solid #c0392b; color: #7a1a12; flex-direction: column; align-items: flex-start; }
+.raza-esperada select, .raza-esperada input { min-width: 160px; }
+.aviso-razas { display: flex; gap: 10px; align-items: center; justify-content: space-between; }

@@ -1822,3 +1822,28 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   sigue a la lista y se cierra si queda vacío.
 - Revisión: tsc, 290 pruebas, recorridos con la base del dueño fuera del repo (`prueba/real/ais*.py`, `quitar*.py`) y el
   buscador de desbordes en 1366×768 (0).
+
+## Raza del ternero por nacer = raza genética del padre y la madre (01/12/2026; v0.9.51)
+- Error de la piloto: la CDS FIV ponía Gyr a acasalamientos que dan Girolando (la raza del embrión salía de la donante, y
+  si no había, Gyr). Regla del dueño: **«si no se tiene clara la raza de alguno de los padres genéticos no se debe asumir
+  nada»**. `razaDeCria(padre, madre, cruzas)` (packages/reglas/src/razaCria.ts, con prueba): misma raza = esa; Gyr, Holstein y
+  Girolando entre sí = Girolando; madre Criolla × toro X = «Criolla de X»; otra cruza = el nombre que el dueño le dio
+  (se pregunta una vez); falta una raza = `RAZA_POR_DEFINIR` («Por definir») con lo que falta.
+- App (`conRazaEsperada`, src/datos/razaTernero.ts) pone la `razaEsperada` de cada inseminación, transferencia y monta:
+  toro = raza del catálogo (`razaDelToro`; «A / B» solo si las dos dan la misma; «DORITOS SEX» = DORITOS); madre genética =
+  la donante del hato (FIV), la raza anotada de una donante de otra cabaña (`razaDonante` de la manga o config
+  `cruzas_raza` con clave `donante|<registro>`, `claveDonanteExt`) o la vaca (IA, monta). Si falta: «Por definir» y
+  `datos.faltaRaza`. Los nombres de las cruzas y las razas de donantes externas van en `config.cruzas_raza` (Rust
+  `guardar_trabajos` con `cruzas_raza`, auditoría, prueba; `info.cruzasRaza`).
+- `transferenciasParaCds` agrupa por esa raza (sin el Gyr por defecto); las de «Por definir» salen en su chip con el porqué y
+  sin «Crear CDS FIV» hasta completar.
+- Completar: `AvisoRazas` / `CompletarRazas` (src/pantallas/repro/CompletarRazas.tsx) en ASOCEBÚ › Comunicaciones de
+  servicio, REPRODUCCIÓN, NACIMIENTOS › Partos pendientes y alerta en INICIO: raza del toro (`guardarRazaToro`: catálogo o
+  toro nuevo), de la donante de otra cabaña, de la madre del hato (`guardarCambios`) y nombre de la cruza.
+  Manga (`RazaEsperadaManga`, debajo de «Trabajo de hoy» en servicio y transferencia): «Raza esperada del ternero» en
+  verde, o en rojo lo que falta con su lista para elegir. El servicio se guarda igual (no se pierde lo cargado).
+  Corregir acasalamientos pide también la raza del toro y de la donante.
+- NACIMIENTOS › Registrar parto: la raza propuesta de la cría es la raza esperada del servicio; si no se sabe, «Pendiente»
+  y `revisarParto` pide elegirla para una cría viva.
+- Con la base del 23/11: 223 servicios sin raza (toros Valente, DORITOS, JAMBU, LANDROVER, ROLEX… y donantes de otras
+  cabañas de las FIV N.º 8 y N°9); FIV N°9 Gyr 21 / Girolando 7 / Por definir 88 → con DORITOS = Gyr y dos donantes, Gyr 49.

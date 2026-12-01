@@ -4,6 +4,7 @@
 // pie o madre, último servicio, genealogía, asistencias al último protocolo y alertas) y «Trabajo de hoy» a la derecha
 // (tareas, calificación con su toro asignado, peso, condición, leche, nota y «Guardado» con las otras acciones). Abajo,
 // los últimos leídos hasta el final de la pantalla. Cada pasada se guarda sola.
+import { RazaEsperadaManga } from '../repro/CompletarRazas.tsx';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { nombreToroLimpio, pareceChip } from '../../datos/toros.ts';
 import type { CSSProperties } from 'react';
@@ -1186,6 +1187,13 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                   }}
                 />
               )}
+              {/* 01/12/2026: raza esperada del ternero del servicio o el embrión de hoy (y lo que falta para saberla) */}
+              {animal && actual && (tsA.some((t) => t.datos.includes('servicio' as never)) || tsA.some((t) => t.datos.includes('transferencia' as never))) && (() => {
+                const te = d.transferencia ? { donante: (d.transferencia.donante ?? partesEmbrion(d.transferencia.embrion).donante) || '', toro: (d.transferencia.toro ?? partesEmbrion(d.transferencia.embrion).toro) || '' } : null;
+                const toro = te ? te.toro : (d.servicio?.toro || (d.noTrab ? '' : toroDe(animal.id)?.toro) || '');
+                return <RazaEsperadaManga key={actual.id} datos={datos} animal={animal} toro={toro} transferencia={te ? { donante: te.donante, razaDonante: d.transferencia?.razaDonante } : null}
+                  cambiarRazaDonante={(r) => d.transferencia && cambiar(actual, { transferencia: { ...d.transferencia, razaDonante: r } })} recargar={recargar} />;
+              })()}
               {actA.asocebu && animal && actual && <MangaAsocebu animal={animal} datos={datos} origen={`Manga · ${j.nombre}`} alRevisar={() => cambiar(actual, { asocebu: { revisado: true } })} />}
               {actA.opu && (
                 <div className="campos-manga">

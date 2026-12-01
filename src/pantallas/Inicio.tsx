@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { faltasRaza } from '../datos/razaTernero.ts';
 import type { NombreDibujo } from '../componentes/Dibujos.tsx';
 import { Dibujo } from '../componentes/Dibujos.tsx';
 import { candidatasDe } from '../datos/candidatas.ts';
@@ -47,6 +48,7 @@ export default function Inicio({ datos, ir, recargar }: Props) {
   const conAlertas = useMemo(() => animales.filter((a) => (alertas.get(a.id) ?? []).length > 0).length, [animales, alertas]);
   // v0.9 PRODUCCIÓN LECHERA: vacas en su pico productivo y con más de 90 días abiertas
   const lecheAl = useMemo(() => alertasLeche(datos), [datos.trabajos, datos.animales, datos.partos, datos.eventos, hoy]);
+  const faltaRaza = useMemo(() => faltasRaza(datos.eventos, hoy).reduce((a, f) => a + f.servicios, 0), [datos.eventos, hoy]);
   const atrasadas = useMemo(() => atrasadasDe(datos), [datos.trabajos, datos.animales, datos.partos, datos.eventos, hoy]);
 
   async function respaldar() {
@@ -326,6 +328,7 @@ export default function Inicio({ datos, ir, recargar }: Props) {
               </button>
             ))}
             {/* v0.9.33 Cumplimiento de partos: atrasadas sin parto anotado (hasta que el dueño confirme) */}
+            {faltaRaza > 0 && <button className="fila-alerta" onClick={() => ir('reproduccion')}><span className="punto" style={{ background: '#C0392B' }} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Servicios sin la raza del ternero por nacer (falta la raza de un padre)</span><span className="n" style={{ color: '#C0392B' }}>{num(faltaRaza)}</span></button>}
             {atrasadas.length > 0 && <button className="fila-alerta" onClick={() => ir('nacimientos', 'atrasadas')}><span className="punto" style={{ background: '#C98A12' }} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Partos atrasados: más de {TOLERANCIA_PARTO} días sin parto anotado</span><span className="n" style={{ color: '#C98A12' }}>{num(atrasadas.length)}</span></button>}
             {/* v0.9 PRODUCCIÓN LECHERA */}
             {lecheAl.pico.length > 0 && <button className="fila-alerta" onClick={() => ir('leche', 'pico')}><span className="punto" style={{ background: '#15807A' }} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Leche: vacas en su pico productivo</span><span className="n" style={{ color: '#15807A' }}>{num(lecheAl.pico.length)}</span></button>}

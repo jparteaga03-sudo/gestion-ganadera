@@ -319,6 +319,7 @@ fn info(estado: State<'_, Estado>) -> Result<Value, String> {
         "preferenciasSanidad": config(&con, "sanidad_pasar")?,
         "preferenciasPesos": config(&con, "pesos_pasar")?,
         "lecheQuitados": config(&con, "leche_quitados")?,
+        "cruzasRaza": config(&con, "cruzas_raza")?,
     }))
 }
 
@@ -902,6 +903,13 @@ fn aplicar_trabajos(con: &mut Connection, datos: &Value, dispositivo: &str) -> R
         insertados += 1;
     }
     // las vacas quitadas de un control no vuelven al pasar otra vez el Excel
+    // 01/12/2026: el nombre que el dueño le da a cada cruza de razas (raza del padre × raza de la madre), con auditoría
+    if let Some(c) = datos.get("cruzas_raza").and_then(Value::as_str) {
+        let antes = config(&tx, "cruzas_raza")?;
+        tx.execute("INSERT OR REPLACE INTO config (clave, valor) VALUES ('cruzas_raza', ?1)", params![c])
+            .map_err(e)?;
+        auditar(&tx, &q, "cruzas_raza", "config", "cruzas_raza", &json!({ "antes": antes, "despues": c }))?;
+    }
     if let Some(q2) = datos.get("leche_quitados").and_then(Value::as_str) {
         tx.execute("INSERT OR REPLACE INTO config (clave, valor) VALUES ('leche_quitados', ?1)", params![q2])
             .map_err(e)?;
@@ -2477,6 +2485,14 @@ mod pruebas {
         assert_eq!(contar(&con, "SELECT COUNT(*) FROM auditoria WHERE accion = 'quitar_de_control' AND registro_id = 'l1'").unwrap(), 1);
         assert_eq!(config(&con, "leche_quitados").unwrap().as_deref(), Some("[\"a1|2026-09-11\"]"));
         assert!(aplicar_trabajos(&mut con, &json!({ "cuando": "c3", "importacion_id": "", "eventos": [], "anular_origen": "", "anular_ids": ["l1"] }), "eq").is_err(), "ya estaba quitada");
+    }
+
+    #[test]
+    fn guarda_los_nombres_de_las_cruzas() {
+        let mut con = base_en_memoria();
+        aplicar_trabajos(&mut con, &json!({ "cuando": "c", "importacion_id": "", "eventos": [], "anular_origen": "", "cruzas_raza": "{\"Nelore|Gyr\":\"Nelgyr\"}" }), "eq").unwrap();
+        assert_eq!(config(&con, "cruzas_raza").unwrap().as_deref(), Some("{\"Nelore|Gyr\":\"Nelgyr\"}"));
+        assert_eq!(contar(&con, "SELECT COUNT(*) FROM auditoria WHERE accion = 'cruzas_raza'").unwrap(), 1);
     }
 
     #[test]

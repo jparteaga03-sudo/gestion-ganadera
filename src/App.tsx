@@ -16,6 +16,7 @@ import { ESTADO_PENDIENTE, pendienteConfirmacion, reproDeManga, rotuloTecnico } 
 import { claveEvento, eventosProtocoloManga, fueraDelProtocolo, listaDelDia, situacionesDia0 } from '../packages/reglas/src/protocolo.ts';
 import { esFueraDeManga } from '../packages/reglas/src/jornada.ts';
 import { DatosPartosCtx } from './pantallas/partosHoja.ts';
+import { conRazaEsperada, cruzasDe } from './datos/razaTernero.ts';
 import { aspiracionesDeSesiones, transferenciasDeSesiones } from '../packages/reglas/src/asocebu.ts';
 import type { SesionAso } from './datos/asocebu.ts';
 import { leerSesionesFiv } from './datos/asocebu.ts';
@@ -358,11 +359,12 @@ export default function App() {
         const jn = tm?.trabajo ?? '';
         const g = x.tipo !== 'diagnostico' ? grupoDe.get(jn) ?? '' : '';
         const obs = tm?.pasadaId ? obsDe.get(tm.pasadaId) ?? '' : '';
-        const { tecnico = '', ovocitos, semen = '', donante: donanteTe = '', donanteNombre = '', razaEsperada: razaTe = '', ...resto } = x;
+        const { tecnico = '', ovocitos, semen = '', donante: donanteTe = '', donanteNombre = '', razaEsperada: razaTe = '', razaDonante = '', ...resto } = x;
         const datosEv: Record<string, number | string> = {};
         if (tecnico) datosEv.tecnico = tecnico;
         if (semen) datosEv.semen = semen;
         if (donanteNombre) datosEv.donanteNombre = donanteNombre;
+        if (razaDonante) datosEv.razaDonante = razaDonante;
         if (ovocitos?.aspirados != null) datosEv.aspirados = ovocitos.aspirados;
         if (ovocitos?.viables != null) datosEv.viables = ovocitos.viables;
         return { ...resto, importacionId: '', fechaAprox: false, donante: donanteTe, donanteId: null, sexoFeto: '', razaEsperada: razaTe, empresa: x.tipo === 'aspiracion' ? empresaDe.get(jn) ?? '' : '', detalle: [g, semen ? `Semen ${semen.toLowerCase()}` : '', tecnico ? `${rotuloTecnico(x.tipo)}: ${tecnico}` : '', (x.tipo === 'celo' || x.tipo === 'revision' || x.tipo === 'tratamiento') && tm?.nota ? tm.nota : '', obs ? `Observación: ${obs}` : '', fueraNombres.has(jn) ? 'Anotado fuera de la manga' : 'Registrado en la manga'].filter(Boolean).join(' · '), datos: datosEv };
@@ -482,12 +484,13 @@ export default function App() {
       titulo: 'Aborto: perdió la preñez sin parto anotado', resultado: 'Aborto (detectado)', toro: f.toro, donante: '', donanteId: null, sexoFeto: '', razaEsperada: '', empresa: '',
       programa: f.programa, detalle: `${f.detalle} · Debía parir el ${fmt(f.esperado)}`, vieneDe: null, origen: 'Regla: preñada que perdió la preñez sin parto', datos: {},
     }));
-    const l = extra.length ? [...eventosEf, ...extra] : eventosEf;
+    // 01/12/2026: la raza esperada del ternero de cada servicio = raza del toro × raza de la madre genética
+    const l = conRazaEsperada(extra.length ? [...eventosEf, ...extra] : eventosEf, animales, toros, cruzasDe(info));
     // 23/11/2026 (punto 8): el tipo del protocolo (IATF o FIV) sale de la campaña, no del nombre del trabajo
     const tipoProt = new Map<string, 'IATF' | 'FIV'>();
     for (const c of campanas) if (c.plan?.protocolo?.programa) tipoProt.set(c.plan.protocolo.programa, c.plan.protocolo.tipo);
     return tipoProt.size ? l.map((e) => (tipoProt.has(e.programa) ? { ...e, tipoProt: tipoProt.get(e.programa) } : e)) : l;
-  }, [eventosEf, cumpBase, campanas]);
+  }, [eventosEf, cumpBase, campanas, animales, toros, info]);
   // las alertas «Parto atrasado» y «Preñez por confirmar» salen de la misma situación de la preñez (no de la ficha sola)
   const cumpFin = useMemo(() => cumplimientoDe({ animales: animalesEf, eventos: eventosFin, trabajos, partos, hoy, fichas }), [animalesEf, eventosFin, trabajos, partos, hoy, fichas]);
   const alertasTodas = useMemo(() => {

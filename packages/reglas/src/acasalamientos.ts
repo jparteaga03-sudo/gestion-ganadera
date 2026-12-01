@@ -13,7 +13,10 @@ export interface TransferenciaPasada {
   toro?: string;
   semen?: string;
   donanteNombre?: string;
+  /** Raza del embrión anotada antes del 01/12/2026 (ahora se calcula: toro × donante). */
   raza?: string;
+  /** 01/12/2026: raza de una donante de otra cabaña (la del embrión sale de ella y del toro). */
+  razaDonante?: string;
 }
 
 /** La donante y el toro de una transferencia (las casillas, o lo escrito junto «DONANTE x TORO»). */
@@ -77,11 +80,13 @@ export function corregirTransferencia(t: TransferenciaPasada, toros: Map<string,
   if (ct) { if (ct.semen) out.semen = ct.semen; else delete out.semen; }
   if (cd) {
     if (cd.nombre.trim()) out.donanteNombre = cd.nombre.trim(); else delete out.donanteNombre;
-    if (cd.raza.trim()) out.raza = cd.raza.trim(); else delete out.raza;
+    // 01/12/2026: se anota la raza de la donante (la del embrión se calcula con la del toro)
+    if (cd.raza.trim()) out.razaDonante = cd.raza.trim(); else delete out.razaDonante;
+    delete out.raza;
   }
   const igual = (a: unknown, b: unknown) => (a ?? '') === (b ?? '');
   // solo separar «DONANTE x TORO» en sus casillas no cuenta como cambio
   const cambia = !igual(nuevaDonante, donante) || !igual(nuevoToro, toro) || !igual(out.semen, t.semen)
-    || !igual(out.donanteNombre, t.donanteNombre) || !igual(out.raza, t.raza);
+    || !igual(out.donanteNombre, t.donanteNombre) || !igual(out.raza, t.raza) || !igual(out.razaDonante, t.razaDonante);
   return cambia ? out : null;
 }

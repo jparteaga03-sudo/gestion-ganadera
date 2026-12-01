@@ -11,6 +11,8 @@ import type { Celda, Fecha, Libro } from './texto.ts';
 import { esFechaCelda, fmt, s, sumarDias, diasEntre } from './texto.ts';
 import { normTitulo } from './columnas.ts';
 import { limpiarToro, toroKey } from './importador.ts';
+import type { Cruzas } from './razaCria.ts';
+import { RAZA_POR_DEFINIR, razaDeCria, textoFalta } from './razaCria.ts';
 
 export const CRIADOR = {
   nombre: 'Agustin Adolfo Landivar Olmos',
@@ -334,6 +336,8 @@ export interface GrupoTransferencias {
   plazo: Plazo;
   /** Transferencias sin toro anotado (van igual, con el toro vacío). */
   sinToro: number;
+  /** 01/12/2026: raza «Por definir»: lo que falta (raza del toro, de la donante o el nombre de la cruza). */
+  faltan?: string[];
 }
 
 /**
@@ -341,7 +345,7 @@ export interface GrupoTransferencias {
  * de la manga o de una sesión anotada en la app); no hace falta anotar la aspiración ni la producción de embriones. Entra
  * cada transferencia con donante (la madre del embrión), una sola vez por receptora y día, que no esté comunicada.
  */
-export function transferenciasParaCds(animales: AnimalAso[], eventos: EventoAso[], comunicadas: Set<string>, hoy: Fecha): GrupoTransferencias[] {
+export function transferenciasParaCds(animales: AnimalAso[], eventos: EventoAso[], comunicadas: Set<string>, hoy: Fecha, razaToro: (toro: string) => string = () => '', cruzas: Cruzas = {}): GrupoTransferencias[] {
   const porId = new Map(animales.map((a) => [a.id, a]));
   const porReg = new Map<string, AnimalAso>();
   for (const a of animales) for (const r of [a.rgn, a.rgd, a.la, a.areteA]) if (r) porReg.set(claveRegistro(r), a);
@@ -358,11 +362,16 @@ export function transferenciasParaCds(animales: AnimalAso[], eventos: EventoAso[
     const claveSesion = claveCdsFiv(e.id);
     if (vistas.has(clave) || comunicadas.has(clave) || (claveSesion && comunicadas.has(claveSesion))) continue;
     vistas.add(clave);
-    const raza = razaAsocebu(don?.raza ?? '') || razaAsocebu(e.razaEsperada ?? '') || 'Gyr';
+    // 01/12/2026: la raza del embrión sale de la raza del toro y de la donante (antes, la de la donante o Gyr: un Gyr × Holstein
+    // salía Gyr). Si falta alguna no se asume nada: «Por definir», con lo que falta, hasta completarla.
+    const toro0 = limpiarToro(e.toro);
+    const rc = razaDeCria(razaToro(toro0), don?.raza || String(e.datos?.razaDonante ?? ''), cruzas);
+    const raza = rc.raza ? razaAsocebu(rc.raza) || rc.raza : RAZA_POR_DEFINIR;
     const programa = e.programa.trim() || `Transferencia · ${e.fecha.slice(0, 7)}`;
     const k = `${raza}|${programa}`;
     let g = m.get(k);
-    if (!g) { g = { clave: k, raza, programa, desde: e.fecha, hasta: e.fecha, pares: [], plazo: plazoComunicacion('CDS', e.fecha, hoy), sinToro: 0 }; m.set(k, g); }
+    if (!g) { g = { clave: k, raza, programa, desde: e.fecha, hasta: e.fecha, pares: [], plazo: plazoComunicacion('CDS', e.fecha, hoy), sinToro: 0, faltan: [] }; m.set(k, g); }
+    if (!rc.raza) { const t = textoFalta(rc, toro0, donanteTxt || (don ? don.rgd || don.la || don.rgn : '')); if (!g.faltan!.includes(t)) g.faltan!.push(t); }
     const toro = limpiarToro(e.toro);
     if (!toro) g.sinToro++;
     const dk = don?.id ?? claveRegistro(donanteTxt);
