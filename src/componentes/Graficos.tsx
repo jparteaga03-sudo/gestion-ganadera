@@ -106,3 +106,53 @@ export function GraficoBarras({ barras, unidad, alto = 150, color = 'var(--prima
     </div>
   );
 }
+
+/** Colores de las series cuando hay varias (comparar animales): distintos y legibles sobre blanco. */
+export const COLORES_SERIES = ['#1C5D7A', '#C2410C', '#15803D', '#7C3AED', '#B45309', '#BE185D', '#0E7490', '#4B5563'];
+
+/** Varias líneas en el tiempo (comparar la curva de peso de varios animales). Cada serie con su color y su nombre. */
+export function GraficoLineas({ series, unidad, alto = 220, titulo }: {
+  series: { nombre: string; puntos: PuntoFecha[]; color?: string }[]; unidad: string; alto?: number; titulo?: string;
+}) {
+  const [sel, setSel] = useState<{ s: number; i: number } | null>(null);
+  const ss = series.map((s, k) => ({ ...s, color: s.color ?? COLORES_SERIES[k % COLORES_SERIES.length], ps: [...s.puntos].filter((p) => p.fecha && Number.isFinite(p.valor)).sort((a, b) => a.fecha.localeCompare(b.fecha)) })).filter((s) => s.ps.length);
+  if (!ss.length) return <p className="suave" style={{ margin: 0 }}>Sin datos para graficar.</p>;
+  const izq = 44, der = 12, arr = 10, abj = 22;
+  const W = ANCHO - izq - der, H = alto - arr - abj;
+  const todas = ss.flatMap((s) => s.ps);
+  const ts = todas.map((p) => Date.parse(p.fecha));
+  const t0 = Math.min(...ts), t1 = Math.max(...ts);
+  const e = escala(Math.min(...todas.map((p) => p.valor)), Math.max(...todas.map((p) => p.valor)));
+  const x = (f: string) => izq + (t1 === t0 ? W / 2 : ((Date.parse(f) - t0) / (t1 - t0)) * W);
+  const y = (v: number) => arr + H - ((v - e.lo) / (e.hi - e.lo)) * H;
+  const fechas = [...new Set(todas.map((p) => p.fecha))].sort();
+  const etiquetas = fechas.length <= 6 ? fechas : [fechas[0], fechas[Math.floor((fechas.length - 1) / 2)], fechas[fechas.length - 1]];
+  const p = sel ? ss[sel.s].ps[sel.i] : null;
+  return (
+    <div className="grafico" aria-label={titulo}>
+      {titulo && <span className="grafico-titulo">{titulo}</span>}
+      {ss.length > 1 && (
+        <span className="grafico-leyenda">
+          {ss.map((s) => <span key={s.nombre}><i style={{ background: s.color }} />{s.nombre}</span>)}
+        </span>
+      )}
+      <svg viewBox={`0 0 ${ANCHO} ${alto}`} width="100%" role="img" onMouseLeave={() => setSel(null)}>
+        {e.marcas.map((m) => (
+          <g key={m}>
+            <line x1={izq} x2={ANCHO - der} y1={y(m)} y2={y(m)} className="g-rejilla" />
+            <text x={izq - 6} y={y(m) + 4} textAnchor="end" className="g-eje">{num(m, m % 1 ? 1 : 0)}</text>
+          </g>
+        ))}
+        {etiquetas.map((f, i) => <text key={f} x={x(f)} y={alto - 6} textAnchor={etiquetas.length > 1 && i === 0 ? 'start' : etiquetas.length > 1 && i === etiquetas.length - 1 ? 'end' : 'middle'} className="g-eje">{fmt(f)}</text>)}
+        {ss.map((s, k) => (
+          <g key={s.nombre}>
+            {s.ps.length > 1 && <polyline fill="none" stroke={s.color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" points={s.ps.map((q) => `${x(q.fecha)},${y(q.valor)}`).join(' ')} />}
+            {s.ps.map((q, i) => <circle key={i} cx={x(q.fecha)} cy={y(q.valor)} r={sel && sel.s === k && sel.i === i ? 5.5 : 4} fill={s.color} stroke="#fff" strokeWidth="2" />)}
+            {s.ps.map((q, i) => <circle key={'h' + i} cx={x(q.fecha)} cy={y(q.valor)} r="12" fill="transparent" onMouseEnter={() => setSel({ s: k, i })} />)}
+          </g>
+        ))}
+      </svg>
+      <span className="grafico-dato">{p && sel ? `${ss.length > 1 ? ss[sel.s].nombre + ' · ' : ''}${p.detalle ?? `${fmt(p.fecha)}: ${num(p.valor, p.valor % 1 ? 1 : 0)} ${unidad}`}` : `Pasa el mouse por un punto para ver el detalle`}</span>
+    </div>
+  );
+}

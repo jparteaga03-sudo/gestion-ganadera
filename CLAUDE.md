@@ -1847,3 +1847,45 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   y `revisarParto` pide elegirla para una cría viva.
 - Con la base del 23/11: 223 servicios sin raza (toros Valente, DORITOS, JAMBU, LANDROVER, ROLEX… y donantes de otras
   cabañas de las FIV N.º 8 y N°9); FIV N°9 Gyr 21 / Girolando 7 / Por definir 88 → con DORITOS = Gyr y dos donantes, Gyr 49.
+
+## PESAJES reestructurado y formulario de nuevo animal (01/12/2026; v0.9.52)
+- Pedido del dueño (documento «Reestructuración integral del módulo de PESAJES»): PESAJES es **solo pesos**. La CC y la
+  calificación del Día 0 siguen guardadas igual (eventos_trabajo `cc` / `calificacion`, nada se movió ni se borró) pero son de
+  REPRODUCCIÓN (submódulo nuevo «Día 0: calificación y condición corporal» = el antiguo `PestanaDia0`); las asistencias, de
+  ASISTENCIAS. El peso tomado en un Día 0 sigue siendo un pesaje (un solo registro). Respuestas: los trabajos de pesaje se crean
+  en PESAJES y se cargan **en la manga o en una tabla** (es la misma jornada); en los planes de pesaje la CC queda **solo lectura**
+  (se anota en REPRODUCCIÓN o en la manga; el plan nuevo no la marca de entrada).
+- Reglas puras `packages/reglas/src/analisisPesos.ts` (pruebas en analisisPesos.test.ts, con el ejemplo del dueño): `pesosValidos`
+  (animal, fecha y 20–1.300 kg), `indiceHistorial` (por animal y día; dos pesos distintos el mismo día = ambiguo), `anteriorDe`
+  (último peso de una fecha ANTERIOR, nunca el mismo día ni futuro), `comparar`, `compararTrabajo`, `compararTropa` (la tropa que
+  tenía ese día: `tropaEnFecha` con los cambios de tropa auditados), `resumirGrupo` (promedio de todos; anterior y actual
+  comparables de los MISMOS animales; variación kg y %; GDP = promedio de las individuales; aumentaron / disminuyeron / sin
+  variación con `SIN_VARIACION_KG` 0,5), `ranking`, `historialDe`, `ultimoClaro`, `evolucionPromedio` (por trabajo, con n),
+  `TIPOS_PESAJE`, `tipoPesajeDe` (los viejos por su nombre). Un animal sin peso anterior aparece pero no cuenta como ganancia 0;
+  los con baja se ven en rojo y no cuentan.
+- Pantallas (`src/pantallas/Pesajes.tsx` y `src/pantallas/pesajes/`): `base.ts` (`usePesos`: válidos, historial, trabajos con tipo y
+  estado —En preparación = jornada abierta—, `tropaDe`), **Panel** (`PanelPesos`: promedio actual con el último peso de cada
+  activo, GDP, con/sin peso, ▲▼=, último trabajo, evolución del promedio y GDP por tropa con n; filtros período y tropa),
+  **Trabajos de pesaje** (`TrabajosPesaje`: lista, «+ NUEVO TRABAJO DE PESAJE» → jornada tipo Pesaje con
+  `actividades.tipoPesaje` y las tropas; detalle con `CuadrosGrupo`, `Rankings` Top 5/10/20/Todos mejores y menores,
+  `TablaComparacion`, Excel; sección Planes de pesaje), `CargarPesos` (tabla editable: cada animal = una pasada con su peso,
+  se guarda al escribir, agregar por cualquier identificación, avisa duplicado y otro peso el mismo día, +15 % pide un segundo
+  Enter, pegar «identificación ⇥ peso» de Excel, finalizar / volver a abrir; corregir uno finalizado pide motivo, que va a la nota),
+  `ImportarPesos` (+ `packages/reglas/src/importarPesos.ts`: `proponerColumnas` por título —identificación, raza, fecha, PESO o
+  «PESO dd/mm/aaaa»—, `revisarFilasPeso`: no existe, varios, peso inválido, sin fecha, repetido en el archivo, ya guardado igual,
+  dudoso; la raza de la fila decide entre N.º de ternero repetidos; origen «Manga · Excel de pesos «archivo» · fila N» para que una
+  importación nueva del inventario no lo anule), **Historial individual** (`HistorialIndividual`: cronológico con tropa de ese
+  día, diferencia y GDP; comparar hasta 8 animales con `GraficoLineas`, nuevo en Graficos.tsx), **Análisis grupal**
+  (`AnalisisGrupal`: por tropa con período y evolución, o por trabajo) y **Reportes** (`Reportes`: historial completo, un
+  trabajo, una tropa, evolución del promedio; «Revisión de los registros» = reporte de auditoría calculado, sin cambiar datos:
+  a dónde va cada tipo, duplicados, inválidos, ambiguos y `pesosRepetidos` —el mismo peso exacto en dos trabajos a ≤ 7 días—).
+  Excel con `src/datos/libroPesos.ts` (resumen + hojas de animales, escritor con estilos). Se quitaron Panel.tsx, Trabajos.tsx y
+  Hoja.tsx viejos. JORNADA acepta `ir('jornada', 'manga:<id>')` para abrir la manga en esa jornada.
+- Hallazgo con la base del dueño del 01/12: 140 vacas tienen el mismo peso exacto el 04/11 («Dia O Genevitro vacas comerciales
+  Transferencia») y el 08/11 («FIV N°9 (GENEVITRO) · Día 0»): probablemente el mismo pesaje anotado dos veces (se le avisó; la app
+  no borra nada sola). Panel: 879 activos con peso, promedio 299,3 kg.
+- **ANIMALES › «+ Nuevo animal»** abre `src/pantallas/animales/NuevoAnimal.tsx` (antes agregaba una fila vacía): chip, N.º,
+  lomo, nombre, sexo, raza, categoría, tropa (o una nueva), nacimiento / carimbo, **de qué lugar viene** (obligatorio; «Nacido en
+  EL REINO» o lo escrito antes), **marcas de fuego**, fecha de ingreso, RGD / RGN / L.A., madre y padre, nota. Guarda con
+  `guardar_cambios` y muestra el animal de inmediato (búsqueda por su identificación + aviso). La fila vacía queda como «Agregar
+  fila vacía» (para pegar de Excel). Sin migración ni Rust.

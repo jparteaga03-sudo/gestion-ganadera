@@ -35,6 +35,8 @@ export interface ActividadesJornada {
    * por fecha. No se ve entre las jornadas, no cuenta asistencias ni faltas; lo que deja va a la hoja de vida como siempre.
    */
   fueraDeManga?: boolean;
+  /** 01/12/2026: trabajo de pesaje creado en PESAJES: su tipo (Pesaje rutinario, de destetes, de selección…). */
+  tipoPesaje?: string;
 }
 
 /** ¿Es la jornada oculta de los trabajos anotados fuera de la manga? */

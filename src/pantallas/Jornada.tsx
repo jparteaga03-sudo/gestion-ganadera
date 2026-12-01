@@ -42,7 +42,8 @@ export default function JornadaPantalla({ datos, ir, recargar, recargarManga, vi
   const abiertas = useMemo(() => jornadas.filter((x) => x.estado === 'abierta').sort((x, y) => y.fecha.localeCompare(x.fecha) || x.nombre.localeCompare(y.nombre)), [jornadas]);
   const cerradas = useMemo(() => jornadas.filter((x) => x.estado === 'cerrada').sort((x, y) => y.fecha.localeCompare(x.fecha)), [jornadas]);
   const [vista, setVista] = useState<Vista>(vistaInicial === 'lista' || vistaInicial === 'campanas' || vistaInicial === 'nueva' ? vistaInicial : abiertas.length ? 'manga' : 'lista');
-  const [activaId, setActivaId] = useState<string | null>(abiertas[0]?.id ?? null);
+  // 01/12/2026: «manga:<id>» (desde PESAJES) abre la manga en esa jornada
+  const [activaId, setActivaId] = useState<string | null>(vistaInicial.startsWith('manga:') ? vistaInicial.slice(6) : abiertas[0]?.id ?? null);
   const [aviso, setAviso] = useState<{ ok: boolean; t: string } | null>(null);
   const [campanaId, setCampanaId] = useState<string | null>(null);
   const [inicial, setInicial] = useState<InicialJornada | null>(null);

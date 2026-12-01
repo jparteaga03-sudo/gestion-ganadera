@@ -1682,3 +1682,50 @@ button.linea-preg:hover { background: #fff; }
 .raza-esperada.falta { background: var(--rojo-suave, #fde8e6); border: 2px solid #c0392b; color: #7a1a12; flex-direction: column; align-items: flex-start; }
 .raza-esperada select, .raza-esperada input { min-width: 160px; }
 .aviso-razas { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+
+/* PESAJES reestructurado (01/12/2026) */
+.cuadros-pesos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.cuadros-pesos .cuadro { border: 1px solid var(--borde-tarjeta); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; background: #fff; box-shadow: 0 1px 2px rgba(15, 27, 45, 0.05); min-width: 0; text-align: left; font: inherit; }
+.cuadros-pesos .cuadro.destacado { border-color: var(--primario); box-shadow: 0 0 0 2px #cfe1ec; }
+.cuadros-pesos .k { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--texto-2); }
+.cuadros-pesos .v { font-size: 24px; font-weight: 800; color: var(--texto); line-height: 1.15; overflow-wrap: anywhere; }
+.cuadros-pesos .v.chico { font-size: 16px; }
+.cuadros-pesos .d { font-size: 12px; color: var(--texto-2); }
+.cuadros-pesos .boton-cuadro { cursor: pointer; }
+.cuadros-pesos .boton-cuadro:hover { border-color: var(--primario); }
+.sube { color: #1e7a4c; }
+.baja { color: var(--rojo); }
+.nota-pesos { margin: 0; font-size: 12.5px; }
+.dos-col-pesos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 12px; }
+.barras-gdp { display: flex; flex-direction: column; gap: 4px; }
+.barra-gdp { display: grid; grid-template-columns: minmax(110px, 38%) 1fr auto; gap: 8px; align-items: center; font-size: 13px; }
+.barra-gdp .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barra-gdp .b { height: 12px; background: #eef2f6; border-radius: 6px; overflow: hidden; }
+.barra-gdp .b i { display: block; height: 100%; background: var(--primario); border-radius: 6px; }
+.barra-gdp .b i.neg { background: var(--rojo); }
+.barra-gdp .v { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 700; }
+.barra-gdp small { font-weight: 400; color: var(--texto-2); }
+.reporte-item { display: flex; justify-content: space-between; gap: 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid #eef1f4; flex-wrap: wrap; }
+.reporte-item:last-child { border-bottom: 0; }
+.reporte-item > div:first-child { flex: 1 1 420px; min-width: 0; }
+.cargar-pesos td { vertical-align: top; }
+.cargar-pesos tr.fuera-lista td { background: #fffaf0; }
+.cargar-pesos .peso-celda { width: 92px; font-size: 16px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.ok-mini { color: #1e7a4c; font-weight: 700; }
+.error-mini { color: var(--rojo); font-size: 12px; max-width: 220px; }
+.aviso-mini { color: #6b4705; font-size: 12px; max-width: 220px; }
+.fila-elegir { display: flex; gap: 6px; align-items: stretch; }
+.fila-elegir > button:first-child { flex: 1; }
+.fila-elegir.sel > button:first-child { background: var(--primario-suave); }
+.grafico-leyenda { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--texto-2); }
+.grafico-leyenda i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.chip-col { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--borde); border-radius: 16px; padding: 3px 10px; font-size: 13px; background: #fff; cursor: pointer; }
+.chip-col.on { border-color: var(--primario); background: var(--primario-suave); }
+.chip-col input[type=checkbox] { min-width: 0; }
+.menu-chico { height: 32px; font-size: 13px; }
+.boton-x { border: 0; background: transparent; cursor: pointer; font-size: 14px; padding: 0 2px; color: var(--texto-2); }
+.lista-animales .fila-elegir button.boton { border: 1px solid var(--borde); background: #fff; align-self: center; white-space: nowrap; padding: 4px 8px; }
+.dialogo.nuevo-animal { width: min(920px, 100%); max-height: 92vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.fila-campos { display: flex; flex-wrap: wrap; gap: 10px 12px; }
+.fila-campos .campo-selector { flex: 1 1 150px; min-width: 0; }
+.fila-campos .campo-selector input, .fila-campos .campo-selector select { width: 100%; }

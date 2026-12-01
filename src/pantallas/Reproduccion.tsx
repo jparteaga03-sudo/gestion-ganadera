@@ -2,6 +2,8 @@
 // animal (la principal), IATF, FIV, monta natural, aspiraciones, producción de embriones, controles, historial de
 // partos, catálogo de toros y preñadas sin servicio; al final, donantes y acasalamiento y pasar el historial del Excel.
 // Cada submódulo de trabajos filtra por fechas y por trabajo y compara cada trabajo con su producción real de terneros.
+import { PestanaDia0 } from './pesajes/Dia0.tsx';
+import { indicePesos } from './pesajes/comun.tsx';
 import { AvisoRazas } from './repro/CompletarRazas.tsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { indiceFamilia } from '../../packages/reglas/src/familia.ts';
@@ -43,7 +45,7 @@ interface Props {
   recargar: () => Promise<void>;
 }
 
-type Sub = 'revisar' | 'hoja' | 'iatf' | 'fiv' | 'monta' | 'aspiraciones' | 'embriones' | 'controles' | 'partos' | 'toros' | 'partida' | 'donantes';
+type Sub = 'dia0' | 'revisar' | 'hoja' | 'iatf' | 'fiv' | 'monta' | 'aspiraciones' | 'embriones' | 'controles' | 'partos' | 'toros' | 'partida' | 'donantes';
 
 const SUBS: Record<Sub, { t: string; dibujo: NombreDibujo; color: string }> = {
   hoja: { t: 'Historial reproductivo de un animal', dibujo: 'lupa', color: '#2F6FC0' },
@@ -53,6 +55,7 @@ const SUBS: Record<Sub, { t: string; dibujo: NombreDibujo; color: string }> = {
   aspiraciones: { t: 'Aspiraciones', dibujo: 'ovocito', color: '#9D174D' },
   embriones: { t: 'Producción de embriones', dibujo: 'embrion', color: '#0E7490' },
   controles: { t: 'Controles reproductivos', dibujo: 'ecografo', color: '#0F766E' },
+  dia0: { t: 'Día 0: calificación y condición corporal', dibujo: 'medalla', color: '#1D4ED8' },
   partos: { t: 'Historial de partos', dibujo: 'parto', color: '#C98A12' },
   toros: { t: 'Catálogo de toros', dibujo: 'catalogo', color: '#7C2D12' },
   partida: { t: 'Preñadas sin servicio (revisar)', dibujo: 'pregunta', color: '#B42318' },
@@ -170,6 +173,7 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
     T('aspiraciones', nAsp ? `${num(nAsp)} sesiones de aspiración` : 'Pasa tu planilla de donantes'),
     T('embriones', 'Embriones de cada sesión de FIV'),
     T('controles', lineaTrabajos(['Control', 'Diagnóstico', 'Ecografía'], 'Todavía sin controles')),
+    T('dia0', `${num(datos.trabajos.filter((e) => e.tipo === 'calificacion').length)} calificaciones y ${num(datos.trabajos.filter((e) => e.tipo === 'cc').length)} condiciones corporales`),
     T('partos', `${num(nPartos)} partos con su cría`),
     T('toros', `${num(datos.toros.filter((t) => !t.quitado).length)} toros con sus preñeces e hijos`, sinRgd ? { insignia: `${num(sinRgd)} sin RGD`, alerta: true } : {}),
     T('partida', `${num(partida.length)} preñadas sin su servicio en el Excel`, partida.length ? { insignia: num(partida.length), alerta: true } : {}),
@@ -234,6 +238,8 @@ export default function Reproduccion({ datos, ir, recargar }: Props) {
       {sub === 'aspiraciones' && <Aspiraciones datos={datos} porId={porId} recargar={recargar} />}
       {sub === 'controles' && <SubTrabajos {...comun} tipos={['Control', 'Diagnóstico', 'Ecografía']} clase="control" vacio="Todavía no hay controles ni diagnósticos reproductivos." />}
       {sub === 'embriones' && <EmbrionesRepro datos={datos} porId={porId} familia={familia} toros={toros} />}
+      {/* 01/12/2026: la calificación del Día 0 y la CC salieron de PESAJES (son de REPRODUCCIÓN); el peso sigue en PESAJES */}
+      {sub === 'dia0' && <PestanaDia0 datos={datos} ix={indicePesos(datos)} />}
       {sub === 'partos' && <HistorialPartos datos={datos} familia={familia} porId={porId} />}
       {sub === 'toros' && <PestanaToros datos={datos} recargar={recargar} />}
       {sub === 'partida' && <PestanaPartida partida={partida} porId={porId} />}

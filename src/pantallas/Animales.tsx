@@ -3,6 +3,7 @@
 // las fechas (sin venir al corral, parto probable) y el producto recibido; la franja con lo filtrado. Abajo la planilla
 // tipo Excel con todos los campos: editar, pegar comparando con Excel, agregar o anular filas, deshacer, ficha y guardado
 // con registro de cambios.
+import { NuevoAnimal } from './animales/NuevoAnimal.tsx';
 import { BotonResumenHato } from './ResumenHato.tsx';
 import { useCallback, useContext, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
@@ -185,6 +186,8 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
   const [verFiltros, setVerFiltros] = useState(false);
   const [destino, setDestino] = useState('');
   const [fichaId, setFichaId] = useState<string | null>(null);
+  // 01/12/2026: «+ Nuevo animal» abre un formulario; al guardar se muestra ese animal (búsqueda) y se avisa
+  const [nuevo, setNuevo] = useState(false);
   const [activa, setActiva] = useState<Animal | null>(null);
   const [seleccion, setSeleccion] = useState<string[]>([]);
   const [dialogo, setDialogo] = useState<'guardar' | 'descartar' | 'anular' | 'pegar' | 'mover' | null>(null);
@@ -516,7 +519,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
         <div className="grupo">
           <button className="boton chico" onClick={edicion.deshacer} disabled={!edicion.puedeDeshacer} title="Ctrl+Z">Deshacer</button>
           <button className="boton chico" onClick={edicion.rehacer} disabled={!edicion.puedeRehacer} title="Ctrl+Y">Rehacer</button>
-          <button className="boton chico" onClick={() => edicion.empujar((x) => ({ ...x, nuevos: [...x.nuevos, crearFila()] }))}>Agregar fila</button>
+          <button className="boton chico" onClick={() => edicion.empujar((x) => ({ ...x, nuevos: [...x.nuevos, crearFila()] }))} title="Una fila vacía al final, para pegar varios animales desde Excel. Para uno solo usa «+ Nuevo animal».">Agregar fila vacía</button>
           <button className="boton chico" onClick={() => setDialogo('pegar')} title="Pega columnas de Excel con sus títulos: cada fila se une con su animal por el chip, el N.º de ternero o el lomo">
             Pegar comparando con Excel…
           </button>
@@ -601,7 +604,7 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
           <button className="boton chico" disabled={!selMover.length} onClick={() => { setDestino(''); setDialogo('mover'); }} title="Selecciona filas en la planilla (clic en el N.º, Mayús+clic para varias)">
             Mover {selMover.length > 1 ? `${num(selMover.length)} seleccionados` : 'a otra tropa'}…
           </button>
-          <button className="boton chico" onClick={() => edicion.empujar((x) => ({ ...x, nuevos: [...x.nuevos, crearFila()] }))}>+ Nuevo animal</button>
+          <button className="boton chico primario" onClick={() => setNuevo(true)}>+ Nuevo animal</button>
           <BotonTrabajoAislado datos={datos} recargar={recargar} competencia={competenciaDe('animales')!} />
           <BotonResumenHato datos={datos} texto="Resumen en imagen" />
         </div>
@@ -674,8 +677,19 @@ export default function Animales({ datos, ir, recargar, edicion, filtroAlertaIni
     </div>
   );
 
+  const dialogoNuevo = nuevo && (
+    <NuevoAnimal datos={datos} cerrar={() => setNuevo(false)} creado={async (a) => {
+      await recargar();
+      setNuevo(false);
+      // se ve de inmediato: vista de activos, sin otros filtros y buscando su identificación
+      quitarFiltros(); setVista('activos'); setSolo('');
+      setQ(a.eid || a.ternero || a.lomo);
+      setAviso({ ok: true, texto: `Animal guardado: ${a.eid || a.ternero || a.lomo} · ${a.raza} · ${a.categoria} · tropa ${a.lote}. Se muestra abajo; borra la búsqueda para ver a todos.` });
+    }} />
+  );
   return (
     <div className="animales">
+      {dialogoNuevo}
       <div className="izquierda">
         {cabeza}
         {panelFiltros}

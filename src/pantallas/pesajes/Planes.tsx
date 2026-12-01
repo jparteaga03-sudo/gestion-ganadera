@@ -93,7 +93,7 @@ function NuevoPlan({ datos, creado, cancelar }: { datos: Datos; creado: (id: str
   const [desdeTxt, setDesdeTxt] = useState(fmt(datos.hoy));
   const [hastaTxt, setHastaTxt] = useState('');
   const [peso, setPeso] = useState(true);
-  const [cc, setCc] = useState(true);
+  const [cc, setCc] = useState(false);
   const [nota, setNota] = useState('');
   const [categoria, setCategoria] = useState('');
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
@@ -118,7 +118,7 @@ function NuevoPlan({ datos, creado, cancelar }: { datos: Datos; creado: (id: str
     if (!Number.isInteger(f) || f < 1 || f > 365) { setError('Escribe cada cuántos días se pesa (de 1 a 365).'); return; }
     if (!desde) { setError('Escribe el inicio de la etapa como dd/mm/aaaa.'); return; }
     if (hastaTxt.trim() && (!hasta || hasta < desde)) { setError('El fin de la etapa debe ser dd/mm/aaaa y después del inicio (o déjalo vacío).'); return; }
-    if (!peso && !cc) { setError('Elige qué se registra: peso, condición corporal o los dos.'); return; }
+    if (!peso) { setError('Un plan de pesaje registra el peso: marca «Registrar el peso».'); return; }
     if (!visibles.length) { setError('El plan no tiene animales: revisa los filtros.'); return; }
     const sel = [
       categoria ? `Categoría ${categoria}` : '',
@@ -157,7 +157,7 @@ function NuevoPlan({ datos, creado, cancelar }: { datos: Datos; creado: (id: str
       <div className="fila" style={{ gap: 14, alignItems: 'center' }}>
         <span className="lotes-elegir">{[7, 15, 21, 30].map((n) => <button key={n} type="button" className={f === n ? 'on' : ''} onClick={() => setFrecuencia(String(n))}>Cada {n} días</button>)}</span>
         <label className="fila" style={{ gap: 6, alignItems: 'center' }}><input type="checkbox" checked={peso} onChange={(e) => setPeso(e.currentTarget.checked)} /> Registrar el peso</label>
-        <label className="fila" style={{ gap: 6, alignItems: 'center' }}><input type="checkbox" checked={cc} onChange={(e) => setCc(e.currentTarget.checked)} /> Registrar la condición corporal</label>
+        <label className="fila" style={{ gap: 6, alignItems: 'center' }}><input type="checkbox" checked={cc} onChange={(e) => setCc(e.currentTarget.checked)} /> Mostrar la condición corporal del grupo (solo lectura: se anota en REPRODUCCIÓN o en la manga)</label>
       </div>
       <label className="campo">Nota
         <input type="text" value={nota} onChange={(e) => setNota(e.currentTarget.value)} placeholder="opcional (p. ej. etapa de recría con suplemento)" aria-label="Nota del plan" style={{ maxWidth: 'none' }} />
@@ -366,7 +366,8 @@ function AnotarPesaje({ datos, plan, listo }: { datos: Datos; plan: PlanPesaje; 
       const v = val.get(a.id);
       if (!v) continue;
       const p = plan.peso ? leerNum(v.peso) : null;
-      const c = plan.cc ? leerNum(v.cc) : null;
+      // 01/12/2026: la CC es de REPRODUCCIÓN; aquí solo se anota el peso
+      const c = null as number | null;
       if (p !== null && (Number.isNaN(p) || p < 20 || p > 1300)) { setError(`${textoAnimal(a)}: el peso debe estar entre 20 y 1.300 kg.`); return; }
       if (c !== null && (Number.isNaN(c) || c < 1 || c > 5)) { setError(`${textoAnimal(a)}: la condición corporal va de 1 a 5.`); return; }
       // origen «Manga …»: lo anotado en la app sobrevive a una importación nueva y sigue al animal
@@ -398,7 +399,6 @@ function AnotarPesaje({ datos, plan, listo }: { datos: Datos; plan: PlanPesaje; 
         { titulo: 'Tropa', valor: (a) => a.lote },
         { titulo: 'Último peso', num: true, valor: (a) => ultimoPeso.get(a.id)?.valor ?? null, celda: (a) => { const u = ultimoPeso.get(a.id); return u ? <>{kg(u.valor)} <span className="suave">({fmt(u.fecha)})</span></> : '—'; } },
         ...(plan.peso ? [{ titulo: 'Peso (kg)', sinFiltro: true, valor: () => '', celda: (a: Animal) => <input type="text" inputMode="decimal" className="entrada-plan" aria-label={`Peso de ${textoAnimal(a)}`} value={val.get(a.id)?.peso ?? ''} onChange={(e) => poner(a.id, 'peso', e.currentTarget.value)} /> }] : []),
-        ...(plan.cc ? [{ titulo: 'CC (1 a 5)', sinFiltro: true, valor: () => '', celda: (a: Animal) => <input type="text" inputMode="decimal" className="entrada-plan" aria-label={`CC de ${textoAnimal(a)}`} value={val.get(a.id)?.cc ?? ''} onChange={(e) => poner(a.id, 'cc', e.currentTarget.value)} /> }] : []),
       ]} />
       {error && <div className="aviso error" role="alert" onClick={() => setError('')}><span>{error}</span></div>}
       <div><button className="boton oscuro" disabled={guardando || !anotados} onClick={() => void guardar()}>{guardando ? 'Guardando…' : `Guardar el pesaje (${num(anotados)} animales)`}</button></div>
