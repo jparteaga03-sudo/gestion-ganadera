@@ -1729,3 +1729,11 @@ button.linea-preg:hover { background: #fff; }
 .fila-campos { display: flex; flex-wrap: wrap; gap: 10px 12px; }
 .fila-campos .campo-selector { flex: 1 1 150px; min-width: 0; }
 .fila-campos .campo-selector input, .fila-campos .campo-selector select { width: 100%; }
+/* 01/12/2026: el ternero al pie y su madre en la manga */
+.aviso-madre { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 10px; border: 3px solid; box-shadow: 0 0 0 3px #fff inset; }
+.aviso-madre .txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.aviso-madre strong { font-size: 20px; font-weight: 900; letter-spacing: 0.04em; overflow-wrap: anywhere; }
+.aviso-madre.paso { background: #dcfce7; border-color: #16a34a; color: #14532d; }
+.aviso-madre.falta { background: #fee2e2; border-color: #dc2626; color: #7f1d1d; animation: ternero-pulso 1.6s ease-in-out 2; }
+.embriones-elegir { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--borde-tarjeta); background: #f7f9fb; }
+.embriones-elegir.falta { border: 2px solid #d97706; background: #fffbeb; }

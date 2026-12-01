@@ -45,7 +45,7 @@ import type { TabHistorial } from './Historiales.tsx';
 import { PasoProtocolo, SelectorDiaManga, fueraDelPrograma, situacionDelPrograma } from './Protocolo.tsx';
 import { porQueNoEsDelDia, textoEtapa, textoProtocoloActivo } from '../../../packages/reglas/src/protocolo.ts';
 import { activosDe, otrosProtocolos, textoPertenece } from '../../datos/protocolosActivos.ts';
-import { AvisoTerneroAlPie, LineaToroAsignado, BloqueCria, BloqueGestacion, LineaAspiracion, LineaGenealogia, LineaProtocolo, PanelHistorial, TABS_HISTORIAL, estadoAsocebu } from './Historiales.tsx';
+import { AvisoMadreDelTernero, AvisoTerneroAlPie, LineaToroAsignado, BloqueCria, BloqueGestacion, LineaAspiracion, LineaGenealogia, LineaProtocolo, PanelHistorial, TABS_HISTORIAL, estadoAsocebu } from './Historiales.tsx';
 import type { Animal, EventoTrabajo } from '../../datos/tipos.ts';
 import { num } from '../../util.ts';
 import Ficha from '../Ficha.tsx';
@@ -203,11 +203,23 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     return m;
   }, [datos.trabajos, datos.eventos, datos.partos, datos.animales, datos.hoy]);
   const pasaronHoy = useMemo(() => new Map(suyas.map((p) => [p.animalId, p.hora.slice(0, 5)])), [suyas]);
+  const pasadaHoyDe = useMemo(() => new Map(suyas.map((p) => [p.animalId, p])), [suyas]);
   const [asoRevisado, setAsoRevisado] = useState<Map<string, Partial<Record<string, { estado: string }>>>>(new Map());
   useEffect(() => { leerAsocebu().then((d) => setAsoRevisado(estadosActuales(d.estados))).catch(() => undefined); }, [datos.animales]);
   const campana = j.campanaId ? datos.campanas.find((c) => c.id === j.campanaId) ?? null : null;
   const miembrosCampana = useMemo(() => (j.campanaId ? datos.miembros.filter((m) => m.campanaId === j.campanaId) : []), [datos.miembros, j.campanaId]);
   const destinos = useMemo(() => new Map(miembrosCampana.filter((m) => m.tropaDestino).map((m) => [m.animalId, m.tropaDestino])), [miembrosCampana]);
+  /**
+   * 01/12/2026 (pedido del dueño: los terneros pasan con sus madres y hay que saber a qué grupo se mandó la madre): el
+   * ternero al pie y su madre en esta jornada — si ella ya pasó, a qué tropa va; si no, que el ternero dé la vuelta.
+   */
+  const madreDelTernero = (cria: Animal) => {
+    const mid = familia.madreId.get(cria.id);
+    const m = mid ? porId.get(mid) : undefined;
+    if (!m || terneroAlPie(m, familia, porId)?.id !== cria.id) return null;
+    const p = pasadaHoyDe.get(m.id);
+    return { madre: m, hora: p?.hora.slice(0, 5) ?? '', destino: p?.datos.tropa || destinos.get(m.id) || '' };
+  };
   // v0.9.13: el día del protocolo de esta jornada (etapa y grupo) y cómo le fue a cada vaca en su Día 0
   const protJ = campana?.plan?.protocolo ? j.actividades.protocolo ?? null : null;
   const sitProt = useMemo(() => (protJ && campana ? situacionDelPrograma(datos, campana.plan!.protocolo!.programa) : null), [protJ, campana, datos.eventos]);
@@ -411,6 +423,21 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         setNotaTxt(ya.datos.nota);
         setObsTxt(ya.datos.obs ?? '');
         setActual(ya);
+        // 01/12/2026: el ternero que dio la vuelta vuelve a pasar; si su madre ya pasó, va a la tropa de ella
+        const cm = tropasManga.length ? madreDelTernero(a) : null;
+        if (cm?.destino && (!ya.datos.tropa || ya.datos.tropaPor === 'madre') && ya.datos.tropa !== cm.destino) {
+          cambiar(ya, { tropa: cm.destino, tropaPor: 'madre' });
+          setBanda({ n: 'verde', t: `Va con su madre …${partesChip(cm.madre)[1]} a ${cm.destino}`, d: `Su madre pasó a las ${cm.hora} · N.º ${num(ya.orden)} de hoy` });
+          sonar('segunda');
+          enfocarSiguiente('scan', cargasDe(trabajosDePasada(j, ya.datos)));
+          return;
+        }
+        if (cm && !cm.hora) {
+          setBanda({ n: 'ambar', t: `Su madre …${partesChip(cm.madre)[1]} todavía no pasó: que dé la vuelta`, d: `N.º ${num(ya.orden)} de hoy · pasó a las ${ya.hora.slice(0, 5)}` });
+          sonar('segunda');
+          enfocarSiguiente('scan', cargasDe(trabajosDePasada(j, ya.datos)));
+          return;
+        }
         // control lechero, segundo turno: ya tiene la mañana y le falta la tarde → va directo a la tarde
         const turnoTarde = act.leche && !ya.datos.leche?.seca && ya.datos.leche?.am != null && ya.datos.leche?.pm == null;
         const reg = registroDe(a);
@@ -427,6 +454,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     const asignadoA = toroDe(a.id);
     const toroCampana = asignadoA?.toro ?? '';
     const pre = preasignada(a.id);
+    const conMadre = tropasManga.length ? madreDelTernero(a) : null;
     const ajena = !!protJ && !conBaja(a) && !enLista(j, a);
     // 17/11/2026: fuera de la lista elegida (filtros, lista o campaña) viene a tomar asistencia: no se le marca nada solo
     const soloAsiste = !protJ && !enLista(j, a) && listaElegida(j);
@@ -447,6 +475,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
         // 23/11/2026: el mismo acasalamiento (donante × toro) de la vaca anterior, hasta que se cambie
         ...(act.transferencia && !ajena && !conBaja(a) && transferenciaAnterior(suyas) ? { transferencia: transferenciaAnterior(suyas)! } : {}),
         ...(tropasManga.length && pre ? { tropa: pre, tropaPor: 'antes' as const } : {}),
+        ...(conMadre?.destino && !pre ? { tropa: conMadre.destino, tropaPor: 'madre' as const } : {}),
         ...(extraPasada.current?.id === a.id ? { alta: true } : {}),
       },
     };
@@ -463,6 +492,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
     const cuando = `N.º ${num(p.orden)} de hoy · ${p.hora.slice(0, 5)}`;
     if (conBaja(a)) setBanda({ n: 'rojo', t: `No aplica: tiene baja (${a.estado.toLowerCase()})`, d: cuando });
     else if (!enLista(j, a)) setBanda({ n: 'rojo', t: protJ ? `No aplica hoy: ${noEsDelDia(a.id) || 'no está en la lista del día'}` : (j.campanaId ? `No aplica: no es de la campaña (tropa ${a.lote || 'sin tropa'})` : `No aplica: es de otra tropa (${a.lote || 'sin tropa'})`) + (perteneceA(a.id) ? ` · ${perteneceA(a.id)}` : ''), d: cuando });
+    else if (conMadre && !conMadre.hora) setBanda({ n: 'ambar', t: `Su madre …${partesChip(conMadre.madre)[1]} todavía no pasó: que dé la vuelta`, d: cuando });
+    else if (conMadre?.destino) setBanda({ n: 'verde', t: `Va con su madre …${partesChip(conMadre.madre)[1]} a ${conMadre.destino}`, d: cuando });
     else setBanda({ n: 'verde', t: cuando, d: `Nuevo animal: …${partesChip(a)[1]}` });
     sonar(conBaja(a) || !enLista(j, a) ? 'error' : 'nuevo');
     void guardar(p);
@@ -625,7 +656,7 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
   /** DIVIDIR TROPAS por rangos: con el peso se recomienda (y se pone) la tropa, salvo que se haya elegido a mano. */
   const tropaDelPeso = (p: Pasada, v: number | null): Partial<DatosPasada> => {
     const rec = dividir?.rangos?.length ? tropaPorPeso(dividir.rangos, v) : null;
-    if (!rec || p.datos.tropaPor === 'mano') return {};
+    if (!rec || p.datos.tropaPor === 'mano' || p.datos.tropaPor === 'madre') return {};
     return { tropa: rec, tropaPor: 'peso' };
   };
   const confirmarPeso = () => {
@@ -1045,7 +1076,8 @@ export default function Manga({ datos, jornada: j, recargar, irAvance, cerrarJor
                     ))}
                   </div>
                 )}
-                {(() => { const t = terneroAlPie(animal, familia, porId); return t ? <AvisoTerneroAlPie t={t} pasoHoy={pasaronHoy.get(t.id)} destino={campana ? destinos.get(t.id) : undefined} /> : null; })()}
+                {(() => { const t = terneroAlPie(animal, familia, porId); return t ? <AvisoTerneroAlPie t={t} pasoHoy={pasaronHoy.get(t.id)} destino={pasadaHoyDe.get(t.id)?.datos.tropa || (campana ? destinos.get(t.id) : undefined)} /> : null; })()}
+                {(() => { const m = madreDelTernero(animal); return m ? <AvisoMadreDelTernero madre={m.madre} hora={m.hora} destino={m.destino} divide={tropasManga.length > 0} /> : null; })()}
                 <VerExtras animal={animal} ver={j.actividades.ver} trabajos={elegibles} />
                 <BloqueGestacion a={animal} eventos={repro} trabajos={trabajosPor.get(animal.id) ?? []} hoy={j.fecha} diagHoy={d.diag ?? null} />
                 {esProtocolo && (() => {

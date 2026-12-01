@@ -127,7 +127,8 @@ export interface DatosPasada {
   extras?: TrabajoJornada[];
   /** Dividir tropas: tropa a la que va, y cómo se eligió (recomendada por el peso, a mano o antes de empezar con filtros). */
   tropa?: string;
-  tropaPor?: 'peso' | 'mano' | 'antes';
+  /** 01/12/2026: «madre» = el ternero al pie va a la tropa a la que se mandó a su madre. */
+  tropaPor?: 'peso' | 'mano' | 'antes' | 'madre';
   /** Se dio de baja en la manga (Vendido o Descarte). */
   baja?: string;
   /** Se dio de alta en la manga (animal nuevo). */

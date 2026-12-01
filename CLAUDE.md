@@ -1852,7 +1852,9 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
 - Pedido del dueño (documento «Reestructuración integral del módulo de PESAJES»): PESAJES es **solo pesos**. La CC y la
   calificación del Día 0 siguen guardadas igual (eventos_trabajo `cc` / `calificacion`, nada se movió ni se borró) pero son de
   REPRODUCCIÓN (submódulo nuevo «Día 0: calificación y condición corporal» = el antiguo `PestanaDia0`); las asistencias, de
-  ASISTENCIAS. El peso tomado en un Día 0 sigue siendo un pesaje (un solo registro). Respuestas: los trabajos de pesaje se crean
+  ASISTENCIAS. El peso tomado en un Día 0 sigue siendo un pesaje (un solo registro). **Corrección del 01/12 (v0.9.53):** no hay
+  tarjeta aparte para la calificación y la CC del Día 0: van ligadas al servicio y se ven solo dentro de cada IATF o FIV
+  (REPRODUCCIÓN › IATF / FIV › «Vacas trabajadas: todo lo registrado»); se quitó `pesajes/Dia0.tsx`. Respuestas: los trabajos de pesaje se crean
   en PESAJES y se cargan **en la manga o en una tabla** (es la misma jornada); en los planes de pesaje la CC queda **solo lectura**
   (se anota en REPRODUCCIÓN o en la manga; el plan nuevo no la marca de entrada).
 - Reglas puras `packages/reglas/src/analisisPesos.ts` (pruebas en analisisPesos.test.ts, con el ejemplo del dueño): `pesosValidos`
@@ -1889,3 +1891,22 @@ partos de las receptoras en NACIMIENTOS → CDN FIV N.º 3 con nombres, RGN REIG
   EL REINO» o lo escrito antes), **marcas de fuego**, fecha de ingreso, RGD / RGN / L.A., madre y padre, nota. Guarda con
   `guardar_cambios` y muestra el animal de inmediato (búsqueda por su identificación + aviso). La fila vacía queda como «Agregar
   fila vacía» (para pegar de Excel). Sin migración ni Rust.
+
+## CDS FIV frescos o congelados, quitar terneros de la lista y el ternero sigue a su madre en la manga (01/12/2026; v0.9.53)
+- **CDS FIV** (`CrearFiv` en asocebu/Comunicaciones.tsx): se pregunta (obligatorio) si los embriones transferidos eran
+  **frescos o congelados**. Congelados: «Cantidad de embriones congelados» y «Stock a transferir» = transferencias de cada
+  acasalamiento (`p.receptoras.length`); fechas de aspiración y FIV vacías. Frescos: aspiración = día 1, FIV = día 2,
+  transferencia = día 9 (aspiración = primera transferencia − 8 días, FIV − 7), solo el stock; congelados y viables vacíos.
+- **Quitar un ternero de la CDN sin abrirla**: en «Por comunicar» la columna Terneros despliega cada ternero con «Quitar»
+  (`BotonQuitarFila` tipo CDN; a un muerto le propone «Murió»). Caso del ternero 316 (muerto 15/11): estaba en un grupo de
+  método «Por definir» y el 27/11 se marcó el grupo como ya enviado porque no se podía quitar solo a él.
+- **Manga: el ternero al pie va a la tropa de su madre** (pedido del dueño: tras el diagnóstico las preñadas y vacías van a
+  tropas distintas y los terneros pasan detrás). `madreDelTernero` (Manga.tsx: madre por `familia.madreId`, solo si es su
+  ternero al pie): aviso grande `AvisoMadreDelTernero` (Historiales.tsx) «VA CON SU MADRE A …» (verde) o «SU MADRE TODAVÍA NO
+  PASÓ» (rojo); en una jornada que divide tropas, banda ámbar «que dé la vuelta» y, cuando la madre ya tiene tropa (su pasada
+  de hoy o el destino de la campaña), el ternero la toma solo al leerlo (nuevo o de vuelta), `tropaPor: 'madre'` (el peso no
+  la cambia). La vaca muestra a dónde va su ternero. Probado con la base del dueño: ASISTENCIA DONANTES, ternero 268 y su
+  madre …3220 a LOTE PREÑADAS.
+- Excel de ASOCEBÚ igual al PDF y marca de agua: con la plantilla oficial cargada en ASOCEBÚ › Plantillas y datos, la app ya
+  llena el formulario oficial conservando su formato (la marca de agua viaja dentro del archivo). Para la marca de agua en el
+  PDF hace falta la imagen: se le pidió al dueño el formulario oficial vacío (no va al repositorio).

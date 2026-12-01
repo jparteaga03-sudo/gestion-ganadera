@@ -452,6 +452,22 @@ export function AvisoTerneroAlPie({ t, pasoHoy, destino }: { t: Animal; pasoHoy?
 }
 
 /**
+ * 01/12/2026: al leer un ternero al pie, dónde está su madre hoy: ya pasó y a qué tropa va (el ternero va con ella), o
+ * todavía no pasó (que el ternero dé la vuelta hasta que pase su madre).
+ */
+export function AvisoMadreDelTernero({ madre, hora, destino, divide }: { madre: Animal; hora: string; destino: string; divide: boolean }) {
+  const paso = !!hora;
+  return (
+    <div className={'aviso-madre ' + (paso ? 'paso' : 'falta')} role="status">
+      <div className="txt">
+        <strong>{paso ? (destino ? `VA CON SU MADRE A ${destino}` : 'SU MADRE YA PASÓ HOY') : 'SU MADRE TODAVÍA NO PASÓ'}</strong>
+        <span>Madre …{partesChip(madre)[1]}{madre.lote ? ` · tropa ${madre.lote}` : ''}{paso ? ` · pasó a las ${hora}` : divide ? ' · que el ternero dé la vuelta hasta que pase su madre' : ''}</span>
+      </div>
+    </div>
+  );
+}
+
+/**
  * Toro asignado para la inseminación (v0.9.9): lo que se asignó antes (campaña, Día 0, Excel o REPRODUCCIÓN) con un
  * botón para cambiarlo; queda como una asignación nueva (origen «Manga · Toro asignado»).
  */

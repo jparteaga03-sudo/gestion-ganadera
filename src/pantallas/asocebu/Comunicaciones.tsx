@@ -10,7 +10,7 @@ import {
   cdsDeNacimiento, esMarcada, estadosActuales, nombreCdn, ordenarCdn, prefijoRgn, proponerRgns, razaAsocebu, rgnRepetidos, serviciosParaCds, serviciosSinToro, siguienteNumero, transferenciasParaCds, identReceptora, siguienteRgn, tituloMarcada,
 } from '../../../packages/reglas/src/asocebu.ts';
 import { leerFecha } from '../../../packages/reglas/src/campos.ts';
-import { fmt } from '../../../packages/reglas/src/texto.ts';
+import { fmt, sumarDias } from '../../../packages/reglas/src/texto.ts';
 import * as api from '../../datos/api.ts';
 import type { DocumentoAso } from '../../datos/asocebu.ts';
 import { filaDocumento, filaEstado, guardar } from '../../datos/asocebu.ts';
@@ -26,6 +26,7 @@ import { EditorAnimal } from '../editorContexto.ts';
 import TablaDatos from '../../componentes/TablaDatos.tsx';
 import { cruzasDe, razaDelToro } from '../../datos/razaTernero.ts';
 import { AvisoRazas } from '../repro/CompletarRazas.tsx';
+import { conBaja } from '../../datos/identidad.ts';
 import { clavesHechas, quitadosAso, quitarDeComunicacion, volverAPonerAso } from '../../datos/asocebuQuitados.ts';
 import { ChipAnimal, textoAnimal } from '../Identidad.tsx';
 import type { Ctx } from './comun.tsx';
@@ -275,16 +276,22 @@ function CrearFiv({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoFiv; cerrar: () => voi
   const sugerido = siguienteNumero(ctx.aso.documentos, 'CDS', 'FIV', g.raza);
   const [n, setN] = useState(sugerido === null ? '' : String(sugerido));
   const [fecha, setFecha] = useState(fmt(ctx.datos.hoy));
+  // 01/12/2026: frescos = aspiración (día 1) y FIV (día 2) desde la transferencia (día 9), solo el stock;
+  // congelados = embriones congelados transferidos y stock = las transferencias de cada acasalamiento, sin fechas
+  const [embriones, setEmbriones] = useState<'' | 'frescos' | 'congelados'>('');
+  const fechaTe = g.desde;
   const { msg, setMsg, guardando, correr } = useCrear(ctx, cerrar);
   const crear = (modo: ModoEntrega) => {
     const numero = Number(n);
     const f = leerFecha(fecha);
     if (!Number.isInteger(numero) || numero <= 0) { setMsg({ ok: false, t: 'Escribe el N.º del documento.' }); return; }
     if (!f || f === 'error') { setMsg({ ok: false, t: 'Escribe la fecha como dd/mm/aaaa.' }); return; }
+    if (!embriones) { setMsg({ ok: false, t: 'Elige si los embriones transferidos eran frescos o congelados.' }); return; }
     void correr(async () => {
+      const frescos = embriones === 'frescos';
       const doc: DocFiv = {
-        raza: g.raza, numero, fechaEnvio: f, fechaOpu: '', fechaFiv: '',
-        pares: g.pares.map((p) => { const d = p.donanteId ? ctx.porId.get(p.donanteId) : undefined; return { toro: p.toro, toroRgd: ctx.toros.rgd(p.toro), dosis: null, donadora: d ? (d.nombre || (d.rgn && d.rgn !== (d.rgd || d.la) ? d.rgn : '') || identCorta(d)) : p.nombre || p.donante, donadoraRgd: d ? d.rgd || d.la || d.rgn : p.donante, congelados: null, viables: null, stock: null }; }),
+        raza: g.raza, numero, fechaEnvio: f, fechaOpu: frescos ? sumarDias(fechaTe, -8) : '', fechaFiv: frescos ? sumarDias(fechaTe, -7) : '',
+        pares: g.pares.map((p) => { const d = p.donanteId ? ctx.porId.get(p.donanteId) : undefined; const tr = p.receptoras.length; return { toro: p.toro, toroRgd: ctx.toros.rgd(p.toro), dosis: null, donadora: d ? (d.nombre || (d.rgn && d.rgn !== (d.rgd || d.la) ? d.rgn : '') || identCorta(d)) : p.nombre || p.donante, donadoraRgd: d ? d.rgd || d.la || d.rgn : p.donante, congelados: frescos ? null : tr, viables: null, stock: tr }; }),
         receptoras: g.pares.flatMap((p, k) => p.receptoras.map((r) => { const a = ctx.porId.get(r.animalId); return { ac: k + 1, receptora: a ? identReceptora(a) : '', fecha: r.fecha }; })),
       };
       const titulo = `CDS FIV N.º ${numero} · ${g.raza} · ${g.programa}`;
@@ -315,6 +322,20 @@ function CrearFiv({ ctx, g, cerrar }: { ctx: Ctx; g: GrupoFiv; cerrar: () => voi
             </details>
           ) },
         ]} />
+        <div className={'embriones-elegir' + (embriones ? '' : ' falta')}>
+          <span className="etiqueta-seccion">¿Los embriones transferidos eran frescos o congelados?</span>
+          <span className="lotes-elegir">
+            <button type="button" className={embriones === 'frescos' ? 'on' : ''} onClick={() => setEmbriones('frescos')}>Frescos</button>
+            <button type="button" className={embriones === 'congelados' ? 'on' : ''} onClick={() => setEmbriones('congelados')}>Congelados</button>
+          </span>
+          <span className="suave">
+            {embriones === 'frescos'
+              ? `Se llenan la fecha de aspiración (${fmt(sumarDias(fechaTe, -8))}, día 1) y de FIV (${fmt(sumarDias(fechaTe, -7))}, día 2), contando desde la transferencia del ${fmt(fechaTe)} (día 9), y el stock a transferir de cada acasalamiento. Lo demás queda vacío.${g.desde !== g.hasta ? ` Ojo: las transferencias van del ${fmt(g.desde)} al ${fmt(g.hasta)}; se cuenta desde la primera.` : ''}`
+              : embriones === 'congelados'
+                ? 'En cada acasalamiento, «Cantidad de embriones congelados» y «Stock a transferir» = cuántas transferencias tuvo. Las fechas de aspiración y de FIV quedan vacías.'
+                : 'Elige una: cambia lo que se llena en el documento.'}
+          </span>
+        </div>
         <div className="rejilla-editar">
           <CampoNumero n={n} setN={setN} sugerido={sugerido} />
           <label className="campo-editar"><span className="k">Fecha</span><input type="text" value={fecha} onChange={(e) => setFecha(e.currentTarget.value)} /></label>
@@ -372,7 +393,18 @@ export function PestanaNacimientos({ ctx }: { ctx: Ctx }) {
         </div>
         <TablaDatos alFiltrar={setVisibles} filas={lista} clave={(g) => g.clave} vacio="Ningún ternero por comunicar." columnas={[
           { titulo: 'Camada (trabajo)', valor: (g) => g.trabajo, celda: (g) => <strong>{g.trabajo}</strong> },
-          { titulo: 'Terneros', num: true, valor: (g) => g.filas.length },
+          { titulo: 'Terneros', num: true, valor: (g) => g.filas.length, celda: (g) => (
+            // 01/12/2026: quitar un ternero (muerto, etc.) sin abrir la CDN
+            <details className="receptoras-quitar">
+              <summary>{num(g.filas.length)}</summary>
+              {g.filas.map((f) => { const a = ctx.porId.get(f.animalId); return (
+                <span key={f.clave} className="fila" style={{ gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
+                  {a ? (a.ternero ? `Ternero ${a.ternero}` : identCorta(a)) : f.animalId}{a && conBaja(a) ? ` · ${a.estado.toLowerCase()}` : ''}
+                  <BotonQuitarFila ctx={ctx} filas={[{ animalId: f.animalId, clave: f.clave }]} tipo="CDN" texto={a?.ternero ? `el ternero ${a.ternero}` : `el ternero ${identCorta(a)}`} motivo={a && conBaja(a) ? 'Murió' : ''} chico />
+                </span>
+              ); })}
+            </details>
+          ) },
           { titulo: 'Por revisar', valor: (g) => g.filas.filter((f) => f.problemas.length).length, celda: (g) => { const k = g.filas.filter((f) => f.problemas.length).length; return k ? <span className="pill ambar" title={[...new Set(g.filas.flatMap((f) => f.problemas))].join(' · ')}>{num(k)} con algo que revisar</span> : ''; } },
           { titulo: 'Primer nacimiento', valor: (g) => g.desde, celda: (g) => fmt(g.desde) },
           { titulo: 'Vence', valor: (g) => g.plazo.vence, celda: (g) => fmt(g.plazo.vence) },
